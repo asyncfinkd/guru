@@ -273,6 +273,20 @@ and Webmaster «Обновить» = re-check, then the passport fetch (below).
 
 ## Passport fetch («Показатели проекта»)
 
+For Gate 4, refreshing the bound Метрика counter also imports entry-page totals
+for the confirmed company evaluation period. The source groups on
+[`ym:s:startURL`](https://yandex.ru/dev/metrika/ru/stat/attributes/visitsbehavior_/start_url)
+within the connected host. The importer matches the saved company or product
+page by its exact path and functional parameters, discarding UTM parameters and
+the Yandex click ID. When several observed URLs match, a second report requests
+their combined totals so the same visitor is counted once. Target visits require
+the active goal confirmed for that scope.
+
+These reports use the evaluation import history and carry the counter, page,
+period, completeness date and refresh time. Sampled, truncated or incomplete
+data yields an unsuccessful refresh for that page. Its last complete report
+remains available alongside file imports.
+
 Legacy `passport-fetch` with `assessmentOnly` (`yandex-passport.cjs` `metrika`,
 `directPassportReports`, `directCampaignTotals`), ported 2026-12-06 for the
 **company** scope (Webmaster added 2026-12-07). It fills the passport

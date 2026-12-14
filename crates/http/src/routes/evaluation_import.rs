@@ -677,6 +677,29 @@ pub(crate) async fn commit_report(
             failure: None,
         });
     }
+    let landing = report.evidence.metrika_landing.as_ref();
+    if let Some(page) = landing
+        && plan.outcome == Outcome::Unchanged
+    {
+        let updated = guru_db::evaluation::refresh_metrika_landing(
+            &state.pool,
+            id,
+            &plan.key,
+            &plan.digest,
+            page.checked_at,
+        )
+        .await?;
+        if !updated {
+            return Err(ApiError::Busy(STALE_IMPORT));
+        }
+        return Ok(EvalImportResult {
+            import_id: None,
+            outcome: Some(Outcome::Unchanged),
+            structure: None,
+            campaigns: 0,
+            failure: None,
+        });
+    }
     let m = &report.meta;
     let tool = m.tool.unwrap_or(Tool::YandexSearch);
     let (status, superseded) = match &plan.outcome {
@@ -697,7 +720,7 @@ pub(crate) async fn commit_report(
     };
     let counts = json!({
         "rows": plan.rows.len(),
-        "campaigns": plan.campaigns.len(),
+        "campaigns": if landing.is_some() { 0 } else { plan.campaigns.len() },
         "groups": distinct(|r| r.group_id.as_str()),
         "ads": distinct(|r| r.ad_id.as_str()),
         "phrases": distinct(|r| if r.query.is_empty() { r.condition_name.as_str() } else { r.query.as_str() }),
@@ -726,54 +749,66 @@ pub(crate) async fn commit_report(
         counts,
         superseded,
         planned_from,
-        campaigns: plan
-            .campaigns
-            .iter()
-            .filter(|c| !c.existing)
-            .map(|c| NewCampaign {
-                tool: name_of(&c.tool),
-                family: ledger::family(c.tool).into(),
-                account_id: c.account_id.clone(),
-                external_id: c.external_id.clone(),
-                name: c.name.clone(),
-                campaign_type: c.campaign_type.clone(),
-                product_id: c.product_id.parse().ok(),
-            })
-            .collect(),
-        records: plan
-            .rows
-            .iter()
-            .map(|r| {
-                (
-                    report.external_id(r).to_owned(),
-                    serde_json::to_value(r).unwrap_or(Value::Null),
-                )
-            })
-            .collect(),
-        snapshots: plan
-            .snapshots
-            .iter()
-            .map(|s| NewSnapshot {
-                external_id: s.external_id.clone(),
-                period_start: s.period_start,
-                period_end: s.period_end,
-                report_type: name_of(&s.report_type),
-                metrics: serde_json::to_value(&s.metrics).unwrap_or(Value::Null),
-            })
-            .collect(),
-        links: plan
-            .links
-            .iter()
-            .map(|l| NewLink {
-                external_id: l.external_id.clone(),
-                period_start: l.period_start,
-                period_end: l.period_end,
-                orders: l.orders,
-                revenue: l.revenue,
-                margin: l.margin,
-                leads: l.leads,
-            })
-            .collect(),
+        campaigns: if landing.is_some() {
+            Vec::new()
+        } else {
+            plan.campaigns
+                .iter()
+                .filter(|c| !c.existing)
+                .map(|c| NewCampaign {
+                    tool: name_of(&c.tool),
+                    family: ledger::family(c.tool).into(),
+                    account_id: c.account_id.clone(),
+                    external_id: c.external_id.clone(),
+                    name: c.name.clone(),
+                    campaign_type: c.campaign_type.clone(),
+                    product_id: c.product_id.parse().ok(),
+                })
+                .collect()
+        },
+        records: if landing.is_some() {
+            Vec::new()
+        } else {
+            plan.rows
+                .iter()
+                .map(|r| {
+                    (
+                        report.external_id(r).to_owned(),
+                        serde_json::to_value(r).unwrap_or(Value::Null),
+                    )
+                })
+                .collect()
+        },
+        snapshots: if landing.is_some() {
+            Vec::new()
+        } else {
+            plan.snapshots
+                .iter()
+                .map(|s| NewSnapshot {
+                    external_id: s.external_id.clone(),
+                    period_start: s.period_start,
+                    period_end: s.period_end,
+                    report_type: name_of(&s.report_type),
+                    metrics: serde_json::to_value(&s.metrics).unwrap_or(Value::Null),
+                })
+                .collect()
+        },
+        links: if landing.is_some() {
+            Vec::new()
+        } else {
+            plan.links
+                .iter()
+                .map(|l| NewLink {
+                    external_id: l.external_id.clone(),
+                    period_start: l.period_start,
+                    period_end: l.period_end,
+                    orders: l.orders,
+                    revenue: l.revenue,
+                    margin: l.margin,
+                    leads: l.leads,
+                })
+                .collect()
+        },
     };
     let import_id = match guru_db::evaluation::insert_report(&state.pool, id, user_id, &new).await?
     {
@@ -782,7 +817,7 @@ pub(crate) async fn commit_report(
     };
     Ok(EvalImportResult {
         import_id: Some(import_id),
-        campaigns: if plan.outcome == Outcome::Unchanged {
+        campaigns: if landing.is_some() || plan.outcome == Outcome::Unchanged {
             0
         } else {
             plan.campaigns.len()

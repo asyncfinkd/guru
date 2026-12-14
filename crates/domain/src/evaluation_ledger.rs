@@ -387,6 +387,14 @@ pub fn axis(report: &Report, search: bool) -> String {
     if let Some(end) = report.evidence.direct_requested_end {
         axis.push(json!(["direct-partial-period", end]));
     }
+    if let Some(page) = &report.evidence.metrika_landing {
+        axis.push(json!([
+            "metrika-entry-page",
+            page.page_key,
+            page.url,
+            page.goal_id
+        ]));
+    }
     if search && m.coverage.is_empty() {
         axis.push(json!("search-template-without-export-filters"));
     }

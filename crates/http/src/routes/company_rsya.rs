@@ -114,7 +114,7 @@ fn landing_url(value: &str, origin: Option<&Url>) -> Option<Url> {
     (url.username().is_empty() && url.password().is_none()).then_some(url)
 }
 
-pub(super) async fn company_pages(
+pub(crate) async fn company_pages(
     state: &AppState,
     user: Uuid,
     project: Uuid,

@@ -418,6 +418,160 @@ impl Yandex {
             data_lag: v["data_lag"].as_i64(),
         })
     }
+    /// One host report grouped by entry URL. Refuse a partial, rounded or sampled response.
+    pub async fn metrika_landing_rows(
+        &self,
+        token: &str,
+        query: &MetrikaStatQuery<'_>,
+    ) -> YandexResult<LandingReport> {
+        let filter = format!("ym:s:startURLDomain=='{}'", filter_value(query.host));
+        let fields = ["ym:s:visits".to_owned(), "ym:s:users".to_owned()];
+        let response = self
+            .landing_statistics(token, query, &filter, &fields, true)
+            .await?;
+        let data = response["data"].as_array().ok_or(YandexError::ApiSchema)?;
+        if response["total_rows_rounded"].as_bool() != Some(false)
+            || response["total_rows"].as_u64() != Some(data.len() as u64)
+        {
+            return Err(YandexError::InventoryPartial);
+        }
+        let rows: Vec<LandingRow> = data
+            .iter()
+            .map(|row| {
+                let url = row["dimensions"][0]["name"]
+                    .as_str()
+                    .filter(|url| !url.is_empty())
+                    .ok_or(YandexError::InventoryPartial)?;
+                let metrics = counts(&row["metrics"], 2)?;
+                Ok(LandingRow {
+                    url: url.to_owned(),
+                    visits: metrics[0],
+                    visitors: metrics[1],
+                })
+            })
+            .collect::<YandexResult<_>>()?;
+        let totals = counts(&response["totals"], 2)?;
+        let visits = rows
+            .iter()
+            .try_fold(0_u64, |sum, row| sum.checked_add(row.visits));
+        if visits != Some(totals[0])
+            || response["contains_sensitive_data"].as_bool() == Some(true) && totals[1] < 10
+        {
+            return Err(YandexError::InventoryPartial);
+        }
+        Ok(LandingReport {
+            contains_sensitive_data: response["contains_sensitive_data"]
+                .as_bool()
+                .unwrap_or(true),
+            rows,
+            data_lag: response["data_lag"].as_i64(),
+        })
+    }
+
+    /// The totals over verified raw URLs. Unique visitors may appear in several URL groups.
+    pub async fn metrika_landing_totals(
+        &self,
+        token: &str,
+        query: &MetrikaStatQuery<'_>,
+        urls: &[&str],
+    ) -> YandexResult<LandingTotals> {
+        if urls.is_empty() || urls.len() > 20 {
+            return Err(YandexError::InventoryPartial);
+        }
+        let filter = urls
+            .iter()
+            .map(|url| format!("ym:s:startURL=='{}'", filter_value(url)))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        if filter.len() > 10_000 {
+            return Err(YandexError::InventoryPartial);
+        }
+        let mut fields = vec!["ym:s:visits".to_owned(), "ym:s:users".to_owned()];
+        if let Some(goal) = query.goal {
+            fields.push(format!("ym:s:goal{goal}visits"));
+        }
+        let response = self
+            .landing_statistics(token, query, &filter, &fields, false)
+            .await?;
+        let totals = counts(&response["totals"], fields.len())?;
+        if response["contains_sensitive_data"].as_bool() == Some(true) && totals[1] < 10 {
+            return Err(YandexError::InventoryPartial);
+        }
+        Ok(LandingTotals {
+            visits: totals[0],
+            visitors: totals[1],
+            target_visits: totals.get(2).copied(),
+            data_lag: response["data_lag"].as_i64(),
+        })
+    }
+
+    async fn landing_statistics(
+        &self,
+        token: &str,
+        q: &MetrikaStatQuery<'_>,
+        filter: &str,
+        fields: &[String],
+        grouped: bool,
+    ) -> YandexResult<Value> {
+        let query = {
+            let mut query = url::form_urlencoded::Serializer::new(String::new());
+            query
+                .append_pair("ids", q.counter)
+                .append_pair("metrics", &fields.join(","))
+                .append_pair("date1", q.date1)
+                .append_pair("date2", q.date2)
+                .append_pair("filters", filter)
+                .append_pair("attribution", "lastsign")
+                .append_pair("accuracy", "full")
+                .append_pair("lang", "ru");
+            if grouped {
+                query
+                    .append_pair("dimensions", "ym:s:startURL")
+                    .append_pair("limit", "10000");
+            }
+            query.finish()
+        };
+        let response = self
+            .metrika_get(token, &format!("/stat/v1/data?{query}"))
+            .await?;
+        let echo = &response["query"];
+        let counter_id = |id: &Value| {
+            id.as_str()
+                .map(str::to_owned)
+                .or_else(|| id.as_u64().map(|number| number.to_string()))
+        };
+        let ids = match echo["ids"].as_array() {
+            Some(ids) if ids.len() == 1 => counter_id(&ids[0]),
+            Some(_) => None,
+            None => counter_id(&echo["ids"]),
+        };
+        let metrics = echo["metrics"].as_array().and_then(|metrics| {
+            metrics
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()
+        });
+        if ids.as_deref() != Some(q.counter)
+            || echo["date1"].as_str() != Some(q.date1)
+            || echo["date2"].as_str() != Some(q.date2)
+            || echo["filters"].as_str() != Some(filter)
+            || metrics.as_deref()
+                != Some(
+                    fields
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .as_slice(),
+                )
+            || grouped && echo["dimensions"] != serde_json::json!(["ym:s:startURL"])
+        {
+            return Err(YandexError::ApiSchema);
+        }
+        if response["sampled"].as_bool() != Some(false) {
+            return Err(YandexError::InventoryPartial);
+        }
+        Ok(response)
+    }
 }
 
 /// One `stat/v1/data` read of the passport.
@@ -442,6 +596,55 @@ pub struct MetrikaStat {
     pub sampled: bool,
     /// Seconds the data lags behind now (`data_lag`).
     pub data_lag: Option<i64>,
+}
+
+#[derive(Debug)]
+pub struct LandingRow {
+    pub url: String,
+    pub visits: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug)]
+pub struct LandingReport {
+    pub contains_sensitive_data: bool,
+    pub rows: Vec<LandingRow>,
+    pub data_lag: Option<i64>,
+}
+
+#[derive(Debug)]
+pub struct LandingTotals {
+    pub visits: u64,
+    pub visitors: u64,
+    pub target_visits: Option<u64>,
+    pub data_lag: Option<i64>,
+}
+
+fn filter_value(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+fn counts(raw: &Value, size: usize) -> YandexResult<Vec<u64>> {
+    let values = raw
+        .as_array()
+        .filter(|values| values.len() == size)
+        .ok_or(YandexError::ApiSchema)?;
+    values
+        .iter()
+        .map(|value| {
+            value
+                .as_u64()
+                .or_else(|| {
+                    value
+                        .as_f64()
+                        .filter(|count| {
+                            *count >= 0.0 && *count < (1_u64 << 53) as f64 && count.fract() == 0.0
+                        })
+                        .map(|count| count as u64)
+                })
+                .ok_or(YandexError::ApiSchema)
+        })
+        .collect()
 }
 
 fn control_pageview(

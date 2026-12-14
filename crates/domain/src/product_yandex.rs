@@ -202,7 +202,7 @@ impl Review {
 }
 
 /// Current inputs and technical evidence for the selected product.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Source<'a> {
     pub product_id: &'a str,
     pub route: Route,

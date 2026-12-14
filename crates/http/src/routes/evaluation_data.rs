@@ -474,10 +474,21 @@ pub struct EvalSearchPanel {
     pub current: Option<EvalSearchCurrent>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalMetrikaLanding {
+    pub key: String,
+    pub name: String,
+    pub url: String,
+    pub fact: Option<guru_domain::metrika_landing::MetrikaLandingFact>,
+    pub issue: Option<guru_domain::metrika_landing::MetrikaLandingAttempt>,
+}
+
 /// Everything Gate 4 shows from imported data for the company or one product.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvaluationDataView {
     pub history: Vec<EvalHistoryItem>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub metrika_landings: Vec<EvalMetrikaLanding>,
     pub tools: Vec<EvalToolData>,
     pub registry: Vec<EvalRegistryRow>,
     pub setup: EvalSetup,
@@ -1629,6 +1640,7 @@ fn data_view(
         .collect();
 
     EvaluationDataView {
+        metrika_landings: Vec::new(),
         history,
         tools,
         registry: s.registry(),
@@ -1767,6 +1779,105 @@ fn observation_view(
     }
 }
 
+async fn metrika_landings(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &EvaluationData,
+) -> ApiResult<Vec<EvalMetrikaLanding>> {
+    use guru_domain::metrika_landing::{MetrikaLandingAttempt, MetrikaLandingFact, page_identity};
+    let fields = super::traffic_readiness::metrika_fields(&state.pool, user, project).await?;
+    let source =
+        super::yandex::reload_view(state, user, project, guru_domain::yandex::Source::Metrika)
+            .await?;
+    let Some(resource) = source.resource else {
+        return Ok(Vec::new());
+    };
+    let counter = resource.id;
+    let (pages, goal) = if let Some(product_id) = product {
+        use guru_domain::platform::Platform;
+        let platform = guru_db::marketing::get(&state.pool, user.id, project)
+            .await?
+            .and_then(|row| serde_json::from_value::<Platform>(row.platform).ok())
+            .unwrap_or_default();
+        let Some(raw) = platform.products.get(&product_id) else {
+            return Ok(Vec::new());
+        };
+        let Some(product) = guru_db::catalog::list_products(&state.pool, user.id, project)
+            .await?
+            .into_iter()
+            .find(|row| row.id == product_id)
+        else {
+            return Ok(Vec::new());
+        };
+        let goal = crate::jobs::metrika_landing::product_goal(
+            state, user, project, product_id, raw, &counter, &fields,
+        )
+        .await?;
+        (
+            vec![super::company_rsya::CompanyRsyaPage {
+                key: format!("product:{product_id}"),
+                name: product.name,
+                url: raw.clone(),
+            }],
+            goal,
+        )
+    } else {
+        let pages = super::company_rsya::company_pages(state, user.id, project).await?;
+        (
+            pages,
+            guru_domain::metrika_company::confirmed_goal(&fields, Some(&counter))
+                .map(str::to_owned),
+        )
+    };
+    Ok(pages
+        .into_iter()
+        .filter_map(|page| {
+            let url = page_identity(&page.url)?;
+            let imports = data.imports.iter().filter(|row| {
+                row.source == "api"
+                    && row.tool.as_deref() == Some("yandex_metrika")
+                    && row.product_id == product
+            });
+            let mut fact = imports
+                .clone()
+                .filter(|row| matches!(row.status.as_str(), "imported" | "updated"))
+                .filter_map(|row| row.meta.0.pointer("/evidence/metrika_landing").cloned())
+                .filter_map(|value| serde_json::from_value::<MetrikaLandingFact>(value).ok())
+                .filter(|fact| {
+                    fact.page_key == page.key && fact.url == url && fact.counter_id == counter
+                })
+                .max_by_key(|fact| (fact.end, fact.checked_at));
+            if let Some(fact) = &mut fact
+                && fact.goal_id != goal
+            {
+                fact.goal_id = None;
+                fact.target_visits = None;
+            }
+            let issue = imports
+                .filter_map(|row| row.error.as_ref()?.0.get("metrika_landing").cloned())
+                .filter_map(|value| serde_json::from_value::<MetrikaLandingAttempt>(value).ok())
+                .filter(|issue| {
+                    issue.page_key == page.key
+                        && issue.url == url
+                        && issue.counter_id == counter
+                        && fact
+                            .as_ref()
+                            .is_none_or(|fact| issue.checked_at > fact.checked_at)
+                })
+                .max_by_key(|issue| issue.checked_at);
+            Some(EvalMetrikaLanding {
+                key: page.key,
+                name: page.name,
+                url,
+                fact,
+                issue,
+            })
+        })
+        .collect())
+}
+
 /// Gate 4 imported data of the company or of one product.
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/data", tag = "evaluation",
     params(("id" = Uuid, Path), EvaluationScopeQuery),
@@ -1784,6 +1895,9 @@ pub async fn get_evaluation_data(
     if evaluation_tools::visible(Tool::YandexRsya, &disabled) {
         view.iteration_comparisons =
             evaluation_change_comparison::load(&state, &user, id, q.product_id, &data).await?;
+    }
+    if evaluation_tools::visible(Tool::YandexMetrika, &disabled) {
+        view.metrika_landings = metrika_landings(&state, &user, id, q.product_id, &data).await?;
     }
     Ok(Json(view))
 }
