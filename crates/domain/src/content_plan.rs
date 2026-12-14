@@ -497,6 +497,8 @@ pub enum Platform {
     Youtube,
     /// «Блог / Tilda Потоки» (always listed for the blog row).
     TildaBlog,
+    VkAds,
+    YandexRsya,
 }
 
 impl Platform {
@@ -511,13 +513,15 @@ impl Platform {
             Platform::Tiktok => "tiktok",
             Platform::Max => "max",
             Platform::Dzen => "dzen",
+            Platform::VkAds => "vk_ads",
+            Platform::YandexRsya => "yandex_rsya",
             Platform::TildaBlog => return None,
         })
     }
 }
 
 /// The platforms of a format (the format × platform matrix) that Gate 0 did not switch off; the blog row adds
-/// «Блог / Tilda Потоки». Activities have a fixed platform label instead.
+/// «Блог / Tilda Потоки». Paid reach uses the enabled ad placements.
 pub fn platforms(row: Row, disabled: &BTreeSet<String>) -> Vec<Platform> {
     use Platform::*;
     let all: &[Platform] = match row {
@@ -527,6 +531,7 @@ pub fn platforms(row: Row, disabled: &BTreeSet<String>) -> Vec<Platform> {
         Row::Article => &[Dzen, Telegram, Vk, Max],
         Row::Stories => &[Vk, Telegram, Instagram],
         Row::LongVideo => &[VkVideo, Rutube, Youtube],
+        Row::PaidReach => &[VkAds, YandexRsya],
         _ => &[],
     };
     let mut out: Vec<Platform> = all
@@ -556,7 +561,11 @@ pub fn excluded(row: Row, scope: PlanScope, disabled: &BTreeSet<String>) -> bool
     if disabled.contains(&tool_key(row.visibility_key())) {
         return true;
     }
-    row == Row::PaidSearch && topics(row, disabled).is_empty()
+    match row {
+        Row::PaidReach => platforms(row, disabled).is_empty(),
+        Row::PaidSearch => topics(row, disabled).is_empty(),
+        _ => false,
+    }
 }
 
 /// The saved «Состав базового плана» resolved: the «Выбор» format and the main ad.
@@ -1251,6 +1260,25 @@ mod tests {
                 ad: BaseAd::None
             }
         );
+    }
+
+    #[test]
+    fn paid_reach_platforms_follow_gate_zero_in_both_plans() {
+        for scope in [PlanScope::Company, PlanScope::Product] {
+            for (disabled, expected) in [
+                (none(), vec![Platform::VkAds, Platform::YandexRsya]),
+                (set(&["vk_ads"]), vec![Platform::YandexRsya]),
+                (set(&["yandex_rsya"]), vec![Platform::VkAds]),
+                (set(&["vk_ads", "yandex_rsya"]), vec![]),
+            ] {
+                assert_eq!(platforms(Row::PaidReach, &disabled), expected);
+                assert_eq!(
+                    excluded(Row::PaidReach, scope, &disabled),
+                    expected.is_empty()
+                );
+                assert!(platforms(Row::Case, &disabled).contains(&Platform::Vk));
+            }
+        }
     }
 
     #[test]

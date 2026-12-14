@@ -10981,7 +10981,7 @@ export interface components {
          * @description A platform of a content format («Площадки»).
          * @enum {string}
          */
-        PlanPlatform: "vk_clips" | "rutube_shorts" | "instagram_reels" | "tiktok" | "youtube_shorts" | "vk" | "telegram" | "max" | "instagram" | "dzen" | "vk_video" | "rutube" | "youtube" | "tilda_blog";
+        PlanPlatform: "vk_clips" | "rutube_shorts" | "instagram_reels" | "tiktok" | "youtube_shorts" | "vk" | "telegram" | "max" | "instagram" | "dzen" | "vk_video" | "rutube" | "youtube" | "tilda_blog" | "vk_ads" | "yandex_rsya";
         /**
          * @description «Приоритеты продвижения» (a view setting, not stored).
          * @enum {string}
@@ -11062,7 +11062,7 @@ export interface components {
             count: number;
             kind?: components["schemas"]["PlanActivityKind"] | null;
             note: components["schemas"]["PlanVolumeLine"];
-            /** @description Formats only: the platforms Gate 0 did not switch off. */
+            /** @description Format and paid reach platforms enabled in Gate 0. */
             platforms: components["schemas"]["PlanPlatform"][];
             row: components["schemas"]["PlanRow"];
             topics: components["schemas"]["PlanTopicView"][];

@@ -42785,7 +42785,9 @@
           "vk_video",
           "rutube",
           "youtube",
-          "tilda_blog"
+          "tilda_blog",
+          "vk_ads",
+          "yandex_rsya"
         ]
       },
       "PlanPriority": {
@@ -42971,7 +42973,7 @@
             "items": {
               "$ref": "#/components/schemas/PlanPlatform"
             },
-            "description": "Formats only: the platforms Gate 0 did not switch off."
+            "description": "Format and paid reach platforms enabled in Gate 0."
           },
           "row": {
             "$ref": "#/components/schemas/PlanRow"

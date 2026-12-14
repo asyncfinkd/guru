@@ -6055,8 +6055,7 @@
         },
         "paid_reach": {
           "task": "Дополнительный охват",
-          "label": "Охватная реклама",
-          "platforms": "VK Реклама / РСЯ"
+          "label": "Охватная реклама"
         },
         "paid_search": {
           "task": "Привлечение клиентов, продажи",
@@ -6152,7 +6151,9 @@
         "vk_video": "VK Видео",
         "rutube": "RUTUBE",
         "youtube": "YouTube",
-        "tilda_blog": "Блог / Tilda Потоки"
+        "tilda_blog": "Блог / Tilda Потоки",
+        "vk_ads": "VK Реклама",
+        "yandex_rsya": "РСЯ"
       },
       "ideas": "Сформированные идеи",
       "ideasGroup": "Сформированные идеи · {{direction}}",
