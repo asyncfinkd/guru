@@ -17,6 +17,7 @@ pub mod direct_import;
 pub mod evaluation;
 pub mod evaluation_approved;
 pub mod evaluation_business;
+mod evaluation_change_comparison;
 pub mod evaluation_data;
 pub mod evaluation_import;
 pub mod evaluation_landings;

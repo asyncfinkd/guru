@@ -30715,6 +30715,105 @@
           }
         }
       },
+      "EvalChangeComparisonReason": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "no_campaign",
+          "no_metric",
+          "no_check_date",
+          "no_duration",
+          "check_too_early",
+          "incomplete_period",
+          "missing_evidence",
+          "incompatible_evidence",
+          "ambiguous_scope",
+          "missing_metric"
+        ]
+      },
+      "EvalChangeDelta": {
+        "type": "object",
+        "required": [
+          "before",
+          "after",
+          "absolute"
+        ],
+        "properties": {
+          "absolute": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "relative_percent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EvalChangeEvidence": {
+        "type": "object",
+        "required": [
+          "page_url",
+          "currency",
+          "goal",
+          "before_report",
+          "before_source",
+          "after_report",
+          "after_source",
+          "business_records"
+        ],
+        "properties": {
+          "after_report": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "after_source": {
+            "type": "string"
+          },
+          "before_report": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "before_source": {
+            "type": "string"
+          },
+          "business_records": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalChangeWindow": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "EvalCompareConclusion": {
         "type": "string",
         "description": "«Лучше / Хуже / Без изменений / Недостаточно данных».",
@@ -33006,6 +33105,95 @@
           }
         }
       },
+      "EvalIteratedComparison": {
+        "type": "object",
+        "required": [
+          "iteration_id",
+          "campaign",
+          "change_date",
+          "overlapping_changes"
+        ],
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalChangeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalChangeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "campaign": {
+            "type": "string"
+          },
+          "change_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "delta": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalChangeDelta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalChangeEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "iteration_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalIterationMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overlapping_changes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalChangeComparisonReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "EvalIterationInput": {
         "type": "object",
         "description": "A change as entered in «6. Журнал изменений».",
@@ -34763,6 +34951,7 @@
           "finance",
           "journal",
           "compare",
+          "iteration_comparisons",
           "decisions",
           "plans",
           "search"
@@ -34803,6 +34992,12 @@
           },
           "input": {
             "$ref": "#/components/schemas/EvalInput"
+          },
+          "iteration_comparisons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalIteratedComparison"
+            }
           },
           "journal": {
             "type": "array",

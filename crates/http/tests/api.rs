@@ -18105,6 +18105,10 @@ async fn evaluation_change_journal_iterations(pool: PgPool) {
     assert_eq!(journal[0]["after"], "25 ₽");
     assert_eq!(journal[0]["iteration"]["target_metric"], "cpa");
     assert_eq!(journal[0]["iteration"]["check_date"], "2026-11-29");
+    assert_eq!(
+        data.body["iteration_comparisons"][0]["reason"],
+        "no_campaign"
+    );
 
     let mut edited = body("20 ₽", json!("2026-11-29"));
     edited["status"] = json!("worked");
@@ -18125,6 +18129,122 @@ async fn evaluation_change_journal_iterations(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     let data = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
     assert_eq!(data.body["journal"], json!([]));
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_change_compares_the_verified_page_around_the_recorded_date(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "change-comparison@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let root = format!("/api/projects/{project}");
+    let eval = format!("{root}/evaluation");
+    let page = "https://shop.example/collections";
+    let config = call(
+        &app,
+        "PUT",
+        &format!("{root}/marketing-system"),
+        c,
+        Some(json!({"platform":{"fixed":{"catalog":page}},"infra":[],"channels":[]})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(config.status, StatusCode::OK, "{:?}", config.body);
+    let period = call(
+        &app,
+        "PUT",
+        &format!("{root}/passport-metrics/period"),
+        c,
+        Some(json!({"scope":"","key":"duration","value":"7"})),
+        None,
+    )
+    .await;
+    assert_eq!(period.status, StatusCode::OK, "{:?}", period.body);
+
+    let import = |range: &'static str, spend: &'static str, goal: &'static str| {
+        let app = &app;
+        let cookie = &cookie;
+        let eval = &eval;
+        async move {
+            let mut sheets = eval_direct_search(spend);
+            let rows = sheets[0]["rows"].as_array_mut().unwrap();
+            rows[0][0] = json!("Отчёт: API Директа · РСЯ · Эффективность");
+            rows[2][0] = json!(format!("Период: {range}"));
+            rows[5][0] = json!(format!("Цель: {goal}"));
+            rows[7][0] = json!("Фильтры отчёта: Тип площадки = РСЯ");
+            rows[9][4] = json!("РСЯ");
+            rows[10][2] = json!("551");
+            rows[10][4] = json!("РСЯ");
+            rows[10][8] = json!("300");
+            rows.pop();
+            let entry = json!({"tool":"yandex_rsya","product_id":null});
+            let preview = eval_post(
+                app,
+                cookie,
+                &format!("{eval}/imports/preview"),
+                json!({"file_name":"rsya.xlsx","sheets":sheets,"entry":entry}),
+            )
+            .await;
+            let mut meta = preview.body["report"]["meta"].clone();
+            assert!(meta.is_object(), "{:?}", preview.body);
+            meta["confirmed"] = json!(true);
+            let saved = eval_post(app, cookie, &format!("{eval}/imports"),
+                json!({"file_name":"rsya.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":"skip"})).await;
+            assert_eq!(
+                saved.body["outcome"]["kind"], "imported",
+                "{:?}",
+                saved.body
+            );
+            saved.body["import_id"].clone()
+        }
+    };
+    let before = import("01.11.2026 - 07.11.2026", "1200", "Lead goal 10").await;
+    let after = import("09.11.2026 - 15.11.2026", "900", "Lead goal 10").await;
+    import("16.11.2026 - 22.11.2026", "750", "Lead goal 10").await;
+    let data = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
+    let campaign = data.body["registry"][0]["id"].as_str().unwrap();
+    let landing = call(
+        &app,
+        "PUT",
+        &format!("{eval}/registry/{campaign}/landings?placement=yandex_rsya"),
+        c,
+        Some(
+            json!({"level":"group","entity_id":"551","page_key":"fixed:catalog",
+                    "checked_url":page,"same_destination":true}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(landing.status, StatusCode::OK, "{:?}", landing.body);
+
+    let change = call(&app, "POST", &format!("{eval}/iterations"), c, Some(json!({
+        "campaign_id":campaign,"change_date":"2026-11-08","level":"landing","after":"Исправили страницу",
+        "target_metric":"cpa","check_date":"2026-11-15","status":"applied","outcome":"Ручной итог"
+    })), None).await;
+    assert_eq!(change.status, StatusCode::CREATED, "{:?}", change.body);
+    let verified = call(&app, "GET", &format!("{eval}/data"), c, None, None).await;
+    let row = &verified.body["iteration_comparisons"][0];
+    assert_eq!(row["iteration_id"], change.body["id"]);
+    assert_eq!(row["evidence"]["before_report"], before, "{row:?}");
+    assert_eq!(row["evidence"]["after_report"], after, "{row:?}");
+    assert_eq!(
+        row["before"],
+        json!({"start":"2026-11-01","end":"2026-11-07"})
+    );
+    assert_eq!(
+        row["after"],
+        json!({"start":"2026-11-09","end":"2026-11-15"})
+    );
+    let delta = &row["delta"];
+    assert_eq!(delta["before"], "500");
+    assert_eq!(delta["after"], "400");
+    let percent: rust_decimal::Decimal =
+        delta["relative_percent"].as_str().unwrap().parse().unwrap();
+    assert_eq!(percent, rust_decimal::Decimal::from(-20));
+    assert_eq!(
+        verified.body["journal"][0]["iteration"]["outcome"],
+        "Ручной итог"
+    );
 }
 
 /// «Yandex Direct «Search» workspace» · «История загрузок → Открыть»: an older revision opens with its own rows.

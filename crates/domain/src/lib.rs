@@ -13,6 +13,7 @@ pub mod description;
 pub mod evaluation_api;
 pub mod evaluation_business;
 pub mod evaluation_card;
+pub mod evaluation_change_comparison;
 pub mod evaluation_import;
 pub mod evaluation_iteration;
 pub mod evaluation_ledger;
