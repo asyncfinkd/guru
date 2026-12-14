@@ -35,6 +35,8 @@ pub struct DirectSearchAd {
     pub texts: Option<Vec<String>>,
     pub callouts: Option<Vec<String>>,
     pub sitelinks: Option<Vec<DirectSearchSitelink>>,
+    #[serde(default)]
+    pub gallery: Option<crate::direct_gallery::DirectGalleryAd>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

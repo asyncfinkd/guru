@@ -31128,6 +31128,155 @@
           "unknown"
         ]
       },
+      "DirectGalleryAd": {
+        "type": "object",
+        "properties": {
+          "feed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectGalleryFeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feed_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "feed_processing": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter_configured": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "generate_catalogs": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "generate_offers": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "href_matches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "image": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "moderation_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "price_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DirectGalleryFact": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "metrics"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/DirectGalleryMetrics"
+          }
+        }
+      },
+      "DirectGalleryFeed": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DirectGalleryMetrics": {
+        "type": "object",
+        "required": [
+          "impressions",
+          "clicks",
+          "spend"
+        ],
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "spend": {
+            "type": "string"
+          }
+        }
+      },
+      "DirectGalleryTarget": {
+        "type": "string",
+        "enum": [
+          "product",
+          "catalog"
+        ]
+      },
       "DirectGoalResult": {
         "type": "object",
         "required": [
@@ -31371,6 +31520,12 @@
           "budget_comparison": {
             "$ref": "#/components/schemas/DirectBudgetComparison"
           },
+          "campaign_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "checked_at": {
             "type": [
               "string",
@@ -31393,6 +31548,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "search_placements": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectSearchPlacements"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "stale": {
             "type": "boolean"
@@ -31449,6 +31614,16 @@
             "items": {
               "$ref": "#/components/schemas/DirectLaunchCampaign"
             }
+          },
+          "gallery_target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectGalleryTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/DirectLaunchStatus"
@@ -31641,6 +31816,16 @@
               "type": "string"
             }
           },
+          "gallery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectGalleryAd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -31780,6 +31965,16 @@
               }
             ]
           },
+          "gallery_target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectGalleryTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "group_id": {
             "type": "string"
           },
@@ -31813,6 +32008,23 @@
           "text": {
             "type": "string",
             "description": "Preserve Direct's operators and character case."
+          }
+        }
+      },
+      "DirectSearchPlacements": {
+        "type": "object",
+        "properties": {
+          "product_gallery": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "search_results": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -33085,6 +33297,13 @@
                 "type": "null"
               }
             ]
+          },
+          "direct_gallery": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectGalleryFact"
+            },
+            "description": "Search Product Gallery is a placement breakdown of the canonical campaign report."
           },
           "direct_goals": {
             "type": "array",
@@ -35495,6 +35714,16 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "direct_gallery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectGalleryMetrics"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "dynamics": {

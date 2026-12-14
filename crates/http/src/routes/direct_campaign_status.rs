@@ -8,6 +8,7 @@ use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use guru_db::evaluation_landings::{self as landings, Confirmation};
 use guru_db::product_paid_plan::{self as plans, ComparisonVersion, Placement};
+use guru_domain::direct_gallery::DirectGalleryTarget;
 use guru_domain::direct_strategy::{
     DirectApprovedLimit, DirectBudgetComparison, DirectStrategySettings, compare_limit,
 };
@@ -95,6 +96,8 @@ pub struct DirectLaunchCampaign {
     pub stale: bool,
     pub impressions: Option<DirectImpressionPeriod>,
     pub strategy: Option<DirectStrategySettings>,
+    pub search_placements: Option<guru_domain::direct_gallery::DirectSearchPlacements>,
+    pub campaign_type: Option<String>,
     pub strategy_currency: Option<String>,
     pub budget_comparison: DirectBudgetComparison,
 }
@@ -115,16 +118,19 @@ pub struct DirectLaunchView {
     pub status: DirectLaunchStatus,
     pub campaigns: Vec<DirectLaunchCampaign>,
     pub approved: Option<DirectApprovedBudgetView>,
+    pub gallery_target: Option<DirectGalleryTarget>,
 }
 
 fn empty(
     status: DirectLaunchStatus,
     approved: Option<DirectApprovedBudgetView>,
+    gallery_target: Option<DirectGalleryTarget>,
 ) -> DirectLaunchView {
     DirectLaunchView {
         status,
         campaigns: Vec::new(),
         approved,
+        gallery_target,
     }
 }
 
@@ -174,6 +180,30 @@ async fn approved_version(
         }))
 }
 
+/// Catalog identity comes from the site structure and goods identity from the saved product type.
+pub(super) async fn gallery_target(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    page: &EvalLandingPage,
+) -> ApiResult<Option<DirectGalleryTarget>> {
+    use guru_domain::catalog::Continuum;
+    if let Some(id) = page.product_id {
+        let product = guru_db::catalog::list_products(&state.pool, user.id, project)
+            .await?
+            .into_iter()
+            .find(|row| row.id == id);
+        return Ok(product
+            .and_then(|row| row.continuum.as_deref().and_then(Continuum::from_key))
+            .filter(|kind| guru_domain::site_product_page::has_product_card(Some(*kind)))
+            .map(|_| DirectGalleryTarget::Product));
+    }
+    Ok(
+        (page.key == "fixed:catalog" || page.key.starts_with("category:"))
+            .then_some(DirectGalleryTarget::Catalog),
+    )
+}
+
 async fn view(
     state: &AppState,
     user: &CurrentUser,
@@ -183,7 +213,7 @@ async fn view(
     company_group: Option<Uuid>,
 ) -> ApiResult<DirectLaunchView> {
     let Some(page) = page else {
-        return Ok(empty(DirectLaunchStatus::PageMissing, None));
+        return Ok(empty(DirectLaunchStatus::PageMissing, None, None));
     };
     let (plan_placement, tool, coverage) = match placement {
         CompanyLaunchPlacement::Search => (
@@ -208,6 +238,11 @@ async fn view(
         super::marketing::disabled_for_project(state, user, project),
         approved_version(state, user, project, &page, plan_placement, company_group),
     )?;
+    let gallery_target = if tool == Tool::YandexSearch {
+        gallery_target(state, user, project, &page).await?
+    } else {
+        None
+    };
     let approved = version.as_ref().map(|version| DirectApprovedBudgetView {
         version: version.id,
         approved_at: version.approved_at,
@@ -221,7 +256,11 @@ async fn view(
         strategy: version.strategy,
     });
     if !guru_domain::evaluation_tools::visible(tool, &disabled) {
-        return Ok(empty(DirectLaunchStatus::NoCampaign, approved));
+        return Ok(empty(
+            DirectLaunchStatus::NoCampaign,
+            approved,
+            gallery_target,
+        ));
     }
     let registry = Scoped::active(&data, None, &disabled).registry();
     let today = crate::routes::forecasting::today();
@@ -262,21 +301,33 @@ async fn view(
         })
         .collect();
     if candidates.is_empty() {
-        return Ok(empty(DirectLaunchStatus::NoCampaign, approved));
+        return Ok(empty(
+            DirectLaunchStatus::NoCampaign,
+            approved,
+            gallery_target,
+        ));
     }
 
     let source = yandex::reload_view(state, user, project, Source::Direct).await?;
     let account =
         guru_db::oauth_accounts::get(&state.pool, user.id, project, Source::Direct.key()).await?;
     let (Some(resource), Some(account)) = (source.resource, account) else {
-        return Ok(empty(DirectLaunchStatus::AccountUnavailable, approved));
+        return Ok(empty(
+            DirectLaunchStatus::AccountUnavailable,
+            approved,
+            gallery_target,
+        ));
     };
     if account.resource_id.as_deref() != Some(resource.id.as_str())
         || account.resource_target.as_deref() != Some(resource.site.as_str())
         || account.resource_client_login.as_deref().unwrap_or_default() != resource.client_login
         || account.resource_campaigns != resource.campaigns
     {
-        return Ok(empty(DirectLaunchStatus::AccountUnavailable, approved));
+        return Ok(empty(
+            DirectLaunchStatus::AccountUnavailable,
+            approved,
+            gallery_target,
+        ));
     }
     let snapshot: Option<DirectCampaignSnapshot> = account
         .direct_campaign_status
@@ -338,12 +389,22 @@ async fn view(
             stale: last.is_some() && stale,
             impressions,
             strategy,
+            search_placements: settings
+                .filter(|_| tool == Tool::YandexSearch)
+                .and_then(|row| row.search_placements.clone()),
+            campaign_type: settings
+                .filter(|row| !row.kind.is_empty())
+                .map(|row| row.kind.clone()),
             strategy_currency: currency,
             budget_comparison: compare_limit(None, None, None, false),
         });
     }
     if campaigns.is_empty() {
-        return Ok(empty(DirectLaunchStatus::AccountUnavailable, approved));
+        return Ok(empty(
+            DirectLaunchStatus::AccountUnavailable,
+            approved,
+            gallery_target,
+        ));
     }
     let single = campaigns.len() == 1;
     for campaign in &mut campaigns {
@@ -379,6 +440,7 @@ async fn view(
         status: DirectLaunchStatus::Available,
         campaigns,
         approved,
+        gallery_target,
     })
 }
 

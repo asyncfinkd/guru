@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use guru_domain::direct_gallery::{DirectGalleryAd, DirectGalleryFeed};
 use guru_domain::direct_search_group::{
     DirectSearchAd, DirectSearchGroupSnapshot, DirectSearchKeyword, DirectSearchSitelink,
 };
@@ -84,10 +85,68 @@ fn variants(details: &Value, responsive: bool, key: &str, field: &str) -> Option
 }
 
 fn ad_details(row: &Value) -> &Value {
-    ["ResponsiveAd", "TextAd", "DynamicTextAd", "ShoppingAd"]
-        .into_iter()
-        .find_map(|key| row.get(key).filter(|value| value.is_object()))
-        .unwrap_or(&Value::Null)
+    [
+        "ResponsiveAd",
+        "TextAd",
+        "DynamicTextAd",
+        "ShoppingAd",
+        "ListingAd",
+    ]
+    .into_iter()
+    .find_map(|key| row.get(key).filter(|value| value.is_object()))
+    .unwrap_or(&Value::Null)
+}
+
+fn gallery_ad(
+    row: &Value,
+    details: &Value,
+    feeds: &BTreeMap<String, DirectGalleryFeed>,
+) -> Option<DirectGalleryAd> {
+    row["Type"]
+        .as_str()
+        .or_else(|| row["ResponsiveAd"].is_object().then_some("RESPONSIVE_AD"))?;
+    let image = details.get("AdImages").and_then(|images| match images {
+        Value::Null => Some(false),
+        value => value["Items"].as_array().map(|items| {
+            items.iter().any(|image| {
+                image["ImageHash"]
+                    .as_str()
+                    .is_some_and(|hash| !hash.is_empty())
+                    && image["Status"] != "REJECTED"
+            })
+        }),
+    });
+    let price = details.get("PriceExtension").and_then(|price| match price {
+        Value::Null => Some(false),
+        value => value["Price"].as_i64().map(|amount| amount > 0),
+    });
+    let qualifiers = details["PriceExtension"]["PriceQualifier"].as_str();
+    let scopes = details["GenerationScopes"].as_array();
+    let feed_id = id_of(&details["FeedId"]);
+    let feed = feed_id.as_ref().and_then(|id| feeds.get(id)).cloned();
+    let has_filter = |name| match details.get(name)? {
+        Value::Null => Some(false),
+        filter => filter["Items"].as_array().map(|items| !items.is_empty()),
+    };
+    Some(DirectGalleryAd {
+        href: text(details, "Href").filter(|url| !url.is_empty()),
+        href_matches: None,
+        image,
+        price,
+        price_note: qualifiers.filter(|kind| *kind != "NONE").map(str::to_owned),
+        moderation_note: text(row, "StatusClarification").filter(|note| !note.is_empty()),
+        feed_id,
+        feed_processing: text(details, "FeedProcessingStatus"),
+        generate_offers: scopes.map(|list| list.iter().any(|scope| scope == "OFFER")),
+        generate_catalogs: scopes
+            .map(|list| list.iter().any(|scope| scope == "LISTING"))
+            .or_else(|| row["ListingAd"].is_object().then_some(true)),
+        filter_configured: has_filter("FeedFilterConditions")
+            .zip(has_filter("ListingFeedFilterConditions"))
+            .map(|(offers, catalogs)| offers || catalogs)
+            .or_else(|| has_filter("FeedFilterConditions")),
+        feed,
+    })
 }
 
 fn extension_ids(ad: &Value) -> Option<Vec<String>> {
@@ -180,7 +239,15 @@ impl Yandex {
             .ok_or(YandexError::ApiSchema)?;
         let group_name = text(row, "Name");
         let group_negatives = negatives(row);
-        let ad_details = json!(["SitelinkSetId", "AdExtensions"]);
+        let shopping_fields = json!([
+            "SitelinkSetId",
+            "AdExtensions",
+            "FeedId",
+            "GenerationScopes",
+            "FeedFilterConditions",
+            "ListingFeedFilterConditions",
+            "FeedProcessingStatus"
+        ]);
         let (campaign_reply, keyword_reply, ad_reply) = tokio::join!(
             self.direct_call(token, "campaigns", json!({
                 "SelectionCriteria":{"Ids":ids(campaign)}, "FieldNames":["Id","NegativeKeywords"]
@@ -191,11 +258,12 @@ impl Yandex {
             }), login),
             self.direct_call(token, "ads", json!({
                 "SelectionCriteria":{"AdGroupIds":ids(group)},
-                "FieldNames":["Id","CampaignId","AdGroupId","Type","State","Status"],
+                "FieldNames":["Id","CampaignId","AdGroupId","Type","State","Status","StatusClarification"],
                 "TextAdFieldNames":["Title","Title2","Text","SitelinkSetId","AdExtensions"],
                 "DynamicTextAdFieldNames":["Text","SitelinkSetId","AdExtensions"],
-                "ResponsiveAdFieldNames":["Titles","Texts","SitelinkSetId","AdExtensions"],
-                "ShoppingAdFieldNames":ad_details
+                "ResponsiveAdFieldNames":["Titles","Texts","Href","SitelinkSetId","AdExtensions","AdImages","PriceExtension"],
+                "ShoppingAdFieldNames":shopping_fields,
+                "ListingAdFieldNames":["SitelinkSetId","AdExtensions","FeedId","FeedFilterConditions","FeedProcessingStatus"]
             }), login),
         );
         let campaign_negatives = campaign_reply.ok().and_then(|answer| {
@@ -281,7 +349,39 @@ impl Yandex {
                 .and_then(|answer| sitelink_info(&answer, &sitelink))
                 .unwrap_or_default()
             };
-        let (extensions, sitelinks) = tokio::join!(get_extensions, get_sitelinks);
+        let feed_ids = unique_ids(
+            rows.iter()
+                .filter_map(|row| id_of(&ad_details(row)["FeedId"])),
+        );
+        let get_feeds = async {
+            if feed_ids.is_empty() || feed_ids.len() > 30 {
+                return BTreeMap::new();
+            }
+            let Some(answer) = self.direct_call(
+                token,
+                "feeds",
+                json!({"SelectionCriteria":{"Ids":id_json(&feed_ids)}, "FieldNames":["Id","Status","UpdatedAt"]}),
+                login,
+            ).await.ok() else {
+                return BTreeMap::new();
+            };
+            items(&answer, "Feeds")
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|row| {
+                    let id = id_of(&row["Id"]).filter(|id| feed_ids.contains(id))?;
+                    Some((
+                        id.clone(),
+                        DirectGalleryFeed {
+                            id,
+                            status: text(row, "Status"),
+                            updated_at: text(row, "UpdatedAt"),
+                        },
+                    ))
+                })
+                .collect()
+        };
+        let (extensions, sitelinks, feeds) = tokio::join!(get_extensions, get_sitelinks, get_feeds);
         rows.iter()
             .filter_map(|row| {
                 let details = ad_details(row);
@@ -292,6 +392,7 @@ impl Yandex {
                     responsive,
                     state: text(row, "State"),
                     status: text(row, "Status"),
+                    gallery: gallery_ad(row, details, &feeds),
                     titles: variants(details, responsive, "Titles", "Title"),
                     texts: variants(details, responsive, "Texts", "Text"),
                     callouts: extension_ids(details)

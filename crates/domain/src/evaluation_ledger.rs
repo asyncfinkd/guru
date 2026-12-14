@@ -652,6 +652,12 @@ pub fn commit(
         .map(|page| &page.queries);
     let row_digest = if let Some(queries) = queries.filter(|queries| !queries.is_empty()) {
         digest(&(&rows, queries))
+    } else if !report.evidence.direct_gallery.is_empty() {
+        digest(&(
+            &rows,
+            &report.evidence.direct_goals,
+            &report.evidence.direct_gallery,
+        ))
     } else if report.evidence.direct_goals.is_empty() {
         digest(&rows)
     } else {
