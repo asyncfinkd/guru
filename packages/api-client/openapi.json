@@ -21337,6 +21337,190 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/company-direct-pages": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "get_company_page_traffic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyPageTrafficCheck"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "check_company_page_traffic",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyPageTrafficInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyPageTrafficCheck"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/traffic-readiness/company-direct-pages/tracking": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "get_company_page_tracking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page_key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDirectTracking"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/legal/check": {
       "post": {
         "tags": [
@@ -27696,6 +27880,171 @@
             "description": "Send it back in `If-Match`."
           }
         }
+      },
+      "CompanyPageEvidence": {
+        "type": "object",
+        "required": [
+          "source",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CompanyPageEvidenceSource"
+          }
+        }
+      },
+      "CompanyPageEvidenceSource": {
+        "type": "string",
+        "enum": [
+          "control_view",
+          "manual"
+        ]
+      },
+      "CompanyPageTrafficCheck": {
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "properties": {
+          "action_evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyPageEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counter_evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyPageEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counter_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetrikaPrimaryGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page": {
+            "$ref": "#/components/schemas/CompanyRsyaPage"
+          },
+          "url_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductUtmCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CompanyPageTrafficInput": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "page_url",
+          "check"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/CompanyPageTrafficInputCheck"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          }
+        }
+      },
+      "CompanyPageTrafficInputCheck": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "url"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "counter_id",
+              "confirmed",
+              "kind"
+            ],
+            "properties": {
+              "confirmed": {
+                "type": "boolean"
+              },
+              "counter_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "counter"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "counter_id",
+              "goal_id",
+              "confirmed",
+              "kind"
+            ],
+            "properties": {
+              "confirmed": {
+                "type": "boolean"
+              },
+              "counter_id": {
+                "type": "string"
+              },
+              "goal_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "action"
+                ]
+              }
+            }
+          }
+        ]
       },
       "CompanyPlanApproval": {
         "type": "object",

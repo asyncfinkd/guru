@@ -12,7 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { passportMetricsQuery } from '../passport/passport-metrics-model';
-import { trafficReadinessQuery } from './traffic-query';
+import {
+  companyPageTrafficQuery,
+  trafficReadinessQuery,
+} from './traffic-query';
 import { Pill } from './traffic-ui';
 
 const k = 'traffic.metrikaGoal';
@@ -58,6 +61,9 @@ export function MetrikaPrimaryGoal({
       ),
     onSuccess: (next) => {
       qc.setQueryData(trafficReadinessQuery(projectId).queryKey, next);
+      void qc.invalidateQueries({
+        queryKey: companyPageTrafficQuery(projectId).queryKey,
+      });
       void qc.invalidateQueries({
         queryKey: passportMetricsQuery(projectId).queryKey,
       });

@@ -11,14 +11,16 @@ export function ProductUtmControl({
   pending,
   disabled,
   onCheck,
+  company = false,
 }: {
   url: string;
   check?: Check | null;
   pending: boolean;
   disabled: boolean;
   onCheck: () => void;
+  company?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   if (!url) return null;
   const current = check?.product_url === url ? check : null;
   return (
@@ -31,50 +33,65 @@ export function ProductUtmControl({
       >
         {t(`${k}.${pending ? 'checking' : current ? 'retry' : 'check'}`)}
       </button>
-      {current && (
-        <div aria-live='polite' className='space-y-1'>
-          <p>
-            <strong>{t(`${k}.status.${current.result}`)}</strong>{' '}
-            <span className='text-ink-muted'>
-              {t('traffic.productYandex.checked', {
-                date: new Date(current.checked_at).toLocaleString(
-                  i18n.language,
-                ),
-              })}
-            </span>
-          </p>
-          <dl className='grid gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr]'>
-            <dt className='text-ink-muted'>{t(`${k}.finalUrl`)}</dt>
-            <dd className='wrap-anywhere'>
-              {current.final_url || t(`${k}.unavailable`)}
-            </dd>
-            <dt className='text-ink-muted'>HTTP</dt>
-            <dd>{current.http_status ?? t(`${k}.unavailable`)}</dd>
-            <dt className='text-ink-muted'>UTM</dt>
-            <dd>
-              {t(
-                `${k}.tags.${current.utm_preserved == null ? 'unknown' : current.utm_preserved ? 'kept' : 'changed'}`,
-              )}
-            </dd>
-          </dl>
-          {(current.issues.length > 0 || current.error) && (
-            <ul className='list-disc pl-5'>
-              {current.issues.map((issue) => (
-                <li key={issue}>{t(`${k}.issue.${issue}`)}</li>
-              ))}
-              {current.error && (
-                <li>
-                  {t(`${k}.error.${current.error}`, {
-                    defaultValue: t(
-                      `traffic.webmaster.issue.${current.error}`,
-                      { defaultValue: t(`${k}.unknownError`) },
-                    ),
-                  })}
-                </li>
-              )}
-            </ul>
+      {current && <UtmEvidence check={current} company={company} />}
+    </div>
+  );
+}
+
+export function UtmEvidence({
+  check,
+  company = false,
+}: {
+  check: Check;
+  company?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div aria-live='polite' className='space-y-1'>
+      <p>
+        <strong>{t(`${k}.status.${check.result}`)}</strong>{' '}
+        <span className='text-ink-muted'>
+          {t('traffic.productYandex.checked', {
+            date: new Date(check.checked_at).toLocaleString(i18n.language),
+          })}
+        </span>
+      </p>
+      <dl className='grid gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr]'>
+        <dt className='text-ink-muted'>{t(`${k}.finalUrl`)}</dt>
+        <dd className='wrap-anywhere'>
+          {check.final_url || t(`${k}.unavailable`)}
+        </dd>
+        <dt className='text-ink-muted'>HTTP</dt>
+        <dd>{check.http_status ?? t(`${k}.unavailable`)}</dd>
+        <dt className='text-ink-muted'>UTM</dt>
+        <dd>
+          {t(
+            `${k}.tags.${check.utm_preserved == null ? 'unknown' : check.utm_preserved ? 'kept' : 'changed'}`,
           )}
-        </div>
+        </dd>
+      </dl>
+      {(check.issues.length > 0 || check.error) && (
+        <ul className='list-disc pl-5'>
+          {check.issues.map((issue) => (
+            <li key={issue}>{t(`${k}.issue.${issue}`)}</li>
+          ))}
+          {check.error && (
+            <li>
+              {t(
+                company
+                  ? `traffic.companyPageTraffic.utmError.${check.error}`
+                  : `${k}.error.${check.error}`,
+                {
+                  defaultValue: t(`${k}.error.${check.error}`, {
+                    defaultValue: t(`traffic.webmaster.issue.${check.error}`, {
+                      defaultValue: t(`${k}.unknownError`),
+                    }),
+                  }),
+                },
+              )}
+            </li>
+          )}
+        </ul>
       )}
     </div>
   );

@@ -198,12 +198,37 @@ it("opens only the selected company's launch settings and keeps ad text when the
     versions: [],
     campaign_budgets: [],
   };
+  const pageChecks: Schemas['CompanyPageTrafficCheck'][] = [
+    {
+      page: {
+        key: 'fixed:contacts',
+        name: 'Контакты',
+        url: 'https://shop.example/contacts',
+      },
+      counter_id: '476',
+    },
+    {
+      page,
+      counter_id: '476',
+      url_check: {
+        product_url: page.url,
+        final_url: page.url,
+        http_status: 200,
+        result: 'passed',
+        utm_preserved: true,
+        issues: [],
+        checked_at: '2026-12-10T12:00:00Z',
+      },
+    },
+  ];
   get.mockImplementation(async (endpoint: string) => ({
     data: endpoint.endsWith('/direct-status')
       ? campaignStatus
       : endpoint.endsWith('/plan')
         ? plan
-        : data,
+        : endpoint.endsWith('/company-direct-pages')
+          ? pageChecks
+          : data,
     response: new Response(),
   }));
   const client = new QueryClient();
@@ -251,7 +276,13 @@ it("opens only the selected company's launch settings and keeps ad text when the
       params: { path: { id: 'project', placement: 'search', group: 'group' } },
     },
   );
-  expect(get).toHaveBeenCalledTimes(3);
+  expect(
+    await screen.findByText('Страница открывается, тестовые UTM сохранены.'),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('link', { name: 'Проверка страницы в Gate 2' }),
+  ).toHaveAttribute('href', '#g2-company-page-traffic/category%3Apage');
+  expect(get).toHaveBeenCalledTimes(4);
   expect(put).not.toHaveBeenCalled();
   const saved = { ...settings, utm_template: 'utm_source=manual' };
   const final_url =

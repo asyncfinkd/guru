@@ -41,6 +41,15 @@ pub fn router() -> Router<AppState> {
             get(get_traffic_readiness),
         )
         .route(
+            "/projects/{id}/traffic-readiness/company-direct-pages",
+            get(super::company_page_traffic::get_company_page_traffic)
+                .post(super::company_page_traffic::check_company_page_traffic),
+        )
+        .route(
+            "/projects/{id}/traffic-readiness/company-direct-pages/tracking",
+            get(super::company_page_traffic::get_company_page_tracking),
+        )
+        .route(
             "/projects/{id}/traffic-readiness/services/{service_id}/steps/{step_id}",
             put(set_service_step),
         )

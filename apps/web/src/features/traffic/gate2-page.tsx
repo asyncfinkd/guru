@@ -19,6 +19,10 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { LazyDetails } from '../starting-point/lazy-details';
+import {
+  COMPANY_PAGE_TRAFFIC_ANCHOR,
+  CompanyPageTraffic,
+} from './company-page-traffic';
 import { DomainBlock } from './domain-block';
 import {
   DirectPassportEvidence,
@@ -82,6 +86,10 @@ export function Gate2Page({
   useEffect(() => {
     if (hash === RSYA_GOAL_STEP_HASH && page.current)
       return revealRsyaGoalStep(page.current);
+    if (hash.startsWith(COMPANY_PAGE_TRAFFIC_ANCHOR + '/')) {
+      reveal({ id: COMPANY_PAGE_TRAFFIC_ANCHOR, parent: 'g2-group-yandex' });
+      return;
+    }
     if (/^(g2-|product-step-)[a-z0-9-]+$/.test(hash)) {
       const parent = /^g2-company-(webmaster|yandex)-?/.test(hash)
         ? 'g2-group-yandex'
@@ -300,6 +308,22 @@ function YandexGroup({
                   }
                 />
               ))}
+              {items.some(
+                (service) => service.id === 'company-yandex-direct',
+              ) && (
+                <LazyDetails
+                  id={COMPANY_PAGE_TRAFFIC_ANCHOR}
+                  className='rounded-lg border border-line'
+                  bodyClassName='border-t border-line px-3 py-3'
+                  summary={
+                    <summary className='cursor-pointer px-3 py-2 text-sm font-medium'>
+                      {t(`${k}.companyPageTraffic.title`)}
+                    </summary>
+                  }
+                >
+                  <CompanyPageTraffic projectId={projectId} />
+                </LazyDetails>
+              )}
             </section>
           )
         );

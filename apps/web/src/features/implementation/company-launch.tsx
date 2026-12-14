@@ -18,6 +18,7 @@ import { StatusPill } from '../starting-point/status-pill';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
 import { CompanyPaidPlan } from './company-paid-plan';
+import { CompanyLaunchPageTraffic } from '../traffic/company-page-traffic';
 import { DirectAdLinks } from './direct-ad-links';
 import { DirectLaunchStatus } from './direct-launch-status';
 import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
@@ -212,6 +213,13 @@ function LaunchSettings({
         scope={scope}
         context={`${query.data.page?.url ?? ''}:${query.data.version}`}
       />
+      {query.data.page && (
+        <CompanyLaunchPageTraffic
+          projectId={scope.projectId}
+          pageKey={query.data.page.key}
+          pageUrl={query.data.page.url}
+        />
+      )}
       <CompanyPaidPlan scope={scope} launch={query.data} />
     </>
   );

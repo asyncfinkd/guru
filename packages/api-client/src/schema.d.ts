@@ -4809,6 +4809,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/company-direct-pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_page_traffic"];
+        put?: never;
+        post: operations["check_company_page_traffic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/traffic-readiness/company-direct-pages/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_page_tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/legal/check": {
         parameters: {
             query?: never;
@@ -6611,6 +6643,41 @@ export interface components {
              * @description Send it back in `If-Match`.
              */
             version: number;
+        };
+        CompanyPageEvidence: {
+            /** Format: date-time */
+            checked_at: string;
+            source: components["schemas"]["CompanyPageEvidenceSource"];
+        };
+        /** @enum {string} */
+        CompanyPageEvidenceSource: "control_view" | "manual";
+        CompanyPageTrafficCheck: {
+            action_evidence?: components["schemas"]["CompanyPageEvidence"] | null;
+            counter_evidence?: components["schemas"]["CompanyPageEvidence"] | null;
+            counter_id?: string | null;
+            goal?: components["schemas"]["MetrikaPrimaryGoal"] | null;
+            page: components["schemas"]["CompanyRsyaPage"];
+            url_check?: components["schemas"]["ProductUtmCheck"] | null;
+        };
+        CompanyPageTrafficInput: {
+            check: components["schemas"]["CompanyPageTrafficInputCheck"];
+            page_key: string;
+            page_url: string;
+        };
+        CompanyPageTrafficInputCheck: {
+            /** @enum {string} */
+            kind: "url";
+        } | {
+            confirmed: boolean;
+            counter_id: string;
+            /** @enum {string} */
+            kind: "counter";
+        } | {
+            confirmed: boolean;
+            counter_id: string;
+            goal_id: string;
+            /** @enum {string} */
+            kind: "action";
         };
         CompanyPlanApproval: {
             budget?: string | null;
@@ -30030,6 +30097,139 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_page_traffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPageTrafficCheck"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_company_page_traffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyPageTrafficInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPageTrafficCheck"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_page_tracking: {
+        parameters: {
+            query: {
+                page_key: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDirectTracking"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

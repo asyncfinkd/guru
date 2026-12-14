@@ -1624,7 +1624,6 @@ pub async fn get_product_direct_tracking(
     Path((project_id, product_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductDirectTracking>> {
     use guru_domain::metrika_company::goal_id_valid;
-    use guru_domain::yandex::{ConnectionState, Source};
 
     require_product(&state, &user, project_id, product_id).await?;
     let context = load(&state, &user, project_id, product_id).await?;
@@ -1636,13 +1635,44 @@ pub async fn get_product_direct_tracking(
         page.as_deref(),
     )
     .await?;
-    let empty = |state, omissions: Vec<TrackingOmission>| {
-        Json(ProductDirectTracking {
-            state,
-            skipped: omissions.len(),
-            omissions,
-            campaigns: Vec::new(),
-        })
+    let expected_counter = context
+        .metrika
+        .counter_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| goal_id_valid(id));
+    let expected_goal = context.yandex.goal_id.as_deref().filter(|id| {
+        expected_counter.is_some()
+            && context.yandex.goal_counter.as_deref() == expected_counter
+            && goal_id_valid(id)
+    });
+    read_direct_tracking(
+        &state,
+        &user,
+        project_id,
+        linked,
+        expected_counter,
+        expected_goal,
+    )
+    .await
+    .map(Json)
+}
+
+pub(super) async fn read_direct_tracking(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    linked: Vec<(String, String)>,
+    expected_counter: Option<&str>,
+    expected_goal: Option<&str>,
+) -> ApiResult<ProductDirectTracking> {
+    use guru_domain::yandex::{ConnectionState, Source};
+
+    let empty = |state, omissions: Vec<TrackingOmission>| ProductDirectTracking {
+        state,
+        skipped: omissions.len(),
+        omissions,
+        campaigns: Vec::new(),
     };
     if linked.is_empty() {
         return Ok(empty(ProductDirectTrackingState::NoCampaign, Vec::new()));
@@ -1656,7 +1686,7 @@ pub async fn get_product_direct_tracking(
             })
             .collect()
     };
-    let source = super::yandex::reload_view(&state, &user, project_id, Source::Direct).await?;
+    let source = super::yandex::reload_view(state, user, project_id, Source::Direct).await?;
     let Some(resource) = source
         .resource
         .filter(|_| source.state == ConnectionState::Connected)
@@ -1691,7 +1721,7 @@ pub async fn get_product_direct_tracking(
             omissions,
         ));
     }
-    let acc = account(&state, &user, project_id, Source::Direct).await?;
+    let acc = account(state, user, project_id, Source::Direct).await?;
     if acc.resource_id.as_deref() != Some(resource.id.as_str())
         || acc.resource_target.as_deref() != Some(resource.site.as_str())
         || acc.resource_client_login.as_deref().unwrap_or_default() != resource.client_login
@@ -1705,22 +1735,11 @@ pub async fn get_product_direct_tracking(
     let client = acc.resource_client_login.as_deref();
     let yandex = &state.integrations.yandex;
     let _slot = Slot::take(project_id)?;
-    let settings = with_token(&state, &acc, |token| {
+    let settings = with_token(state, &acc, |token| {
         let ids = &ids;
         async move { yandex.direct_campaign_tracking(&token, ids, client).await }
     })
     .await?;
-    let expected_counter = context
-        .metrika
-        .counter_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| goal_id_valid(id));
-    let expected_goal = context.yandex.goal_id.as_deref().filter(|id| {
-        expected_counter.is_some()
-            && context.yandex.goal_counter.as_deref() == expected_counter
-            && goal_id_valid(id)
-    });
     let skipped = omissions.len();
     let campaigns = ids
         .into_iter()
@@ -1739,12 +1758,12 @@ pub async fn get_product_direct_tracking(
             }
         })
         .collect();
-    Ok(Json(ProductDirectTracking {
+    Ok(ProductDirectTracking {
         state: ProductDirectTrackingState::Checked,
         skipped,
         omissions,
         campaigns,
-    }))
+    })
 }
 
 /// Check the saved Gate 0 landing with test UTM tags.

@@ -10,47 +10,81 @@ const k = 'traffic.productYandex.directTracking';
 export function ProductDirectTracking({
   projectId,
   productId,
+  companyPageKey,
   contextKey,
   disabled,
+  readOnly = false,
 }: {
   projectId: string;
-  productId: string;
   contextKey: string;
   disabled: boolean;
-}) {
+  readOnly?: boolean;
+} & (
+  | { productId: string; companyPageKey?: never }
+  | { companyPageKey: string; productId?: never }
+)) {
   const { t } = useTranslation();
   const check = useQuery({
-    queryKey: ['project', projectId, 'direct-tracking', productId, contextKey],
+    queryKey: [
+      'project',
+      projectId,
+      'direct-tracking',
+      productId,
+      companyPageKey,
+      contextKey,
+    ],
     enabled: false,
-    gcTime: 0,
+    gcTime: companyPageKey ? undefined : 0,
     retry: false,
     queryFn: () =>
-      unwrap(
-        api.GET(
-          '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-tracking',
-          {
-            params: { path: { id: projectId, product_id: productId } },
-            cache: 'no-store',
-          },
-        ),
-      ),
+      companyPageKey !== undefined
+        ? unwrap(
+            api.GET(
+              '/api/projects/{id}/traffic-readiness/company-direct-pages/tracking',
+              {
+                params: {
+                  path: { id: projectId },
+                  query: { page_key: companyPageKey },
+                },
+                cache: 'no-store',
+              },
+            ),
+          )
+        : unwrap(
+            api.GET(
+              '/api/projects/{id}/products/{product_id}/traffic-readiness/yandex/direct-tracking',
+              {
+                params: { path: { id: projectId, product_id: productId } },
+                cache: 'no-store',
+              },
+            ),
+          ),
   });
   const result = check.isSuccess && !check.isFetching ? check.data : undefined;
+  if (readOnly && !result) return null;
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-line p-2 text-xs'>
-      <button
-        type='button'
-        className='self-start rounded-lg border border-line px-3 py-1.5 disabled:opacity-50'
-        disabled={disabled || check.isFetching}
-        onClick={() => void check.refetch()}
-      >
-        {t(`${k}.${check.isFetching ? 'checking' : 'check'}`)}
-      </button>
+      {!readOnly && (
+        <button
+          type='button'
+          className='self-start rounded-lg border border-line px-3 py-1.5 disabled:opacity-50'
+          disabled={disabled || check.isFetching}
+          onClick={() => void check.refetch()}
+        >
+          {t(`${k}.${check.isFetching ? 'checking' : 'check'}`)}
+        </button>
+      )}
       {check.isError && (
         <Alert>{errorMessage(check.error, t(`${k}.apiError`))}</Alert>
       )}
       {result && result.state !== 'checked' && (
-        <p role='status'>{t(`${k}.${result.state}`)}</p>
+        <p role='status'>
+          {t(
+            companyPageKey && result.state === 'no_campaign'
+              ? 'traffic.companyPageTraffic.noCampaign'
+              : `${k}.${result.state}`,
+          )}
+        </p>
       )}
       {result?.campaigns.map((campaign) => (
         <div key={campaign.campaign_id} className='flex flex-col gap-1'>

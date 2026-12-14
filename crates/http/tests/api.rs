@@ -19552,3 +19552,205 @@ async fn page_semantics_pick_from_product_demand(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn company_advertising_page_checks_follow_the_current_page_counter_and_goal(pool: PgPool) {
+    use guru_db::metrika_company;
+    use sqlx::types::Json;
+    use uuid::Uuid;
+
+    let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
+    let (cookie, project) = yandex_project(
+        &app,
+        "company-page-traffic@example.com",
+        "https://shop.example/",
+    )
+    .await;
+    let project_id = Uuid::parse_str(&project).unwrap();
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let checks = format!("{root}/traffic-readiness/company-direct-pages");
+    let platform = |catalog: &str, version: &str| {
+        let path = format!("{root}/marketing-system");
+        let body = json!({"platform":{"fixed":{"catalog":catalog,"contacts":"/contacts"}},
+            "infra":[],"channels":[]});
+        let version = version.to_owned();
+        let app = &app;
+        async move { call(app, "PUT", &path, c, Some(body), Some(&version)).await }
+    };
+    assert_eq!(platform("/kollekcii", "0").await.status, StatusCode::OK);
+    let mut metrika = metrika_company::Values {
+        counter_id: Some("123".into()),
+        primary_goal_id: Some("1001".into()),
+        primary_goal_name: Some("Запрос".into()),
+        primary_goal_counter: Some("123".into()),
+        primary_goal_state: Some("works".into()),
+        ..Default::default()
+    };
+    metrika_company::save(&pool, project_id, &metrika)
+        .await
+        .unwrap();
+    let grant = Uuid::new_v4();
+    sqlx::query(
+        "insert into oauth_accounts
+         (id, project_id, source, connected_by, client_id, account_id, scopes,
+          access_token, refresh_token, expires_at, resource_id, resource_target,
+          access, checked_at)
+         select $1, $2, 'metrika', id, 'test-client', '7', 'metrika:read',
+                ''::bytea, ''::bytea, now(), '123', 'https://shop.example/', 'available', now()
+         from users where email = 'company-page-traffic@example.com'",
+    )
+    .bind(grant)
+    .bind(project_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let test_id = Uuid::new_v4();
+    metrika_company::start_control_view(
+        &pool,
+        project_id,
+        test_id,
+        "https://shop.example/contacts",
+        "123",
+    )
+    .await
+    .unwrap();
+    metrika_company::finish_control_view_check(
+        &pool,
+        project_id,
+        test_id,
+        "confirmed",
+        Some(chrono::Utc::now().naive_utc()),
+    )
+    .await
+    .unwrap();
+    let read = || call(&app, "GET", &checks, c, None, None);
+    let page = |body: &Value, key| {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["page"]["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    let catalog = "https://shop.example/kollekcii";
+    let at = chrono::Utc::now();
+    guru_db::company_page_traffic::save(
+        &pool,
+        project_id,
+        &guru_db::company_page_traffic::Observation {
+            page_key: "fixed:catalog".into(),
+            kind: "url".into(),
+            page_url: catalog.into(),
+            checked_at: at,
+            counter_id: None,
+            goal_id: None,
+            confirmed: true,
+            url_result: Some(Json(json!({
+                "product_url":catalog, "final_url":catalog, "http_status":200,
+                "result":"failed", "utm_preserved":false, "issues":["utm_changed"],
+                "error":null, "checked_at":at
+            }))),
+        },
+    )
+    .await
+    .unwrap();
+    let save = |page_key: &str, url: &str, check| {
+        let body = json!({"page_key":page_key,"page_url":url,"check":check});
+        let (app, checks) = (&app, &checks);
+        async move { call(app, "POST", checks, c, Some(body), None).await }
+    };
+    let counter = json!({"kind":"counter","counter_id":"123","confirmed":true});
+    let action = json!({"kind":"action","counter_id":"123","goal_id":"1001","confirmed":true});
+    assert_eq!(
+        save("fixed:catalog", catalog, counter).await.status,
+        StatusCode::OK
+    );
+    let tested = save("fixed:catalog", catalog, action.clone()).await;
+    assert_eq!(tested.status, StatusCode::OK, "{:?}", tested.body);
+    let report = page(&tested.body, "fixed:catalog");
+    assert_eq!(report["url_check"]["issues"], json!(["utm_changed"]));
+    assert_eq!(report["counter_evidence"]["source"], "manual");
+    assert_eq!(report["action_evidence"]["source"], "manual");
+    let contacts = page(&tested.body, "fixed:contacts");
+    assert_eq!(contacts["url_check"], Value::Null);
+    assert_eq!(contacts["counter_evidence"]["source"], "control_view");
+    assert_eq!(contacts["action_evidence"], Value::Null);
+
+    let tracking = call(
+        &app,
+        "GET",
+        &format!("{checks}/tracking?page_key=fixed%3Acatalog"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(tracking.status, StatusCode::OK);
+    assert_eq!(tracking.body["state"], "no_campaign");
+    let campaign = Uuid::new_v4();
+    sqlx::query(
+        "insert into evaluation_campaigns (id, project_id, tool, family, account_id, external_id, name)
+         values ($1,$2,'yandex_search','yandex_direct','shop','777','Company catalog')",
+    ).bind(campaign).bind(project_id).execute(&pool).await.unwrap();
+    sqlx::query(
+        "insert into evaluation_campaign_landings
+             (id,campaign_id,placement,entity_kind,entity_id,page_key,page_url,confirmed_url)
+         values ($1,$2,'yandex_search','campaign','','fixed:catalog',$3,$3)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(campaign)
+    .bind(catalog)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tracking_page = |key| {
+        let path = format!("{checks}/tracking?page_key=fixed%3A{key}");
+        let app = &app;
+        async move { call(app, "GET", &path, c, None, None).await }
+    };
+    let catalog_tracking = tracking_page("catalog").await;
+    assert_eq!(catalog_tracking.body["state"], "account_unavailable");
+    assert_eq!(catalog_tracking.body["omissions"][0]["campaign_id"], "777");
+    assert_eq!(tracking_page("contacts").await.body["state"], "no_campaign");
+
+    metrika.primary_goal_id = Some("1002".into());
+    metrika_company::save(&pool, project_id, &metrika)
+        .await
+        .unwrap();
+    let new_goal = page(&read().await.body, "fixed:catalog");
+    assert_eq!(new_goal["action_evidence"], Value::Null);
+    assert_eq!(new_goal["counter_evidence"]["source"], "manual");
+    assert_eq!(new_goal["url_check"]["issues"], json!(["utm_changed"]));
+    assert_eq!(
+        save("fixed:catalog", catalog, action).await.status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(platform("/Kollekcii", "1").await.status, StatusCode::OK);
+    assert_eq!(tracking_page("catalog").await.body["state"], "no_campaign");
+    let changed = read().await.body;
+    assert_eq!(page(&changed, "fixed:catalog")["url_check"], Value::Null);
+    assert_eq!(
+        page(&changed, "fixed:catalog")["counter_evidence"],
+        Value::Null
+    );
+    assert_eq!(
+        page(&changed, "fixed:contacts")["counter_evidence"]["source"],
+        "control_view"
+    );
+
+    metrika.counter_id = Some("456".into());
+    metrika_company::save(&pool, project_id, &metrika)
+        .await
+        .unwrap();
+    assert_eq!(
+        page(&read().await.body, "fixed:contacts")["counter_evidence"],
+        Value::Null
+    );
+    assert_eq!(
+        save("fixed:catalog", catalog, json!({"kind":"url"}))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+}
