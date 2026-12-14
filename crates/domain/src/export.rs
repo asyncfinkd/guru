@@ -145,6 +145,7 @@ pub const TABLES: &[Table] = &[
     t("legal_page_checks", G2),
     t("webmaster_checks", G2),
     t("metrika_company", G2),
+    t("company_page_traffic_checks", G2),
     Table {
         omit: &["test_id"],
         ..t("company_metrika_control_views", G2)
