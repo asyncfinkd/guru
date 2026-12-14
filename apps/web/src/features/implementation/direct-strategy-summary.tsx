@@ -45,7 +45,11 @@ export function DirectStrategySummary({
         )}
         {query.data?.status === 'available'
           ? query.data.campaigns.map((campaign) => (
-              <LiveStrategy key={campaign.id} campaign={campaign} />
+              <LiveStrategy
+                key={campaign.id}
+                campaign={campaign}
+                refreshFailed={query.isRefetchError}
+              />
             ))
           : query.data && (
               <p className={note}>
@@ -98,8 +102,10 @@ function ApprovedBudget({
 
 function LiveStrategy({
   campaign,
+  refreshFailed,
 }: {
   campaign: Schemas['DirectLaunchCampaign'];
+  refreshFailed: boolean;
 }) {
   const { t } = useTranslation();
   const settings = campaign.strategy;
@@ -113,7 +119,7 @@ function LiveStrategy({
         {campaign.checked_at
           ? t(`${k}.checkedAt`, { date: fmtDateTime(campaign.checked_at) })
           : t(`${k}.unchecked`)}
-        {campaign.stale && ` · ${t(`${k}.stale`)}`}
+        {(campaign.stale || refreshFailed) && ` · ${t(`${k}.stale`)}`}
       </p>
       <p>
         {settings?.strategy
@@ -132,7 +138,11 @@ function LiveStrategy({
         currency={campaign.strategy_currency}
       />
       <BudgetComparison
-        result={campaign.budget_comparison}
+        result={
+          refreshFailed
+            ? { status: 'unknown', reason: 'stale' }
+            : campaign.budget_comparison
+        }
         currency={campaign.strategy_currency}
       />
     </article>

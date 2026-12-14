@@ -38,7 +38,6 @@ function Item({
   checked,
   disabled,
   onCheck,
-  children,
   after,
 }: {
   after?: ReactNode;
@@ -48,7 +47,6 @@ function Item({
   checked: boolean;
   disabled?: boolean;
   onCheck: (key: string, checked: boolean) => void;
-  children?: (line: string) => ReactNode;
 }) {
   const [title, ...rest] = lines;
   return (
@@ -65,9 +63,9 @@ function Item({
         <span className='font-medium'>
           {number} {title}
         </span>
-        {rest.map((line, i) => (
-          <span key={i} className='text-ink-muted'>
-            {children?.(line) ?? line}
+        {withListKeys(rest).map(({ item, key }) => (
+          <span key={key} className='text-ink-muted'>
+            {item}
           </span>
         ))}
         {after}
@@ -119,34 +117,6 @@ export function SearchLaunchStep({
   const groups = new Map<string, SearchGroupView>(
     s.jtbd.flatMap((j) => j.groups.map((g) => [g.id, g] as const)),
   );
-  const base = s.metrics.scenarios.find((x) => x.scenario === 'base');
-  const weekly = l.count.weekly_ready;
-  const weeklyValue =
-    base?.weekly == null ? t(`${kl}.noData`) : num(base.weekly, 1);
-  const strategyLine = (line: string) => {
-    if (line === '@weeklyBudget')
-      return t(`${kl}.weeklyBudget`, {
-        value:
-          l.weekly_budget == null ? t(`${kl}.noData`) : rub(l.weekly_budget, 2),
-      });
-    if (line === '@targetCpa')
-      return (
-        <span className='flex flex-col gap-1'>
-          {t(`${kl}.suggested`)}
-          <input
-            aria-label={t(`${kl}.suggested`)}
-            readOnly
-            className={input}
-            value={
-              l.target_cpa.target_cpa == null
-                ? t(`${kl}.targetCpaMissing`)
-                : rub(l.target_cpa.target_cpa, 2)
-            }
-          />
-        </span>
-      );
-    return line;
-  };
   const after: Record<number, ReactNode> = {
     1: (
       <span className='flex flex-col gap-1'>
@@ -161,22 +131,16 @@ export function SearchLaunchStep({
       />
     ),
     4: (
-      <>
-        <span className='rounded-lg bg-canvas px-2 py-1'>
-          {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
-          <small className='text-ink-muted'>
-            {base?.weekly == null
-              ? t(`${kl}.noData`)
-              : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
-                  value: weeklyValue,
-                })}
-          </small>
-        </span>
-        <DirectStrategySummary
-          scope={{ ...scope, placement: 'search' }}
-          pageUrl={l.landing_url}
-        />
-      </>
+      <DirectStrategySummary
+        scope={{ ...scope, placement: 'search' }}
+        pageUrl={l.landing_url}
+        recommended={
+          <SearchStrategyRecommendation
+            data={data}
+            lines={campaign[3]?.slice(1) ?? []}
+          />
+        }
+      />
     ),
     7: <UrlBlock data={data} mutations={mutations} />,
   };
@@ -217,13 +181,11 @@ export function SearchLaunchStep({
               key={key}
               number={i + 1}
               checkKey={`campaign:${i + 1}`}
-              lines={lines}
+              lines={i === 3 ? lines.slice(0, 1) : lines}
               checked={checks.has(`campaign:${i + 1}`)}
               onCheck={check}
               after={after[i + 1]}
-            >
-              {i === 3 ? strategyLine : undefined}
-            </Item>
+            />
           ))}
         </ol>
       </section>
@@ -258,6 +220,65 @@ export function SearchLaunchStep({
         ))}
       </section>
     </div>
+  );
+}
+
+function SearchStrategyRecommendation({
+  data,
+  lines,
+}: {
+  data: ProductPaidTools;
+  lines: string[];
+}) {
+  const { t } = useTranslation();
+  const s = data.search;
+  const l = s.launch;
+  const base = s.metrics.scenarios.find((x) => x.scenario === 'base');
+  const weekly = l.count.weekly_ready;
+  const weeklyValue =
+    base?.weekly == null ? t(`${kl}.noData`) : num(base.weekly, 1);
+  const strategyLine = (line: string) => {
+    if (line === '@weeklyBudget')
+      return t(`${kl}.weeklyBudget`, {
+        value:
+          l.weekly_budget == null ? t(`${kl}.noData`) : rub(l.weekly_budget, 2),
+      });
+    if (line === '@targetCpa')
+      return (
+        <span className='flex flex-col gap-1'>
+          {t(`${kl}.suggested`)}
+          <input
+            aria-label={t(`${kl}.suggested`)}
+            readOnly
+            className={input}
+            value={
+              l.target_cpa.target_cpa == null
+                ? t(`${kl}.targetCpaMissing`)
+                : rub(l.target_cpa.target_cpa, 2)
+            }
+          />
+        </span>
+      );
+    return line;
+  };
+  return (
+    <>
+      {withListKeys(lines).map(({ item, key }) => (
+        <div key={key} className='text-ink-muted'>
+          {strategyLine(item)}
+        </div>
+      ))}
+      <p className='rounded-lg bg-canvas px-2 py-1'>
+        {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
+        <small className='text-ink-muted'>
+          {base?.weekly == null
+            ? t(`${kl}.noData`)
+            : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
+                value: weeklyValue,
+              })}
+        </small>
+      </p>
+    </>
   );
 }
 
