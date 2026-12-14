@@ -597,6 +597,28 @@ impl Yandex {
         token: &str,
         r: &ReportRequest,
     ) -> YandexResult<ReportOutcome> {
+        self.direct_report_with_goal(token, r, None).await
+    }
+
+    pub async fn direct_report_with_goal(
+        &self,
+        token: &str,
+        r: &ReportRequest,
+        goal: Option<&str>,
+    ) -> YandexResult<ReportOutcome> {
+        let mut params = json!({
+            "SelectionCriteria": selection(r),
+            "FieldNames": r.fields,
+            "ReportName": r.name,
+            "ReportType": r.report_type,
+            "DateRangeType": "CUSTOM_DATE",
+            "Format": "TSV",
+            "IncludeVAT": guru_domain::evaluation_api::DIRECT_REPORT_INCLUDE_VAT
+        });
+        if let Some(goal) = goal {
+            params["Goals"] = json!([goal]);
+            params["AttributionModels"] = json!([guru_domain::direct_goal_report::ATTRIBUTION]);
+        }
         let mut req = self
             .http()
             .post(self.url(
@@ -612,15 +634,7 @@ impl Yandex {
             .header("returnMoneyInMicros", "false")
             .header("skipReportHeader", "true")
             .header("skipReportSummary", "true")
-            .json(&json!({"params": {
-                "SelectionCriteria": selection(r),
-                "FieldNames": r.fields,
-                "ReportName": r.name,
-                "ReportType": r.report_type,
-                "DateRangeType": "CUSTOM_DATE",
-                "Format": "TSV",
-                "IncludeVAT": guru_domain::evaluation_api::DIRECT_REPORT_INCLUDE_VAT
-            }}));
+            .json(&json!({"params": params}));
         if let Some(l) = r.client_login.as_deref() {
             req = req.header("Client-Login", l);
         }

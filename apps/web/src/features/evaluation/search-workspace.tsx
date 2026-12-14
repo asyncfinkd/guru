@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
 import { ConfirmedBusiness } from './confirmed-business';
+import { SearchDirectGoals } from './direct-goal-facts';
 import {
   commitImport,
   evaluationDataQuery,
@@ -141,6 +142,10 @@ export function SearchWorkspace({
           </select>
         </label>
       )}
+      <SearchDirectGoals
+        data={view.data}
+        campaign={campaignId === 'latest' ? '' : campaignId}
+      />
       {PANELS.map((panel) => (
         <Panel
           key={`${panel}:${campaignId}`}

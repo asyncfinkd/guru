@@ -25,6 +25,7 @@ fn obs(
         metrics.insert(Metric::Conversions, dec(c));
     }
     Observation {
+        snapshot_id: None,
         campaign_id: campaign.into(),
         tool: Tool::YandexRsya,
         period_start: d(start),

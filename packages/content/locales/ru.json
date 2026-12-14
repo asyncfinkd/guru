@@ -8811,6 +8811,16 @@
     }
   },
   "evaluation": {
+    "directGoal": {
+      "title": "Конверсии по выбранной цели",
+      "source": "Яндекс Директ · Счётчик {{counter}} · Цель № {{goal}} · Атрибуция {{model}}",
+      "noSelection": "Для кампании и выбранного объекта нет подтверждённой цели.",
+      "all": "Все цели",
+      "conversions": "Выбранная цель",
+      "cpa": "Цена конверсии по цели",
+      "historyTitle": "История выбранных целей",
+      "history": "{{date}} · {{start}} — {{end}} · Кампания № {{campaign}} · Цель № {{goal}} · {{model}} · Конверсии: {{conversions}}"
+    },
     "webmasterLanding": {
       "source": "Яндекс Вебмастер · Органическая выдача · Все устройства и регионы · {{id}}",
       "coverage": "{{start}} — {{end}} · Данные за {{covered}} из {{expected}} дней",

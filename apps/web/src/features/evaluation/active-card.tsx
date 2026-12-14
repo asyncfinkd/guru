@@ -22,6 +22,7 @@ import {
 import { ImportFlow } from './import-dialog';
 import { AiButton, CompareSection, FactCard, PlanSection } from './plan-fact';
 import { ApprovedComparisons } from './approved-comparison';
+import { DirectGoalHistory } from './direct-goal-facts';
 import { MetrikaLandingFacts } from './metrika-landing-facts';
 import { WebmasterLandingFacts } from './webmaster-landing-facts';
 
@@ -79,7 +80,9 @@ export function ActiveCard({
   const sources = data.gate3_sources.filter((s) => s.tool === tool);
   const state = view.data?.tools.find((x) => x.tool === tool);
   const importIds = new Set(state?.imports);
-  const mine = (view.data?.history ?? []).filter((h) => importIds.has(h.id));
+  const mine = (view.data?.history ?? []).filter(
+    (h) => importIds.has(h.id) || (h.tool === tool && h.direct_goals?.length),
+  );
   return (
     <>
       <Step>
@@ -135,6 +138,7 @@ export function ActiveCard({
                         start: fmtDate(h.period_start),
                         end: fmtDate(h.period_end),
                       })}
+                    <DirectGoalHistory item={h} />
                   </li>
                 ))}
               </ul>

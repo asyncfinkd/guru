@@ -229,6 +229,15 @@ configured, 429 rate limit (`details.retry_after`), 502 outage, 409 otherwise.
 
 ## Direct report import
 
+For project-bound campaigns with a confirmed Gate 2 Metrika goal in the
+campaign's registered scope, the same import can request a
+`CAMPAIGN_PERFORMANCE_REPORT` with `Goals`, `AttributionModels=["LC"]` and
+`AdNetworkType`. Direct returns `Conversions_<goal>_LC` in place of
+`Conversions`. GURU keeps the existing all-goal performance report and attaches
+the goal results by campaign and placement. The additional read contributes no
+cost, clicks or impressions to the ledger. Goal selection changes invalidate the
+import receipt for the same dates; older values remain in import history.
+
 The passport Direct card «Обновить» (connected and bound) starts the import of
 the Direct statistics into Gate 4 (domain/02-gates-3-5.md «API import»). Metrika
 and Webmaster «Обновить» = re-check, then the passport fetch (below).

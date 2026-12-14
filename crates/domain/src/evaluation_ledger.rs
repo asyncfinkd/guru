@@ -626,7 +626,11 @@ pub fn commit(
     } else {
         rows.sort_by_cached_key(|r| serde_json::to_string(r).unwrap_or_default());
     }
-    let row_digest = digest(&rows);
+    let row_digest = if report.evidence.direct_goals.is_empty() {
+        digest(&rows)
+    } else {
+        digest(&(&rows, &report.evidence.direct_goals))
+    };
     let direct_digest = digest(&report.direct);
     let done = |outcome| Plan {
         outcome,

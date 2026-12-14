@@ -30418,6 +30418,56 @@
           "unknown"
         ]
       },
+      "DirectGoalResult": {
+        "type": "object",
+        "required": [
+          "selection",
+          "attribution"
+        ],
+        "properties": {
+          "attribution": {
+            "type": "string"
+          },
+          "conversions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "selection": {
+            "$ref": "#/components/schemas/DirectGoalSelection"
+          }
+        }
+      },
+      "DirectGoalSelection": {
+        "type": "object",
+        "required": [
+          "campaign",
+          "registry_campaign",
+          "counter_id",
+          "goal_id"
+        ],
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "counter_id": {
+            "type": "string"
+          },
+          "goal_id": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registry_campaign": {
+            "type": "string"
+          }
+        }
+      },
       "DirectImportItem": {
         "type": "object",
         "description": "One report of a finished import.",
@@ -31516,6 +31566,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "direct_goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectGoalResult"
+            }
+          },
           "error": {
             "type": [
               "object",
@@ -31944,6 +32000,13 @@
                 "type": "null"
               }
             ]
+          },
+          "direct_goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectGoalResult"
+            },
+            "description": "Goal-specific results of this API import. The ordinary metrics remain all-goal totals."
           },
           "direct_requested_end": {
             "type": [
@@ -34323,6 +34386,12 @@
           "currency": {
             "type": "string"
           },
+          "direct_api": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "dynamics": {
             "oneOf": [
               {
@@ -34400,6 +34469,16 @@
               "$ref": "#/components/schemas/EvalPlanFactRow"
             },
             "description": "«Показатель / единица · План · Факт · Отклонение»."
+          },
+          "selected_goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalSelectedDirectGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "type": "string"
@@ -35060,6 +35139,23 @@
           "no_previous",
           "ambiguous"
         ]
+      },
+      "EvalSelectedDirectGoal": {
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "cpa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/DirectGoalResult"
+          }
+        }
       },
       "EvalSetup": {
         "type": "object",

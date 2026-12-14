@@ -489,6 +489,7 @@ pub fn verdict(r: &Record) -> Verdict {
 /// without one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
+    pub snapshot_id: Option<String>,
     pub campaign_id: String,
     pub tool: Tool,
     pub period_start: NaiveDate,
@@ -547,6 +548,7 @@ pub fn observations(
             chosen.push(s);
         }
         out.extend(chosen.into_iter().map(|s| Observation {
+            snapshot_id: Some(s.id.clone()),
             campaign_id: s.campaign_id.clone(),
             tool: s.tool,
             period_start: s.period_start,
@@ -592,6 +594,7 @@ pub fn observations(
             }
         }
         out.push(Observation {
+            snapshot_id: None,
             campaign_id: l.campaign_id.clone(),
             tool: l.tool,
             period_start: l.period_start,

@@ -18,11 +18,12 @@ use std::time::Duration;
 
 use chrono::Utc;
 use guru_db::oauth_accounts::Account;
+use guru_domain::direct_goal_report::{ATTRIBUTION, DirectGoalResult};
 use guru_domain::evaluation_api::{
     DirectApiReport, DirectApiSource, DirectImportWindow, attribute_registered, direct_reports,
     direct_tsv,
 };
-use guru_domain::evaluation_import::MetaScope;
+use guru_domain::evaluation_import::{MetaScope, ReportType};
 use guru_domain::evaluation_ledger::{self as ledger, Entry, Mode};
 use guru_domain::yandex::{self as domain, Source};
 use guru_integrations::yandex::direct::{ReportOutcome, ReportRequest};
@@ -156,6 +157,17 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         .as_deref()
         .or(acc.resource_owner.as_deref())
         .unwrap_or(&acc.login);
+    let selections = if acc.resource_campaigns.is_empty() {
+        super::direct_goal_report::Selections::new()
+    } else {
+        let data = guru_db::evaluation::load(&state.pool, user_id, project)
+            .await
+            .map_err(db)?;
+        super::direct_goal_report::selections(state, &user, project, &acc, &data.campaigns)
+            .await
+            .map_err(job_error)?
+    };
+    let goal_basis = super::direct_goal_report::basis(&selections);
     if cache_complete
         && let Some(mut receipt) = guru_db::evaluation::direct_import_receipt(
             &state.pool,
@@ -166,6 +178,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         )
         .await
         .map_err(db)?
+        && receipt.0["goal_basis"].as_str() == goal_basis.as_deref()
     {
         if receipt.0["note"].is_null() {
             receipt.0["note"] = json!("reused");
@@ -260,6 +273,34 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         rows(DirectApiReport::Perf)?,
         rows(DirectApiReport::Queries)?,
     );
+    let expected_goals = selections
+        .into_iter()
+        .filter(|((campaign, tool), _)| {
+            let network = if *tool == guru_domain::evaluation_tools::Tool::YandexSearch {
+                "SEARCH"
+            } else {
+                "AD_NETWORK"
+            };
+            perf.iter()
+                .any(|row| row.campaign_id == *campaign && row.network == network)
+        })
+        .collect();
+    let mut goal_reports =
+        super::direct_goal_report::read(state, &acc, project, user_id, &expected_goals, (from, to))
+            .await?;
+    if goal_reports.pending > 0 && Utc::now() - job.created_at <= PENDING_LIMIT {
+        return Ok(Outcome::Again {
+            after: Duration::from_secs(goal_reports.pending),
+            note: Some("report_pending".into()),
+        });
+    }
+    let complete_goals = !goal_reports.unavailable
+        && expected_goals.keys().all(|key| {
+            goal_reports
+                .results
+                .get(key)
+                .is_some_and(|result| result.conversions.is_some())
+        });
     let source = DirectApiSource {
         login: advertiser.login,
         currency: advertiser.currency,
@@ -291,6 +332,22 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         let Some(tool) = report.meta.tool else {
             return Err(JobError::retry("api_schema"));
         };
+        if report.report_type == ReportType::Perf {
+            report.evidence.direct_goals = expected_goals
+                .iter()
+                .filter(|((_, placement), _)| *placement == tool)
+                .map(|(key, selection)| {
+                    goal_reports
+                        .results
+                        .remove(key)
+                        .unwrap_or_else(|| DirectGoalResult {
+                            selection: selection.clone(),
+                            attribution: ATTRIBUTION.into(),
+                            conversions: None,
+                        })
+                })
+                .collect();
+        }
         let entry = Entry {
             tool,
             scope: MetaScope::Company,
@@ -327,6 +384,9 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         }));
     }
     let mut result = json!({ "from": from, "to": to, "imports": imports });
+    if let Some(basis) = goal_basis {
+        result["goal_basis"] = json!(basis);
+    }
     if client_login.is_some()
         && guru_db::evaluation::has_direct_account_overlap(
             &state.pool,
@@ -344,6 +404,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             result["note"] = Value::from("no_statistics");
         }
     } else if cache_complete
+        && complete_goals
         && result["imports"]
             .as_array()
             .is_some_and(|items| items.len() == active_ids.len())

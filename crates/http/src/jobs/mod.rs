@@ -2,6 +2,7 @@
 //! [`guru_jobs::Worker`] with [`handlers`] next to the HTTP server and [`schedule_maintenance`] at start.
 
 pub mod cleanup;
+pub(crate) mod direct_goal_report;
 pub mod direct_import;
 pub(crate) mod metrika_landing;
 pub mod passport_fetch;
