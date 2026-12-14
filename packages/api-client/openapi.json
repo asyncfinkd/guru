@@ -33121,6 +33121,12 @@
                 "type": "null"
               }
             ]
+          },
+          "webmaster_query_file": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterQueryFileRow"
+            }
           }
         }
       },
@@ -33853,6 +33859,20 @@
                 "type": "string",
                 "enum": [
                   "no_metrics"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "webmaster_query_file_incomplete"
                 ]
               }
             }
@@ -36523,7 +36543,9 @@
           "start",
           "end",
           "expected_days",
-          "days"
+          "days",
+          "query_exports",
+          "queries"
         ],
         "properties": {
           "checked_at": {
@@ -36562,6 +36584,28 @@
           "name": {
             "type": "string"
           },
+          "queries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterQueryResult"
+            }
+          },
+          "query_exports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalWebmasterQueryExport"
+            }
+          },
+          "query_period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportFactPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "region": {
             "type": "string"
           },
@@ -36580,6 +36624,24 @@
             ]
           },
           "url": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalWebmasterQueryExport": {
+        "type": "object",
+        "required": [
+          "region",
+          "queries"
+        ],
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterQueryResult"
+            }
+          },
+          "region": {
             "type": "string"
           }
         }
@@ -50604,6 +50666,25 @@
           "test"
         ]
       },
+      "QueryCoverage": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "partial",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "QueryLandingStatus": {
+        "type": "string",
+        "enum": [
+          "expected_page",
+          "other_page",
+          "several_pages",
+          "unassessed",
+          "insufficient"
+        ]
+      },
       "Question": {
         "type": "string",
         "enum": [
@@ -61137,6 +61218,9 @@
           "page_key": {
             "type": "string"
           },
+          "queries": {
+            "$ref": "#/components/schemas/WebmasterQueryEvidence"
+          },
           "region": {
             "type": "string"
           },
@@ -61415,6 +61499,299 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "WebmasterQueryChange": {
+        "type": "object",
+        "required": [
+          "impressions",
+          "clicks"
+        ],
+        "properties": {
+          "clicks": {
+            "type": "string"
+          },
+          "ctr_points": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impressions": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WebmasterQueryEvidence": {
+        "type": "object",
+        "required": [
+          "pairs",
+          "lookups"
+        ],
+        "properties": {
+          "discovery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueryCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookups": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QueryCoverage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "pairs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterQueryPair"
+            }
+          }
+        }
+      },
+      "WebmasterQueryFileRow": {
+        "type": "object",
+        "description": "A row of the provider's separate regional query export.",
+        "required": [
+          "host",
+          "region",
+          "phrase",
+          "url",
+          "day"
+        ],
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/WebmasterLandingDay"
+          },
+          "host": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "WebmasterQueryPair": {
+        "type": "object",
+        "required": [
+          "key",
+          "phrase",
+          "url",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WebmasterLandingDay"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "key": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "WebmasterQueryPeriod": {
+        "type": "object",
+        "required": [
+          "period",
+          "totals",
+          "covered_days",
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "covered_days": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/WebmasterLandingTotals"
+          }
+        }
+      },
+      "WebmasterQueryResult": {
+        "type": "object",
+        "required": [
+          "key",
+          "phrase",
+          "status",
+          "urls"
+        ],
+        "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueryCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QueryLandingStatus"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebmasterQueryTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterQueryUrlResult"
+            }
+          }
+        }
+      },
+      "WebmasterQueryTarget": {
+        "type": "object",
+        "description": "One option explicitly recorded in Gate 1's page semantics.",
+        "required": [
+          "key",
+          "semantic_key",
+          "phrase",
+          "semantic_page",
+          "not_relevant"
+        ],
+        "properties": {
+          "jtbd_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "jtbd_scope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "not_relevant": {
+            "type": "boolean"
+          },
+          "phrase": {
+            "type": "string"
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Relevance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "semantic_key": {
+            "type": "string"
+          },
+          "semantic_page": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "wordstat_frequency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WebmasterQueryUrlResult": {
+        "type": "object",
+        "required": [
+          "url",
+          "matches_page",
+          "current"
+        ],
+        "properties": {
+          "change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebmasterQueryChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "$ref": "#/components/schemas/WebmasterQueryPeriod"
+          },
+          "matches_page": {
+            "type": "boolean"
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebmasterQueryPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

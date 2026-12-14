@@ -67,8 +67,9 @@ export function Gate4Page({
     )
       return;
     const parent = reportFactHash(source.tool, source.productId);
+    const fragment = window.location.hash.slice(1);
     revealTarget({
-      selector: `#${CSS.escape(hash)}`,
+      selector: `#${CSS.escape(fragment || hash)}, #${CSS.escape(hash)}`,
       parent: `#${CSS.escape(parent)}`,
     });
   }, [hash, selectedProduct]);

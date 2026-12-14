@@ -885,3 +885,110 @@ pub async fn pick_page_semantic(
     }
     Ok(Json(build(&state, &user, id).await?))
 }
+
+/// Resolve the same page identities used by Gate 1 and the Webmaster page refresh.
+pub(crate) async fn webmaster_targets(
+    state: &AppState,
+    user: Uuid,
+    project: Uuid,
+) -> ApiResult<BTreeMap<String, Vec<guru_domain::webmaster_queries::WebmasterQueryTarget>>> {
+    use guru_domain::webmaster_queries::{WebmasterQueryTarget, query_key};
+
+    let loaded = Loaded::load_for_user(state, user, project).await?;
+    let audit = loaded.view();
+    let pool = &state.pool;
+    let (company, product, ratings) = tokio::try_join!(
+        guru_db::keywords::list(pool, user, project, None),
+        guru_db::keywords::list_products(pool, user, project),
+        guru_db::comparison::phrases(pool, user, project),
+    )?;
+    let mut result = BTreeMap::<String, Vec<_>>::new();
+    for page in audit.semantics {
+        let Some((key, owner)) = webmaster_page_key(&loaded, &page.page) else {
+            continue;
+        };
+        let product_ratings = match owner {
+            Some(id) => guru_db::product_demand::relevance(pool, user, project, id).await?,
+            None => Vec::new(),
+        };
+        for term in page.keywords {
+            let query = query_key(&term.value);
+            let source = if owner.is_some() { &product } else { &company };
+            let source_id = source
+                .iter()
+                .find(|row| {
+                    row.product_id == owner
+                        && row.status == "confirmed"
+                        && query_key(&row.value) == query
+                })
+                .map(|row| row.id);
+            let demand = loaded.demand_rows.iter().find(|row| {
+                Some(row.product_id) == owner
+                    && row.key == term.key
+                    && query_key(&row.phrase) == query
+            });
+            let relevance = if owner.is_some() {
+                product_ratings
+                    .iter()
+                    .find(|row| row.key == term.key)
+                    .and_then(|row| Relevance::parse(&row.rating))
+            } else {
+                ratings
+                    .iter()
+                    .find(|row| row.key == term.key)
+                    .and_then(|row| row.relevance.as_deref().and_then(Relevance::parse))
+            };
+            result
+                .entry(key.clone())
+                .or_default()
+                .push(WebmasterQueryTarget {
+                    key: query,
+                    semantic_key: term.key,
+                    phrase: term.value,
+                    source_id,
+                    semantic_page: page.page.clone(),
+                    wordstat_frequency: term.metrics.and_then(|m| m.vol),
+                    relevance,
+                    not_relevant: term.not_relevant,
+                    jtbd_id: demand.and_then(|row| row.additional_jtbd_id),
+                    jtbd_scope: demand.and_then(|row| row.target.clone()),
+                });
+        }
+    }
+    Ok(result)
+}
+
+fn webmaster_page_key(loaded: &Loaded, page: &str) -> Option<(String, Option<Uuid>)> {
+    let (key, owner) = match PageRef::parse(page)? {
+        PageRef::Product(id) | PageRef::Service(id) => (format!("product:{id}"), Some(id)),
+        PageRef::Category(id) => {
+            let category = loaded
+                .category_pages
+                .iter()
+                .find(|page| page.id == id)?
+                .category_id?;
+            (format!("category:{category}"), None)
+        }
+        PageRef::Landing(id) => {
+            let platform = loaded
+                .landing_pages
+                .iter()
+                .find(|page| page.id == id)?
+                .platform_page_id?;
+            (format!("custom:{platform}"), None)
+        }
+        PageRef::Card(card) => {
+            let key = match card {
+                AuditCard::CatalogHub => "catalog",
+                AuditCard::Home
+                | AuditCard::Blog
+                | AuditCard::Contacts
+                | AuditCard::About
+                | AuditCard::Delivery => card.key(),
+                _ => return None,
+            };
+            (format!("fixed:{key}"), None)
+        }
+    };
+    Some((key, owner))
+}

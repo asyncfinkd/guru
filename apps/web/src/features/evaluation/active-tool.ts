@@ -43,6 +43,14 @@ export function reportFactHash(
   return pageKey ? `${base}/${encodeURIComponent(pageKey)}` : base;
 }
 
+export function webmasterQueryHash(
+  productId: string | null | undefined,
+  pageKey: string,
+  query: string,
+) {
+  return `${reportFactHash('yandex_organic', productId, pageKey)}/${encodeURIComponent(query)}`;
+}
+
 export function reportFactView(hash: string): ActiveView | null {
   if (!hash.startsWith(reportFactPrefix)) return null;
   const [toolKey, product] = hash.slice(reportFactPrefix.length).split('/');

@@ -44,6 +44,11 @@ pub struct WebmasterLandingImport {
     pub month: NaiveDate,
     pub checked_at: DateTime<Utc>,
     pub days: BTreeMap<NaiveDate, WebmasterLandingDay>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::webmaster_queries::WebmasterQueryEvidence::is_empty"
+    )]
+    pub queries: crate::webmaster_queries::WebmasterQueryEvidence,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]

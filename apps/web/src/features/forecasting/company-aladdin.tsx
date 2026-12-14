@@ -11,6 +11,7 @@ import type {
   GoalMetric,
   PassportRange,
 } from '@guru/api-client';
+import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
@@ -18,6 +19,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { webmasterQueryHash } from '../evaluation/active-tool';
+import { evaluationDataQuery } from '../evaluation/import-api';
 import { StatusPill } from '../starting-point/status-pill';
 import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
@@ -341,11 +344,59 @@ export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
             ))}
           </p>
         )}
+        <OrganicLandingRecommendations scope={scope} />
         <div className='rounded-lg border border-line px-4 py-3'>
           <AfterBody scope={scope} data={data} />
         </div>
       </div>
     </>
+  );
+}
+
+function OrganicLandingRecommendations({ scope }: { scope: ForecastScope }) {
+  const { t } = useTranslation();
+  const productId = scope.product?.id;
+  const { data } = useQuery(
+    evaluationDataQuery(scope.projectId, productId ?? null),
+  );
+  const rows = (data?.webmaster_landings ?? []).flatMap((page) =>
+    page.queries
+      .filter(
+        (row) =>
+          !row.target?.not_relevant &&
+          (row.status === 'other_page' || row.status === 'several_pages'),
+      )
+      .map((row) => ({ page, row })),
+  );
+  if (!rows.length) return null;
+  const q = 'evaluation.webmasterLanding.queries';
+  return (
+    <ul className='flex flex-col gap-2'>
+      {rows.map(({ page, row }) => (
+        <li
+          key={JSON.stringify([page.key, row.key])}
+          className='rounded-lg border border-line p-3 text-sm'
+        >
+          <p>
+            {t(`${q}.recommendation`, {
+              phrase: row.phrase,
+              urls: row.urls
+                .filter((url) => url.current.totals.impressions > 0)
+                .map((url) => url.url)
+                .join(', '),
+            })}
+          </p>
+          <Link
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
+            hash={webmasterQueryHash(productId, page.key, row.key)}
+            className='font-medium text-brand underline underline-offset-2'
+          >
+            {t(`${q}.openFact`)}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

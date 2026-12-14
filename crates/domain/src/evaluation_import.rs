@@ -825,6 +825,8 @@ pub struct Evidence {
     pub metrika_landing: Option<crate::metrika_landing::MetrikaLandingFact>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webmaster_landing: Option<crate::webmaster_landing::WebmasterLandingImport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub webmaster_query_file: Vec<crate::webmaster_queries::WebmasterQueryFileRow>,
 }
 
 /// A problem of the file that blocks the import until fixed.
@@ -856,6 +858,8 @@ pub enum ParseError {
     /// «В файле нет показателей, включая подтверждённые нули.».
     #[error("no metrics")]
     NoMetrics,
+    #[error("incomplete Webmaster query export")]
+    WebmasterQueryFileIncomplete,
     /// «Не найдена строка заголовков на листе «Тексты».».
     #[error("no structure header")]
     StructureNoHeader,
@@ -890,6 +894,9 @@ pub struct Report {
 impl Report {
     /// The campaign / object ids of the rows, sorted, unique (legacy `g5EvalEntityIds`).
     pub fn entity_ids(&self) -> Vec<String> {
+        if self.evidence.webmaster_landing.is_some() && self.records.is_empty() {
+            return vec![self.meta.object_id.clone()];
+        }
         let set: BTreeSet<String> = self
             .records
             .iter()

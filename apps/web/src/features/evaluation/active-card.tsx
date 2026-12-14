@@ -164,6 +164,7 @@ export function ActiveCard({
         />
       </Step>
       <ToolFacts
+        projectId={projectId}
         tool={tool}
         observations={state?.observations}
         pages={view.data?.metrika_landings}
@@ -196,11 +197,13 @@ export function ActiveCard({
 }
 
 function ToolFacts({
+  projectId,
   tool,
   observations = [],
   pages,
   webmasterPages,
 }: {
+  projectId: string;
   tool: EvaluationTool;
   observations?: Schemas['EvalObservationView'][];
   pages?: Schemas['EvalMetrikaLanding'][];
@@ -213,7 +216,7 @@ function ToolFacts({
     <Step title={t(`${a}.facts.title`)}>
       {entryPages.length > 0 && <MetrikaLandingFacts pages={entryPages} />}
       {organicPages.length > 0 && (
-        <WebmasterLandingFacts pages={organicPages} />
+        <WebmasterLandingFacts projectId={projectId} pages={organicPages} />
       )}
       {observations.map((observation) => (
         <FactCard

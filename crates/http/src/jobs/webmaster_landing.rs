@@ -15,7 +15,11 @@ use guru_domain::webmaster_landing::{
     DEVICE, LOCATION, REGION, WebmasterLandingDay, WebmasterLandingImport,
 };
 use guru_domain::webmaster_product_index::exact_url;
+use guru_domain::webmaster_queries::{
+    QueryCoverage, WebmasterQueryEvidence, WebmasterQueryPair, WebmasterQueryTarget,
+};
 use guru_domain::yandex::Source;
+use guru_integrations::yandex::webmaster::WebmasterQueryFilter;
 use guru_jobs::JobError;
 use rust_decimal::Decimal;
 use uuid::Uuid;
@@ -99,6 +103,15 @@ fn report(page: &CompanyRsyaPage, product: Option<Uuid>, fact: WebmasterLandingI
             dimensions: BTreeMap::new(),
         })
         .collect();
+    let bounds = |last| {
+        let dates = fact.days.keys().copied().chain(
+            fact.queries
+                .pairs
+                .iter()
+                .flat_map(|pair| pair.days.keys().copied()),
+        );
+        if last { dates.max() } else { dates.min() }.or(Some(fact.month))
+    };
     Report {
         file_name: format!("Яндекс Вебмастер · {}", page.name),
         report_type: ReportType::Perf,
@@ -107,8 +120,8 @@ fn report(page: &CompanyRsyaPage, product: Option<Uuid>, fact: WebmasterLandingI
             tool: Some(Tool::YandexOrganic),
             account_id: fact.host_id.clone(),
             time_zone: "Europe/Moscow".into(),
-            period_start: fact.days.first_key_value().map(|(date, _)| *date),
-            period_end: fact.days.last_key_value().map(|(date, _)| *date),
+            period_start: bounds(false),
+            period_end: bounds(true),
             scope: if product.is_some() {
                 MetaScope::Product
             } else {
@@ -177,6 +190,9 @@ async fn save(
             let mut days = previous.days;
             days.append(&mut fact.days);
             fact.days = days;
+            let mut queries = previous.queries;
+            queries.merge(fact.queries);
+            fact.queries = queries;
         }
         let report = report(page, product, fact);
         match commit_report(
@@ -220,19 +236,7 @@ async fn read(
     today: NaiveDate,
 ) -> ApiResult<(DateTime<Utc>, Vec<WebmasterLandingDay>)> {
     let yandex = &ctx.state.integrations.yandex;
-    let account = guru_db::oauth_accounts::get(
-        &ctx.state.pool,
-        ctx.user,
-        ctx.project,
-        Source::Webmaster.key(),
-    )
-    .await?
-    .filter(|active| {
-        active.id == ctx.account.id
-            && active.resource_id.as_deref() == Some(ctx.host)
-            && active.resource_target.as_deref() == Some(ctx.site)
-    })
-    .ok_or(ApiError::NotFound)?;
+    let account = active_account(ctx).await?;
     let days = with_token(ctx.state, &account, |token| async move {
         yandex
             .webmaster_page_days(
@@ -247,6 +251,156 @@ async fn read(
     })
     .await?;
     Ok((Utc::now(), days))
+}
+
+async fn active_account(ctx: &ReadContext<'_>) -> ApiResult<Account> {
+    guru_db::oauth_accounts::get(
+        &ctx.state.pool,
+        ctx.user,
+        ctx.project,
+        Source::Webmaster.key(),
+    )
+    .await?
+    .filter(|active| {
+        active.id == ctx.account.id
+            && active.resource_id.as_deref() == Some(ctx.host)
+            && active.resource_target.as_deref() == Some(ctx.site)
+    })
+    .ok_or(ApiError::NotFound)
+}
+
+#[derive(Default)]
+struct QueryRefresh {
+    known: BTreeMap<String, (Vec<WebmasterQueryPair>, QueryCoverage)>,
+    pages: usize,
+    rate_limited: bool,
+}
+
+impl QueryRefresh {
+    async fn read(
+        &mut self,
+        ctx: &ReadContext<'_>,
+        filter: WebmasterQueryFilter<'_>,
+        today: NaiveDate,
+    ) -> (Vec<WebmasterQueryPair>, QueryCoverage) {
+        use QueryCoverage as Coverage;
+
+        if self.rate_limited {
+            return (Vec::new(), Coverage::RateLimited);
+        }
+        let Ok(account) = active_account(ctx).await else {
+            return (Vec::new(), Coverage::Unavailable);
+        };
+        let response = with_token(ctx.state, &account, |token| async move {
+            ctx.state
+                .integrations
+                .yandex
+                .webmaster_query_pairs(
+                    &token,
+                    &ctx.account.account_id,
+                    ctx.host,
+                    ctx.site,
+                    filter,
+                    today,
+                )
+                .await
+        })
+        .await;
+        match response {
+            Ok(value) => value,
+            Err(ApiError::Yandex {
+                status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+                ..
+            }) => {
+                self.rate_limited = true;
+                (Vec::new(), Coverage::RateLimited)
+            }
+            Err(_) => (Vec::new(), Coverage::Unavailable),
+        }
+    }
+
+    async fn page(
+        &mut self,
+        ctx: &ReadContext<'_>,
+        url: &str,
+        targets: &[WebmasterQueryTarget],
+        today: NaiveDate,
+    ) -> WebmasterQueryEvidence {
+        // Keep a Passport refresh bounded even for a very large semantics import.
+        // Exceeding the provider request budget leaves the untouched scope partial.
+        const MAX_PAGES: usize = 32;
+        const MAX_LOOKUPS: usize = 128;
+        let (discovered, discovery) = if self.pages < MAX_PAGES {
+            self.pages += 1;
+            self.read(ctx, WebmasterQueryFilter::Page(url), today).await
+        } else {
+            (Vec::new(), QueryCoverage::Partial)
+        };
+        let mut evidence = WebmasterQueryEvidence {
+            discovery: Some(discovery),
+            pairs: discovered,
+            ..Default::default()
+        };
+        for target in targets {
+            if !self.known.contains_key(&target.key) && self.known.len() < MAX_LOOKUPS {
+                let read = self
+                    .read(ctx, WebmasterQueryFilter::Query(&target.phrase), today)
+                    .await;
+                self.known.insert(target.key.clone(), read);
+            }
+            if let Some((pairs, coverage)) = self.known.get(&target.key) {
+                evidence.merge(WebmasterQueryEvidence {
+                    pairs: pairs.clone(),
+                    lookups: BTreeMap::from([(target.key.clone(), *coverage)]),
+                    discovery: None,
+                });
+            } else {
+                evidence
+                    .lookups
+                    .insert(target.key.clone(), QueryCoverage::Partial);
+            }
+        }
+        evidence
+    }
+}
+
+fn query_months(
+    mut query: WebmasterQueryEvidence,
+    anchor: NaiveDate,
+) -> BTreeMap<NaiveDate, WebmasterQueryEvidence> {
+    let discovery = query.discovery;
+    let lookups = std::mem::take(&mut query.lookups);
+    let mut months = BTreeMap::<_, WebmasterQueryEvidence>::new();
+    if let Some(month) = anchor.with_day(1) {
+        months.insert(
+            month,
+            WebmasterQueryEvidence {
+                lookups: lookups.clone(),
+                discovery,
+                ..Default::default()
+            },
+        );
+    }
+    for pair in query.pairs {
+        let days: Vec<_> = pair.days.values().cloned().collect();
+        for (month, days) in by_month(&days) {
+            months
+                .entry(month)
+                .or_insert_with(|| WebmasterQueryEvidence {
+                    lookups: lookups.clone(),
+                    discovery,
+                    ..Default::default()
+                })
+                .pairs
+                .push(WebmasterQueryPair {
+                    key: pair.key.clone(),
+                    phrase: pair.phrase.clone(),
+                    url: pair.url.clone(),
+                    days,
+                });
+        }
+    }
+    months
 }
 
 pub(super) async fn import(
@@ -266,9 +420,10 @@ pub(super) async fn import(
         host,
         site,
     };
-    let (company, products) = tokio::try_join!(
+    let (company, products, targets) = tokio::try_join!(
         company_pages(state, user, project),
         product_pages(state, user, project),
+        crate::routes::site_audit::semantics::webmaster_targets(state, user, project),
     )
     .map_err(job_error)?;
     let mut pages = BTreeMap::<_, Vec<_>>::new();
@@ -282,21 +437,37 @@ pub(super) async fn import(
         }
     }
     let mut imported = 0;
+    let mut refresh = QueryRefresh::default();
     for (url, pages) in pages {
         let (checked_at, days) = match read(&ctx, &url, today).await {
             Ok(answer) => answer,
             Err(ApiError::Yandex {
                 code: "no_statistics",
                 ..
-            }) => continue,
+            }) => (Utc::now(), Vec::new()),
             Err(error) => return Err(job_error(error)),
         };
         let months = by_month(&days);
-        if months.is_empty() {
-            continue;
-        }
         for (product, page) in pages {
-            for (&month, days) in &months {
+            let query = refresh
+                .page(
+                    &ctx,
+                    &url,
+                    targets
+                        .get(&page.key)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                    today,
+                )
+                .await;
+            let evidence = if query.is_empty() {
+                BTreeMap::new()
+            } else {
+                query_months(query, today.pred_opt().unwrap_or(today))
+            };
+            let writable: std::collections::BTreeSet<_> =
+                months.keys().chain(evidence.keys()).copied().collect();
+            for month in &writable {
                 save(
                     &ctx,
                     &page,
@@ -309,14 +480,15 @@ pub(super) async fn import(
                         device: DEVICE.into(),
                         region: REGION.into(),
                         location: LOCATION.into(),
-                        month,
+                        month: *month,
                         checked_at,
-                        days: days.clone(),
+                        days: months.get(month).cloned().unwrap_or_default(),
+                        queries: evidence.get(month).cloned().unwrap_or_default(),
                     },
                 )
                 .await?;
             }
-            imported += 1;
+            imported += usize::from(!writable.is_empty());
         }
     }
     Ok(imported)

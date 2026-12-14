@@ -215,7 +215,11 @@ export function PageSemanticsSection({
               ? sources.data?.links.find((l) => l.key === keyword.key)
               : undefined;
             return (
-              <div key={row.id} className='flex items-start gap-2'>
+              <div
+                key={row.id}
+                id={keyword ? `semantics:${page}:${keyword.key}` : undefined}
+                className='flex items-start gap-2'
+              >
                 <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
                   <input
                     type='text'

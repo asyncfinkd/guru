@@ -521,40 +521,44 @@ struct Loaded {
 
 impl Loaded {
     async fn load(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<Loaded> {
+        Self::load_for_user(state, user.id, pid).await
+    }
+
+    async fn load_for_user(state: &AppState, user_id: Uuid, pid: Uuid) -> ApiResult<Loaded> {
         let pool = &state.pool;
         Ok(Loaded {
-            decisions: guru_db::site_audit::decisions(pool, user.id, pid)
+            decisions: guru_db::site_audit::decisions(pool, user_id, pid)
                 .await?
                 .into_iter()
                 .filter_map(|d| Some((d.card, Decision::from_key(d.decision.as_deref()?)?)))
                 .collect(),
-            pages: guru_db::site_audit::pages(pool, user.id, pid).await?,
-            platform: guru_db::marketing::get(pool, user.id, pid)
+            pages: guru_db::site_audit::pages(pool, user_id, pid).await?,
+            platform: guru_db::marketing::get(pool, user_id, pid)
                 .await?
                 .and_then(|m| serde_json::from_value(m.platform).ok())
                 .unwrap_or_default(),
-            website: guru_db::profiles::get(pool, user.id, pid)
+            website: guru_db::profiles::get(pool, user_id, pid)
                 .await?
                 .and_then(|p| p.website)
                 .unwrap_or_default(),
-            categories: guru_db::catalog::list_categories(pool, user.id, pid).await?,
-            products: guru_db::catalog::list_products(pool, user.id, pid).await?,
-            category_pages: guru_db::site_audit_categories::pages(pool, user.id, pid).await?,
-            landing_pages: guru_db::site_audit_landing::pages(pool, user.id, pid).await?,
-            product_pages: guru_db::site_product_pages::list(pool, user.id, pid).await?,
-            service_pages: guru_db::site_service_pages::list(pool, user.id, pid).await?,
-            offers: guru_db::offers::list(pool, user.id, pid).await?,
-            product_offers: guru_db::product_offers::list_for_project(pool, user.id, pid).await?,
-            tilda: guru_db::site_tilda::list(pool, user.id, pid).await?,
-            semantics: guru_db::site_semantics::list(pool, user.id, pid).await?,
-            demand_rows: guru_db::product_demand::list_all(pool, user.id, pid).await?,
-            not_relevant: guru_db::product_demand::not_relevant(pool, user.id, pid)
+            categories: guru_db::catalog::list_categories(pool, user_id, pid).await?,
+            products: guru_db::catalog::list_products(pool, user_id, pid).await?,
+            category_pages: guru_db::site_audit_categories::pages(pool, user_id, pid).await?,
+            landing_pages: guru_db::site_audit_landing::pages(pool, user_id, pid).await?,
+            product_pages: guru_db::site_product_pages::list(pool, user_id, pid).await?,
+            service_pages: guru_db::site_service_pages::list(pool, user_id, pid).await?,
+            offers: guru_db::offers::list(pool, user_id, pid).await?,
+            product_offers: guru_db::product_offers::list_for_project(pool, user_id, pid).await?,
+            tilda: guru_db::site_tilda::list(pool, user_id, pid).await?,
+            semantics: guru_db::site_semantics::list(pool, user_id, pid).await?,
+            demand_rows: guru_db::product_demand::list_all(pool, user_id, pid).await?,
+            not_relevant: guru_db::product_demand::not_relevant(pool, user_id, pid)
                 .await?
                 .into_iter()
                 .map(|n| (n.product_id, n.key))
                 .collect(),
-            category_products: guru_db::catalog::category_products(pool, user.id, pid).await?,
-            approved: guru_db::product_description::list_for_project(pool, user.id, pid)
+            category_products: guru_db::catalog::category_products(pool, user_id, pid).await?,
+            approved: guru_db::product_description::list_for_project(pool, user_id, pid)
                 .await?
                 .into_iter()
                 .filter_map(|d| Some((d.product_id, d.approved?)))
