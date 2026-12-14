@@ -238,7 +238,7 @@ export function SearchLaunchStep({
             checks={checks}
             onCheck={check}
             adScope={{ ...scope, placement: 'search', group: lg.id }}
-            landing={l.landing_url}
+            landing={l.final_url || l.landing_url}
           />
         ))}
       </section>

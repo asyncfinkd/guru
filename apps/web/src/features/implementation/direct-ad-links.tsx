@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api, errorMessage } from '../../lib/api';
 import { directRegistryHash } from '../evaluation/active-tool';
 import { smallBtn } from './blog-parts';
+import { DirectAdComparison } from './direct-ad-comparison';
 
 const endpoint =
   '/api/projects/{id}/implementation/direct-ad-links/{placement}/{group}';
@@ -102,13 +103,16 @@ function LinkEditor({
       )}
       {view?.reason && <p>{t(`${k}.reason.${view.reason}`)}</p>}
       {view?.ads.map((ad) => (
-        <AdPicker
-          key={`${ad.id}:${ad.linked ? selectionKey(ad.linked) : ''}`}
-          ad={ad}
-          candidates={view.candidates}
-          pending={pending}
-          save={save.mutate}
-        />
+        <div key={ad.id} className='flex flex-col gap-2'>
+          <AdPicker
+            key={ad.linked ? selectionKey(ad.linked) : ''}
+            ad={ad}
+            candidates={view.candidates}
+            pending={pending}
+            save={save.mutate}
+          />
+          {ad.comparison && <DirectAdComparison comparison={ad.comparison} />}
+        </div>
       ))}
       <div className='flex flex-wrap items-center gap-3'>
         {view && view.ads.length > 0 && (

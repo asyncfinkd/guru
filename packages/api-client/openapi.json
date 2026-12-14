@@ -29875,6 +29875,111 @@
           }
         ]
       },
+      "DirectAdComparedField": {
+        "type": "object",
+        "required": [
+          "field",
+          "status"
+        ],
+        "properties": {
+          "direct": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field": {
+            "$ref": "#/components/schemas/DirectAdField"
+          },
+          "local": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectAdComparisonReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/DirectAdComparisonStatus"
+          }
+        }
+      },
+      "DirectAdComparison": {
+        "type": "object",
+        "required": [
+          "ad_id",
+          "local_revision",
+          "state",
+          "fields"
+        ],
+        "properties": {
+          "ad_id": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectAdComparedField"
+            }
+          },
+          "local_revision": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DirectAdComparisonState"
+          }
+        }
+      },
+      "DirectAdComparisonReason": {
+        "type": "string",
+        "enum": [
+          "local_missing",
+          "source_missing",
+          "template_vs_address"
+        ]
+      },
+      "DirectAdComparisonState": {
+        "type": "string",
+        "enum": [
+          "current",
+          "refresh_required",
+          "unavailable",
+          "ad_missing"
+        ]
+      },
+      "DirectAdComparisonStatus": {
+        "type": "string",
+        "enum": [
+          "matches",
+          "differs",
+          "unknown"
+        ]
+      },
+      "DirectAdField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "text",
+          "destination",
+          "parameters",
+          "button"
+        ]
+      },
       "DirectAdLinkInput": {
         "type": "object",
         "required": [
@@ -30220,6 +30325,16 @@
           "outdated"
         ],
         "properties": {
+          "comparison": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectAdComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -49268,7 +49383,8 @@
           "none",
           "auto",
           "learn_more",
-          "go_to_site"
+          "go_to_site",
+          "order"
         ]
       },
       "RsyaCtaCategory": {

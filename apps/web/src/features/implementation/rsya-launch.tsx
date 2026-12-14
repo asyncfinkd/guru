@@ -397,7 +397,7 @@ export function LaunchGroup({
         {adScope && (
           <DirectAdLinks
             scope={adScope}
-            context={JSON.stringify([l.landing_url, g.ads])}
+            context={JSON.stringify([l.final_url || l.landing_url, g.ads])}
           />
         )}
       </div>
