@@ -3554,6 +3554,13 @@ options show the product name alone, as on live). For the chosen product (legacy
     the lead check. Missing reasons appear in URL → goal → lead-check order and
     link to their respective steps. Company «Электронная коммерция · компания»
     does not gate conversion confirmation. «Проблема» any time.
+  - When saving a successful «Сквозная проверка заявки», the operator can
+    confirm that the selected Metrika goal was reached in that same test and
+    separately confirm the pageview. The evidence records the exact product,
+    URL, counter, goal and action together with the existing result. Use it for
+    Metrika step 3 and for step 1 only when the corresponding observation was
+    confirmed. Changing the binding makes this evidence inapplicable. Historical
+    checklist results without this exact evidence do not confirm either step.
   - **Product goal** (issue #4;
     `PUT …/products/{product_id}/traffic-readiness/yandex/goal`, columns
     `product_yandex.goal_id / goal_name / goal_counter`): «Существующая цель

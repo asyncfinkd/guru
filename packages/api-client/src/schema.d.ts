@@ -12055,6 +12055,12 @@ export interface components {
              */
             version: number;
         };
+        /** @description What the operator observed in the same lead test, for exactly these configured sources. */
+        ProductLeadMetrikaProof: {
+            binding: string;
+            goal_reached: boolean;
+            pageview: boolean;
+        };
         /** @description «Цикл обучения» of one product. */
         ProductLearning: {
             block?: components["schemas"]["LearningBlock"] | null;
@@ -12117,6 +12123,7 @@ export interface components {
             outcome: components["schemas"]["Outcome"];
         };
         ProductOutcomeInput: {
+            metrika?: components["schemas"]["ProductLeadMetrikaProof"] | null;
             outcome: components["schemas"]["Outcome"];
         };
         /** @description A product's «Карточка товара» (only products whose page was added). */
@@ -12402,6 +12409,7 @@ export interface components {
             direct_utm_check?: components["schemas"]["ProductUtmCheck"] | null;
             goal?: components["schemas"]["ProductYandexGoal"] | null;
             indexed?: components["schemas"]["ProductIndexed"] | null;
+            lead_metrika?: components["schemas"]["ProductLeadMetrikaProof"] | null;
             /** @description «Тест заявки · сквозная проверка»: «Успешно подтверждён». */
             lead_passed: boolean;
             /** @description «Основное действие продукта · сохранённое поле». */
@@ -12426,6 +12434,7 @@ export interface components {
             checked_at: string;
             /** @description Made for the current sources; otherwise «Данные источника изменились…». */
             current: boolean;
+            from_lead_test?: boolean | null;
             result: components["schemas"]["ProductReviewResult"];
         };
         ProductYandexReviewInput: {

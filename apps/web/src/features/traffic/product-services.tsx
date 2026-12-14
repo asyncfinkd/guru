@@ -4,6 +4,7 @@ import {
   type ProductTrafficRoute,
   type ProductTrafficService,
   type ProductTrafficStep,
+  type Schemas,
   unwrap,
 } from '@guru/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +22,8 @@ import { productHint, productNumbers } from './traffic-view';
 import { productTrafficQuery } from './product-services-model';
 
 const k = 'traffic.product';
+type MetrikaProof = Schemas['ProductLeadMetrikaProof'];
+type OutcomeInput = Schemas['ProductOutcomeInput'];
 
 const routes: ProductTrafficRoute[] = ['website', 'messenger', 'lead_form'];
 
@@ -143,13 +146,13 @@ function ProductService({
     onSuccess: save,
   });
   const outcome = useMutation({
-    mutationFn: (o: ProductTrafficOutcome) =>
+    mutationFn: (body: OutcomeInput) =>
       unwrap(
         api.PUT(
           '/api/projects/{id}/products/{product_id}/traffic-readiness/services/{service_id}/outcome',
           {
             params: { path },
-            body: { outcome: o },
+            body,
           },
         ),
       ),
@@ -219,7 +222,7 @@ function ProductService({
             productId={productId}
             data={data}
             disabled={busy || notNeeded}
-            onOutcome={(o) => outcome.mutate(o)}
+            onOutcome={(body) => outcome.mutate(body)}
           />
         )}
         {hint && (
@@ -574,11 +577,12 @@ function Outcome({
   productId: string;
   data: ProductTrafficReadiness;
   disabled: boolean;
-  onOutcome: (o: ProductTrafficOutcome) => void;
+  onOutcome: (body: OutcomeInput) => void;
 }) {
   const { t, i18n } = useTranslation();
   const saved = service.outcome;
   const route = t(`${k}.routeLower.${service.route}`);
+  const metrika = variant === 'lead' ? data.yandex.lead_metrika : undefined;
   return (
     <section className='flex flex-col gap-2 rounded-lg border border-line px-4 py-3'>
       <h4 className='text-sm font-semibold'>{t(`${k}.outcome.title`)}</h4>
@@ -625,29 +629,14 @@ function Outcome({
           </div>
         )}
       </RememberedDetails>
-      <div className='flex flex-wrap gap-2'>
-        {(['passed', 'failed'] as const).map((o) => {
-          const pressed = saved?.outcome === o && saved.current;
-          return (
-            <button
-              key={o}
-              type='button'
-              aria-pressed={pressed}
-              disabled={disabled || (o === 'passed' && !service.complete)}
-              onClick={() => onOutcome(o)}
-              className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
-                pressed
-                  ? o === 'passed'
-                    ? 'border-status-ready/40 text-status-ready'
-                    : 'border-status-problem/40 text-status-problem'
-                  : 'border-line'
-              }`}
-            >
-              {t(`${k}.outcome.${o}`)}
-            </button>
-          );
-        })}
-      </div>
+      <OutcomeControls
+        key={JSON.stringify(metrika)}
+        metrika={metrika}
+        scope={data.yandex}
+        service={service}
+        disabled={disabled}
+        onOutcome={onOutcome}
+      />
       <p className='text-xs text-ink-muted'>
         {!saved
           ? t(`${k}.outcome.never`)
@@ -661,6 +650,93 @@ function Outcome({
               })}
       </p>
     </section>
+  );
+}
+
+function OutcomeControls({
+  metrika,
+  scope,
+  service,
+  disabled,
+  onOutcome,
+}: {
+  metrika: MetrikaProof | null | undefined;
+  scope: ProductTrafficReadiness['yandex'];
+  service: ProductTrafficService;
+  disabled: boolean;
+  onOutcome: (body: OutcomeInput) => void;
+}) {
+  const { t } = useTranslation();
+  const saved = service.outcome;
+  const [goal, setGoal] = useState(metrika?.goal_reached ?? false);
+  const [view, setView] = useState(metrika?.pageview ?? false);
+  const submit = (result: ProductTrafficOutcome) => {
+    const proof =
+      result === 'passed' && metrika && (goal || view)
+        ? { binding: metrika.binding, goal_reached: goal, pageview: view }
+        : undefined;
+    onOutcome({ outcome: result, metrika: proof });
+  };
+  return (
+    <>
+      {metrika && (
+        <fieldset
+          className='flex flex-col gap-2 text-xs'
+          disabled={disabled || !service.complete}
+        >
+          <legend className='font-medium'>
+            {t(`${k}.outcome.metrika.title`)}
+          </legend>
+          <p className='text-ink-muted'>
+            {t(`${k}.outcome.metrika.context`, {
+              counter: scope.counter_id,
+              goal: scope.goal?.name,
+              goalId: scope.goal?.id,
+              action: scope.main_action,
+            })}
+          </p>
+          <label className='flex items-start gap-2'>
+            <input
+              type='checkbox'
+              checked={goal}
+              onChange={(event) => setGoal(event.target.checked)}
+            />
+            {t(`${k}.outcome.metrika.goal`)}
+          </label>
+          <label className='flex items-start gap-2'>
+            <input
+              type='checkbox'
+              checked={view}
+              onChange={(event) => setView(event.target.checked)}
+            />
+            {t(`${k}.outcome.metrika.view`)}
+          </label>
+        </fieldset>
+      )}
+      <div className='flex flex-wrap gap-2'>
+        {(['passed', 'failed'] as const).map((o) => {
+          const pressed = saved?.outcome === o && saved.current;
+          return (
+            <button
+              key={o}
+              type='button'
+              aria-pressed={pressed}
+              disabled={disabled || (o === 'passed' && !service.complete)}
+              onClick={() => submit(o)}
+              className={`rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50 ${
+                pressed
+                  ? o === 'passed'
+                    ? 'border-status-ready/40 text-status-ready'
+                    : 'border-status-problem/40 text-status-problem'
+                  : 'border-line'
+              }`}
+            >
+              {t(`${k}.outcome.${o}`)}
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

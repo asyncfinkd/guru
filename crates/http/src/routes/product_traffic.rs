@@ -182,6 +182,8 @@ pub struct ProductYandexReview {
     /// Made for the current sources; otherwise «Данные источника изменились…».
     pub current: bool,
     pub checked_at: DateTime<Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_lead_test: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -238,6 +240,8 @@ pub struct ProductYandexGroup {
     pub checked_note: String,
     /// «Тест заявки · сквозная проверка»: «Успешно подтверждён».
     pub lead_passed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead_metrika: Option<yandex::LeadMetrikaProof>,
     /// «Кабинет Директа · компания»: the company 1.1 status key.
     pub direct_account: String,
     /// The last technical URL check for this product's current landing URL.
@@ -338,6 +342,14 @@ pub struct ProductRouteInput {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ProductOutcomeInput {
     pub outcome: Outcome,
+    /// Optional evidence seen in the same successful product lead test.
+    pub metrika: Option<yandex::LeadMetrikaProof>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredLeadOutcome {
+    fingerprint: String,
+    metrika: yandex::LeadMetrikaProof,
 }
 
 /// Everything the product's services depend on.
@@ -349,6 +361,7 @@ struct Context {
     lead_upstream_problem: bool,
     marks: Vec<guru_db::product_services::Mark>,
     states: Vec<guru_db::product_services::ServiceState>,
+    lead_outcome: Option<StoredLeadOutcome>,
     metrika: guru_domain::metrika_company::Fields,
     yandex: guru_db::product_yandex::Values,
     manual_indexed: Option<Indexed>,
@@ -424,10 +437,15 @@ impl Context {
             .collect();
         let state = self.states.iter().find(|x| x.service_id == s.id);
         let outcome = state.and_then(|x| {
+            let context = self
+                .lead_outcome
+                .as_ref()
+                .filter(|_| s.id == domain::LEAD_ID)
+                .map_or(x.outcome_context.as_str(), |lead| &lead.fingerprint);
             x.outcome
                 .as_deref()
                 .and_then(Outcome::from_key)
-                .map(|o| (o, x.outcome_context.as_str()))
+                .map(|o| (o, context))
         });
         let saved = Saved {
             route_saved: s.id == domain::LANDING_ID && self.route().1,
@@ -561,6 +579,11 @@ async fn load(
         manual,
     )
     .await?;
+    let states = guru_db::product_services::states(pool, user.id, pid, product_id).await?;
+    let lead_outcome = states
+        .iter()
+        .find(|row| row.service_id == domain::LEAD_ID)
+        .and_then(|row| serde_json::from_str(&row.outcome_context).ok());
     Ok(Context {
         product_id,
         metrika: metrika_fields(pool, user, pid).await?,
@@ -589,7 +612,8 @@ async fn load(
         lead_needed: company::needed(&company::LEADS, &infra, &channels),
         lead_upstream_problem: leads_problem || crm_bad,
         marks: guru_db::product_services::marks(pool, user.id, pid, product_id).await?,
-        states: guru_db::product_services::states(pool, user.id, pid, product_id).await?,
+        states,
+        lead_outcome,
     })
 }
 
@@ -828,6 +852,44 @@ impl Context {
         }
     }
 
+    fn lead_metrika(&self, source: &yandex::Source) -> Option<yandex::LeadMetrikaProof> {
+        let binding = yandex::lead_test_binding(*source)?;
+        let saved = self
+            .lead_outcome
+            .as_ref()
+            .map(|lead| &lead.metrika)
+            .filter(|proof| source.lead_passed && proof.binding == binding);
+        Some(saved.cloned().unwrap_or(yandex::LeadMetrikaProof {
+            binding,
+            goal_reached: false,
+            pageview: false,
+        }))
+    }
+
+    fn lead_review_at(
+        &self,
+        source: &yandex::Source,
+        service: &str,
+        step: &str,
+    ) -> Option<DateTime<Utc>> {
+        if service != yandex::METRIKA_ID || !source.lead_passed {
+            return None;
+        }
+        let proof = self.lead_outcome.as_ref().map(|lead| &lead.metrika)?;
+        let observed = match step {
+            "counter" => proof.pageview,
+            "conversion" => proof.goal_reached,
+            _ => false,
+        };
+        if !observed || yandex::lead_test_binding(*source).as_ref() != Some(&proof.binding) {
+            return None;
+        }
+        self.states
+            .iter()
+            .find(|row| row.service_id == domain::LEAD_ID)?
+            .outcome_at
+    }
+
     fn review(&self, service: &str, step: &str) -> Option<&guru_db::product_yandex::Review> {
         self.reviews
             .iter()
@@ -845,13 +907,18 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
                 .steps
                 .iter()
                 .map(|st| {
+                    let fingerprint = yandex::fingerprint(s.id, st.id, &source);
                     let saved = c.review(s.id, st.id);
-                    let review = saved.and_then(|r| {
-                        YandexReview::from_key(&r.result).map(|x| (x, r.fingerprint.as_str()))
+                    let current = saved.is_some_and(|r| r.fingerprint == fingerprint);
+                    let reused = c.lead_review_at(&source, s.id, st.id).filter(|at| {
+                        !current || saved.is_none_or(|review| *at > review.checked_at)
                     });
-                    let current = saved.is_some_and(|r| {
-                        r.fingerprint == yandex::fingerprint(s.id, st.id, &source)
-                    });
+                    let review = match reused {
+                        Some(_) => Some((YandexReview::Passed, fingerprint.as_str())),
+                        None => saved.and_then(|r| {
+                            YandexReview::from_key(&r.result).map(|x| (x, r.fingerprint.as_str()))
+                        }),
+                    };
                     ProductYandexStep {
                         id: st.id.to_owned(),
                         title: st.title.to_owned(),
@@ -862,13 +929,24 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
                         status: yandex::step_status(s.id, st.id, &source, review),
                         can_confirm: yandex::prerequisites(s.id, st.id, &source),
                         missing: yandex::missing(s.id, st.id, &source),
-                        review: saved.and_then(|r| {
-                            YandexReview::from_key(&r.result).map(|result| ProductYandexReview {
-                                result,
-                                current,
-                                checked_at: r.checked_at,
-                            })
-                        }),
+                        review: match reused {
+                            Some(checked_at) => Some(ProductYandexReview {
+                                result: YandexReview::Passed,
+                                current: true,
+                                checked_at,
+                                from_lead_test: Some(true),
+                            }),
+                            None => saved.and_then(|r| {
+                                YandexReview::from_key(&r.result).map(|result| {
+                                    ProductYandexReview {
+                                        result,
+                                        current,
+                                        checked_at: r.checked_at,
+                                        from_lead_test: None,
+                                    }
+                                })
+                            }),
+                        },
                     }
                 })
                 .collect();
@@ -906,6 +984,7 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         webmaster_recrawl: c.webmaster_recrawl().map(|stored| stored.task),
         checked_note: c.yandex.checked_note.clone().unwrap_or_default(),
         lead_passed,
+        lead_metrika: c.lead_metrika(&source),
         direct_account: c.direct_account.to_owned(),
         direct_utm_check: c
             .yandex
@@ -1038,7 +1117,25 @@ pub async fn set_product_outcome(
         }
         Ok(()) => {}
     }
-    let context = domain::outcome_context(service, &c.inputs());
+    let mut context = domain::outcome_context(service, &c.inputs());
+    if let Some(proof) = input.metrika {
+        let binding = yandex::lead_test_binding(c.source(&product_id.to_string(), false));
+        if service.id != domain::LEAD_ID
+            || input.outcome != Outcome::Passed
+            || binding.as_ref() != Some(&proof.binding)
+            || !(proof.pageview || proof.goal_reached)
+        {
+            return Err(ApiError::validation(
+                "metrika",
+                "Проверьте текущую страницу, счётчик и цель перед сохранением результата.",
+            ));
+        }
+        context = serde_json::to_string(&StoredLeadOutcome {
+            fingerprint: context,
+            metrika: proof,
+        })
+        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    }
     guru_db::product_services::set_outcome(
         &state.pool,
         project_id,
