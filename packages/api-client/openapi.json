@@ -38119,6 +38119,7 @@
         "type": "string",
         "enum": [
           "no_facts",
+          "paid_scope_unconfirmed",
           "no_paid_scope",
           "several_paid_scopes",
           "paid_basis_missing",

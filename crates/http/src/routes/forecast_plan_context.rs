@@ -362,6 +362,23 @@ impl Prepared {
             .and_then(|id| self.context.plans.iter().find(|p| p.version == id))
     }
 
+    pub(super) fn baseline_plan(&self) -> Option<&ForecastCampaignPlan> {
+        if self.context.selection_unavailable {
+            return None;
+        }
+        let period = forecast_period(&self.timing)?;
+        if let Some(plan) = self.active_plan() {
+            return (plan.period == period && plan.campaign.is_some()).then_some(plan);
+        }
+        let mut plans = self
+            .context
+            .plans
+            .iter()
+            .filter(|plan| plan.period == period);
+        let first = plans.next()?;
+        (plans.next().is_none() && first.campaign.is_some()).then_some(first)
+    }
+
     pub(super) fn measure(&mut self, samples: &[FactSample], explicit: bool, today: NaiveDate) {
         let plan = self.active_plan().cloned();
         let scoped: Vec<_> = samples
@@ -576,5 +593,117 @@ pub(super) async fn require_plan(
             "value",
             "Выберите утверждённую версию этой страницы и размещения.",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use guru_domain::forecasting_baseline::ForecastBaselineStatus;
+    use guru_domain::report_page_facts::ReportFactScope;
+
+    #[test]
+    fn gate5_baseline_never_borrows_the_other_placement_of_the_same_campaign() {
+        let period = ReportFactPeriod {
+            start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            end: NaiveDate::from_ymd_opt(2026, 12, 7).unwrap(),
+        };
+        let checked_at = DateTime::from_timestamp(0, 0).unwrap();
+        let campaign_id = Uuid::from_u128(71);
+        let scope = |tool, source| ReportFactScope {
+            product_id: None,
+            page_key: "fixed:catalog".into(),
+            page_name: "Коллекции".into(),
+            page_url: "https://shop.example/kollekcii".into(),
+            source,
+            tool,
+            source_id: campaign_id.to_string(),
+            account: Some("shop".into()),
+            campaign_id: Some("45".into()),
+        };
+        let coverage = |tool| evaluation_tools::def_of(tool).id.to_owned();
+        let plan = |tool| ForecastCampaignPlan {
+            version: Uuid::new_v4(),
+            approved_at: checked_at,
+            page_key: "fixed:catalog".into(),
+            page_name: "Коллекции".into(),
+            page_url: "https://shop.example/kollekcii".into(),
+            tool,
+            period,
+            budget: None,
+            currency: "RUB".into(),
+            vat: "без НДС".into(),
+            campaign: Some(ForecastCampaignBinding {
+                id: campaign_id,
+                name: "Коллекции".into(),
+                external_id: "45".into(),
+                account: "shop".into(),
+            }),
+            time_zone: "Europe/Moscow".into(),
+            coverage: coverage(tool),
+        };
+        let sample = |report, tool, source, values| FactSample {
+            scope: scope(tool, source),
+            report_id: Some(Uuid::from_u128(report)),
+            period,
+            complete_through: period.end,
+            checked_at,
+            source_detail: "Gate 4".into(),
+            currency: "RUB".into(),
+            basis: Some(FactBasis {
+                time_zone: "Europe/Moscow".into(),
+                currency: "RUB".into(),
+                vat: "без НДС".into(),
+                coverage: coverage(tool),
+                ..FactBasis::default()
+            }),
+            metrics: values,
+        };
+        let by_placement = |report, tool, spend: i64, leads: i64| {
+            [
+                sample(
+                    report,
+                    tool,
+                    ReportFactSource::Direct,
+                    BTreeMap::from([(FactMetric::AdSpend, Decimal::from(spend))]),
+                ),
+                sample(
+                    report,
+                    tool,
+                    ReportFactSource::Business,
+                    BTreeMap::from([(FactMetric::QualifiedLeads, Decimal::from(leads))]),
+                ),
+            ]
+        };
+        let search = plan(Tool::YandexSearch);
+        let rsya = plan(Tool::YandexRsya);
+        let search_samples = by_placement(1, search.tool, 2000, 4);
+        let rsya_samples = by_placement(2, rsya.tool, 900, 3);
+        let both = [search_samples.clone(), rsya_samples.clone()].concat();
+        for (plan, expected) in [(search.clone(), 500), (rsya, 300)] {
+            let result = super::super::forecast_baseline::select(period, both.clone(), Some(&plan));
+            assert_eq!(result.view.cpl, Some(expected.into()));
+            assert_eq!(result.before.cpl, Some(f64::from(expected)));
+            assert!(
+                result
+                    .view
+                    .facts
+                    .iter()
+                    .all(|fact| fact.scope.tool == plan.tool)
+            );
+        }
+        let unrelated =
+            super::super::forecast_baseline::select(period, rsya_samples.to_vec(), Some(&search));
+        assert_eq!(unrelated.view.status, ForecastBaselineStatus::NoPaidScope);
+        assert_eq!(unrelated.before.cpl, None);
+
+        let unconfirmed =
+            super::super::forecast_baseline::select(period, search_samples.to_vec(), None);
+        assert_eq!(
+            unconfirmed.view.status,
+            ForecastBaselineStatus::PaidScopeUnconfirmed
+        );
+        assert_eq!(unconfirmed.before.cpl, None);
     }
 }

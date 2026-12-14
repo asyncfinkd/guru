@@ -16,6 +16,7 @@ use crate::report_page_facts::{
 #[serde(rename_all = "snake_case")]
 pub enum ForecastBaselineStatus {
     NoFacts,
+    PaidScopeUnconfirmed,
     NoPaidScope,
     SeveralPaidScopes,
     PaidBasisMissing,

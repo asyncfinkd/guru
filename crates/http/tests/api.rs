@@ -17212,6 +17212,52 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     }
     let baseline = call(&app, "GET", &forecast, c, None, None).await;
     assert_eq!(baseline.status, StatusCode::OK, "{:?}", baseline.body);
+    assert_eq!(
+        baseline.body["inputs"]["baseline"]["status"],
+        "paid_scope_unconfirmed"
+    );
+    assert_eq!(baseline.body["inputs"]["baseline"]["cpl"], Value::Null);
+
+    let plan = uuid::Uuid::new_v4();
+    let project_id = project.parse::<uuid::Uuid>().unwrap();
+    let product_id = product.parse::<uuid::Uuid>().unwrap();
+    let campaign_id = campaign.parse::<uuid::Uuid>().unwrap();
+    sqlx::query("insert into product_paid_plan_versions (id,project_id,product_id,placement,snapshot)
+                 values ($1,$2,$3,'yandex_search',$4)")
+        .bind(plan).bind(project_id).bind(product_id).bind(json!({
+            "product_id":product_id,"landing_url":landing,"placement":"yandex_search","groups":[],
+            "forecast":{"period_start":"2026-11-09","period_end":"2026-11-15","spend":2200,"missing":[]},
+            "context":{"currency":meta["currency"],"time_zone":meta["time_zone"],
+                "conversion_definition":meta["conversion_definition"],"attribution_model":meta["attribution"],
+                "vat_mode":meta["vat"],"coverage":meta["coverage"]},
+            "goal":{"id":"123","name":"Покупка","counter_id":"456","current_counter":true,"conversion_confirmed":true}
+        })).execute(&pool).await.unwrap();
+    let landing_id = sqlx::query_scalar(
+        "select id from evaluation_campaign_landings
+          where campaign_id = $1 and placement = 'yandex_search' and product_id = $2",
+    )
+    .bind(campaign_id)
+    .bind(product_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        guru_db::evaluation_plans::set_approved_link(
+            &pool,
+            guru_db::evaluation_plans::ApprovedLinkInput {
+                project_id,
+                campaign_id,
+                placement: "yandex_search",
+                period_slot: "2026-11-09/2026-11-15",
+                version_id: plan,
+                landing_id,
+            }
+        )
+        .await
+        .unwrap()
+    );
+    let baseline = call(&app, "GET", &forecast, c, None, None).await;
+    assert_eq!(baseline.status, StatusCode::OK, "{:?}", baseline.body);
     let no_leads = &baseline.body["inputs"]["baseline"];
     assert_eq!(
         no_leads["period"],
