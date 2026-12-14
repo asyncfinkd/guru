@@ -121,6 +121,44 @@ latest stable − 2.
 | Tests          | Vitest + Testing Library; Playwright e2e against docker-compose stack                                                                       |
 | Lint           | ESLint (typescript-eslint, react-hooks, jsx-a11y), Prettier, `knip` (dead code)                                                             |
 
+### Browser journeys across Gates 0–6
+
+Run the [Chromium scenario](../apps/web/e2e/gate-journeys.mjs) against a local
+API and a dedicated database. Install the project dependencies and Chromium
+once.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @guru/web exec playwright install --with-deps chromium
+docker compose up -d --wait postgres
+docker compose exec -T postgres createdb -U guru guru_gate_journeys
+```
+
+Start the API and web app in separate terminals.
+
+```bash
+DATABASE_URL=postgres://guru:guru@127.0.0.1:5432/guru_gate_journeys \
+  GURU_BIND=127.0.0.1:58137 GURU_ALLOW_SIGNUP=true GURU_COOKIE_SECURE=false \
+  cargo run -p guru-api -- serve
+```
+
+```bash
+GURU_API_URL=http://127.0.0.1:58137 pnpm --filter @guru/web dev --host 127.0.0.1 --port 5187 --strictPort
+```
+
+```bash
+pnpm --filter @guru/web test:journeys
+```
+
+The command prints the path to `results.json`. Each gate check records the
+object, page URL, source states, sidebar status and record counts before and
+after reload. The scenario visits «Коллекции», «Коза», and the control product
+«Шапка Коза», then returns to «Коза» and checks browser back/forward. It records
+the automated gate checks, selector actions, writes and elapsed time. The
+fixture starts without connected providers, so the report records those
+unavailable sources and expects zero imported facts. The Rust API tests cover
+fixtures with confirmed campaign, page, period and report data.
+
 ### Rules
 
 - Feature folders: `apps/web/src/features/<gate-slug>/…` mirroring
