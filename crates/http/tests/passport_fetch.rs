@@ -1362,16 +1362,27 @@ async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_re
         &[],
     )
     .await;
+    let period_uri = format!("{root}/passport-metrics/period");
     let (status, setup, _) = call(
         &app,
         "PUT",
-        &format!("{root}/passport-metrics/period"),
+        &period_uri,
         c,
-        Some(json!({
-            "scope":"","key":"change","value":(today() - Duration::days(40)).to_string()
-        })),
+        Some(json!({"scope":"","key":"duration","value":"7"})),
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{setup:?}");
+    let set_window = |change: chrono::NaiveDate| {
+        call(
+            &app,
+            "PUT",
+            &period_uri,
+            c,
+            Some(json!({"scope":"","key":"change","value":change.to_string()})),
+        )
+    };
+    let later = today() - Duration::days(40);
+    let (status, setup, _) = set_window(later).await;
     assert_eq!(status, StatusCode::OK, "{setup:?}");
     assert_eq!(worker.run_due().await.unwrap(), 1);
     let company_uri = format!("{root}/evaluation/data");
@@ -1425,6 +1436,36 @@ async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_re
     assert_eq!(retained["fact"]["visits"], 2);
     assert_eq!(retained["issue"]["issue"], "incomplete");
     assert_eq!(imports().await.unwrap(), before);
+
+    // Choosing an earlier completed week must use its last successful reading on both scopes.
+    sampled.store(false, Ordering::SeqCst);
+    let earlier = later - Duration::days(7);
+    let product_key = format!("product:{product}");
+    for (selected, previous) in [(earlier, later), (later, earlier)] {
+        let (status, setup, _) = set_window(selected).await;
+        assert_eq!(status, StatusCode::OK, "{setup:?}");
+        assert_eq!(worker.run_due().await.unwrap(), 1);
+        let start = (selected + Duration::days(1)).to_string();
+        let end = (selected + Duration::days(7)).to_string();
+        let old_end = (previous + Duration::days(7)).to_string();
+        for (uri, key) in [
+            (&company_uri, "fixed:catalog"),
+            (&product_uri, &product_key),
+        ] {
+            let (status, data, _) = call(&app, "GET", uri, c, None).await;
+            assert_eq!(status, StatusCode::OK, "{data:?}");
+            let landing = find(&data, key);
+            assert_eq!(landing["fact"]["start"], start, "{landing:?}");
+            assert_eq!(landing["fact"]["end"], end, "{landing:?}");
+            assert_eq!(landing["issue"], Value::Null);
+            assert!(data["history"].as_array().unwrap().iter().any(|entry| {
+                entry["tool"] == "yandex_metrika"
+                    && entry["period_end"] == old_end
+                    && matches!(entry["status"].as_str(), Some("imported" | "updated"))
+            }));
+        }
+        assert_eq!(imports().await.unwrap(), before * 2);
+    }
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
