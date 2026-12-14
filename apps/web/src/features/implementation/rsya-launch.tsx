@@ -16,6 +16,7 @@ import { type RsyaMutations, rk } from './rsya-query';
 import { DirectAdLinks } from './direct-ad-links';
 import type { DirectAdScope } from './direct-ad-links-model';
 import { DirectStrategySummary } from './direct-strategy-summary';
+import { RsyaAudienceConditions, RsyaAutotargeting } from './rsya-audience';
 import { FieldInput, RsyaExclusions, RsyaStrategy } from './rsya-strategy';
 
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
@@ -331,13 +332,18 @@ export function LaunchGroup({
           <span>{l.geography || none}</span>
         </Row>
         <Row n='2' title={t(`${r}.scenario`)}>
-          <span>{t(`${r}.scenarioValue`)}</span>
+          <span>{t('implementation.rsyaAudience.prepared')}</span>
         </Row>
         <Row n='3' title={t(`${r}.autotargeting`)}>
-          <span>{t(`${r}.autotargetingValue`)}</span>
+          <RsyaAutotargeting value={g.audience?.autotargeting} />
         </Row>
         <Row n='4' title={t(`${r}.keywords`)}>
-          <span className='whitespace-pre-line'>{g.keywords || none}</span>
+          <span className='whitespace-pre-line'>
+            {g.keywords ||
+              t(
+                `implementation.rsyaAudience.${g.audience?.keywords === '' ? 'phrasesOff' : 'phrasesUnknown'}`,
+              )}
+          </span>
         </Row>
         <Row n='5' title={t(`${r}.minus`)}>
           {dontFill}
@@ -353,7 +359,10 @@ export function LaunchGroup({
           )}
         </Row>
         <Row n='7' title={t(`${r}.segments`)}>
-          {dontFill}
+          <RsyaAudienceConditions
+            value={g.audience}
+            fallbackSegment={data.rsya.segment}
+          />
         </Row>
         <Row n='8' title={t(`${r}.sitelinks`)}>
           <span>{list(g.sitelinks)}</span>

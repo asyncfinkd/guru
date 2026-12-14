@@ -726,14 +726,53 @@ pub fn default_keywords(phrases: &[Phrase], not_relevant: &HashSet<String>) -> V
         .collect()
 }
 
+/// Conditions explicitly prepared for this group. Missing values are unknown.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(default)]
+#[schema(as = RsyaAudience)]
+pub struct Audience {
+    /// An empty value explicitly disables thematic phrases.
+    pub keywords: Option<String>,
+    pub segment: String,
+    pub include: String,
+    pub exclude: String,
+    pub domains: String,
+    pub autotargeting: Option<bool>,
+}
+
+impl Audience {
+    pub fn validate(&self) -> Result<(), EditError> {
+        for value in [
+            self.keywords.as_deref().unwrap_or_default(),
+            &self.segment,
+            &self.include,
+            &self.exclude,
+            &self.domains,
+        ] {
+            if chars(value) > TEXT_MAX {
+                return Err(EditError::TooLong);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn has_target(&self) -> bool {
+        [&self.segment, &self.include, &self.domains]
+            .into_iter()
+            .any(|value| !value.trim().is_empty())
+            || self.autotargeting == Some(true)
+    }
+}
+
 /// A group as the rules read it, with the effective name and keywords.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Group {
     /// The manual name, else the JTBD (`← равно JTBD`).
     pub name: String,
-    /// The manual keywords, else [`default_keywords`] one per line.
+    /// The prepared keywords. Existing groups can inherit their earlier defaults.
     pub keywords: String,
     pub interests: String,
+    pub audience: Audience,
     pub ads: Vec<Ad>,
 }
 
@@ -750,7 +789,7 @@ pub struct Foundation {
 #[schema(as = RsyaGroupReadiness)]
 pub struct CardReadiness {
     pub ready: bool,
-    /// Keywords or interests are filled.
+    /// A positive audience condition is configured.
     pub audience_ready: bool,
     /// Ads with a heading, a text and an image.
     pub complete_ads: u32,
@@ -758,7 +797,7 @@ pub struct CardReadiness {
 
 /// docs «Фиксация группы»: conditions of the audience and one complete ad; the group pill is «Готово» / «В работе».
 pub fn card_readiness(g: &Group) -> CardReadiness {
-    let audience_ready = !g.keywords.trim().is_empty() || !g.interests.trim().is_empty();
+    let audience_ready = has_audience(g);
     let complete_ads = g.ads.iter().filter(|a| a.complete()).count() as u32;
     CardReadiness {
         ready: audience_ready && complete_ads > 0,
@@ -788,6 +827,10 @@ pub enum GroupIssue {
     TooManyAds,
 }
 
+fn has_audience(g: &Group) -> bool {
+    !g.keywords.trim().is_empty() || !g.interests.trim().is_empty() || g.audience.has_target()
+}
+
 pub fn group_issues(g: &Group, f: &Foundation) -> Vec<GroupIssue> {
     let mut issues = Vec::new();
     if g.name.trim().is_empty() {
@@ -802,7 +845,7 @@ pub fn group_issues(g: &Group, f: &Foundation) -> Vec<GroupIssue> {
     if f.offer.trim().is_empty() {
         issues.push(GroupIssue::Offer);
     }
-    if g.keywords.trim().is_empty() && g.interests.trim().is_empty() {
+    if !has_audience(g) {
         issues.push(GroupIssue::Audience);
     }
     if g.ads.is_empty() {
@@ -835,7 +878,7 @@ pub fn group_status(g: &Group, f: &Foundation, landing: &str) -> crate::gate0::B
                     .chain(&a.texts)
                     .any(|v| !v.trim().is_empty())
         });
-    if !touched {
+    if !touched && !g.audience.has_target() {
         BlockStatus::NotStarted
     } else if group_issues(g, f).is_empty()
         && g.ads.iter().all(|a| ad_issues(a, landing).is_empty())
@@ -1401,17 +1444,30 @@ pub fn launch_extras(ads: &[Ad], sitelinks: bool) -> Vec<String> {
 #[schema(as = RsyaGroupEdit)]
 pub enum Edit {
     /// «Название группы» (empty = the JTBD).
-    Name { value: String },
-    /// «Ключевые фразы / тематические сигналы» (empty = the Gate 1 phrases).
-    Keywords { value: String },
+    Name {
+        value: String,
+    },
+    /// «Ключевые фразы / тематические сигналы».
+    Keywords {
+        value: String,
+    },
+    Audience {
+        value: Audience,
+    },
     /// «Интересы и привычки».
-    Interests { value: String },
+    Interests {
+        value: String,
+    },
     /// «+ Добавить объявление» (up to 3).
     AdAdd,
     /// «Дублировать» an ad (up to 3).
-    AdDuplicate { ad: String },
+    AdDuplicate {
+        ad: String,
+    },
     /// «×» of an ad (one stays).
-    AdRemove { ad: String },
+    AdRemove {
+        ad: String,
+    },
     /// «Заголовок N» / «Текст N» / «Уточнение N»; an index past the end adds the item (callouts only).
     Item {
         ad: String,
@@ -1420,7 +1476,10 @@ pub enum Edit {
         value: String,
     },
     /// «+ Заголовок» / «+ Текст» / «+ Уточнение» / «+ Быстрая ссылка».
-    ItemAdd { ad: String, list: AdList },
+    ItemAdd {
+        ad: String,
+        list: AdList,
+    },
     /// «×» of a heading, text, callout, sitelink or image (a heading and a text always stay).
     ItemRemove {
         ad: String,
@@ -1435,9 +1494,15 @@ pub enum Edit {
         value: String,
     },
     /// «Кнопка действия».
-    Cta { ad: String, value: Cta },
+    Cta {
+        ad: String,
+        value: Cta,
+    },
     /// «Загрузить файлы» / «Добавить ссылку»: a new image.
-    ImageAdd { ad: String, image: Image },
+    ImageAdd {
+        ad: String,
+        image: Image,
+    },
     /// «Заменить» an image's file, or edit the link / name of an image.
     ImageSet {
         ad: String,
@@ -1445,7 +1510,10 @@ pub enum Edit {
         image: Image,
     },
     /// The image «В предпросмотре».
-    Preview { ad: String, image: String },
+    Preview {
+        ad: String,
+        image: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1475,6 +1543,7 @@ pub struct Content {
     pub name: String,
     pub keywords: String,
     pub interests: String,
+    pub audience: Option<Audience>,
     pub ads: Vec<Ad>,
 }
 
@@ -1518,7 +1587,15 @@ pub fn apply(
     };
     match edit {
         Edit::Name { value } => c.name = bounded(value)?,
-        Edit::Keywords { value } => c.keywords = bounded(value)?,
+        Edit::Keywords { value } => {
+            c.keywords = bounded(value)?;
+            c.audience.get_or_insert_with(Audience::default).keywords = Some(c.keywords.clone());
+        }
+        Edit::Audience { value } => {
+            value.validate()?;
+            c.keywords = value.keywords.clone().unwrap_or_default();
+            c.audience = Some(value.clone());
+        }
         Edit::Interests { value } => c.interests = bounded(value)?,
         Edit::AdAdd => {
             if c.ads.len() >= MAX_ADS {
@@ -1961,12 +2038,31 @@ mod tests {
     }
 
     #[test]
+    fn group_fixation_needs_a_positive_audience_condition() {
+        let mut group = Group {
+            audience: Audience {
+                keywords: Some(String::new()),
+                exclude: "Купил".into(),
+                autotargeting: Some(false),
+                ..Audience::default()
+            },
+            ads: vec![ready_ad()],
+            ..Group::default()
+        };
+        assert!(!card_readiness(&group).audience_ready);
+        group.audience.include = "Посмотрел карточку".into();
+        assert!(card_readiness(&group).ready);
+        assert!(group.keywords.is_empty());
+    }
+
+    #[test]
     fn group_fixation_needs_audience_and_complete_ad() {
         // docs «Фиксация группы РСЯ».
         let mut g = Group {
             name: "JTBD".into(),
             keywords: String::new(),
             interests: String::new(),
+            audience: Audience::default(),
             ads: vec![ready_ad()],
         };
         assert!(!card_readiness(&g).ready);

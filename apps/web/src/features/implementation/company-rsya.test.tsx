@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 
 import { CompanyRsyaCard } from './company-rsya';
+import { emptyRsyaAudience } from './rsya-audience-model';
 import { companyRsyaQuery } from './company-rsya-model';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -79,11 +80,22 @@ it('keeps live company competitor recommendations separate from the saved audien
   fireEvent.change(interests, {
     target: { value: 'Ручной список\nДомашний декор' },
   });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Не использовать фразы' }),
+  );
+  fireEvent.change(screen.getByLabelText('Домены конкурентов'), {
+    target: { value: 'chosen-shop.example' },
+  });
   const draft: Schemas['CompanyRsyaDraft'] = {
     name: '',
     segment_id: 'segment',
     page_key: 'category:page',
     interests: 'Ручной список\nДомашний декор',
+    audience: {
+      ...emptyRsyaAudience,
+      keywords: '',
+      domains: 'chosen-shop.example',
+    },
   };
   const saved = { ...sources, groups: [{ id: 'group', version: 1, ...draft }] };
   post.mockResolvedValue({ data: saved, response: new Response() });
@@ -110,4 +122,8 @@ it('keeps live company competitor recommendations separate from the saved audien
   expect(screen.getByLabelText('Интересы и привычки')).toHaveValue(
     draft.interests,
   );
+  expect(screen.getByLabelText('Домены конкурентов')).toHaveValue(
+    'chosen-shop.example',
+  );
+  expect(screen.getByText('Фразы отключены для этой группы')).toBeVisible();
 });

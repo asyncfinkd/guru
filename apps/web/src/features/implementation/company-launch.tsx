@@ -22,6 +22,7 @@ import { CompanyLaunchPageTraffic } from '../traffic/company-page-traffic';
 import { DirectAdLinks } from './direct-ad-links';
 import { DirectLaunchStatus } from './direct-launch-status';
 import { DirectStrategySummary } from './direct-strategy-summary';
+import { RsyaAudienceSummary } from './rsya-audience';
 import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
 
 const k = 'implementation.companyLaunch';
@@ -371,6 +372,12 @@ function LaunchForm({
         data={data}
         scope={scope}
       />
+      {scope.placement === 'rsya' && (
+        <RsyaAudienceSummary
+          value={data.rsya_audience}
+          segment={data.rsya_segment}
+        />
+      )}
       {settings.page_key === data.settings.page_key && (
         <>
           <DirectLaunchStatus

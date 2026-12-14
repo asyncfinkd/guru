@@ -154,6 +154,10 @@ pub struct CompanyLaunch {
     /// One validation result per saved РСЯ image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_checks: Option<Vec<RsyaImageView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rsya_audience: Option<guru_domain::rsya_build::Audience>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rsya_segment: Option<String>,
 }
 
 struct Workspace {
@@ -162,6 +166,7 @@ struct Workspace {
     settings: CompanyLaunchSettings,
     pages: Vec<CompanyRsyaPage>,
     offers: Vec<CompanyRsyaOffer>,
+    segment: Option<String>,
     has_segment: bool,
     direct: DirectPassport,
     counter_id: Option<String>,
@@ -207,11 +212,17 @@ impl Workspace {
             None => (0, CompanyLaunchSettings::default()),
         };
         let active: HashSet<_> = segments
-            .into_iter()
+            .iter()
             .filter(|row| row.archived_at.is_none())
             .map(|row| row.id)
             .collect();
         let has_segment = group.segment_id.is_some_and(|id| active.contains(&id));
+        let segment = group.segment_id.and_then(|id| {
+            segments
+                .iter()
+                .find(|row| row.id == id && active.contains(&id))
+                .and_then(|row| row.name.clone())
+        });
         let offers = offers
             .into_iter()
             .filter(|offer| {
@@ -242,6 +253,7 @@ impl Workspace {
             settings,
             pages,
             offers,
+            segment,
             has_segment,
             direct,
             counter_id,
@@ -336,6 +348,11 @@ impl Workspace {
             goal_issue,
             issues,
             image_checks,
+            rsya_audience: self
+                .group
+                .audience
+                .and_then(|value| serde_json::from_value(value.0).ok()),
+            rsya_segment: self.segment,
         }
     }
 

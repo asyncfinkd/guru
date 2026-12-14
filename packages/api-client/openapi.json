@@ -11968,7 +11968,7 @@
         "tags": [
           "implementation"
         ],
-        "summary": "«+ Добавить группу»: an editing group for a JTBD without one, with one empty ad.",
+        "summary": "«+ Добавить группу»: a new group with one empty ad.",
         "operationId": "add_rsya_group",
         "parameters": [
           {
@@ -12205,7 +12205,7 @@
         "tags": [
           "implementation"
         ],
-        "summary": "«Дублировать»: an editing copy for the first JTBD without a group (name and keywords start empty).",
+        "summary": "«Дублировать»: copy the ads into an independent draft.",
         "operationId": "duplicate_rsya_group",
         "parameters": [
           {
@@ -27658,6 +27658,22 @@
           "recommended_utm": {
             "type": "string"
           },
+          "rsya_audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RsyaAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rsya_segment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "settings": {
             "$ref": "#/components/schemas/CompanyLaunchSettings"
           },
@@ -28479,6 +28495,16 @@
           "interests"
         ],
         "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RsyaAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "interests": {
             "type": "string"
           },
@@ -28509,6 +28535,16 @@
           "interests"
         ],
         "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RsyaAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -50333,6 +50369,43 @@
           }
         }
       },
+      "RsyaAudience": {
+        "type": "object",
+        "description": "Conditions explicitly prepared for this group. Missing values are unknown.",
+        "properties": {
+          "autotargeting": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "domains": {
+            "type": "string",
+            "default": ""
+          },
+          "exclude": {
+            "type": "string",
+            "default": ""
+          },
+          "include": {
+            "type": "string",
+            "default": ""
+          },
+          "keywords": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An empty value explicitly disables thematic phrases.",
+            "default": null
+          },
+          "segment": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "RsyaBudgetStatus": {
         "type": "string",
         "description": "The budget pill of the strategy panel.",
@@ -50723,7 +50796,7 @@
         "properties": {
           "jtbd": {
             "type": "string",
-            "description": "`primary` or an additional JTBD id without a group; empty for the first group of a product (no JTBD)."
+            "description": "`primary` or an additional JTBD id. Empty is allowed for the first group without a JTBD."
           }
         }
       },
@@ -50750,7 +50823,7 @@
           },
           {
             "type": "object",
-            "description": "«Ключевые фразы / тематические сигналы» (empty = the Gate 1 phrases).",
+            "description": "«Ключевые фразы / тематические сигналы».",
             "required": [
               "value",
               "op"
@@ -50764,6 +50837,24 @@
               },
               "value": {
                 "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "value",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "audience"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/RsyaAudience"
               }
             }
           },
@@ -51093,7 +51184,7 @@
         "properties": {
           "audience_ready": {
             "type": "boolean",
-            "description": "Keywords or interests are filled."
+            "description": "A positive audience condition is configured."
           },
           "complete_ads": {
             "type": "integer",
@@ -51121,6 +51212,7 @@
           "name",
           "keywords",
           "default_keywords",
+          "audience",
           "interests",
           "phrase_count",
           "can_delete",
@@ -51132,6 +51224,9 @@
             "items": {
               "$ref": "#/components/schemas/RsyaAdView"
             }
+          },
+          "audience": {
+            "$ref": "#/components/schemas/RsyaAudience"
           },
           "can_delete": {
             "type": "boolean",
@@ -51169,7 +51264,7 @@
           },
           "keywords": {
             "type": "string",
-            "description": "The manual keywords; empty = `default_keywords`."
+            "description": "The prepared keywords."
           },
           "launch_status": {
             "$ref": "#/components/schemas/BlockStatus",
@@ -51552,6 +51647,16 @@
             "items": {
               "$ref": "#/components/schemas/RsyaLaunchAd"
             }
+          },
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RsyaAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "callouts": {
             "type": "array",

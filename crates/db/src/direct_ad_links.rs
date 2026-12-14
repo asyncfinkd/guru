@@ -49,7 +49,37 @@ pub async fn list(pool: &PgPool, scope: Scope) -> Result<Vec<Link>, sqlx::Error>
     .await
 }
 
-pub async fn save(pool: &PgPool, scope: Scope, link: &Link) -> Result<(), sqlx::Error> {
+pub async fn save(pool: &PgPool, scope: Scope, link: &Link) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if scope.placement == "yandex_rsya" {
+        sqlx::query("select pg_advisory_xact_lock(hashtextextended('rsya-link:' || $1::uuid, 0))")
+            .bind(scope.project)
+            .execute(&mut *tx)
+            .await?;
+        let assigned: bool = sqlx::query_scalar(
+            "select exists (
+                select from direct_ad_links l
+                where l.project_id = $1 and l.placement = $2 and l.group_id <> $3
+                  and lower(l.account_id) = lower($4) and l.campaign_id = $5 and l.external_group = $6
+                  and (exists (select from product_rsya_groups g
+                               where g.project_id = l.project_id and g.product_id = l.product_id and g.id = l.group_id)
+                    or exists (select from company_rsya_groups g
+                               where l.product_id is null and g.project_id = l.project_id and g.id = l.group_id
+                                 and g.page_key = l.page_key))
+            )",
+        )
+        .bind(scope.project)
+        .bind(scope.placement)
+        .bind(scope.group)
+        .bind(&link.account_id)
+        .bind(link.campaign_id)
+        .bind(&link.external_group)
+        .fetch_one(&mut *tx)
+        .await?;
+        if assigned {
+            return Ok(false);
+        }
+    }
     sqlx::query(
         "insert into direct_ad_links
            (project_id, product_id, placement, group_id, local_ad, page_key, page_url,
@@ -79,9 +109,10 @@ pub async fn save(pool: &PgPool, scope: Scope, link: &Link) -> Result<(), sqlx::
     .bind(link.campaign_id)
     .bind(&link.external_group)
     .bind(&link.external_ad)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Apply a refresh only to the same association and keep the latest attempt.
