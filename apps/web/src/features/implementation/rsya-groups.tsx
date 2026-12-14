@@ -208,7 +208,7 @@ function RsyaGroupEditor({
   g: RsyaGroupView;
   k: string;
   data: ProductPaidTools;
-  edit: (value: string, op: 'name' | 'keywords' | 'interests') => void;
+  edit: (value: string, op: 'name' | 'interests') => void;
   scope: ToolsScope;
   mutations: RsyaMutations;
 }) {
