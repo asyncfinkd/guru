@@ -12423,7 +12423,7 @@ export interface components {
             title: string;
             what: string;
         };
-        /** @description The product's own values (all replaced). */
+        /** @description The product's own values. Omit the index field to preserve the saved confirmation. */
         ProductYandexValuesInput: {
             checked_note?: string | null;
             indexed?: components["schemas"]["ProductIndexed"] | null;

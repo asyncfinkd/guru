@@ -18293,8 +18293,10 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
         product_id,
         &product_yandex::Values {
             indexed: Some("no".into()),
+            manual_index_url: Some(url.to_owned()),
             ..Default::default()
         },
+        true,
     )
     .await
     .unwrap();

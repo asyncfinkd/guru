@@ -47676,7 +47676,7 @@
       },
       "ProductYandexValuesInput": {
         "type": "object",
-        "description": "The product's own values (all replaced).",
+        "description": "The product's own values. Omit the index field to preserve the saved confirmation.",
         "properties": {
           "checked_note": {
             "type": [

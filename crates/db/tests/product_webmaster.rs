@@ -45,6 +45,7 @@ async fn product_webmaster_evidence_is_separate_from_manual_fields(pool: PgPool)
             indexed: Some("no".into()),
             ..Default::default()
         },
+        true,
     )
     .await
     .unwrap();
