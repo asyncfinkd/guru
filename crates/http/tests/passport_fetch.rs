@@ -1608,6 +1608,15 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{platform:?}");
+    let (status, audit, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/site-audit/product-pages/{product}"),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{audit:?}");
     let (status, semantics, _) = call(
         &app,
         "PUT",
