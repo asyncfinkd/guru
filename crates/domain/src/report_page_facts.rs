@@ -11,7 +11,9 @@ use uuid::Uuid;
 use crate::evaluation_plan::deviation;
 use crate::evaluation_tools::Tool;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportFactSource {
     Direct,
@@ -31,7 +33,9 @@ impl ReportFactSource {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportFactMetric {
     AdImpressions,
@@ -78,7 +82,7 @@ impl ReportFactMetric {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize, ToSchema)]
 pub struct ReportFactScope {
     pub product_id: Option<Uuid>,
     pub page_key: String,
@@ -91,7 +95,7 @@ pub struct ReportFactScope {
     pub account: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, ToSchema)]
 pub struct ReportFactPeriod {
     pub start: NaiveDate,
     pub end: NaiveDate,
@@ -122,7 +126,7 @@ pub struct ReportPageFact {
     pub metrics: Vec<ReportMetricValue>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, serde::Deserialize, ToSchema)]
 pub struct FactBasis {
     pub time_zone: String,
     pub currency: String,
@@ -146,6 +150,7 @@ impl FactBasis {
     }
 }
 
+#[derive(Clone)]
 pub struct FactSample {
     pub scope: ReportFactScope,
     pub report_id: Option<Uuid>,

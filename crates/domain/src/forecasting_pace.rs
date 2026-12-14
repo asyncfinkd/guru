@@ -9,7 +9,7 @@ use crate::passport_metrics::{Range, Status as TimingStatus, Timing};
 use crate::product_goal::{self, Metric, Mode};
 use crate::report_page_facts::ReportFactPeriod;
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, ToSchema)]
 pub struct ForecastGoalSchedule {
     pub version: i64,
     pub metric: Metric,

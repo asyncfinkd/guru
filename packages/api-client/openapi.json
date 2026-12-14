@@ -3310,6 +3310,167 @@
         }
       }
     },
+    "/api/projects/{id}/forecast/campaign-locks": {
+      "get": {
+        "tags": [
+          "forecasting"
+        ],
+        "operationId": "get_campaign_forecasts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignForecasts"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "forecasting"
+        ],
+        "operationId": "lock_campaign_forecast",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignForecastInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignForecastLock"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/forecast/company": {
       "get": {
         "tags": [
@@ -26748,6 +26909,210 @@
           }
         }
       },
+      "CampaignForecastBlock": {
+        "type": "string",
+        "enum": [
+          "select_plan",
+          "link_campaign",
+          "select_campaign",
+          "period_mismatch",
+          "started",
+          "budget",
+          "report_basis",
+          "baseline",
+          "no_projection"
+        ]
+      },
+      "CampaignForecastCandidate": {
+        "type": "object",
+        "required": [
+          "snapshot",
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/CampaignForecastSnapshot"
+          }
+        }
+      },
+      "CampaignForecastInput": {
+        "type": "object",
+        "required": [
+          "plan_id",
+          "campaign_id",
+          "revision"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "CampaignForecastLock": {
+        "type": "object",
+        "required": [
+          "id",
+          "locked_at",
+          "snapshot"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/CampaignForecastSnapshot"
+          }
+        }
+      },
+      "CampaignForecastMetric": {
+        "type": "object",
+        "required": [
+          "metric",
+          "unit",
+          "value"
+        ],
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/ReportFactMetric"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "CampaignForecastSnapshot": {
+        "type": "object",
+        "required": [
+          "plan_id",
+          "plan_approved_at",
+          "campaign_id",
+          "campaign_name",
+          "scope",
+          "period",
+          "basis",
+          "baseline_report_id",
+          "baseline_period",
+          "baseline_checked_at",
+          "budget",
+          "values"
+        ],
+        "properties": {
+          "baseline_checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "baseline_period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "baseline_report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/FactBasis"
+          },
+          "budget": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastSnapshotGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "plan_approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportFactScope"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignForecastMetric"
+            }
+          }
+        }
+      },
+      "CampaignForecasts": {
+        "type": "object",
+        "required": [
+          "campaigns",
+          "locks"
+        ],
+        "properties": {
+          "block": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CampaignForecastBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "campaigns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastCampaignBinding"
+            }
+          },
+          "candidate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CampaignForecastCandidate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignForecastLock"
+            }
+          }
+        }
+      },
       "Case": {
         "type": "object",
         "description": "A case card of «Кейсы».",
@@ -28086,6 +28451,9 @@
             "format": "int32",
             "minimum": 0
           },
+          "comparison_confirmed": {
+            "type": "boolean"
+          },
           "conversions": {
             "type": [
               "number",
@@ -28145,6 +28513,16 @@
                 ],
                 "format": "int32",
                 "minimum": 0
+              },
+              "comparison": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RsyaPlanComparison"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "conversions": {
                 "type": [
@@ -36616,6 +36994,37 @@
           "event"
         ]
       },
+      "FactBasis": {
+        "type": "object",
+        "required": [
+          "time_zone",
+          "currency",
+          "vat",
+          "coverage",
+          "attribution",
+          "conversion"
+        ],
+        "properties": {
+          "attribution": {
+            "type": "string"
+          },
+          "conversion": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "vat": {
+            "type": "string"
+          }
+        }
+      },
       "FeedMethod": {
         "type": "string",
         "description": "«Способ вывода».",
@@ -37866,6 +38275,58 @@
           "fixed": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "ForecastSnapshotGoal": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "company_goal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GoalMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastGoalSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -789,6 +789,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/forecast/campaign-locks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_campaign_forecasts"];
+        put?: never;
+        post: operations["lock_campaign_forecast"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/forecast/company": {
         parameters: {
             query?: never;
@@ -6322,6 +6338,57 @@ export interface components {
             /** @description «Периоды и записи без точной даты». */
             undated: components["schemas"]["CalendarCard"][];
         };
+        /** @enum {string} */
+        CampaignForecastBlock: "select_plan" | "link_campaign" | "select_campaign" | "period_mismatch" | "started" | "budget" | "report_basis" | "baseline" | "no_projection";
+        CampaignForecastCandidate: {
+            revision: string;
+            snapshot: components["schemas"]["CampaignForecastSnapshot"];
+        };
+        CampaignForecastInput: {
+            /** Format: uuid */
+            campaign_id: string;
+            /** Format: uuid */
+            plan_id: string;
+            revision: string;
+        };
+        CampaignForecastLock: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            locked_at: string;
+            snapshot: components["schemas"]["CampaignForecastSnapshot"];
+        };
+        CampaignForecastMetric: {
+            metric: components["schemas"]["ReportFactMetric"];
+            unit: string;
+            value: string;
+        };
+        CampaignForecastSnapshot: {
+            /** Format: date-time */
+            baseline_checked_at: string;
+            baseline_period: components["schemas"]["ReportFactPeriod"];
+            /** Format: uuid */
+            baseline_report_id: string;
+            basis: components["schemas"]["FactBasis"];
+            budget: string;
+            /** Format: uuid */
+            campaign_id: string;
+            campaign_name: string;
+            goal?: components["schemas"]["ForecastSnapshotGoal"] | null;
+            period: components["schemas"]["ReportFactPeriod"];
+            /** Format: date-time */
+            plan_approved_at: string;
+            /** Format: uuid */
+            plan_id: string;
+            scope: components["schemas"]["ReportFactScope"];
+            values: components["schemas"]["CampaignForecastMetric"][];
+        };
+        CampaignForecasts: {
+            block?: components["schemas"]["CampaignForecastBlock"] | null;
+            campaigns: components["schemas"]["ForecastCampaignBinding"][];
+            candidate?: components["schemas"]["CampaignForecastCandidate"] | null;
+            locks: components["schemas"]["CampaignForecastLock"][];
+        };
         /** @description A case card of «Кейсы». */
         Case: {
             category?: string;
@@ -6686,6 +6753,7 @@ export interface components {
             budget?: string | null;
             /** Format: int32 */
             clicks?: number | null;
+            comparison_confirmed?: boolean;
             /** Format: double */
             conversions?: number | null;
             /** Format: uuid */
@@ -6700,6 +6768,7 @@ export interface components {
             budget?: string | null;
             /** Format: int32 */
             clicks?: number | null;
+            comparison?: components["schemas"]["RsyaPlanComparison"] | null;
             /** Format: double */
             conversions?: number | null;
             /**
@@ -8913,6 +8982,14 @@ export interface components {
          * @enum {string}
          */
         Extra: "none" | "route" | "url" | "crm" | "pixel" | "event";
+        FactBasis: {
+            attribution: string;
+            conversion: string;
+            coverage: string;
+            currency: string;
+            time_zone: string;
+            vat: string;
+        };
         /**
          * @description «Способ вывода».
          * @enum {string}
@@ -9208,6 +9285,17 @@ export interface components {
         ForecastSearchGroups: {
             draft: number;
             fixed: number;
+        };
+        ForecastSnapshotGoal: {
+            /** Format: uuid */
+            company_goal_id?: string | null;
+            /** Format: date */
+            deadline?: string | null;
+            metric?: components["schemas"]["GoalMetric"] | null;
+            schedule?: components["schemas"]["ForecastGoalSchedule"] | null;
+            target?: string | null;
+            /** Format: int64 */
+            version: number;
         };
         FoundInput: {
             /** Format: uuid */
@@ -18594,6 +18682,98 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_campaign_forecasts: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                campaign_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignForecasts"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    lock_campaign_forecast: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                campaign_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignForecastInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignForecastLock"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

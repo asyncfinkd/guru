@@ -24,6 +24,7 @@ import {
 } from './forecast-plan-context';
 import {
   aladdinQuery,
+  campaignForecastKey,
   type ForecastScope,
   forecastQuery,
   learningQuery,
@@ -270,6 +271,7 @@ function useSetPeriod(scope: ForecastScope) {
       // The recommendations, their confirmations and the learning loop follow the period; the company budget sums
       // the products'.
       void qc.invalidateQueries({ queryKey: aladdinQuery(scope).queryKey });
+      void qc.invalidateQueries({ queryKey: campaignForecastKey(scope) });
       if (scope.product) {
         void qc.invalidateQueries({
           queryKey: learningQuery(scope.projectId, scope.product.id).queryKey,

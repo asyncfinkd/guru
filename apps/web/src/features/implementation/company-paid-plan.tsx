@@ -203,6 +203,7 @@ function ApprovalForm({
           revision: plan.revision,
           expected_latest: plan.versions[0]?.id,
           budget: value('placement-budget') || null,
+          comparison_confirmed: fields.has('comparison-confirmed'),
           clicks: value('clicks') ? Number(value('clicks')) : null,
           conversions: value('conversions')
             ? Number(value('conversions'))
@@ -230,6 +231,14 @@ function ApprovalForm({
             className={input}
             inputMode='decimal'
           />
+        </label>
+        <label className='flex items-start gap-2'>
+          <input
+            type='checkbox'
+            name='comparison-confirmed'
+            className='mt-0.5'
+          />
+          <span>{t(`${k}.comparison`)}</span>
         </label>
         {plan.draft_budget && (
           <p className='text-ink-muted'>

@@ -134,6 +134,7 @@ fn forecast(values: [(Metric, Option<f64>); 4]) -> Metrics {
 pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
     if row.product_id.is_none() {
         let snapshot: CompanyPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
+        let comparison = snapshot.comparison.as_ref();
         let source = snapshot.source;
         let mut metrics = forecast([
             (Metric::Clicks, snapshot.clicks.map(f64::from)),
@@ -155,12 +156,13 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
                 period_start: source.period.start,
                 period_end: source.period.end,
                 currency: "RUB".into(),
-                time_zone: "Europe/Moscow".into(),
+                time_zone: comparison
+                    .map_or_else(|| "Europe/Moscow".into(), |basis| basis.time_zone.clone()),
                 conversion_definition: String::new(),
                 metrics,
             },
-            coverage: String::new(),
-            vat: String::new(),
+            coverage: comparison.map_or_else(String::new, |basis| basis.coverage.clone()),
+            vat: comparison.map_or_else(String::new, |basis| basis.vat_mode.clone()),
             attribution: String::new(),
             strategy: None,
         });

@@ -1,9 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
-import { Card } from '../../components/ui';
+import { Alert, Card, Skeleton } from '../../components/ui';
+import { errorMessage } from '../../lib/api';
+import { fmtDateTime } from '../evaluation/import-api';
+import { CampaignSnapshot } from './campaign-forecast-lock';
 import {
   aladdinQuery,
+  campaignForecastQuery,
   type ForecastScope,
   forecastQuery,
   funnelQuery,
@@ -13,15 +17,32 @@ import { forecastSources } from './targets';
 
 const k = 'forecasting';
 
-/** «Прогноз и факт» (docs/domain/02-gates-3-5.md «Прогноз и факт»): saved forecasts with their outcome. Its sources
- * (the snapshot of a confirmed recommendation with a measured value, Gate 6 report forecasts, the Gate 3 approved
- * plan) need measurements or blocks that are not ported, so the history is empty as on live without data. */
-export function ForecastHistory() {
+export function ForecastHistory({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
+  const query = useQuery(campaignForecastQuery(scope));
   return (
     <Card id='history-panel' className='flex flex-col gap-3 p-6'>
       <h2 className='text-lg font-semibold'>{t(`${k}.history.title`)}</h2>
-      <p className='text-sm text-ink-muted'>{t(`${k}.history.empty`)}</p>
+      {query.isPending && <Skeleton className='h-12' />}
+      {query.isError && (
+        <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>
+      )}
+      {query.data?.locks.length === 0 && (
+        <p className='text-sm text-ink-muted'>{t(`${k}.history.empty`)}</p>
+      )}
+      {query.data?.locks.map((row) => (
+        <article
+          className='flex flex-col gap-2 rounded-lg border border-line p-3'
+          key={row.id}
+        >
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.campaignLock.savedAt`, {
+              date: fmtDateTime(row.locked_at),
+            })}
+          </p>
+          <CampaignSnapshot snapshot={row.snapshot} scope={scope} />
+        </article>
+      ))}
     </Card>
   );
 }

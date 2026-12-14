@@ -144,7 +144,7 @@ export function Gate5Page({
             <CompanyCommand scope={scope} />
             <CompanyFunnel scope={scope} />
             <LearningLoop scope={scope} />
-            <ForecastHistory />
+            <ForecastHistory scope={scope} />
             <ForecastSources scope={scope} />
           </div>
         </section>

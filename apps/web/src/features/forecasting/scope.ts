@@ -37,6 +37,25 @@ export const forecastQuery = (s: ForecastScope) =>
           ),
   });
 
+export const campaignForecastKey = (s: ForecastScope) => [
+  ...key(s),
+  'campaign-locks',
+];
+
+export const campaignForecastQuery = (s: ForecastScope, campaignId?: string) =>
+  queryOptions({
+    queryKey: [...campaignForecastKey(s), campaignId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/projects/{id}/forecast/campaign-locks', {
+          params: {
+            path: { id: s.projectId },
+            query: { product_id: s.product?.id, campaign_id: campaignId },
+          },
+        }),
+      ),
+  });
+
 export const funnelQuery = (s: ForecastScope) =>
   queryOptions({
     queryKey: [...key(s), 'funnel'],

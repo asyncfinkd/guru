@@ -23,9 +23,10 @@ use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::company_launch::{self, CompanyLaunchPlacement};
 use crate::routes::company_rsya::CompanyRsyaPage;
-use crate::routes::product_rsya_plan::RsyaPlanDates;
+use crate::routes::product_rsya_plan::{RsyaPlanComparison as PlanReportBasis, RsyaPlanDates};
 use crate::routes::product_search_plan::revision;
 use crate::routes::starting_point::require_project;
+use guru_domain::evaluation_api::{DIRECT_REPORT_VAT, DIRECT_TIME_ZONE, DirectApiSlice};
 
 pub fn router() -> Router<AppState> {
     Router::new().route(
@@ -54,6 +55,8 @@ pub struct CompanyPlanSnapshot {
     pub conversions: Option<f64>,
     /// The separate campaign-level budget version, if the user linked one.
     pub shared_budget_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comparison: Option<PlanReportBasis>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -118,6 +121,8 @@ pub struct CompanyPlanApproval {
     pub clicks: Option<u32>,
     pub conversions: Option<f64>,
     pub shared_budget: Option<CompanySharedBudgetInput>,
+    #[serde(default)]
+    pub comparison_confirmed: bool,
 }
 
 fn placement_of(placement: CompanyLaunchPlacement) -> (Placement, Tool) {
@@ -314,12 +319,23 @@ pub async fn approve_company_plan(
             .map(|(key, snapshot)| CompanySharedBudget::Approve { key, snapshot }),
     };
     let launch_version = source.launch_version;
+    let comparison = input.comparison_confirmed.then(|| PlanReportBasis {
+        coverage: match placement {
+            CompanyLaunchPlacement::Search => DirectApiSlice::SearchPerf,
+            CompanyLaunchPlacement::Rsya => DirectApiSlice::RsyaPerf,
+        }
+        .coverage()
+        .to_owned(),
+        time_zone: DIRECT_TIME_ZONE.to_owned(),
+        vat_mode: DIRECT_REPORT_VAT.to_owned(),
+    });
     let snapshot = serde_json::to_value(CompanyPlanSnapshot {
         source,
         budget: input.budget.as_deref().map(amount).transpose()?,
         clicks: input.clicks,
         conversions: input.conversions,
         shared_budget_id: None,
+        comparison,
     })
     .map_err(|error| ApiError::Internal(error.to_string()))?;
     match plans::approve_company(

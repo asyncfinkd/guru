@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { CampaignForecastCapture } from './campaign-forecast-lock';
 import { date, fmt, kindOf, LINKS, rangeText } from './learning-format';
 import { type ForecastScope, learningQuery } from './scope';
 
@@ -57,13 +58,12 @@ export function LearningLoop({ scope }: { scope: ForecastScope }) {
   return (
     <Card id='learning-loop' className='flex flex-col gap-4 p-6'>
       <h2 className='text-lg font-semibold'>{t(`${k}.title`)}</h2>
-      {scope.product ? (
+      <CampaignForecastCapture scope={scope} />
+      {scope.product && (
         <ProductLearningView
           projectId={scope.projectId}
           productId={scope.product.id}
         />
-      ) : (
-        <p className={methodCls}>{t(`${k}.pickProduct`)}</p>
       )}
     </Card>
   );
