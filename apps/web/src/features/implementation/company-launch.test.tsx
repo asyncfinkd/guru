@@ -249,7 +249,9 @@ it("opens only the selected company's launch settings and keeps ad text when the
         ? plan
         : endpoint.endsWith('/company-direct-pages')
           ? pageChecks
-          : data,
+          : endpoint.endsWith('/company-direct-pages/tracking')
+            ? { state: 'no_campaign', campaigns: [], skipped: 0, omissions: [] }
+            : data,
     response: new Response(),
   }));
   const client = new QueryClient();
@@ -306,7 +308,19 @@ it("opens only the selected company's launch settings and keeps ad text when the
   expect(
     screen.getByRole('link', { name: 'Проверка страницы в Gate 2' }),
   ).toHaveAttribute('href', '#g2-company-page-traffic/category%3Apage');
-  expect(get).toHaveBeenCalledTimes(4);
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      '/api/projects/{id}/traffic-readiness/company-direct-pages/tracking',
+      {
+        params: {
+          path: { id: 'project' },
+          query: { page_key: page.key },
+        },
+        cache: 'no-store',
+      },
+    ),
+  );
+  expect(get).toHaveBeenCalledTimes(5);
   expect(put).not.toHaveBeenCalled();
   const saved = { ...settings, utm_template: 'utm_source=manual' };
   const final_url =

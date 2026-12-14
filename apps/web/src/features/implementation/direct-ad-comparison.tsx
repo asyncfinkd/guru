@@ -10,11 +10,14 @@ const style = {
 
 export function DirectAdComparison({
   comparison,
+  readFailed,
 }: {
   comparison: Schemas['DirectAdComparison'];
+  readFailed?: boolean;
 }) {
   const { t } = useTranslation();
   const { ad_id, local_revision, observed_at, state, fields } = comparison;
+  const stale = readFailed && state === 'current';
   return (
     <details className='rounded-lg border border-line'>
       <summary className='cursor-pointer px-3 py-2 font-medium'>
@@ -31,14 +34,14 @@ export function DirectAdComparison({
             </time>
           )}
         </div>
-        {state === 'current' ? (
+        {state === 'current' && !stale ? (
           <ul className='divide-y divide-line'>
             {fields.map((field) => (
               <AdField key={field.field} row={field} />
             ))}
           </ul>
         ) : (
-          <p>{t(`${k}.state.${state}`)}</p>
+          <p>{t(stale ? `${k}.refreshFailed` : `${k}.state.${state}`)}</p>
         )}
       </div>
     </details>

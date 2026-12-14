@@ -50,3 +50,62 @@ it('shows verified values independently and suggests manual verification for an 
     'В GURU: 10 · В Директе: нет однозначного значения',
   );
 });
+
+it('restores a company campaign comparison in a fresh launch tab without a manual check', async () => {
+  get.mockReset();
+  get.mockResolvedValue({
+    response: new Response(null, { status: 200 }),
+    data: {
+      state: 'checked',
+      campaigns: [
+        {
+          campaign_id: '71',
+          counter: { state: 'match', expected: '125', actual: ['125'] },
+          goal: { state: 'match', expected: '10', actual: ['10'] },
+        },
+        {
+          campaign_id: '72',
+          counter: { state: 'match', expected: '125', actual: ['125'] },
+          goal: { state: 'mismatch', expected: '10', actual: ['11'] },
+        },
+      ],
+      skipped: 0,
+      omissions: [],
+    },
+  });
+  const client = new QueryClient();
+  const launch = () => (
+    <QueryClientProvider client={client}>
+      <ProductDirectTracking
+        projectId='project'
+        companyPageKey='fixed:catalog'
+        contextKey='catalog-counter-goal'
+        disabled
+        readOnly
+      />
+    </QueryClientProvider>
+  );
+
+  const first = render(launch());
+  expect(await screen.findByText('Кампания № 71')).toBeVisible();
+  expect(screen.getByText('Кампания № 72')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /Сверить счётчик/ }),
+  ).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledExactlyOnceWith(
+    '/api/projects/{id}/traffic-readiness/company-direct-pages/tracking',
+    expect.objectContaining({
+      params: { path: { id: 'project' }, query: { page_key: 'fixed:catalog' } },
+    }),
+  );
+  first.unmount();
+
+  get.mockResolvedValueOnce({
+    response: new Response(null, { status: 200 }),
+    data: { state: 'no_campaign', campaigns: [], skipped: 0, omissions: [] },
+  });
+  render(launch());
+  expect(screen.queryByText('Кампания № 71')).not.toBeInTheDocument();
+  expect(await screen.findByRole('status')).toBeVisible();
+  expect(get).toHaveBeenCalledTimes(2);
+});

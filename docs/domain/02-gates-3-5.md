@@ -552,7 +552,10 @@ platform page in launch settings and РСЯ uses the page saved on its group. Th
 resulting URL keeps the source page, existing query parameters and fragment, and
 adds missing tracking parameters. Headline, ad text, offer and optional campaign
 values are versioned for each group. The cabinet, counter and confirmed company
-goal come from the current Gate 2 evidence.
+goal come from the current Gate 2 evidence. The company launch view reads the
+comparison for the selected page automatically through the Gate 2 read endpoint.
+It uses the campaigns currently linked to that page and the current cabinet,
+counter and goal. The comparison is read-only.
 
 Company РСЯ ads use the product image editor for uploads and direct image links.
 The existing launch draft saves the images and preview choice on the selected
@@ -571,8 +574,10 @@ the saved GURU revision, source time, and both values when a field differs. URL
 destination and parameters are evaluated separately. Query order is immaterial,
 including repeated parameter names, while dynamic placeholders are compared as
 templates. Absent or ambiguous source fields stay unknown. A failed refresh or
-invalidated ad link withdraws the previous confirmation. The action button is an
-independent field and has an unknown state when Direct does not return it.
+invalidated ad link withdraws the previous confirmation. When the browser cannot
+complete the refresh request, the last comparison is marked stale until the same
+launch group is successfully checked again. The action button is an independent
+field and has an unknown state when Direct does not return it.
 
 The company and product Direct launch sections show the last campaign state from
 «Проверить права» in the Passport. The campaign must belong to the bound

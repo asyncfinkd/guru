@@ -33,7 +33,10 @@ export function ProductDirectTracking({
       companyPageKey,
       contextKey,
     ],
-    enabled: false,
+    enabled: readOnly && companyPageKey !== undefined,
+    refetchOnMount: readOnly ? 'always' : true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: companyPageKey ? undefined : 0,
     retry: false,
     queryFn: () =>
@@ -61,7 +64,7 @@ export function ProductDirectTracking({
           ),
   });
   const result = check.isSuccess && !check.isFetching ? check.data : undefined;
-  if (readOnly && !result) return null;
+  if (readOnly && !result && !check.isError) return null;
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-line p-2 text-xs'>
       {!readOnly && (
@@ -77,16 +80,39 @@ export function ProductDirectTracking({
       {check.isError && (
         <Alert>{errorMessage(check.error, t(`${k}.apiError`))}</Alert>
       )}
-      {result && result.state !== 'checked' && (
+      {result && (
+        <TrackingResults
+          result={result}
+          projectId={projectId}
+          companyPage={companyPageKey !== undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+function TrackingResults({
+  result,
+  projectId,
+  companyPage,
+}: {
+  result: Schemas['ProductDirectTracking'];
+  projectId: string;
+  companyPage: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {result.state !== 'checked' && (
         <p role='status'>
           {t(
-            companyPageKey && result.state === 'no_campaign'
+            companyPage && result.state === 'no_campaign'
               ? 'traffic.companyPageTraffic.noCampaign'
               : `${k}.${result.state}`,
           )}
         </p>
       )}
-      {result?.campaigns.map((campaign) => (
+      {result.campaigns.map((campaign) => (
         <div key={campaign.campaign_id} className='flex flex-col gap-1'>
           <strong>{t(`${k}.campaign`, { id: campaign.campaign_id })}</strong>
           <TrackingField label='counter' field={campaign.counter} />
@@ -97,7 +123,7 @@ export function ProductDirectTracking({
         items={result?.omissions ?? []}
         projectId={projectId}
       />
-    </div>
+    </>
   );
 }
 

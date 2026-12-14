@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useDisclosurePreference } from '../../components/disclosure';
 import { api, errorMessage } from '../../lib/api';
 import { directRegistryHash } from '../evaluation/active-tool';
 import { smallBtn } from './blog-parts';
@@ -57,6 +58,9 @@ function LinkEditor({
   const client = useQueryClient();
   const queryKey = [...directAdLinksKey(scope), context];
   const params = directAdLinksParams(scope);
+  const [readFailed, rememberReadFailure] = useDisclosurePreference<boolean>(
+    `direct-ad-read:${JSON.stringify([scope.productId, scope.placement, scope.group])}`,
+  );
   const update = (view: Schemas['DirectAdLinkView']) => {
     client.setQueryData(queryKey, view);
     void client.invalidateQueries({
@@ -79,7 +83,11 @@ function LinkEditor({
           params: { ...params, query: { ...params.query, from_direct: true } },
         }),
       ),
-    onSuccess: update,
+    onSuccess: (next) => {
+      rememberReadFailure(false);
+      update(next);
+    },
+    onError: () => rememberReadFailure(true),
   });
   const view = query.data;
   const error = query.error ?? save.error ?? refresh.error;
@@ -102,7 +110,12 @@ function LinkEditor({
             pending={pending}
             save={save.mutate}
           />
-          {ad.comparison && <DirectAdComparison comparison={ad.comparison} />}
+          {ad.comparison && (
+            <DirectAdComparison
+              comparison={ad.comparison}
+              readFailed={readFailed}
+            />
+          )}
         </div>
       ))}
       <div className='flex flex-wrap items-center gap-3'>
