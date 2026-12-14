@@ -1253,7 +1253,6 @@ async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_re
     Mock::given(method("GET"))
         .and(path("/stat/v1/data"))
         .and(query_param("dimensions", "ym:s:startURL"))
-        .with_priority(1)
         .respond_with(move |req: &WireRequest| {
             let q: BTreeMap<_, _> = req.url.query_pairs().into_owned().collect();
             ResponseTemplate::new(200).set_body_json(json!({
@@ -1269,10 +1268,10 @@ async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_re
                 "contains_sensitive_data":false,"data_lag":60,"totals":[7,5]
             }))
         })
+        .with_priority(1)
         .mount(&stub).await;
     Mock::given(method("GET"))
         .and(path("/stat/v1/data"))
-        .with_priority(5)
         .respond_with(|req: &WireRequest| {
             let q: BTreeMap<_, _> = req.url.query_pairs().into_owned().collect();
             if !q["filters"].contains("ym:s:startURL==") {
@@ -1287,6 +1286,7 @@ async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_re
                 "totals":[2,1],"sampled":false,"contains_sensitive_data":false,"data_lag":60
             }))
         })
+        .with_priority(5)
         .mount(&stub)
         .await;
     let state = state(pool.clone(), &stub.uri());
