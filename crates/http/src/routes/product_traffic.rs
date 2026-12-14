@@ -1428,9 +1428,25 @@ pub struct ProductDirectCampaignTracking {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackingOmissionReason {
+    DifferentAccount,
+    MissingFromPassport,
+    AccountUnavailable,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TrackingOmission {
+    pub campaign_id: String,
+    pub reason: TrackingOmissionReason,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ProductDirectTracking {
     pub state: ProductDirectTrackingState,
     pub skipped: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub omissions: Vec<TrackingOmission>,
     pub campaigns: Vec<ProductDirectCampaignTracking>,
 }
 
@@ -1456,43 +1472,71 @@ pub async fn get_product_direct_tracking(
         page.as_deref(),
     )
     .await?;
-    let empty = |state| {
+    let empty = |state, omissions: Vec<TrackingOmission>| {
         Json(ProductDirectTracking {
             state,
-            skipped: 0,
+            skipped: omissions.len(),
+            omissions,
             campaigns: Vec::new(),
         })
     };
     if linked.is_empty() {
-        return Ok(empty(ProductDirectTrackingState::NoCampaign));
+        return Ok(empty(ProductDirectTrackingState::NoCampaign, Vec::new()));
     }
-
+    let unavailable = || {
+        linked
+            .iter()
+            .map(|(_, id)| TrackingOmission {
+                campaign_id: id.clone(),
+                reason: TrackingOmissionReason::AccountUnavailable,
+            })
+            .collect()
+    };
     let source = super::yandex::reload_view(&state, &user, project_id, Source::Direct).await?;
     let Some(resource) = source
         .resource
         .filter(|_| source.state == ConnectionState::Connected)
     else {
-        return Ok(empty(ProductDirectTrackingState::AccountUnavailable));
+        return Ok(empty(
+            ProductDirectTrackingState::AccountUnavailable,
+            unavailable(),
+        ));
     };
-    let mut ids = linked
-        .iter()
-        .filter_map(|(account_id, id)| {
-            ((resource.owner.eq_ignore_ascii_case(account_id) || resource.id == *account_id)
-                && resource.campaigns.contains(id))
-            .then_some(id.clone())
-        })
-        .collect::<Vec<_>>();
+    let mut ids = Vec::new();
+    let mut omissions = Vec::new();
+    for (account_id, id) in &linked {
+        let reason =
+            if !(resource.owner.eq_ignore_ascii_case(account_id) || resource.id == *account_id) {
+                TrackingOmissionReason::DifferentAccount
+            } else if !resource.campaigns.contains(id) {
+                TrackingOmissionReason::MissingFromPassport
+            } else {
+                ids.push(id.clone());
+                continue;
+            };
+        omissions.push(TrackingOmission {
+            campaign_id: id.clone(),
+            reason,
+        });
+    }
     ids.sort_unstable();
     ids.dedup();
     if ids.is_empty() {
-        return Ok(empty(ProductDirectTrackingState::AccountUnavailable));
+        return Ok(empty(
+            ProductDirectTrackingState::AccountUnavailable,
+            omissions,
+        ));
     }
     let acc = account(&state, &user, project_id, Source::Direct).await?;
     if acc.resource_id.as_deref() != Some(resource.id.as_str())
+        || acc.resource_target.as_deref() != Some(resource.site.as_str())
         || acc.resource_client_login.as_deref().unwrap_or_default() != resource.client_login
         || !ids.iter().all(|id| acc.resource_campaigns.contains(id))
     {
-        return Ok(empty(ProductDirectTrackingState::AccountUnavailable));
+        return Ok(empty(
+            ProductDirectTrackingState::AccountUnavailable,
+            unavailable(),
+        ));
     }
     let client = acc.resource_client_login.as_deref();
     let yandex = &state.integrations.yandex;
@@ -1513,7 +1557,7 @@ pub async fn get_product_direct_tracking(
             && context.yandex.goal_counter.as_deref() == expected_counter
             && goal_id_valid(id)
     });
-    let skipped = linked.len().saturating_sub(ids.len());
+    let skipped = omissions.len();
     let campaigns = ids
         .into_iter()
         .map(|id| {
@@ -1534,6 +1578,7 @@ pub async fn get_product_direct_tracking(
     Ok(Json(ProductDirectTracking {
         state: ProductDirectTrackingState::Checked,
         skipped,
+        omissions,
         campaigns,
     }))
 }

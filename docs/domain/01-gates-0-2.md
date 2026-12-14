@@ -3596,6 +3596,11 @@ options show the product name alone, as on live). For the chosen product (legacy
     Webmaster host and reuses an existing queued task for that URL. The task ID
     and status belong to the product. Refreshing reads that task without
     changing the product's manual index fields.
+  - Product campaign tracking names each unavailable campaign and distinguishes
+    another advertiser's registry entry from a campaign missing from the
+    Passport's confirmed list. «Найти кампании» recognizes both the verified
+    advertiser's login and client ID and still checks Direct access and the
+    campaign's advertised site.
   - **Директ «Цель · Продукт/Услуга»** (issue #5; legacy «Цель · компания»): the
     selected product's goal from Метрика step 2 as «<name> · ID <id>», else «Не
     выбрана»; the link opens Метрика step 2 of the same product even with no

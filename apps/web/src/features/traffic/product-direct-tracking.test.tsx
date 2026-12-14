@@ -22,7 +22,8 @@ it('shows verified values independently and suggests manual verification for an 
           goal: { state: 'manual', expected: '10', actual: null },
         },
       ],
-      skipped: 0,
+      skipped: 1,
+      omissions: [{ campaign_id: '73', reason: 'missing_from_passport' }],
     },
   });
   render(
@@ -37,6 +38,11 @@ it('shows verified values independently and suggests manual verification for an 
   );
   fireEvent.click(screen.getByRole('button', { name: /Сверить счётчик/ }));
   expect(await screen.findByText('Кампания № 72')).toBeVisible();
+  expect(screen.getByText(/Кампания № 73.*отсутствует/)).toBeVisible();
+  expect(screen.getByRole('link', { name: /Найти кампании/ })).toHaveAttribute(
+    'href',
+    '/projects/project/passport',
+  );
   expect(screen.getByText('Совпадает').parentElement).toHaveTextContent(
     'В GURU: 125 · В Директе: 125',
   );
