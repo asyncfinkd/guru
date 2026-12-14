@@ -37,6 +37,7 @@ it("shows only the current group's saved interests, including after an update", 
   const { rerender } = render(
     <LaunchGroup data={data('  \n ')} group={group} />,
   );
+  expect(screen.getByText('Шаг 2 · Группа 1')).toBeVisible();
   expect(
     screen.getByText('Фразы отключены для этой группы'),
   ).toBeInTheDocument();
@@ -56,6 +57,7 @@ it("shows only the current group's saved interests, including after an update", 
     row.queryByText(/competitor\.ru|Другая группа/),
   ).not.toBeInTheDocument();
 
-  rerender(<LaunchGroup data={data('')} group={group} />);
+  rerender(<LaunchGroup data={data('')} group={{ ...group, number: 2 }} />);
+  expect(screen.getByText('Шаг 2 · Группа 2')).toBeVisible();
   expect(row.getByText('Не заполнять')).toBeInTheDocument();
 });

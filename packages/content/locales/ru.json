@@ -8013,7 +8013,7 @@
           "groupTotals": "Групп всего: {{total}} · Зафиксировано: {{fixed}}",
           "geography": "География для всех групп",
           "geographyPlaceholder": "Например: Москва и Московская область",
-          "groupTitle": "Шаг 2 · Группа {{number}} (1 JTBD = 1 группа)",
+          "groupTitle": "Шаг 2 · Группа {{number}}",
           "groupRows": {
             "geography": "География",
             "scenario": "Сценарий группы",
