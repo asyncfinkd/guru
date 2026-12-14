@@ -268,6 +268,25 @@ pub fn fingerprint(service: &str, step: &str, s: &Source) -> String {
     serde_json::to_string(&base).expect("values serialize")
 }
 
+/// What the operator observed in the same lead test, for exactly these configured sources.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[schema(as = ProductLeadMetrikaProof)]
+pub struct LeadMetrikaProof {
+    pub binding: String,
+    pub goal_reached: bool,
+    pub pageview: bool,
+}
+
+/// A binding never depends on the lead outcome that is being saved.
+pub fn lead_test_binding(mut source: Source<'_>) -> Option<String> {
+    source.lead_passed = true;
+    (applicable(METRIKA_ID, &source)
+        && prerequisites(METRIKA_ID, "counter", &source)
+        && prerequisites(METRIKA_ID, "goal", &source)
+        && prerequisites(METRIKA_ID, "conversion", &source))
+    .then(|| fingerprint(METRIKA_ID, "conversion", &source))
+}
+
 /// Asked for: a website route, and Gate 0 for Вебмастер / Директ (legacy `g2ypApplicable`).
 pub fn applicable(service: &str, s: &Source) -> bool {
     s.route == Route::Website

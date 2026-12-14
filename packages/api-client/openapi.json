@@ -46388,6 +46388,26 @@
           }
         }
       },
+      "ProductLeadMetrikaProof": {
+        "type": "object",
+        "description": "What the operator observed in the same lead test, for exactly these configured sources.",
+        "required": [
+          "binding",
+          "goal_reached",
+          "pageview"
+        ],
+        "properties": {
+          "binding": {
+            "type": "string"
+          },
+          "goal_reached": {
+            "type": "boolean"
+          },
+          "pageview": {
+            "type": "boolean"
+          }
+        }
+      },
       "ProductLearning": {
         "type": "object",
         "description": "«Цикл обучения» of one product.",
@@ -46621,6 +46641,17 @@
           "outcome"
         ],
         "properties": {
+          "metrika": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductLeadMetrikaProof",
+                "description": "Optional evidence seen in the same successful product lead test."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "outcome": {
             "$ref": "#/components/schemas/Outcome"
           }
@@ -47635,6 +47666,16 @@
               }
             ]
           },
+          "lead_metrika": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductLeadMetrikaProof"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lead_passed": {
             "type": "boolean",
             "description": "«Тест заявки · сквозная проверка»: «Успешно подтверждён»."
@@ -47719,6 +47760,12 @@
           "current": {
             "type": "boolean",
             "description": "Made for the current sources; otherwise «Данные источника изменились…»."
+          },
+          "from_lead_test": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "result": {
             "$ref": "#/components/schemas/ProductReviewResult"

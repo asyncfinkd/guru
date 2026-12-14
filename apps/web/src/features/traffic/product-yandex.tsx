@@ -374,7 +374,10 @@ function Step({
       {!notNeeded && (
         <>
           <div className='flex flex-wrap items-center gap-2'>
-            {(['passed', 'failed'] as const).map((r) => {
+            {(saved?.from_lead_test
+              ? (['failed'] as const)
+              : (['passed', 'failed'] as const)
+            ).map((r) => {
               const pressed = saved?.result === r && saved.current;
               return (
                 <button
@@ -397,9 +400,14 @@ function Step({
             })}
             {saved?.current && (
               <span className='text-xs text-ink-muted'>
-                {t(`${k}.checked`, {
-                  date: new Date(saved.checked_at).toLocaleDateString(locale),
-                })}
+                {t(
+                  saved.from_lead_test
+                    ? `${k}.checkedLeadTest`
+                    : `${k}.checked`,
+                  {
+                    date: new Date(saved.checked_at).toLocaleDateString(locale),
+                  },
+                )}
               </span>
             )}
           </div>
@@ -694,7 +702,7 @@ export function Sources({
       />
       <Source
         label={t(`${k}.leadTest`)}
-        value={t(`${k}.${y.lead_passed ? 'leadPassed' : 'leadNone'}`)}
+        value={t(`${k}.${leadProofLabel(y)}`)}
         href='#g2-product-lead'
       />
       <Source
@@ -704,6 +712,13 @@ export function Sources({
       />
     </div>
   );
+}
+
+function leadProofLabel(yandex: ProductTrafficReadiness['yandex']) {
+  if (!yandex.lead_passed) return 'leadNone';
+  return yandex.lead_metrika?.goal_reached
+    ? 'leadGoalProved'
+    : 'leadGoalUnverified';
 }
 
 function WebmasterStepSources({

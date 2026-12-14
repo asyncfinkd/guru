@@ -9106,6 +9106,194 @@ async fn traffic_readiness_product_direct_utm_uses_the_current_url(pool: PgPool)
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "shared-lead-proof@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let root = format!("/api/projects/{project}");
+    let create = |name| {
+        let app = &app;
+        let path = format!("{root}/products");
+        async move {
+            let r = call(app, "POST", &path, c, Some(json!({"name":name})), None).await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let product = create("Коза").await;
+    let other = create("Шапка Коза").await;
+    let landing = "https://shop.example/koza";
+    let config = |url: &str, version: &'static str| {
+        let app = &app;
+        let path = format!("{root}/marketing-system");
+        let body = json!({"platform":{"products":{product.clone():url,other.clone():landing}},
+            "infra":[{"key":"crm","comment":"Tilda"}],"channels":[]});
+        async move { call(app, "PUT", &path, c, Some(body), Some(version)).await }
+    };
+    assert_eq!(config(landing, "0").await.status, StatusCode::OK);
+    let company = format!("{root}/traffic-readiness");
+    let counter = |id: &'static str| {
+        let app = &app;
+        let path = format!("{company}/metrika");
+        async move { call(app, "PUT", &path, c, Some(json!({"counter_id":id})), None).await }
+    };
+    assert_eq!(counter("123").await.status, StatusCode::OK);
+    let verified = call(
+        &app,
+        "PUT",
+        &format!("{company}/services/company-yandex-metrika/steps/s14"),
+        c,
+        Some(json!({"result":"done"})),
+        None,
+    )
+    .await;
+    assert_eq!(verified.body["metrika"]["counter_check"], "found");
+
+    let project_id = project.parse().unwrap();
+    let product_id = product.parse().unwrap();
+    let other_id = other.parse().unwrap();
+    let goal = |id: &str| guru_db::product_yandex::Goal {
+        id: id.into(),
+        name: "Оформить заказ".into(),
+        counter: "123".into(),
+    };
+    for id in [product_id, other_id] {
+        guru_db::product_yandex::save_goal(&pool, project_id, id, Some(&goal("42")))
+            .await
+            .unwrap();
+        let base = format!("{root}/products/{id}/traffic-readiness");
+        assert_eq!(
+            call(
+                &app,
+                "PUT",
+                &format!("{base}/yandex/values"),
+                c,
+                Some(json!({"main_action":"Заказ"})),
+                None
+            )
+            .await
+            .status,
+            StatusCode::OK
+        );
+        for step in ["open", "action", "receive", "source", "compare"] {
+            let r = call(
+                &app,
+                "PUT",
+                &format!("{base}/services/product-lead/steps/{step}"),
+                c,
+                Some(json!({"done":true})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    }
+    let base = format!("{root}/products/{product}/traffic-readiness");
+    let result = format!("{base}/services/product-lead/outcome");
+    let save = |body| {
+        let app = &app;
+        let result = &result;
+        async move { call(app, "PUT", result, c, Some(body), None).await }
+    };
+    let read = || call(&app, "GET", &base, c, None, None);
+    let step = |r: &Value, id: &str| {
+        r["yandex"]["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == "product-yandex-metrika")
+            .unwrap()["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|step| step["id"] == id)
+            .unwrap()
+            .clone()
+    };
+
+    let general = save(json!({"outcome":"passed"})).await;
+    assert_eq!(general.status, StatusCode::OK, "{:?}", general.body);
+    assert_eq!(general.body["yandex"]["lead_passed"], true);
+    assert_ne!(step(&general.body, "conversion")["status"], "ready");
+    let binding = general.body["yandex"]["lead_metrika"]["binding"].clone();
+    assert!(binding.is_string());
+    let proof = |pageview| {
+        json!({"outcome":"passed","metrika":{
+            "binding":binding,"goal_reached":true,"pageview":pageview
+        }})
+    };
+    let with_goal = save(proof(false)).await;
+    assert_eq!(with_goal.status, StatusCode::OK, "{:?}", with_goal.body);
+    assert_eq!(
+        step(&with_goal.body, "conversion")["review"]["from_lead_test"],
+        true
+    );
+    assert_ne!(step(&with_goal.body, "counter")["status"], "ready");
+    let with_view = save(proof(true)).await;
+    assert_eq!(with_view.status, StatusCode::OK, "{:?}", with_view.body);
+    let saved = read().await.body;
+    for id in ["conversion", "counter"] {
+        assert_eq!(step(&saved, id)["status"], "ready");
+        assert_eq!(step(&saved, id)["review"]["from_lead_test"], true);
+    }
+    let outsider = call(
+        &app,
+        "GET",
+        &format!("{root}/products/{other}/traffic-readiness"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_ne!(step(&outsider.body, "conversion")["status"], "ready");
+
+    let saved_reviews: i64 =
+        sqlx::query_scalar("select count(*) from product_yandex_reviews where product_id = $1")
+            .bind(product_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(saved_reviews, 0);
+
+    guru_db::product_yandex::save_goal(&pool, project_id, product_id, Some(&goal("43")))
+        .await
+        .unwrap();
+    assert_ne!(step(&read().await.body, "conversion")["status"], "ready");
+    assert_eq!(
+        save(proof(true)).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    guru_db::product_yandex::save_goal(&pool, project_id, product_id, Some(&goal("42")))
+        .await
+        .unwrap();
+    assert_eq!(counter("124").await.status, StatusCode::OK);
+    assert_ne!(step(&read().await.body, "counter")["status"], "ready");
+    assert_eq!(counter("123").await.status, StatusCode::OK);
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &format!("{company}/services/company-yandex-metrika/steps/s14"),
+            c,
+            Some(json!({"result":"done"})),
+            None
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+
+    assert_eq!(
+        config("https://shop.example/new-koza", "1").await.status,
+        StatusCode::OK
+    );
+    let moved = read().await.body;
+    assert_ne!(step(&moved, "conversion")["status"], "ready");
+    assert_ne!(step(&moved, "counter")["status"], "ready");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn traffic_readiness_product_yandex(pool: PgPool) {
     let app = app(pool.clone(), true);
     let cookie = register(&app, "owner@example.com").await;
