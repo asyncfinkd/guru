@@ -2076,9 +2076,10 @@ pub(super) async fn metrika_landings(
                     fact.target_visits = None;
                 }
             }
+            // A successful refresh can be for an earlier evaluation week.
             let fact = fact_history
                 .iter()
-                .max_by_key(|fact| (fact.end, fact.checked_at))
+                .max_by_key(|fact| (fact.checked_at, fact.end))
                 .cloned();
             let issue = imports
                 .filter_map(|row| row.error.as_ref()?.0.get("metrika_landing").cloned())
