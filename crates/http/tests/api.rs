@@ -16490,7 +16490,12 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
         .and(path("/json/v501/campaigns"))
         .and(h("Client-Login", "k-apple-ru"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"{"result":{"Campaigns":[{"Id":71,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+            r#"{"result":{"Campaigns":[{
+                "Id":71,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN",
+                "UnifiedCampaign":{"BiddingStrategy":{"Search":{
+                    "BiddingStrategyType":"HIGHEST_POSITION","HighestPosition":{"WeeklySpendLimit":1500000000}
+                }}}
+            },
                 {"Id":72,"Name":"Другой сайт","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}]}}"#,
         ))
         .with_priority(1)
@@ -16572,9 +16577,26 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
     .await
     .unwrap();
     assert!(snapshot["checked_at"].is_string());
+    assert_eq!(snapshot["currency"], "RUB");
+    let actual_limit = &snapshot["campaigns"][0]["strategies"]["search"]["limit"];
+    let amount = actual_limit["amount"]
+        .as_str()
+        .unwrap()
+        .parse::<rust_decimal::Decimal>()
+        .unwrap();
+    assert_eq!(amount, rust_decimal::Decimal::from(1500));
     assert_eq!(
         snapshot["campaigns"],
-        json!([{"id":"71","name":"Поиск","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"}])
+        json!([{
+            "id":"71","name":"Поиск","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN",
+            "strategies":{
+                "search":{
+                    "strategy":"HIGHEST_POSITION","payment":"clicks","scope":"placement",
+                    "limit":{"amount":actual_limit["amount"],"period":{"kind":"week"},"scope":"placement","adaptive":false}
+                },
+                "network":null
+            }
+        }])
     );
     // A new authorization keeps the named advertiser.
     let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
