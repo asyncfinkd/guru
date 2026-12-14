@@ -13835,8 +13835,16 @@ async fn forecasting_uses_the_saved_weekly_goal_without_a_change_date(pool: PgPo
     assert_eq!(r.body["inputs"]["budget"], "1000");
     let context = &r.body["plan_context"];
     assert_eq!(context["goal_schedule"]["version"], 1);
-    assert_eq!(context["goal_schedule"]["minimum"], "10");
-    assert_eq!(context["goal_schedule"]["total"], "20");
+    for (field, expected) in [("minimum", 10), ("total", 20)] {
+        assert_eq!(
+            context["goal_schedule"][field]
+                .as_str()
+                .unwrap()
+                .parse::<rust_decimal::Decimal>()
+                .unwrap(),
+            rust_decimal::Decimal::from(expected)
+        );
+    }
     assert_eq!(context["goal_schedule"]["mode"], "weekly");
     let intervals = context["progress"].as_array().unwrap();
     assert_eq!(intervals.len(), 2);

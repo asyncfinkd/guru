@@ -287,12 +287,7 @@ pub(super) async fn prepare(
         (manual, ForecastPeriodSource::None)
     };
     let period = forecast_period(&timing);
-    let plan = explicit.or_else(|| {
-        automatic.filter(|plan| {
-            Some(plan.period) == period
-                && (source == ForecastPeriodSource::ApprovedPlan || goal_dates.is_none())
-        })
-    });
+    let plan = explicit.or(automatic.filter(|_| source == ForecastPeriodSource::ApprovedPlan));
     let plan_period_matches = plan.is_some_and(|plan| Some(plan.period) == period);
     let plan_budget = plan
         .filter(|plan| plan_period_matches && plan.currency.eq_ignore_ascii_case("RUB"))
