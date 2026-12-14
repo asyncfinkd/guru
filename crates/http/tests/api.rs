@@ -18658,6 +18658,32 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     let stale_group = read(format!("{search_links}&from_direct=true")).await;
     assert_eq!(stale_group.body["search_groups"][0]["refresh_failed"], true);
     assert_eq!(stale_group.body["search_groups"][0]["facts"], *actual);
+
+    // The value consumed by the product gallery UI must come from the offer evidence in this saved snapshot.
+    for (offer, catalog) in [(false, true), (true, false)] {
+        let gallery = json!({
+            "generate_offers":true,"generate_catalogs":true,
+            "offer_filter_configured":offer,"catalog_filter_configured":catalog
+        });
+        sqlx::query(
+            "update direct_search_group_observations
+                set snapshot = jsonb_set(snapshot, '{ads,0,gallery}', $1)
+              where project_id = $2 and group_id = $3",
+        )
+        .bind(sqlx::types::Json(gallery))
+        .bind(project_id)
+        .bind(search_group)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let result = read(search_links.clone()).await;
+        let result_group = &result.body["search_groups"][0];
+        assert_eq!(result_group["gallery_target"], "product");
+        let gallery = &result_group["facts"]["ads"][0]["gallery"];
+        assert_eq!(gallery["filter_configured"], offer);
+        assert_eq!(gallery["catalog_filter_configured"], catalog);
+    }
+
     let failed_reread = read(product_links.clone()).await;
     assert_eq!(
         failed_reread.body["ads"][0]["comparison"],

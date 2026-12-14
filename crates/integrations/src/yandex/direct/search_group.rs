@@ -122,6 +122,7 @@ fn gallery_ad(
     });
     let qualifiers = details["PriceExtension"]["PriceQualifier"].as_str();
     let scopes = details["GenerationScopes"].as_array();
+    let listing_ad = row["ListingAd"].is_object();
     let feed_id = id_of(&details["FeedId"]);
     let feed = feed_id.as_ref().and_then(|id| feeds.get(id)).cloned();
     let has_filter = |name| match details.get(name)? {
@@ -140,11 +141,18 @@ fn gallery_ad(
         generate_offers: scopes.map(|list| list.iter().any(|scope| scope == "OFFER")),
         generate_catalogs: scopes
             .map(|list| list.iter().any(|scope| scope == "LISTING"))
-            .or_else(|| row["ListingAd"].is_object().then_some(true)),
-        filter_configured: has_filter("FeedFilterConditions")
-            .zip(has_filter("ListingFeedFilterConditions"))
-            .map(|(offers, catalogs)| offers || catalogs)
-            .or_else(|| has_filter("FeedFilterConditions")),
+            .or_else(|| listing_ad.then_some(true)),
+        filter_configured: None,
+        offer_filter_configured: if listing_ad {
+            None
+        } else {
+            has_filter("FeedFilterConditions")
+        },
+        catalog_filter_configured: has_filter(if listing_ad {
+            "FeedFilterConditions"
+        } else {
+            "ListingFeedFilterConditions"
+        }),
         feed,
     })
 }
@@ -405,5 +413,48 @@ impl Yandex {
                 })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guru_domain::direct_gallery::DirectGalleryTarget::{Catalog, Product};
+
+    #[test]
+    fn shopping_ad_filters_stay_with_their_own_generation_types() {
+        let filter =
+            json!({"Items":[{"Operand":"categoryId","Operator":"EQUALS_ANY","Arguments":["12"]}]});
+        let empty = json!({"Items":[]});
+        for (offers, catalogs, expected) in [
+            (Value::Null, filter.clone(), (false, true)),
+            (filter, empty, (true, false)),
+        ] {
+            let row = json!({"Type":"SHOPPING_AD","ShoppingAd":{
+                "GenerationScopes":["OFFER","LISTING"],
+                "FeedFilterConditions":offers,
+                "ListingFeedFilterConditions":catalogs
+            }});
+            let gallery = gallery_ad(&row, ad_details(&row), &BTreeMap::new()).unwrap();
+            assert_eq!(gallery.generate_offers, Some(true));
+            assert_eq!(gallery.generate_catalogs, Some(true));
+            assert_eq!(gallery.filter_for(Product), Some(expected.0));
+            assert_eq!(gallery.filter_for(Catalog), Some(expected.1));
+        }
+    }
+
+    #[test]
+    fn standalone_listing_and_old_snapshots_do_not_claim_offer_filters() {
+        let row = json!({"Type":"LISTING_AD","ListingAd":{
+            "FeedFilterConditions":{"Items":[{"Operand":"categoryId","Operator":"EQUALS_ANY","Arguments":["12"]}]}
+        }});
+        let gallery = gallery_ad(&row, ad_details(&row), &BTreeMap::new()).unwrap();
+        assert_eq!(gallery.filter_for(Catalog), Some(true));
+        assert_eq!(gallery.filter_for(Product), None);
+
+        let old: DirectGalleryAd =
+            serde_json::from_value(json!({"filter_configured":true})).unwrap();
+        assert_eq!(old.filter_for(Catalog), None);
+        assert_eq!(old.filter_for(Product), None);
     }
 }

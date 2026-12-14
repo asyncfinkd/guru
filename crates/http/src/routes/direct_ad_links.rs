@@ -675,9 +675,12 @@ async fn lookup(
                                 && selection.group_id == key.1
                                 && selection.ad_id == ad.id
                         });
-                        if gallery_target.is_none() || !linked {
+                        let Some(target) = gallery_target.filter(|_| linked) else {
                             ad.gallery = None;
-                        } else if let Some(gallery) = ad.gallery.as_mut() {
+                            continue;
+                        };
+                        if let Some(gallery) = ad.gallery.as_mut() {
+                            gallery.filter_configured = gallery.filter_for(target);
                             gallery.href_matches = gallery
                                 .href
                                 .as_deref()

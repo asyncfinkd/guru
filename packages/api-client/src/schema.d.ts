@@ -7459,9 +7459,11 @@ export interface components {
         /** @enum {string} */
         DirectCampaignState: "on" | "suspended" | "off" | "ended" | "archived" | "converted" | "unknown";
         DirectGalleryAd: {
+            catalog_filter_configured?: boolean | null;
             feed?: components["schemas"]["DirectGalleryFeed"] | null;
             feed_id?: string | null;
             feed_processing?: string | null;
+            /** @description Filter status for the linked page's generation type. */
             filter_configured?: boolean | null;
             generate_catalogs?: boolean | null;
             generate_offers?: boolean | null;
@@ -7469,6 +7471,7 @@ export interface components {
             href_matches?: boolean | null;
             image?: boolean | null;
             moderation_note?: string | null;
+            offer_filter_configured?: boolean | null;
             price?: boolean | null;
             price_note?: string | null;
         };
