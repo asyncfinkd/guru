@@ -17122,8 +17122,8 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     use wiremock::matchers::{body_partial_json, method, path as stub_path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    let direct = MockServer::start().await;
-    let app = yandex_app(pool.clone(), &direct.uri());
+    let direct_stub = MockServer::start().await;
+    let app = yandex_app(pool.clone(), &direct_stub.uri());
     let cookie = register(&app, "registry-landings@example.com").await;
     let c = Some(cookie.as_str());
     let project = new_project(&app, &cookie).await;
@@ -17654,7 +17654,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
                     "Href":"https://shop.example/simvol-2027-koza?utm_source=yandex&utm_medium=cpc&utm_content={ad_id}&utm_term={source}"}}
             ]}
         })))
-        .mount(&direct)
+        .mount(&direct_stub)
         .await;
     let refresh = read(format!("{product_links}&from_direct=true")).await;
     assert_eq!(refresh.status, StatusCode::OK, "{:?}", refresh.body);
@@ -17695,11 +17695,11 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(company["fields"][2]["status"], "differs");
     assert_eq!(company["fields"][2]["direct"], "https://shop.example/");
 
-    direct.reset().await;
+    direct_stub.reset().await;
     Mock::given(method("POST"))
         .and(stub_path("/json/v501/ads"))
         .respond_with(ResponseTemplate::new(503))
-        .mount(&direct)
+        .mount(&direct_stub)
         .await;
     let failed = read(format!("{product_links}&from_direct=true")).await;
     assert_eq!(failed.body["ads"][0]["comparison"]["state"], "unavailable");
