@@ -252,7 +252,7 @@ async fn view(
                 && links
                     .iter()
                     .filter(|link| active.contains(&link.id))
-                    .all(|link| belongs(link));
+                    .all(&belongs);
             (direct || links.iter().any(confirmed)).then_some((
                 campaign,
                 links,
