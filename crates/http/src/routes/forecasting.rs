@@ -344,6 +344,17 @@ async fn view(
     };
     prepared.measure(&samples, settings.plan_version_id.is_some(), today);
     let goal = prepared.goal(fields.as_ref(), today);
+    let baseline = super::forecast_baseline::load(
+        state,
+        user,
+        pid,
+        product,
+        &evaluation,
+        &disabled,
+        &prepared,
+    )
+    .await?
+    .map(|selection| selection.view);
     let timing = prepared.timing;
     let budget = if product.is_none()
         && prepared.context.active_plan_version.is_none()
@@ -371,22 +382,6 @@ async fn view(
                 done: 0,
             }),
         },
-        None => None,
-    };
-    let baseline = match super::forecast_baseline::period(&timing) {
-        Some(period) => Some(
-            super::forecast_baseline::load(
-                state,
-                user,
-                pid,
-                product,
-                &evaluation,
-                &disabled,
-                period,
-            )
-            .await?
-            .view,
-        ),
         None => None,
     };
     let product_campaigns = match product {

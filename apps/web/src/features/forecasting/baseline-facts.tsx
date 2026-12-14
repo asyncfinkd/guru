@@ -15,6 +15,7 @@ export function BaselineFacts({
   baseline?: Schemas['ForecastBaseline'] | null;
 }) {
   const { t } = useTranslation();
+  const needsCampaign = baseline?.status === 'paid_scope_unconfirmed';
   return (
     <section className='flex flex-col gap-3'>
       <h3 className='text-sm font-semibold'>{t(`${k}.title`)}</h3>
@@ -32,19 +33,23 @@ export function BaselineFacts({
               {t(`${k}.status.${baseline.status}`)}
             </p>
           )}
-          {baseline.facts.length > 0 ? (
+          {baseline.facts.length > 0 && (
             <ReportPageFacts
               projectId={projectId}
               facts={baseline.facts}
               showPrevious={false}
             />
-          ) : (
+          )}
+          {(needsCampaign || baseline.facts.length === 0) && (
             <Link
               to='/projects/$projectId/gates/$gateSlug'
-              params={{ projectId, gateSlug: 'evaluation' }}
+              params={{
+                projectId,
+                gateSlug: needsCampaign ? 'implementation' : 'evaluation',
+              }}
               className='self-start text-sm font-medium text-brand underline underline-offset-2'
             >
-              {t(`${k}.source`)}
+              {t(`${k}.${needsCampaign ? 'plan' : 'source'}`)}
             </Link>
           )}
         </>

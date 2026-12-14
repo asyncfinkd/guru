@@ -1,16 +1,16 @@
 use std::collections::BTreeSet;
 
 use guru_db::evaluation::EvaluationData;
-use guru_domain::forecasting_baseline::{self as domain, Selection};
+use guru_domain::forecasting_baseline::{self as domain, ForecastBaselineStatus, Selection};
 use guru_domain::passport_metrics::{Timing, date};
-use guru_domain::report_page_facts::ReportFactPeriod;
+use guru_domain::report_page_facts::{FactSample, ReportFactPeriod, ReportFactSource};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::error::ApiResult;
 use crate::extract::CurrentUser;
 
-use super::{forecasting, report_page_facts};
+use super::{forecast_plan_context as plans, forecasting, report_page_facts};
 
 pub(super) fn period(timing: &Timing) -> Option<ReportFactPeriod> {
     let before = timing.before.as_ref().filter(|_| timing.planned)?;
@@ -26,8 +26,11 @@ pub(super) async fn load(
     product: Option<Uuid>,
     data: &EvaluationData,
     disabled: &BTreeSet<String>,
-    period: ReportFactPeriod,
-) -> ApiResult<Selection> {
+    prepared: &plans::Prepared,
+) -> ApiResult<Option<Selection>> {
+    let Some(period) = period(&prepared.timing) else {
+        return Ok(None);
+    };
     let samples = report_page_facts::samples(
         state,
         user,
@@ -38,5 +41,50 @@ pub(super) async fn load(
         report_page_facts::SampleWindow::Exact(period),
     )
     .await?;
-    Ok(domain::select(period, samples))
+    Ok(Some(select(period, samples, prepared.baseline_plan())))
+}
+
+pub(super) fn select(
+    period: ReportFactPeriod,
+    mut samples: Vec<FactSample>,
+    plan: Option<&plans::ForecastCampaignPlan>,
+) -> Selection {
+    let mut scoped_direct = false;
+    let mut matching_reports = BTreeSet::new();
+    if let Some(plan) = plan {
+        for sample in samples.iter().filter(|sample| {
+            sample.scope.source == ReportFactSource::Direct
+                && sample.period == period
+                && sample.complete_through >= period.end
+                && plans::belongs_to(plan, sample)
+        }) {
+            scoped_direct = true;
+            if let Some(report) = sample
+                .report_id
+                .filter(|_| plans::comparable_spend(plan, sample))
+            {
+                matching_reports.insert(report);
+            }
+        }
+    }
+    samples.retain(|sample| match sample.scope.source {
+        ReportFactSource::Direct | ReportFactSource::Business => plan.is_some_and(|plan| {
+            plans::belongs_to(plan, sample)
+                && sample
+                    .report_id
+                    .is_some_and(|id| matching_reports.contains(&id))
+        }),
+        _ => plan.is_none_or(|plan| {
+            sample.scope.page_key == plan.page_key && sample.scope.page_url == plan.page_url
+        }),
+    });
+    let mut selected = domain::select(period, samples);
+    if plan.is_none() {
+        selected.view.status = ForecastBaselineStatus::PaidScopeUnconfirmed;
+    } else if scoped_direct && matching_reports.is_empty() {
+        selected.view.status = ForecastBaselineStatus::PaidBasisMissing;
+    } else if !scoped_direct {
+        selected.view.status = ForecastBaselineStatus::NoPaidScope;
+    }
+    selected
 }

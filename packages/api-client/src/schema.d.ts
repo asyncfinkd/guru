@@ -9223,7 +9223,7 @@ export interface components {
             status: components["schemas"]["ForecastBaselineStatus"];
         };
         /** @enum {string} */
-        ForecastBaselineStatus: "no_facts" | "no_paid_scope" | "several_paid_scopes" | "paid_basis_missing" | "qualified_lead_evidence_missing" | "comparable";
+        ForecastBaselineStatus: "no_facts" | "paid_scope_unconfirmed" | "no_paid_scope" | "several_paid_scopes" | "paid_basis_missing" | "qualified_lead_evidence_missing" | "comparable";
         ForecastBudgetPace: {
             measured_cost?: string | null;
             per_remaining_result?: string | null;

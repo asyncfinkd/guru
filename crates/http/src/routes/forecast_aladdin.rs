@@ -142,6 +142,18 @@ async fn model(
     )
     .await?;
     let goal = prepared.goal(fields.as_ref(), today);
+    let before = super::forecast_baseline::load(
+        state,
+        user,
+        pid,
+        product,
+        &evaluation,
+        &disabled,
+        &prepared,
+    )
+    .await?
+    .map(|selection| selection.before)
+    .unwrap_or_default();
     let timing = prepared.timing;
     let blog = guru_db::implementation_blog::list(pool, user.id, pid).await?;
     let field = |id: Uuid, key: &str| {
@@ -173,22 +185,6 @@ async fn model(
         .filter(|_| timing.planned)
         .and_then(|r| periods::date(&r.end))
         .is_some_and(|end| end < today);
-    let before = match super::forecast_baseline::period(&timing) {
-        Some(period) => {
-            super::forecast_baseline::load(
-                state,
-                user,
-                pid,
-                product,
-                &evaluation,
-                &disabled,
-                period,
-            )
-            .await?
-            .before
-        }
-        None => adjusted::Values::default(),
-    };
     let (recommendations, missing, after) = match product {
         Some(p) => {
             let goal_budget = forecast::product_budget(&goal, product_goal.as_ref(), &timing);

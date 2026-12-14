@@ -2222,13 +2222,16 @@ metric-dependent results.
 
 - **Подтверждённые исходные показатели · Gate 4:** the command panel reads saved
   page results for the exact completed baseline period. Company pages and
-  product pages remain separate. The paid forecast uses a uniquely identified
-  campaign and placement with a confirmed measurement basis. Qualified leads and
+  product pages remain separate. Gate 5 uses the selected approved plan, or the
+  only approved plan for the forecast period when its page and campaign link are
+  confirmed. It reads the matching campaign account, page and placement with
+  comparable report coverage, currency, VAT and time zone. Qualified leads and
   paid orders come from the same confirmed business cohort and report. Direct or
   Metrika goal hits keep their own measurement definition. With 2,000 ₽ and four
-  verified qualified leads, the baseline CPL is 500 ₽. One measured period
-  supplies the baseline values to the existing model. Learning entries and saved
-  forecast snapshots retain their original values.
+  verified qualified leads, the baseline CPL is 500 ₽. If the campaign scope
+  needs confirmation, the panel links to the existing campaign plans. The panel
+  and model read the same baseline. Learning entries and saved forecast
+  snapshots retain their original values.
 
 - «Бюджет на период, ₽» (read-only, placeholder «Нужен бюджет на период
   прогноза»): the sum of every product's approved budget for the exact forecast
