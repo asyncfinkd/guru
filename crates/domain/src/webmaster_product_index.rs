@@ -14,6 +14,7 @@ use crate::product_yandex::Indexed;
 pub enum IndexSource {
     SearchList,
     ImportantPages,
+    Manual,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
