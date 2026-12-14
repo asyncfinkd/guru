@@ -116,6 +116,7 @@ pub struct DirectSearchGroupView {
     pub group_id: String,
     pub checked_at: Option<DateTime<Utc>>,
     pub refresh_failed: bool,
+    pub gallery_target: Option<guru_domain::direct_gallery::DirectGalleryTarget>,
     pub facts: Option<DirectSearchGroupSnapshot>,
 }
 
@@ -642,6 +643,8 @@ async fn lookup(
         }
     }
     if !group_campaigns.is_empty() {
+        let gallery_target =
+            super::direct_campaign_status::gallery_target(state, user, scope.project, page).await?;
         let mut observations: BTreeMap<_, _> = db::search_groups(&state.pool, scope)
             .await?
             .into_iter()
@@ -660,14 +663,37 @@ async fn lookup(
                 let refresh_failed = observation
                     .as_ref()
                     .is_some_and(|row| row.observed_at != Some(row.attempted_at));
+                let mut facts = observation
+                    .and_then(|row| row.snapshot)
+                    .and_then(|snapshot| {
+                        serde_json::from_value::<DirectSearchGroupSnapshot>(snapshot.0).ok()
+                    });
+                if let Some(ads) = facts.as_mut().and_then(|facts| facts.ads.as_mut()) {
+                    for ad in ads {
+                        let linked = eligible.iter().any(|(_, selection)| {
+                            selection.registry_id == key.0
+                                && selection.group_id == key.1
+                                && selection.ad_id == ad.id
+                        });
+                        if gallery_target.is_none() || !linked {
+                            ad.gallery = None;
+                        } else if let Some(gallery) = ad.gallery.as_mut() {
+                            gallery.href_matches = gallery
+                                .href
+                                .as_deref()
+                                .and_then(destination)
+                                .filter(|url| !url.to_ascii_lowercase().contains("%7b"))
+                                .map(|actual| comparison::same_landing(&actual, &page.url));
+                        }
+                    }
+                }
                 DirectSearchGroupView {
                     campaign_id: campaign.clone(),
                     group_id: key.1.clone(),
                     checked_at,
                     refresh_failed,
-                    facts: observation
-                        .and_then(|row| row.snapshot)
-                        .and_then(|snapshot| serde_json::from_value(snapshot.0).ok()),
+                    gallery_target,
+                    facts,
                 }
             })
             .collect();

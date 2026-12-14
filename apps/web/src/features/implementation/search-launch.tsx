@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { smallBtn } from './blog-parts';
 import { DirectAdLinks } from './direct-ad-links';
 import type { DirectAdScope } from './direct-ad-links-model';
+import { DirectGalleryPlacements } from './direct-product-gallery';
 import { DirectStrategySummary } from './direct-strategy-summary';
 import {
   type SearchMutations,
@@ -152,6 +153,12 @@ export function SearchLaunchStep({
         <span>{t(`${kl}.suggested`)}</span>
         <Copy value={l.campaign_name} label={campaign[0]?.[0] ?? ''} />
       </span>
+    ),
+    3: (
+      <DirectGalleryPlacements
+        scope={{ ...scope, placement: 'search' }}
+        pageUrl={l.landing_url}
+      />
     ),
     4: (
       <>

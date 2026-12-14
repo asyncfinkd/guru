@@ -32,6 +32,8 @@ pub struct Campaign {
     pub kind: String,
     #[serde(default)]
     pub strategies: DirectCampaignStrategies,
+    #[serde(default)]
+    pub search_placements: Option<guru_domain::direct_gallery::DirectSearchPlacements>,
 }
 
 #[derive(Debug)]
@@ -190,6 +192,28 @@ fn campaign(c: CampaignRow) -> Campaign {
         Some("UNIFIED_CAMPAIGN") => &c.unified_campaign,
         _ => &Value::Null,
     };
+    let search_placements = if c.kind.as_deref() == Some("UNIFIED_CAMPAIGN") {
+        let package = &settings["PackageBiddingStrategy"];
+        let (places, search_field) = if package.is_object() {
+            (&package["Platforms"], "SearchResult")
+        } else {
+            (
+                &settings["BiddingStrategy"]["Search"]["PlacementTypes"],
+                "SearchResults",
+            )
+        };
+        let yes_no = |key| match places[key].as_str() {
+            Some("YES") => Some(true),
+            Some("NO") => Some(false),
+            _ => None,
+        };
+        Some(guru_domain::direct_gallery::DirectSearchPlacements {
+            search_results: yes_no(search_field),
+            product_gallery: yes_no("ProductGallery"),
+        })
+    } else {
+        None
+    };
     Campaign {
         id: c.id,
         name: bounded(c.name, 256),
@@ -197,6 +221,7 @@ fn campaign(c: CampaignRow) -> Campaign {
         status: bounded(c.status, 40),
         kind: bounded(c.kind, 64),
         strategies: strategy::strategies(settings),
+        search_placements,
     }
 }
 
@@ -524,7 +549,8 @@ impl Yandex {
                 json!({"SelectionCriteria": {"Ids": id_json(ids)},
                        "FieldNames": ["Id", "Name", "State", "Status", "Type"],
                        "TextCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
-                       "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"]}),
+                       "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
+                       "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": ["SearchResults", "ProductGallery"]}),
                 client_login,
             )
             .await?;
@@ -591,6 +617,7 @@ impl Yandex {
                 json!({"SelectionCriteria": {}, "FieldNames": ["Id", "Name", "State", "Status", "Type"],
                        "TextCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
                        "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
+                       "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": ["SearchResults", "ProductGallery"],
                        "Page": {"Limit": 500, "Offset": 0}}),
                 client_login,
             )
@@ -697,6 +724,30 @@ impl Yandex {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn product_gallery_placement_reports_explicit_selection_for_standard_and_package_strategies() {
+        let read = |campaign_settings| {
+            let raw = serde_json::json!({"Id": 10, "Type": "UNIFIED_CAMPAIGN", "UnifiedCampaign": campaign_settings});
+            let row = serde_json::from_value::<super::CampaignRow>(raw).unwrap();
+            super::campaign(row).search_placements.unwrap()
+        };
+        let settings = serde_json::json!({"BiddingStrategy":{"Search":{"PlacementTypes":{
+            "SearchResults":"YES","ProductGallery":"NO"
+        }}}});
+        let ordinary = read(settings.clone());
+        assert_eq!(ordinary.search_results, Some(true));
+        assert_eq!(ordinary.product_gallery, Some(false));
+
+        let mut package = settings;
+        package["PackageBiddingStrategy"] = serde_json::json!({"StrategyId":3,"Platforms":{
+            "SearchResult":"NO","ProductGallery":"YES"
+        }});
+        let package = read(package);
+        assert_eq!(package.search_results, Some(false));
+        assert_eq!(package.product_gallery, Some(true));
+        assert_eq!(read(serde_json::json!({})).product_gallery, None);
+    }
+
     use super::super::test_support::client;
     use super::*;
     use wiremock::matchers::{body_partial_json, header, method, path};

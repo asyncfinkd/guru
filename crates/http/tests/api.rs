@@ -18139,6 +18139,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             {
                 "id":"7123456","name":"Общая","state":"SUSPENDED",
                 "status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN",
+                "search_placements":{"search_results":true,"product_gallery":false},
                 "strategies":{"network":{
                     "strategy":"PAY_FOR_CONVERSION",
                     "payment":"conversions",
@@ -18160,6 +18161,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     let rsya_view = read(rsya_status.clone()).await;
     assert_eq!(rsya_view.status, StatusCode::OK, "{:?}", rsya_view.body);
     assert_eq!(rsya_view.body["status"], "available");
+    assert!(rsya_view.body["gallery_target"].is_null());
     let saved_campaigns = rsya_view.body["campaigns"].as_array().unwrap();
     assert_eq!(saved_campaigns.len(), 2);
     let status_of = |id| saved_campaigns.iter().find(|row| row["id"] == id).unwrap();
@@ -18478,6 +18480,9 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             json!({"Ads":[
                 {"Id":9004,"CampaignId":7123456,"AdGroupId":554,"State":"ON","Status":"ACCEPTED",
                  "Type":"RESPONSIVE_AD","ResponsiveAd":{
+                    "Href":"https://shop.example/simvol-2027-koza?utm_source=direct",
+                    "AdImages":{"Items":[{"ImageHash":"goat-image","Status":"ACCEPTED"}]},
+                    "PriceExtension":null,
                     "Titles":[{"Title":"Купить"},{"Title":"Коза"},{"Title":"Мастерская"},{"Title":"Новый год"},{"Title":"Сувенир"}],
                     "Texts":[{"Text":"Сезонный товар"},{"Text":"Подарок"}],
                     "SitelinkSetId":20,"AdExtensions":[
@@ -18536,6 +18541,24 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(actual["ads"][0]["texts"].as_array().unwrap().len(), 2);
     assert_eq!(actual["ads"][0]["callouts"].as_array().unwrap().len(), 3);
     assert_eq!(actual["ads"][0]["sitelinks"].as_array().unwrap().len(), 4);
+    let gallery = &actual["ads"][0]["gallery"];
+    assert_eq!(group_fact["gallery_target"], "product");
+    assert_eq!(gallery["image"], true);
+    assert_eq!(gallery["price"], false);
+    assert_eq!(gallery["href_matches"], true);
+    let status = read(format!(
+        "{root}/products/{product}/implementation/direct-status/search"
+    ))
+    .await;
+    assert_eq!(status.body["gallery_target"], "product");
+    let placements = status.body["campaigns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|campaign| campaign["id"] == "7123456")
+        .unwrap();
+    assert_eq!(placements["search_placements"]["search_results"], true);
+    assert_eq!(placements["search_placements"]["product_gallery"], false);
     let compared = &search_refresh.body["ads"][0]["comparison"]["fields"];
     assert_eq!(compared[0]["status"], "matches");
     assert_eq!(compared[1]["status"], "matches");

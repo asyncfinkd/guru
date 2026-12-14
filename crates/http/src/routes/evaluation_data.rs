@@ -131,6 +131,8 @@ pub struct EvalObservationView {
     pub selected_goal: Option<EvalSelectedDirectGoal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direct_api: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direct_gallery: Option<guru_domain::direct_gallery::DirectGalleryMetrics>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1775,6 +1777,38 @@ pub(crate) fn plan_lines(data: &EvaluationData, product: Option<Uuid>) -> Vec<Ev
 }
 
 /// An observation with its plan check, plan / fact / deviation rows, comparable earlier period and finance.
+fn saved_direct_gallery(
+    import: &ImportRow,
+    observation: &view::Observation,
+    campaign: Option<&CampaignRow>,
+) -> Option<guru_domain::direct_gallery::DirectGalleryMetrics> {
+    use guru_domain::direct_gallery::DirectGalleryFact;
+    if observation.tool != Tool::YandexSearch {
+        return None;
+    }
+    let campaign = campaign?;
+    let rows = import.meta.0.pointer("/evidence/direct_gallery")?;
+    let gallery = serde_json::from_value::<Vec<DirectGalleryFact>>(rows.clone())
+        .ok()?
+        .into_iter()
+        .find(|row| row.campaign_id == campaign.external_id)?
+        .metrics;
+    let subset = [
+        (Metric::Impressions, Decimal::from(gallery.impressions)),
+        (Metric::Clicks, Decimal::from(gallery.clicks)),
+        (Metric::Spend, gallery.spend),
+    ];
+    subset
+        .into_iter()
+        .all(|(metric, value)| {
+            observation
+                .metrics
+                .get(&metric)
+                .is_some_and(|total| *total >= value)
+        })
+        .then_some(gallery)
+}
+
 fn observation_view(
     data: &EvaluationData,
     s: &Scoped,
@@ -1841,6 +1875,7 @@ fn observation_view(
         conversion_definition: o.conversion_definition.clone(),
         selected_goal: api_report.and_then(|import| saved_direct_goal(import, o, campaign)),
         direct_api: api_report.map(|_| true),
+        direct_gallery: api_report.and_then(|import| saved_direct_gallery(import, o, campaign)),
         metrics: o.metrics.clone(),
         source: o.source.clone(),
         plan_key: check.key,

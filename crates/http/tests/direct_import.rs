@@ -243,6 +243,20 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
         .mount(&stub)
         .await;
 
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .and(body_partial_json(json!({"params":{"FieldNames":[
+            "CampaignId","AdNetworkType","Slot","Impressions","Clicks","Cost"
+        ],"SelectionCriteria":{"Filter":[
+            {"Field":"CampaignId","Operator":"IN","Values":["72057594037927937"]}
+        ]}}})))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            "CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n\
+             72057594037927937\tSEARCH\tPREMIUMBLOCK\t1985\t78\t4475.50\n\
+             72057594037927937\tSEARCH\tPRODUCT_GALLERY\t15\t2\t25.00\n",
+        ))
+        .mount(&stub)
+        .await;
+
     let state = state(pool.clone(), &stub.uri());
     let app = guru_http::router(state.clone());
     let worker = guru_jobs::Worker::new(
@@ -375,6 +389,22 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
     )
     .await;
     assert_eq!(data.status, StatusCode::OK, "{:?}", data.body);
+    let tool = |name| {
+        data.body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["tool"] == name)
+            .unwrap()
+    };
+    let search = &tool("yandex_search")["observations"][0];
+    assert_eq!(search["metrics"]["impressions"], "2000", "{search:?}");
+    assert_eq!(search["direct_gallery"]["impressions"], 15);
+    assert_eq!(search["direct_gallery"]["clicks"], 2);
+    assert_eq!(search["direct_gallery"]["spend"], "25.00");
+    let rsya = &tool("yandex_rsya")["observations"][0];
+    assert_eq!(rsya["metrics"]["impressions"], "5000");
+    assert!(rsya.get("direct_gallery").is_none());
 
     // «Обновить» again with the same rows: history entries «Импорт выполнен, изменений нет», nothing replaced.
     call(&app, "POST", &uri, c, None).await;
@@ -393,6 +423,19 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
     // Direct revised its numbers: the new import replaces the old one with history.
     stub.reset().await;
     mount_account(&stub, "RUB").await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .and(body_partial_json(json!({"params":{"FieldNames":[
+            "CampaignId","AdNetworkType","Slot","Impressions","Clicks","Cost"
+        ],"SelectionCriteria":{"Filter":[
+            {"Field":"CampaignId","Operator":"IN","Values":["72057594037927937"]}
+        ]}}})))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            "CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n\
+             72057594037927937\tSEARCH\tPREMIUMBLOCK\t1985\t78\t4475.50\n\
+             72057594037927937\tSEARCH\tPRODUCT_GALLERY\t15\t2\t25.00\n",
+        ))
+        .mount(&stub)
+        .await;
     report("AD_PERFORMANCE_REPORT")
         .respond_with(ResponseTemplate::new(200).set_body_string(PERF.replace("3000.50", "3100")))
         .mount(&stub)

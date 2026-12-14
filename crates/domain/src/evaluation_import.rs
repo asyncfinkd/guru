@@ -820,6 +820,9 @@ pub struct Evidence {
     /// Goal-specific results of this API import. The ordinary metrics remain all-goal totals.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub direct_goals: Vec<crate::direct_goal_report::DirectGoalResult>,
+    /// Search Product Gallery is a placement breakdown of the canonical campaign report.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub direct_gallery: Vec<crate::direct_gallery::DirectGalleryFact>,
     /// Scoped period totals from the bound counter's entry-page report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrika_landing: Option<crate::metrika_landing::MetrikaLandingFact>,

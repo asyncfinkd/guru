@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use guru_db::oauth_accounts::Account;
+use guru_domain::direct_gallery::{REPORT_FIELDS as GALLERY_FIELDS, parse_report as parse_gallery};
 use guru_domain::direct_goal_report::{ATTRIBUTION, DirectGoalResult};
 use guru_domain::evaluation_api::{
     DirectApiReport, DirectApiSource, DirectImportWindow, attribute_registered, direct_reports,
@@ -25,6 +26,7 @@ use guru_domain::evaluation_api::{
 };
 use guru_domain::evaluation_import::{MetaScope, ReportType};
 use guru_domain::evaluation_ledger::{self as ledger, Entry, Mode};
+use guru_domain::evaluation_tools::Tool;
 use guru_domain::yandex::{self as domain, Source};
 use guru_integrations::yandex::direct::{ReportOutcome, ReportRequest};
 use guru_jobs::{BoxFuture, Handler, Job, JobError, Outcome};
@@ -179,6 +181,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         .await
         .map_err(db)?
         && receipt.0["goal_basis"].as_str() == goal_basis.as_deref()
+        && receipt.0["gallery_basis"] == 1
     {
         if receipt.0["note"].is_null() {
             receipt.0["note"] = json!("reused");
@@ -301,6 +304,52 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
                 .get(key)
                 .is_some_and(|result| result.conversions.is_some())
         });
+    let mut gallery_campaigns: Vec<_> = perf
+        .iter()
+        .filter(|row| row.network == "SEARCH" && acc.resource_campaigns.contains(&row.campaign_id))
+        .map(|row| row.campaign_id.clone())
+        .collect();
+    gallery_campaigns.sort_unstable();
+    gallery_campaigns.dedup();
+    let mut gallery_pending = 0;
+    let gallery = if gallery_campaigns.is_empty() {
+        Vec::new()
+    } else {
+        let request = ReportRequest {
+            name: format!("guru_gallery_{bound}_{from}_{to}"),
+            report_type: "CAMPAIGN_PERFORMANCE_REPORT".into(),
+            fields: GALLERY_FIELDS
+                .iter()
+                .map(|field| (*field).to_owned())
+                .collect(),
+            date_from: from.to_string(),
+            date_to: to.to_string(),
+            client_login: client_login.clone(),
+            campaigns: gallery_campaigns,
+        };
+        let current = grant(state, user_id, project).await?;
+        if current.id != acc.id
+            || current.resource_id != acc.resource_id
+            || current.resource_target != acc.resource_target
+            || current.resource_client_login != client_login
+            || current.resource_campaigns != acc.resource_campaigns
+        {
+            return Err(JobError::fatal("binding_mismatch"));
+        }
+        let outcome = with_token(state, &current, |token| {
+            let request = &request;
+            async move { y.direct_report(&token, request).await }
+        })
+        .await;
+        match outcome {
+            Ok(ReportOutcome::Ready(text)) => parse_gallery(&text).unwrap_or_default(),
+            Ok(ReportOutcome::Pending { retry_after }) => {
+                gallery_pending = retry_after;
+                Vec::new()
+            }
+            Err(_) => Vec::new(),
+        }
+    };
     let source = DirectApiSource {
         login: advertiser.login,
         currency: advertiser.currency,
@@ -333,6 +382,17 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             return Err(JobError::retry("api_schema"));
         };
         if report.report_type == ReportType::Perf {
+            if tool == Tool::YandexSearch {
+                let campaigns = report.entity_ids();
+                report.evidence.direct_gallery = gallery
+                    .iter()
+                    .filter(|row| {
+                        campaigns.contains(&row.campaign_id)
+                            && acc.resource_campaigns.contains(&row.campaign_id)
+                    })
+                    .cloned()
+                    .collect();
+            }
             report.evidence.direct_goals = expected_goals
                 .iter()
                 .filter(|((_, placement), _)| *placement == tool)
@@ -383,7 +443,13 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             "failure": result.failure,
         }));
     }
-    let mut result = json!({ "from": from, "to": to, "imports": imports });
+    if gallery_pending > 0 && Utc::now() - job.created_at <= PENDING_LIMIT {
+        return Ok(Outcome::Again {
+            after: Duration::from_secs(gallery_pending),
+            note: Some("report_pending".into()),
+        });
+    }
+    let mut result = json!({ "from": from, "to": to, "imports": imports, "gallery_basis": 1 });
     if let Some(basis) = goal_basis {
         result["goal_basis"] = json!(basis);
     }

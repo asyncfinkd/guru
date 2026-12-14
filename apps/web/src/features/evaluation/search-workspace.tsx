@@ -8,6 +8,7 @@ import type {
   EvalSearchImport,
   EvalSearchMetric,
   EvalSearchPanel,
+  EvaluationDataView,
 } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
@@ -123,6 +124,7 @@ export function SearchWorkspace({
     campaigns.has(selected) || selected === 'latest'
       ? selected
       : defaultCampaign;
+  const activeCampaign = campaignId === 'latest' ? '' : campaignId;
   return (
     <div className='flex flex-col gap-3' data-evaluation-search-workspace>
       {campaigns.size > 1 && (
@@ -143,17 +145,15 @@ export function SearchWorkspace({
           </select>
         </label>
       )}
-      <SearchDirectGoals
-        data={view.data}
-        campaign={campaignId === 'latest' ? '' : campaignId}
-      />
+      <SearchDirectGoals data={view.data} campaign={activeCampaign} />
+      <SearchGalleryFacts data={view.data} campaign={activeCampaign} />
       {PANELS.map((panel) => (
         <Panel
           key={`${panel}:${campaignId}`}
           projectId={projectId}
           productId={productId}
           kind={panel}
-          campaignId={campaignId && campaignId !== 'latest' ? campaignId : null}
+          campaignId={activeCampaign || null}
           data={panels.find((p) => p.kind === panel)}
         />
       ))}
@@ -190,6 +190,67 @@ export function SearchWorkspace({
         </div>
       </RememberedDetails>
     </div>
+  );
+}
+
+function SearchGalleryFacts({
+  data,
+  campaign,
+}: {
+  data: EvaluationDataView | undefined;
+  campaign: string;
+}) {
+  const { t } = useTranslation();
+  const k = 'evaluation.directGallery';
+  const search = data?.tools?.find((item) => item.tool === 'yandex_search');
+  const observations = (search?.observations ?? []).filter(
+    (row) => !campaign || row.campaign_id === campaign,
+  );
+  if (!search) return null;
+  return (
+    <RememberedDetails
+      preference='evaluation-search:gallery'
+      className={disclosure}
+    >
+      <summary className={disclosureSummary}>{t(`${k}.title`)}</summary>
+      {observations.length === 0 && (
+        <p className='border-t border-line p-3 text-xs text-ink-muted'>
+          {t(`${k}.unavailable`)}
+        </p>
+      )}
+      <ul className='flex flex-col gap-2 border-t border-line p-3 text-xs'>
+        {observations.map((row) => {
+          const fact = row.direct_gallery;
+          return (
+            <li
+              key={JSON.stringify([
+                row.campaign_id,
+                row.period_start,
+                row.period_end,
+                row.conversion_definition,
+              ])}
+            >
+              <p className='font-medium'>
+                {row.campaign} · {row.external_id}
+              </p>
+              <p className='text-ink-muted'>
+                {fmtDate(row.period_start)} — {fmtDate(row.period_end)}
+              </p>
+              <p>
+                {fact
+                  ? t(`${k}.metrics`, {
+                      impressions: fmt(String(fact.impressions), 0),
+                      clicks: fmt(String(fact.clicks), 0),
+                      spend: fmt(fact.spend),
+                      currency: row.currency,
+                    })
+                  : t(`${k}.unavailable`)}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </RememberedDetails>
   );
 }
 

@@ -7458,6 +7458,38 @@ export interface components {
         DirectBudgetReason: "approved_missing" | "direct_missing" | "stale" | "scope" | "period" | "currency" | "vat";
         /** @enum {string} */
         DirectCampaignState: "on" | "suspended" | "off" | "ended" | "archived" | "converted" | "unknown";
+        DirectGalleryAd: {
+            feed?: components["schemas"]["DirectGalleryFeed"] | null;
+            feed_id?: string | null;
+            feed_processing?: string | null;
+            filter_configured?: boolean | null;
+            generate_catalogs?: boolean | null;
+            generate_offers?: boolean | null;
+            href?: string | null;
+            href_matches?: boolean | null;
+            image?: boolean | null;
+            moderation_note?: string | null;
+            price?: boolean | null;
+            price_note?: string | null;
+        };
+        DirectGalleryFact: {
+            campaign_id: string;
+            metrics: components["schemas"]["DirectGalleryMetrics"];
+        };
+        DirectGalleryFeed: {
+            id: string;
+            status?: string | null;
+            updated_at?: string | null;
+        };
+        DirectGalleryMetrics: {
+            /** Format: int64 */
+            clicks: number;
+            /** Format: int64 */
+            impressions: number;
+            spend: string;
+        };
+        /** @enum {string} */
+        DirectGalleryTarget: "product" | "catalog";
         DirectGoalResult: {
             attribution: string;
             conversions?: string | null;
@@ -7541,11 +7573,13 @@ export interface components {
         };
         DirectLaunchCampaign: {
             budget_comparison: components["schemas"]["DirectBudgetComparison"];
+            campaign_type?: string | null;
             /** Format: date-time */
             checked_at?: string | null;
             id: string;
             impressions?: components["schemas"]["DirectImpressionPeriod"] | null;
             name: string;
+            search_placements?: components["schemas"]["DirectSearchPlacements"] | null;
             stale: boolean;
             state: components["schemas"]["DirectCampaignState"];
             strategy?: components["schemas"]["DirectStrategySettings"] | null;
@@ -7556,6 +7590,7 @@ export interface components {
         DirectLaunchView: {
             approved?: components["schemas"]["DirectApprovedBudgetView"] | null;
             campaigns: components["schemas"]["DirectLaunchCampaign"][];
+            gallery_target?: components["schemas"]["DirectGalleryTarget"] | null;
             status: components["schemas"]["DirectLaunchStatus"];
         };
         DirectLimit: {
@@ -7600,6 +7635,7 @@ export interface components {
         DirectPayment: "clicks" | "conversions";
         DirectSearchAd: {
             callouts?: string[] | null;
+            gallery?: components["schemas"]["DirectGalleryAd"] | null;
             id: string;
             kind?: string | null;
             responsive: boolean;
@@ -7624,6 +7660,7 @@ export interface components {
             /** Format: date-time */
             checked_at?: string | null;
             facts?: components["schemas"]["DirectSearchGroupSnapshot"] | null;
+            gallery_target?: components["schemas"]["DirectGalleryTarget"] | null;
             group_id: string;
             refresh_failed: boolean;
         };
@@ -7633,6 +7670,10 @@ export interface components {
             status?: string | null;
             /** @description Preserve Direct's operators and character case. */
             text: string;
+        };
+        DirectSearchPlacements: {
+            product_gallery?: boolean | null;
+            search_results?: boolean | null;
         };
         DirectSearchSitelink: {
             description?: string | null;
@@ -7960,6 +8001,8 @@ export interface components {
             company_id: string;
             detected_platform?: components["schemas"]["EvaluationPlatform"] | null;
             detected_tool?: components["schemas"]["EvalImportDetectedTool"] | null;
+            /** @description Search Product Gallery is a placement breakdown of the canonical campaign report. */
+            direct_gallery?: components["schemas"]["DirectGalleryFact"][];
             /** @description Goal-specific results of this API import. The ordinary metrics remain all-goal totals. */
             direct_goals?: components["schemas"]["DirectGoalResult"][];
             /**
@@ -8554,6 +8597,7 @@ export interface components {
             conversion_definition: string;
             currency: string;
             direct_api?: boolean | null;
+            direct_gallery?: components["schemas"]["DirectGalleryMetrics"] | null;
             dynamics?: components["schemas"]["EvalDynamicsView"] | null;
             /** @description The cabinet id of the campaign. */
             external_id: string;

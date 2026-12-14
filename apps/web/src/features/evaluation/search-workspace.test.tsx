@@ -78,3 +78,53 @@ it('shows partial API facts in Search analysis without asking for an XLSX or sho
   }
   expect(screen.queryByText('Отчёт не загружен')).not.toBeInTheDocument();
 });
+
+it('distinguishes confirmed zero Product Gallery impressions from missing slot evidence', () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  const observation = {
+    campaign_id: 'known',
+    campaign: 'Коза',
+    external_id: '71',
+    currency: 'RUB',
+    period_start: '2026-12-08',
+    period_end: '2026-12-11',
+    metrics: { impressions: '100' },
+  };
+  client.setQueryData(evaluationDataQuery('project', null).queryKey, {
+    tools: [
+      {
+        tool: 'yandex_search',
+        observations: [
+          {
+            ...observation,
+            direct_gallery: { impressions: 0, clicks: 0, spend: '0' },
+          },
+          {
+            ...observation,
+            campaign_id: 'unknown',
+            external_id: '73',
+            campaign: 'Каталог',
+          },
+        ],
+      },
+      {
+        tool: 'yandex_rsya',
+        observations: [{ ...observation, campaign: 'Другая площадка' }],
+      },
+    ],
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <SearchWorkspace projectId='project' productId={null} />
+    </QueryClientProvider>,
+  );
+  const summary = screen.getByText('Фактические результаты · Товарная галерея');
+  fireEvent.click(summary);
+  const details = within(summary.closest('details')!);
+  expect(details.getByText(/Показы 0 · клики 0/)).toBeVisible();
+  expect(details.getByText(/Статистика галереи недоступна/)).toBeVisible();
+  expect(details.queryByText(/Другая площадка/)).not.toBeInTheDocument();
+});

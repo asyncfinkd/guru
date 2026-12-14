@@ -21,6 +21,7 @@ import { CompanyPaidPlan } from './company-paid-plan';
 import { CompanyLaunchPageTraffic } from '../traffic/company-page-traffic';
 import { DirectAdLinks } from './direct-ad-links';
 import { DirectLaunchStatus } from './direct-launch-status';
+import { DirectGalleryPlacements } from './direct-product-gallery';
 import { DirectStrategySummary } from './direct-strategy-summary';
 import { RsyaAudienceSummary } from './rsya-audience';
 import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
@@ -380,6 +381,13 @@ function LaunchForm({
       )}
       {settings.page_key === data.settings.page_key && (
         <>
+          {scope.placement === 'search' && (
+            <DirectGalleryPlacements
+              scope={scope}
+              pageKey={data.page?.key}
+              pageUrl={data.page?.url}
+            />
+          )}
           <DirectLaunchStatus
             scope={scope}
             pageKey={data.page?.key}

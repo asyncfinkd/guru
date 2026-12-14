@@ -11,6 +11,7 @@ pub mod content_plan_calendar;
 pub mod demand;
 pub mod description;
 pub mod direct_ad_comparison;
+pub mod direct_gallery;
 pub mod direct_goal_report;
 pub mod direct_search_group;
 pub mod direct_strategy;
