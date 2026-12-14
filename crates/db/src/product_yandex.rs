@@ -11,6 +11,8 @@ use crate::project_access;
 pub struct Values {
     pub main_action: Option<String>,
     pub indexed: Option<String>,
+    pub manual_index_url: Option<String>,
+    pub manual_index_checked_at: Option<DateTime<Utc>>,
     pub checked_note: Option<String>,
     pub webmaster_check: Option<sqlx::types::Json<serde_json::Value>>,
     pub webmaster_recrawl: Option<sqlx::types::Json<serde_json::Value>>,
@@ -45,7 +47,7 @@ pub async fn values(
     product_id: Uuid,
 ) -> Result<Option<Values>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select y.main_action, y.indexed, y.checked_note, y.goal_id, y.goal_name, y.goal_counter,
+        "select y.main_action, y.indexed, y.checked_note, y.manual_index_url, y.manual_index_checked_at, y.goal_id, y.goal_name, y.goal_counter,
                 y.webmaster_check, y.webmaster_recrawl, y.direct_utm_check from product_yandex y
           where y.project_id = $1 and y.product_id = $2 and {}",
         project_access("y.project_id", "$3")
@@ -64,16 +66,21 @@ pub async fn save_values(
     v: &Values,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into product_yandex (product_id, project_id, main_action, indexed, checked_note)
-         values ($1, $2, $3, $4, $5)
+        "insert into product_yandex (product_id, project_id, main_action, indexed, checked_note, manual_index_url, manual_index_checked_at)
+         values ($1, $2, $3, $4, $5, $6, case when $6::text is not null then now() end)
          on conflict (product_id) do update set main_action = excluded.main_action, indexed = excluded.indexed,
-           checked_note = excluded.checked_note",
+           checked_note = excluded.checked_note,
+           manual_index_url = case when excluded.indexed is distinct from product_yandex.indexed
+               then excluded.manual_index_url else product_yandex.manual_index_url end,
+           manual_index_checked_at = case when excluded.indexed is distinct from product_yandex.indexed
+               then excluded.manual_index_checked_at else product_yandex.manual_index_checked_at end",
     )
     .bind(product_id)
     .bind(project_id)
     .bind(&v.main_action)
     .bind(&v.indexed)
     .bind(&v.checked_note)
+    .bind(&v.manual_index_url)
     .execute(pool)
     .await?;
     Ok(())

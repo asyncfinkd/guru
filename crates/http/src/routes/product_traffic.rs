@@ -534,6 +534,8 @@ async fn load(
         company_pages.as_ref().filter(|_| company_page_is_indexable),
         Utc::now(),
     );
+    let reviews = guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?;
+    let manual = manual_index_evidence(&company_state.website, &url, &values, &reviews);
     let webmaster_index = product_index_view(
         pool,
         user.id,
@@ -546,6 +548,7 @@ async fn load(
             .resource
             .as_ref()
             .map(|r| r.id.as_str()),
+        manual,
     )
     .await?;
     Ok(Context {
@@ -556,7 +559,7 @@ async fn load(
         webmaster_index,
         webmaster_site: company_state.website,
         webmaster_connection: company_state.webmaster.connection,
-        reviews: guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?,
+        reviews,
         direct_applicable: company::needed(&company::YANDEX_DIRECT, &infra, &channels),
         webmaster_applicable: !off("Яндекс Вебмастер") && !seo_off,
         direct_account,
@@ -579,6 +582,45 @@ async fn load(
     })
 }
 
+fn manual_index_evidence(
+    site: &str,
+    url: &str,
+    values: &guru_db::product_yandex::Values,
+    reviews: &[guru_db::product_yandex::Review],
+) -> Option<guru_domain::webmaster_product_index::ProductIndexEvidence> {
+    use guru_domain::webmaster_product_index::{IndexSource, ProductIndexEvidence, exact_url};
+    let indexed = Indexed::from_key(values.indexed.as_deref()?)?;
+    let site = guru_domain::yandex::target(site)?;
+    let url = exact_url(&site, url)?;
+    let checked_at = if let Some(recorded_url) = &values.manual_index_url {
+        if *recorded_url != url {
+            return None;
+        }
+        values.manual_index_checked_at?
+    } else {
+        // Older values have no URL or date of their own. Recover only a saved
+        // review whose fingerprint records this exact address.
+        reviews
+            .iter()
+            .find(|review| {
+                review.service_id == yandex::WEBMASTER_ID
+                    && review.step_id == "indexing"
+                    && review.result == "passed"
+                    && serde_json::from_str::<serde_json::Value>(&review.fingerprint)
+                        .ok()
+                        .and_then(|fingerprint| exact_url(&site, fingerprint[2].as_str()?))
+                        .is_some_and(|checked_url| checked_url == url)
+            })?
+            .checked_at
+    };
+    Some(ProductIndexEvidence {
+        indexed,
+        source: IndexSource::Manual,
+        checked_at,
+        exclusion_reason: None,
+    })
+}
+
 async fn product_index_view(
     pool: &sqlx::PgPool,
     user: Uuid,
@@ -586,6 +628,7 @@ async fn product_index_view(
     website: &str,
     url: &str,
     current_host: Option<&str>,
+    manual: Option<guru_domain::webmaster_product_index::ProductIndexEvidence>,
 ) -> ApiResult<Option<ProductWebmasterIndex>> {
     use ProductWebmasterIndexState::{Checking, Confirmed, NotChecked, Unconfirmed};
     use guru_domain::webmaster_product_index::{Snapshot, exact_url};
@@ -614,13 +657,15 @@ async fn product_index_view(
         .as_ref()
         .zip(url.as_ref())
         .and_then(|(row, url)| row.confirmed.get(url))
-        .cloned();
+        .cloned()
+        .or(manual);
     let state = match (url.as_ref(), job.as_ref(), snapshot.as_ref()) {
         (None, _, _) => NotChecked,
         (_, Some(job), _) if matches!(job.status.as_str(), "queued" | "running") => Checking,
         (_, Some(job), _) if job.status == "failed" => Unconfirmed,
         (Some(url), _, Some(row)) if row.verified.contains(url) => Confirmed,
         (Some(url), _, Some(row)) if row.attempted.contains(url) => Unconfirmed,
+        _ if evidence.is_some() => Confirmed,
         _ => NotChecked,
     };
     Ok(Some(ProductWebmasterIndex { state, evidence }))
@@ -1088,6 +1133,18 @@ pub async fn set_product_yandex_values(
         guru_domain::text::optional_text(v, max)
             .map_err(|e| ApiError::validation(field, e.to_string()))
     };
+    let manual_index_url = if input.indexed.is_some() {
+        let site = company_site(&state.pool, &user, project_id).await?;
+        let platform: Platform = guru_db::marketing::get(&state.pool, user.id, project_id)
+            .await?
+            .and_then(|row| serde_json::from_value(row.platform).ok())
+            .unwrap_or_default();
+        guru_domain::yandex::target(&site)
+            .zip(platform.products.get(&product_id))
+            .and_then(|(site, url)| guru_domain::webmaster_product_index::exact_url(&site, url))
+    } else {
+        None
+    };
     let values = guru_db::product_yandex::Values {
         main_action: text(
             "main_action",
@@ -1095,6 +1152,7 @@ pub async fn set_product_yandex_values(
             yandex::MAIN_ACTION_MAX_CHARS,
         )?,
         indexed: input.indexed.map(|i| i.key().to_owned()),
+        manual_index_url,
         checked_note: text(
             "checked_note",
             input.checked_note.as_deref(),

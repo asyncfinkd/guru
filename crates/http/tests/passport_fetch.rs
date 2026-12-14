@@ -1045,6 +1045,41 @@ async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
         manual["yandex"]["checked_note"],
         "Ручная проверка от 12 декабря"
     );
+    // Before #109, the manual status had no provenance columns. The
+    // stored inspection review still identifies the precise URL and date.
+    let manual_product: Uuid = ids[2].parse().unwrap();
+    let review_date = "2026-12-12T10:00:00Z"
+        .parse::<chrono::DateTime<Utc>>()
+        .unwrap();
+    sqlx::query(
+        "insert into product_yandex (product_id, project_id, indexed, checked_note)
+                 values ($1,$2,'no','Проверено 12.12.2026')",
+    )
+    .bind(manual_product)
+    .bind(project)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into product_yandex_reviews
+        (product_id, project_id, service_id, step_id, result, fingerprint, checked_at)
+        values ($1,$2,'product-yandex-webmaster','indexing','passed',$3,$4)",
+    )
+    .bind(manual_product)
+    .bind(project)
+    .bind(
+        json!([
+            manual_product,
+            "website",
+            "https://pizza.ru/other",
+            "technical-v1"
+        ])
+        .to_string(),
+    )
+    .bind(review_date)
+    .execute(&pool)
+    .await
+    .unwrap();
     grant(
         &pool,
         project,
@@ -1092,7 +1127,13 @@ async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
     assert_eq!(goat["checked_note"], "Ручная проверка от 12 декабря");
     let other = read(2).await;
     assert_eq!(other["webmaster_index"]["state"], "unconfirmed");
-    assert_eq!(other["webmaster_index"]["evidence"], Value::Null);
+    assert_eq!(other["webmaster_index"]["evidence"]["indexed"], "no");
+    assert_eq!(other["webmaster_index"]["evidence"]["source"], "manual");
+    assert_eq!(
+        other["webmaster_index"]["evidence"]["checked_at"],
+        "2026-12-12T10:00:00Z"
+    );
+    assert_eq!(other["checked_note"], "Проверено 12.12.2026");
 
     stub.verify().await;
     stub.reset().await;
@@ -1127,6 +1168,13 @@ async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
     sqlx::query("update company_marketing_system set platform = jsonb_set(platform, array['products',$2], to_jsonb($3::text)) where project_id = $1")
         .bind(project).bind(&ids[0]).bind("https://pizza.ru/abazhur?variant=new")
         .execute(&pool).await.unwrap();
+    sqlx::query("update company_marketing_system set platform = jsonb_set(platform, array['products',$2], to_jsonb($3::text)) where project_id = $1")
+        .bind(project).bind(&ids[2]).bind("https://pizza.ru/other?variant=new")
+        .execute(&pool).await.unwrap();
+    let moved_manual = read(2).await;
+    assert_eq!(moved_manual["webmaster_index"]["state"], "not_checked");
+    assert_eq!(moved_manual["webmaster_index"]["evidence"], Value::Null);
+    assert_eq!(moved_manual["checked_note"], "Проверено 12.12.2026");
     let switched = read(0).await;
     assert_eq!(switched["webmaster_index"]["state"], "not_checked");
     assert_eq!(switched["webmaster_index"]["evidence"], Value::Null);
