@@ -22,7 +22,7 @@ import { ProductDirectTracking } from './product-direct-tracking';
 import { ProductMetrikaGoalDetails } from './product-metrika-goal-details';
 import { ProductUtmControl } from './product-utm';
 import { productTrafficQuery } from './product-services-model';
-import { Pill } from './traffic-ui';
+import { Pill, ReadinessGroupSummary } from './traffic-ui';
 
 const k = 'traffic.productYandex';
 
@@ -138,16 +138,11 @@ export function ProductYandexGroup({
       open
       className='rounded-xl border border-line bg-surface'
     >
-      <summary className='flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4'>
-        <span className='flex flex-col gap-0.5'>
-          <span className='text-sm font-semibold'>{t(`${k}.title`)}</span>
-          <small className='text-xs text-ink-muted'>{t(`${k}.lead`)}</small>
-        </span>
-        <small className='text-xs text-ink-muted'>
-          {t(`${k}.summary`, { done: y.ready, total: y.counted })}
-          {y.not_needed > 0 && t(`${k}.skipped`, { count: y.not_needed })}
-        </small>
-      </summary>
+      <ReadinessGroupSummary
+        title={t(`${k}.title`)}
+        services={services}
+        description={t(`${k}.lead`)}
+      />
       <div className='flex flex-col gap-3 border-t border-line px-3 py-3'>
         {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
         {services.map((s) => (

@@ -79,6 +79,19 @@ export function groupProgress(services: Pick<TrafficService, 'status'>[]): {
   };
 }
 
+export function groupStatus(
+  services: Pick<TrafficService, 'status'>[],
+): TrafficService['status'] {
+  const active = services.filter(({ status }) => status !== 'not_needed');
+  if (active.length === 0) return 'not_needed';
+  if (active.some(({ status }) => status === 'problem')) return 'problem';
+  if (active.some(({ status }) => status === 'recheck')) return 'recheck';
+  if (active.every(({ status }) => status === 'ready')) return 'ready';
+  if (active.some(({ status }) => status !== 'not_started'))
+    return 'in_progress';
+  return 'not_started';
+}
+
 /**
  * The «VK» group header (legacy `g2VkStatus` over its two services): «N из M шагов», «N из 2 разделов готово» and
  * the badge — a problem wins, all ready (or not needed) is ready, anything started is in progress.

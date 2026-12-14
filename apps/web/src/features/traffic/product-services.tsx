@@ -13,11 +13,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
-import { Alert, Card, Skeleton } from '../../components/ui';
+import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { reveal } from '../gates/sidebar-anchors';
 import { ProductYandexGroup } from './product-yandex';
-import { Pill } from './traffic-ui';
+import { Pill, ReadinessGroupSummary } from './traffic-ui';
 import { productHint, productNumbers } from './traffic-view';
 import { productTrafficQuery } from './product-services-model';
 
@@ -45,8 +45,9 @@ export function ProductServices({
     return <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>;
   const data = query.data;
   const byId = (id: string) => data.services.find((s) => s.id === id);
-  const landing = byId('product-landing');
-  const lead = byId('product-lead');
+  const landingServices = data.services.filter((service) =>
+    ['product-landing', 'product-lead'].includes(service.id),
+  );
   const vk = byId('product-vk');
   const showYandex = data.yandex.services.some(
     (service) => service.status !== 'not_needed',
@@ -59,15 +60,29 @@ export function ProductServices({
           {t(`${k}.readyOf`, { done: data.ready, total: data.total })}
         </small>
       </div>
-      {landing && (
-        <ProductService
-          projectId={projectId}
-          productId={productId}
-          name={name}
-          data={data}
-          service={landing}
+      <RememberedDetails
+        id='g2-group-product-site'
+        scopeChildren={false}
+        open
+        className='rounded-xl border border-line bg-surface'
+      >
+        <ReadinessGroupSummary
+          title={t(`${k}.landingGroup`)}
+          services={landingServices}
         />
-      )}
+        <div className='flex flex-col gap-2 border-t border-line px-3 py-3'>
+          {landingServices.map((service) => (
+            <ProductService
+              key={service.id}
+              projectId={projectId}
+              productId={productId}
+              name={name}
+              data={data}
+              service={service}
+            />
+          ))}
+        </div>
+      </RememberedDetails>
       {showYandex && (
         <ProductYandexGroup
           key={productId}
@@ -85,18 +100,6 @@ export function ProductServices({
           service={vk}
         />
       )}
-      {lead && (
-        <ProductService
-          projectId={projectId}
-          productId={productId}
-          name={name}
-          data={data}
-          service={lead}
-        />
-      )}
-      <Card className='px-6 py-6'>
-        <p className='text-sm text-ink-muted'>{t(`${k}.notBuilt`)}</p>
-      </Card>
     </div>
   );
 }
@@ -298,6 +301,27 @@ function Gate0Link({ projectId, label }: { projectId: string; label: string }) {
   );
 }
 
+function landingEvidenceSource(
+  serviceId: string,
+  step: ProductTrafficStep,
+  data: ProductTrafficReadiness,
+  route: ProductTrafficRoute,
+) {
+  if (serviceId !== 'product-landing' || route !== 'website' || step.can_mark)
+    return null;
+  if (step.id === 'action') return 'g2-product-lead';
+  if (
+    step.id === 'meta' &&
+    data.yandex.services.some(
+      (service) =>
+        service.id === 'product-yandex-webmaster' &&
+        service.status !== 'not_needed',
+    )
+  )
+    return 'g2-product-yandex-webmaster';
+  return null;
+}
+
 function ProductStep({
   projectId,
   serviceId,
@@ -324,6 +348,7 @@ function ProductStep({
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const tech = step.technical;
+  const evidenceSource = landingEvidenceSource(serviceId, step, data, route);
   const label = tech
     ? t(`${k}.manualLabel`, { n: Number(number), what: step.what })
     : t(`${k}.stepLabel`, { n: Number(number), what: step.what });
@@ -333,14 +358,16 @@ function ProductStep({
       className='rounded-lg border border-line px-4 py-3'
     >
       <div className='flex items-start gap-3'>
-        <input
-          type='checkbox'
-          className='mt-1'
-          checked={step.marked}
-          disabled={disabled || !step.can_mark}
-          aria-label={label}
-          onChange={(e) => onMark(e.target.checked)}
-        />
+        {!evidenceSource && (
+          <input
+            type='checkbox'
+            className='mt-1'
+            checked={step.marked}
+            disabled={disabled || !step.can_mark}
+            aria-label={label}
+            onChange={(e) => onMark(e.target.checked)}
+          />
+        )}
         <span className='w-8 shrink-0 text-xs font-semibold text-ink-muted'>
           {number}
         </span>
@@ -359,6 +386,9 @@ function ProductStep({
               )}
               <p className='text-sm font-medium'>{step.what}</p>
             </>
+          )}
+          {evidenceSource && (
+            <LandingEvidence step={step} source={evidenceSource} />
           )}
           {step.stale && (
             <p className='text-xs text-status-work'>{t(`${k}.stale`)}</p>
@@ -420,6 +450,30 @@ function ProductStep({
         </div>
       </div>
     </li>
+  );
+}
+
+function LandingEvidence({
+  step,
+  source,
+}: {
+  step: ProductTrafficStep;
+  source: string;
+}) {
+  const { t } = useTranslation();
+  const key = `${k}.landingEvidence.${step.id}`;
+  return (
+    <div className='flex flex-wrap items-center gap-2 text-xs text-ink-muted'>
+      <Pill status={step.ready ? 'ready' : 'recheck'} />
+      <span>{t(`${key}.${step.ready ? 'ready' : 'missing'}`)}</span>
+      <button
+        type='button'
+        className='font-medium underline underline-offset-2'
+        onClick={() => reveal({ id: source })}
+      >
+        {t(`${key}.open`)}
+      </button>
+    </div>
   );
 }
 
