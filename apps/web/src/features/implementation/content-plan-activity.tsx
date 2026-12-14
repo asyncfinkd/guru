@@ -20,6 +20,7 @@ export function PlanActivityCard({
   projectId,
   activity,
   product,
+  platforms,
   docked,
   group,
   mutations,
@@ -28,6 +29,7 @@ export function PlanActivityCard({
   activity: PlanActivityView;
   /** An activity of a product plan. */
   product: boolean;
+  platforms: import('@guru/api-client').PlanRowView['platforms'];
   docked: boolean;
   group: ImplementationToolGroupView | undefined;
   mutations: ReturnType<typeof usePlanMutations>;
@@ -78,7 +80,13 @@ export function PlanActivityCard({
         </summary>
         <div className='flex flex-col gap-3 border-t border-line px-4 py-3'>
           <p>
-            {t(`${r}.label`)} · {t(`${r}.platforms`)} ·{' '}
+            {t(`${r}.label`)} ·{' '}
+            {activity.row === 'paid_reach'
+              ? platforms
+                  .map((platform) => t(`${kp}.platforms.${platform}`))
+                  .join(' · ')
+              : t(`${r}.platforms`)}{' '}
+            ·{' '}
             <span>
               {t(`${kp}.status.${activity.planned ? 'planned' : 'draft'}`)}
             </span>

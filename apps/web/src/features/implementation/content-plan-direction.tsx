@@ -114,6 +114,9 @@ export function PlanDirection({
             projectId={projectId}
             activity={a}
             product={product}
+            platforms={
+              direction.rows.find((row) => row.row === a.row)?.platforms ?? []
+            }
             docked={docks.some((d) => d.activity === a.id)}
             group={groups.find((g) => g.group === a.tool)}
             mutations={mutations}
@@ -228,7 +231,7 @@ function PlanTableRow({
       </td>
       <td className={cell}>{row.count}</td>
       <td className={cell}>
-        {format
+        {format || row.row === 'paid_reach'
           ? row.platforms.map((p) => t(`${kp}.platforms.${p}`)).join(' · ') ||
             '—'
           : t(`${r}.platforms`)}

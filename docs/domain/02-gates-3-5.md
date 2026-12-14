@@ -474,11 +474,13 @@ Legacy `gate4-funnel-readiness.js` (`g4SmmStrategyHtmlV298` with `companyPlan`,
   Длинное видео, Перфоманс-реклама, Ретаргетинг, Брошенная корзина; Удержание —
   Stories, Email-рассылка, Лояльность / рекомендации. Tasks, topics, platforms
   and kinds («Собственные», «Платные», «Внешние») in `ru.json`
-  `implementation.plan`. Volumes (weeks = period length): video round(w×2) «за
-  период» / «2 в неделю» (improve: round(w×3), «+1 в неделю при недостаточном
-  охвате»); blog «3 статьи в неделю» / round(w×3) «за период»; the «Выбор»
-  format round(w) / «1 в неделю»; the main ad «При готовности и бюджете» /
-  «Доступен черновик»; the other of case / carousel «До N за период» / «При
+  `implementation.plan`. The reach ad row and its draft cards use the Gate 0
+  availability of VK Ads and РСЯ. When both placements are disabled, the reach
+  recommendation is hidden in both plans. Volumes (weeks = period length): video
+  round(w×2) «за период» / «2 в неделю» (improve: round(w×3), «+1 в неделю при
+  недостаточном охвате»); blog «3 статьи в неделю» / round(w×3) «за период»; the
+  «Выбор» format round(w) / «1 в неделю»; the main ad «При готовности и бюджете»
+  / «Доступен черновик»; the other of case / carousel «До N за период» / «При
   необходимости»; long video «1 в месяц»; stories «N активных дней за период» /
   «3 активных дня в неделю»; email «1–2 в месяц» / «При наличии согласий»; paid
   «По медиаплану» with «Яндекс: от 14 дней для оплаты за просмотры» / «ЕПК:

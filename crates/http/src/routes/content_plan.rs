@@ -134,7 +134,7 @@ pub struct PlanRowView {
     pub topics: Vec<PlanTopicView>,
     /// «Идеи»: the ideas (formats) or planned activities of the row.
     pub count: u32,
-    /// Formats only: the platforms Gate 0 did not switch off.
+    /// Format and paid reach platforms enabled in Gate 0.
     pub platforms: Vec<Platform>,
 }
 
