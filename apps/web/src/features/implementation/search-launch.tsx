@@ -63,9 +63,9 @@ function Item({
         <span className='font-medium'>
           {number} {title}
         </span>
-        {rest.map((line, i) => (
-          <span key={i} className='text-ink-muted'>
-            {line}
+        {withListKeys(rest).map(({ item, key }) => (
+          <span key={key} className='text-ink-muted'>
+            {item}
           </span>
         ))}
         {after}
@@ -117,34 +117,6 @@ export function SearchLaunchStep({
   const groups = new Map<string, SearchGroupView>(
     s.jtbd.flatMap((j) => j.groups.map((g) => [g.id, g] as const)),
   );
-  const base = s.metrics.scenarios.find((x) => x.scenario === 'base');
-  const weekly = l.count.weekly_ready;
-  const weeklyValue =
-    base?.weekly == null ? t(`${kl}.noData`) : num(base.weekly, 1);
-  const strategyLine = (line: string) => {
-    if (line === '@weeklyBudget')
-      return t(`${kl}.weeklyBudget`, {
-        value:
-          l.weekly_budget == null ? t(`${kl}.noData`) : rub(l.weekly_budget, 2),
-      });
-    if (line === '@targetCpa')
-      return (
-        <span className='flex flex-col gap-1'>
-          {t(`${kl}.suggested`)}
-          <input
-            aria-label={t(`${kl}.suggested`)}
-            readOnly
-            className={input}
-            value={
-              l.target_cpa.target_cpa == null
-                ? t(`${kl}.targetCpaMissing`)
-                : rub(l.target_cpa.target_cpa, 2)
-            }
-          />
-        </span>
-      );
-    return line;
-  };
   const after: Record<number, ReactNode> = {
     1: (
       <span className='flex flex-col gap-1'>
@@ -163,23 +135,10 @@ export function SearchLaunchStep({
         scope={{ ...scope, placement: 'search' }}
         pageUrl={l.landing_url}
         recommended={
-          <>
-            {withListKeys(campaign[3]?.slice(1) ?? []).map(({ item, key }) => (
-              <div key={key} className='text-ink-muted'>
-                {strategyLine(item)}
-              </div>
-            ))}
-            <p className='rounded-lg bg-canvas px-2 py-1'>
-              {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
-              <small className='text-ink-muted'>
-                {base?.weekly == null
-                  ? t(`${kl}.noData`)
-                  : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
-                      value: weeklyValue,
-                    })}
-              </small>
-            </p>
-          </>
+          <SearchStrategyRecommendation
+            data={data}
+            lines={campaign[3]?.slice(1) ?? []}
+          />
         }
       />
     ),
@@ -261,6 +220,65 @@ export function SearchLaunchStep({
         ))}
       </section>
     </div>
+  );
+}
+
+function SearchStrategyRecommendation({
+  data,
+  lines,
+}: {
+  data: ProductPaidTools;
+  lines: string[];
+}) {
+  const { t } = useTranslation();
+  const s = data.search;
+  const l = s.launch;
+  const base = s.metrics.scenarios.find((x) => x.scenario === 'base');
+  const weekly = l.count.weekly_ready;
+  const weeklyValue =
+    base?.weekly == null ? t(`${kl}.noData`) : num(base.weekly, 1);
+  const strategyLine = (line: string) => {
+    if (line === '@weeklyBudget')
+      return t(`${kl}.weeklyBudget`, {
+        value:
+          l.weekly_budget == null ? t(`${kl}.noData`) : rub(l.weekly_budget, 2),
+      });
+    if (line === '@targetCpa')
+      return (
+        <span className='flex flex-col gap-1'>
+          {t(`${kl}.suggested`)}
+          <input
+            aria-label={t(`${kl}.suggested`)}
+            readOnly
+            className={input}
+            value={
+              l.target_cpa.target_cpa == null
+                ? t(`${kl}.targetCpaMissing`)
+                : rub(l.target_cpa.target_cpa, 2)
+            }
+          />
+        </span>
+      );
+    return line;
+  };
+  return (
+    <>
+      {withListKeys(lines).map(({ item, key }) => (
+        <div key={key} className='text-ink-muted'>
+          {strategyLine(item)}
+        </div>
+      ))}
+      <p className='rounded-lg bg-canvas px-2 py-1'>
+        {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
+        <small className='text-ink-muted'>
+          {base?.weekly == null
+            ? t(`${kl}.noData`)
+            : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
+                value: weeklyValue,
+              })}
+        </small>
+      </p>
+    </>
   );
 }
 
