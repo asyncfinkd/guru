@@ -12,7 +12,8 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { smallBtn } from './blog-parts';
-import { DirectAdLinks, type DirectAdScope } from './direct-ad-links';
+import { DirectAdLinks } from './direct-ad-links';
+import type { DirectAdScope } from './direct-ad-links-model';
 import {
   type SearchMutations,
   type ToolsScope,

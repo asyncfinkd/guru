@@ -234,9 +234,12 @@ fn advertiser(row: ClientRow) -> YandexResult<Advertiser> {
 /// перфоманс-кампания» (UNIFIED_CAMPAIGN), the default campaign type of new Direct accounts, nor its ads or reports.
 /// `clients` with `Client-Login` (a managed advertiser) is v501 too; the token's own `clients` and `agencyclients`
 /// stay on v5.
+mod search_group;
+
 fn api_version(service: &str, client_login: Option<&str>) -> &'static str {
     match service {
-        "campaigns" | "reports" | "changes" | "ads" => "v501",
+        "campaigns" | "reports" | "changes" | "ads" | "adgroups" | "keywords" | "sitelinks"
+        | "adextensions" => "v501",
         "clients" if client_login.is_some() => "v501",
         _ => "v5",
     }

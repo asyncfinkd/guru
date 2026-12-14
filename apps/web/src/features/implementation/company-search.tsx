@@ -11,6 +11,7 @@ import { smallBtn } from './blog-parts';
 import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
 import { CompanyRsyaCard } from './company-rsya';
 import { companySearchQuery } from './company-search-model';
+import { DirectSearchGroup } from './direct-search-group';
 
 const k = 'implementation.companySearch';
 const groupLabels = 'implementation.paidTools.groups';
@@ -262,6 +263,11 @@ function DraftEditor({
         if (phraseKeys.length && !save.isPending) save.mutate(phraseKeys);
       }}
     >
+      {group && (
+        <DirectSearchGroup
+          scope={{ projectId, placement: 'search', group: group.id }}
+        />
+      )}
       <fieldset disabled={save.isPending} className='flex flex-col gap-1'>
         <legend className='pb-1 font-medium'>{t(`${k}.review`)}</legend>
         {choices.map((phrase) => (

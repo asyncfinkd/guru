@@ -227,6 +227,16 @@ The texts of all codes are the legacy `GURU_PASSPORT_SOURCE_ACTIONS`, in
 `passportSources.actions`. The HTTP error is `yandex` with the code: 503 not
 configured, 429 rate limit (`details.retry_after`), 502 outage, 409 otherwise.
 
+## Saved Search group in Gate 3
+
+A refresh of a Search group uses the account, campaign, external group and page
+already verified through the saved Gate 3 ad association. The read uses
+`AdGroups.get`, `Campaigns.get`, `Keywords.get`, `Ads.get`, and the selected
+sets from `Sitelinks.get` and `AdExtensions.get`. Group and campaign minus
+phrases are separate. The keyword operators and all responsive text variants are
+retained. Missing provider values stay unknown, and an unavailable refresh
+retains the last successful observation with its timestamp.
+
 ## Direct report import
 
 For project-bound campaigns with a confirmed Gate 2 Metrika goal in the
