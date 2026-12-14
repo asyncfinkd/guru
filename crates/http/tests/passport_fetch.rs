@@ -1037,7 +1037,7 @@ async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
         &format!("{}/yandex/values", product(1)),
         c,
         Some(json!({
-            "indexed":"yes","checked_note":"Ручная проверка от 12 декабря"
+            "indexed":"no","checked_note":"Ручная проверка от 12 декабря"
         })),
     )
     .await;
@@ -1110,6 +1110,59 @@ async fn webmaster_refresh_updates_exact_product_search_statuses(pool: PgPool) {
             result["yandex"].clone()
         }
     };
+    // Before any queued refresh, the manual selector follows the exact URL.
+    let landing = |path: &'static str| {
+        let pool = &pool;
+        let id = &ids[1];
+        async move {
+            sqlx::query(
+                "update company_marketing_system
+                  set platform = jsonb_set(platform, array['products',$2], to_jsonb($3::text))
+                  where project_id = $1",
+            )
+            .bind(project)
+            .bind(id)
+            .bind(path)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+    };
+    let save_manual = |input| {
+        let app = &app;
+        let uri = format!("{}/yandex/values", product(1));
+        async move {
+            let (status, body, _) = call(app, "PUT", &uri, c, Some(input)).await;
+            assert_eq!(status, StatusCode::OK, "{body:?}");
+            body["yandex"].clone()
+        }
+    };
+    let note = "Ручная проверка от 12 декабря";
+    let original = "https://pizza.ru/koza-yolka";
+    let moved_url = "https://pizza.ru/koza-yolka?variant=new";
+    assert_eq!(read(1).await["indexed"], "no");
+    assert_eq!(read(1).await["webmaster_index"], Value::Null);
+    assert_eq!(read(2).await["indexed"], "no");
+    landing(moved_url).await;
+    let moved = read(1).await;
+    assert_eq!(moved["indexed"], Value::Null);
+    assert_eq!(moved["checked_note"], note);
+    assert_eq!(
+        save_manual(json!({"checked_note":note})).await["indexed"],
+        Value::Null
+    );
+    landing(original).await;
+    assert_eq!(read(1).await["indexed"], "no");
+
+    landing(moved_url).await;
+    let reconfirmed = save_manual(json!({"indexed":"no","checked_note":note})).await;
+    assert_eq!(reconfirmed["indexed"], "no");
+    assert_eq!(read(1).await["indexed"], "no");
+    landing(original).await;
+    assert_eq!(read(1).await["indexed"], Value::Null);
+    let restored = save_manual(json!({"indexed":"yes","checked_note":note})).await;
+    assert_eq!(restored["indexed"], "yes");
+
     refresh().await;
     refresh().await;
     assert_eq!(read(0).await["webmaster_index"]["state"], "checking");

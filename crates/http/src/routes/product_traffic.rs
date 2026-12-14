@@ -309,12 +309,20 @@ pub struct ProductYandexReviewInput {
     pub result: YandexReview,
 }
 
-/// The product's own values (all replaced).
+/// The product's own values. Omit the index field to preserve the saved confirmation.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ProductYandexValuesInput {
     pub main_action: Option<String>,
-    pub indexed: Option<Indexed>,
+    #[serde(default, deserialize_with = "present_indexed")]
+    #[schema(value_type = Option<Indexed>)]
+    pub indexed: Option<Option<Indexed>>,
     pub checked_note: Option<String>,
+}
+
+fn present_indexed<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<Indexed>>, D::Error> {
+    Option::<Indexed>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -343,6 +351,7 @@ struct Context {
     states: Vec<guru_db::product_services::ServiceState>,
     metrika: guru_domain::metrika_company::Fields,
     yandex: guru_db::product_yandex::Values,
+    manual_indexed: Option<Indexed>,
     reviews: Vec<guru_db::product_yandex::Review>,
     direct_applicable: bool,
     webmaster_applicable: bool,
@@ -535,7 +544,8 @@ async fn load(
         Utc::now(),
     );
     let reviews = guru_db::product_yandex::reviews(pool, user.id, pid, product_id).await?;
-    let manual = manual_index_evidence(&company_state.website, &url, &values, &reviews);
+    let manual = manual_index_evidence(&site, &url, &values, &reviews);
+    let manual_indexed = manual.as_ref().map(|evidence| evidence.indexed);
     let webmaster_index = product_index_view(
         pool,
         user.id,
@@ -555,6 +565,7 @@ async fn load(
         product_id,
         metrika: metrika_fields(pool, user, pid).await?,
         yandex: values,
+        manual_indexed,
         webmaster_technical: technical,
         webmaster_index,
         webmaster_site: company_state.website,
@@ -889,7 +900,7 @@ fn yandex_view(c: &Context, lead_passed: bool) -> ProductYandexGroup {
         not_needed,
         counter_id: c.metrika.counter_id.clone().unwrap_or_default(),
         main_action: c.yandex.main_action.clone().unwrap_or_default(),
-        indexed: c.yandex.indexed.as_deref().and_then(Indexed::from_key),
+        indexed: c.manual_indexed,
         webmaster_index: c.webmaster_index.clone(),
         webmaster_technical: c.webmaster_technical.clone(),
         webmaster_recrawl: c.webmaster_recrawl().map(|stored| stored.task),
@@ -1133,7 +1144,8 @@ pub async fn set_product_yandex_values(
         guru_domain::text::optional_text(v, max)
             .map_err(|e| ApiError::validation(field, e.to_string()))
     };
-    let manual_index_url = if input.indexed.is_some() {
+    let indexed = input.indexed.flatten();
+    let manual_index_url = if indexed.is_some() {
         let site = company_site(&state.pool, &user, project_id).await?;
         let platform: Platform = guru_db::marketing::get(&state.pool, user.id, project_id)
             .await?
@@ -1151,7 +1163,7 @@ pub async fn set_product_yandex_values(
             input.main_action.as_deref(),
             yandex::MAIN_ACTION_MAX_CHARS,
         )?,
-        indexed: input.indexed.map(|i| i.key().to_owned()),
+        indexed: indexed.map(|i| i.key().to_owned()),
         manual_index_url,
         checked_note: text(
             "checked_note",
@@ -1161,7 +1173,14 @@ pub async fn set_product_yandex_values(
         // `save_values` does not write the goal.
         ..Default::default()
     };
-    guru_db::product_yandex::save_values(&state.pool, project_id, product_id, &values).await?;
+    guru_db::product_yandex::save_values(
+        &state.pool,
+        project_id,
+        product_id,
+        &values,
+        input.indexed.is_some(),
+    )
+    .await?;
     respond(&state, &user, project_id, product_id).await
 }
 

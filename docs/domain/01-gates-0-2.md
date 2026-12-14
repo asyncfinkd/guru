@@ -3587,7 +3587,11 @@ options show the product name alone, as on live). For the chosen product (legacy
     no current proof. Contradictory or incomplete results keep the previous
     confirmation for that URL, with its source and check time. If there is no
     confirmation, the field shows «Не проверено». The manual note is preserved.
-    The check never adds a page to monitoring.
+    Before the first refresh, the manual selector also shows a confirmation only
+    for the current Gate 0 URL. After a URL change it shows «Не проверено» until
+    the new address is confirmed. Editing the note preserves the saved
+    confirmation, including its original address and date. The check never adds
+    a page to monitoring.
     [Search samples](https://yandex.ru/dev/webmaster/doc/ru/reference/hosts-indexing-insearch-samples)
     ·
     [Important page monitoring](https://yandex.ru/dev/webmaster/doc/ru/reference/host-id-important-urls)

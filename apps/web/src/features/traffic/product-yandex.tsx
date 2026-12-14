@@ -66,7 +66,7 @@ export function ProductYandexGroup({
   const values = useMutation({
     mutationFn: (body: {
       main_action: string | null;
-      indexed: ProductYandexIndexed | null;
+      indexed?: ProductYandexIndexed | null;
       checked_note: string | null;
     }) =>
       unwrap(
@@ -121,7 +121,6 @@ export function ProductYandexGroup({
   const services = y.services.filter((s) => s.status !== 'not_needed');
   const current = {
     main_action: y.main_action || null,
-    indexed: y.indexed ?? null,
     checked_note: y.checked_note || null,
   };
   const busy =

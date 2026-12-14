@@ -64,15 +64,18 @@ pub async fn save_values(
     project_id: Uuid,
     product_id: Uuid,
     v: &Values,
+    update_indexed: bool,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "insert into product_yandex (product_id, project_id, main_action, indexed, checked_note, manual_index_url, manual_index_checked_at)
          values ($1, $2, $3, $4, $5, $6, case when $6::text is not null then now() end)
-         on conflict (product_id) do update set main_action = excluded.main_action, indexed = excluded.indexed,
+         on conflict (product_id) do update set main_action = excluded.main_action,
            checked_note = excluded.checked_note,
-           manual_index_url = case when excluded.indexed is distinct from product_yandex.indexed
-               then excluded.manual_index_url else product_yandex.manual_index_url end,
-           manual_index_checked_at = case when excluded.indexed is distinct from product_yandex.indexed
+           indexed = case when $7 then excluded.indexed else product_yandex.indexed end,
+           manual_index_url = case when $7 then excluded.manual_index_url else product_yandex.manual_index_url end,
+           manual_index_checked_at = case when $7 and
+               (excluded.indexed, excluded.manual_index_url) is distinct from
+               (product_yandex.indexed, product_yandex.manual_index_url)
                then excluded.manual_index_checked_at else product_yandex.manual_index_checked_at end",
     )
     .bind(product_id)
@@ -81,6 +84,7 @@ pub async fn save_values(
     .bind(&v.indexed)
     .bind(&v.checked_note)
     .bind(&v.manual_index_url)
+    .bind(update_indexed)
     .execute(pool)
     .await?;
     Ok(())
