@@ -20,6 +20,8 @@ pub enum ForecastBaselineStatus {
     NoPaidScope,
     SeveralPaidScopes,
     PaidBasisMissing,
+    AttributionMismatch,
+    ConversionDefinitionMismatch,
     QualifiedLeadEvidenceMissing,
     Comparable,
 }

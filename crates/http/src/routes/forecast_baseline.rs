@@ -50,6 +50,8 @@ pub(super) fn select(
     plan: Option<&plans::ForecastCampaignPlan>,
 ) -> Selection {
     let mut scoped_direct = false;
+    let mut attribution_mismatch = false;
+    let mut conversion_mismatch = false;
     let mut matching_reports = BTreeSet::new();
     if let Some(plan) = plan {
         for sample in samples.iter().filter(|sample| {
@@ -59,10 +61,22 @@ pub(super) fn select(
                 && plans::belongs_to(plan, sample)
         }) {
             scoped_direct = true;
-            if let Some(report) = sample
+            if let Some((report, basis)) = sample
                 .report_id
+                .zip(sample.basis.as_ref())
                 .filter(|_| plans::comparable_spend(plan, sample))
             {
+                let agrees = |approved: &str, actual: &str| {
+                    approved.trim().is_empty()
+                        || approved.trim().eq_ignore_ascii_case(actual.trim())
+                };
+                let attribution_agrees = agrees(&plan.attribution, &basis.attribution);
+                let conversion_agrees = agrees(&plan.conversion_definition, &basis.conversion);
+                attribution_mismatch |= !attribution_agrees;
+                conversion_mismatch |= !conversion_agrees;
+                if !attribution_agrees || !conversion_agrees {
+                    continue;
+                }
                 matching_reports.insert(report);
             }
         }
@@ -82,7 +96,13 @@ pub(super) fn select(
     if plan.is_none() {
         selected.view.status = ForecastBaselineStatus::PaidScopeUnconfirmed;
     } else if scoped_direct && matching_reports.is_empty() {
-        selected.view.status = ForecastBaselineStatus::PaidBasisMissing;
+        selected.view.status = if attribution_mismatch {
+            ForecastBaselineStatus::AttributionMismatch
+        } else if conversion_mismatch {
+            ForecastBaselineStatus::ConversionDefinitionMismatch
+        } else {
+            ForecastBaselineStatus::PaidBasisMissing
+        };
     } else if !scoped_direct {
         selected.view.status = ForecastBaselineStatus::NoPaidScope;
     }

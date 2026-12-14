@@ -44,6 +44,10 @@ pub struct ForecastCampaignPlan {
     time_zone: String,
     #[serde(skip)]
     coverage: String,
+    #[serde(skip)]
+    pub(super) attribution: String,
+    #[serde(skip)]
+    pub(super) conversion_definition: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -235,6 +239,8 @@ pub(super) async fn plans(
                 campaign,
                 time_zone: version.plan.time_zone,
                 coverage: version.coverage,
+                attribution: version.attribution,
+                conversion_definition: version.plan.conversion_definition,
             });
         }
     }
@@ -647,6 +653,8 @@ mod tests {
             }),
             time_zone: "Europe/Moscow".into(),
             coverage: "Тип площадки = Поиск".into(),
+            attribution: String::new(),
+            conversion_definition: String::new(),
         };
         let sample = |report, period: ReportFactPeriod, source, metric, value: i64| FactSample {
             scope: ReportFactScope {
@@ -783,6 +791,8 @@ mod tests {
             }),
             time_zone: "Europe/Moscow".into(),
             coverage: coverage(tool),
+            attribution: String::new(),
+            conversion_definition: String::new(),
         };
         let sample = |report, tool, source, values| FactSample {
             scope: scope(tool, source),

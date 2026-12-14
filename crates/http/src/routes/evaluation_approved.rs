@@ -110,7 +110,7 @@ pub(super) struct Version {
     pub(super) plan: ApprovedPlan,
     pub(super) coverage: String,
     pub(super) vat: String,
-    attribution: String,
+    pub(super) attribution: String,
     pub(super) strategy: Option<guru_domain::rsya_build::Strategy>,
 }
 
