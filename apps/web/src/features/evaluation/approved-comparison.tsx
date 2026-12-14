@@ -17,6 +17,7 @@ type Row = Schemas['EvalApprovedComparison'];
 type Query = {
   placement: Placement;
   product_id?: string;
+  company_only?: boolean;
   version_id?: string;
   report_id?: string;
 };
@@ -57,7 +58,7 @@ function useConfirm(projectId: string, placement: Placement) {
 }
 
 function rowKey(row: Row): string {
-  return `${row.campaign_id}:${row.product_id}:${row.period_start}:${row.period_end}:${row.landing_url}`;
+  return `${row.campaign_id}:${row.product_id ?? row.page_key}:${row.period_start}:${row.period_end}:${row.landing_url}`;
 }
 
 export function ApprovedComparisons({
@@ -77,6 +78,7 @@ export function ApprovedComparisons({
   const response = useComparisons(projectId, {
     placement,
     product_id: productId ?? undefined,
+    company_only: productId === null || undefined,
     report_id: reportId,
   });
   const confirmation = useConfirm(projectId, placement);

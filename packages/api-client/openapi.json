@@ -2086,6 +2086,17 @@
             }
           },
           {
+            "name": "company_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "version_id",
             "in": "query",
             "required": false,
@@ -29789,7 +29800,6 @@
           "campaign_name",
           "account_id",
           "external_id",
-          "product_id",
           "landing_url",
           "period_start",
           "period_end",
@@ -29830,6 +29840,12 @@
               "$ref": "#/components/schemas/EvalApprovedMetric"
             }
           },
+          "page_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "period_end": {
             "type": "string",
             "format": "date"
@@ -29839,7 +29855,10 @@
             "format": "date"
           },
           "product_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "source": {

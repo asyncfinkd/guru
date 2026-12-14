@@ -589,7 +589,11 @@ confirmed company goal. Users enter approved budgets, clicks and conversions
 explicitly. A budget for the entire campaign is a separate version that Search
 and РСЯ plans for the same period can reference. The placement budget stays
 empty until an allocation is approved. A later change to the draft page or goal
-leaves the stored versions available.
+leaves the stored versions available. Gate 4 can link the existing company
+version to a campaign using the confirmed company page key and URL, the same
+placement and the exact period. Shared campaign budgets remain separate from
+placement amounts. Click deviations require complete page-attributed facts;
+budget and conversion deviations also require matching reporting definitions.
 
 ### Визуализация идей контент-плана · Компания (live 2.3.526)
 

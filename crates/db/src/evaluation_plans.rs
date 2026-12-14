@@ -155,7 +155,8 @@ pub async fn set_approved_link(
            from evaluation_campaigns c
            join evaluation_campaign_landings l on l.campaign_id = c.id and l.placement = $3 and l.id = $6
            join product_paid_plan_versions p on p.project_id = c.project_id and p.id = $5
-                and p.product_id = l.product_id and p.placement = l.placement
+                and p.product_id is not distinct from l.product_id and p.placement = l.placement
+                and (p.product_id is not null or p.snapshot -> 'page' ->> 'key' = l.page_key)
           where c.id = $2 and c.project_id = $1
          on conflict (campaign_id, tool, period_slot) do update set
            plan_key = excluded.plan_key, approved_version_id = excluded.approved_version_id,

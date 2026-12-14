@@ -16392,12 +16392,13 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     let product = product.body["id"].as_str().unwrap();
     let product_id: uuid::Uuid = product.parse().unwrap();
     let landing = "https://shop.example/simvol-2027-koza";
+    let company_page = "https://shop.example/kollekcii";
     let config = call(
         &app,
         "PUT",
         &format!("{root}/marketing-system"),
         c,
-        Some(json!({"platform":{"products":{product:landing}},"infra":[],"channels":[]})),
+        Some(json!({"platform":{"products":{product:landing},"fixed":{"catalog":company_page,"contacts":company_page}},"infra":[],"channels":[]})),
         Some("0"),
     )
     .await;
@@ -16591,6 +16592,93 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert_eq!(metric(&rsya.body, "clicks")["fact"], "70");
     assert_eq!(metric(&rsya.body, "clicks")["reason"], "no_eligible_plan");
     assert_eq!(rsya.body[0]["linked_version_id"], Value::Null);
+
+    // #56: once the same campaign page is confirmed in the company scope,
+    // Gate 4 can read that approved version without copying it from Gate 3.
+    let campaign_id: uuid::Uuid = campaign.parse().unwrap();
+    sqlx::query("delete from evaluation_campaign_landings where campaign_id = $1 and placement = 'yandex_search'")
+        .bind(campaign_id).execute(&pool).await.unwrap();
+    let company_confirmation = call(
+        &app,
+        "PUT",
+        &format!("{base}/registry/{campaign}/landings?placement=yandex_search"),
+        c,
+        Some(
+            json!({"level":"group","entity_id":"551","page_key":"fixed:catalog",
+            "checked_url":company_page,"same_destination":true}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(
+        company_confirmation.status,
+        StatusCode::OK,
+        "{:?}",
+        company_confirmation.body
+    );
+    let company_version = |key: &str, url: &str, tool: &str, end: &str| {
+        let pool = &pool;
+        let id = uuid::Uuid::new_v4();
+        let group = uuid::Uuid::new_v4();
+        let snapshot = json!({
+            "group_id":group,"placement":tool,"page":{"key":key,"name":"Коллекции","url":url},
+            "period":{"start":"2026-11-01","end":end},"goal":{"id":"123","name":"Заявка","counter":"456"},
+            "launch_version":1,"clicks":100,"conversions":null,"budget":null,
+            "shared_budget_id":uuid::Uuid::new_v4()
+        });
+        let tool = tool.to_owned();
+        async move {
+            sqlx::query("insert into product_paid_plan_versions (id, project_id, placement, company_key, approved_at, snapshot)
+                values ($1,$2,$3,$4,'2026-10-30T12:00:00Z',$5)")
+                .bind(id).bind(project_id).bind(tool).bind(group.to_string()).bind(snapshot)
+                .execute(pool).await.unwrap();
+            id
+        }
+    };
+    let correct =
+        company_version("fixed:catalog", company_page, "yandex_search", "2026-11-07").await;
+    let alias = company_version(
+        "fixed:contacts",
+        company_page,
+        "yandex_search",
+        "2026-11-07",
+    )
+    .await;
+    let bad_url = company_version("fixed:catalog", landing, "yandex_search", "2026-11-07").await;
+    let bad_placement =
+        company_version("fixed:catalog", company_page, "yandex_rsya", "2026-11-07").await;
+    let other_period =
+        company_version("fixed:catalog", company_page, "yandex_search", "2026-11-12").await;
+    for id in [alias, bad_url, bad_placement, other_period, approved] {
+        assert_eq!(
+            link("yandex_search", id).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let company_comparisons = format!("{comparisons}&company_only=true");
+    let before = call(&app, "GET", &company_comparisons, c, None, None).await;
+    assert_eq!(before.status, StatusCode::OK, "{:?}", before.body);
+    assert_eq!(before.body[0]["versions"].as_array().unwrap().len(), 1);
+    assert_ne!(
+        before.body[0]["versions"][0]["id"],
+        other_period.to_string()
+    );
+    let saved = link("yandex_search", correct).await;
+    assert_eq!(saved.status, StatusCode::NO_CONTENT, "{:?}", saved.body);
+    let after = call(&app, "GET", &company_comparisons, c, None, None).await;
+    assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
+    assert_eq!(after.body[0]["linked_version_id"], correct.to_string());
+    assert_eq!(after.body[0]["product_id"], Value::Null);
+    assert_eq!(after.body[0]["page_key"], "fixed:catalog");
+    let clicks = metric(&after.body, "clicks");
+    assert_eq!(clicks["plan"], "100");
+    assert_eq!(clicks["fact"], "80");
+    assert_eq!(clicks["absolute"], "-20");
+    assert_eq!(
+        clicks["relative"].as_str().unwrap().parse::<f64>().unwrap(),
+        -0.2
+    );
+    assert_eq!(metric(&after.body, "spend")["plan"], Value::Null);
 }
 
 /// #52: publisher-confirmed landing links only attribute detail and are isolated by Direct account and network.
