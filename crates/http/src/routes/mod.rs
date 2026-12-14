@@ -64,6 +64,7 @@ pub mod product_vk;
 pub mod projects;
 pub mod report;
 pub mod report_baseline;
+mod report_page_facts;
 pub mod segments;
 pub mod site_audit;
 pub mod site_images;

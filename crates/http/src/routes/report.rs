@@ -1,9 +1,8 @@
 //! Reports gate: the report sections after «Точка отсчёта» for the company or one product
 //! (docs/domain/03-calendar-reports-tools.md «Report sections (live 2.3.526)»): «История развития» with the
 //! sources of its events, the counts of «Журнал и выводы», «Действия календаря», «Исходная цель» of «План, прогноз
-//! и факт», and the report export («Отчёт PDF» rows, «Отчёт CSV» file). «Динамика результатов», «План, прогноз и
-//! факт» and «Эффективность и факторы» need Evaluation facts and saved forecasts, which are not ported: the page
-//! shows their texts without data.
+//! и факт», and the report export («Отчёт PDF» rows, «Отчёт CSV» file).
+//! «Динамика результатов» uses saved, confirmed Gate 4 page facts.
 
 use axum::extract::{Path, Query, State};
 use axum::http::header;
@@ -17,6 +16,7 @@ use guru_domain::marketing_calendar::{EventType, Status as CalendarStatus};
 use guru_domain::report_history::{
     self as domain, EventKind, EventSource, HistoryEvent, JournalSummary, Logged, NewEvent, Value,
 };
+use guru_domain::report_page_facts::ReportPageFact;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -198,6 +198,8 @@ pub struct ProjectReport {
     pub journal: JournalSummary,
     /// «Действия календаря».
     pub calendar: Vec<ReportCalendarAction>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub page_facts: Vec<ReportPageFact>,
     /// «Отчёт PDF»: the export table, header row first (the same rows as «Отчёт CSV»).
     pub export: Vec<Vec<String>>,
 }
@@ -273,12 +275,14 @@ async fn build(
         })
         .collect();
     let first = checkpoint_rows.first();
+    let page_facts = super::report_page_facts::load(state, user, pid, product, &disabled).await?;
     let export = domain::export_rows(&domain::ExportInput {
         project_name: &project.name,
         product_name: product_name.as_deref(),
         baseline: first.map(|c| (c.taken_at, c.goal_description.as_deref())),
         history: &history,
         tasks: &tasks,
+        page_facts: &page_facts,
     });
     let to_view = |e: &HistoryEvent| ReportHistoryEvent {
         key: e.key.clone(),
@@ -302,6 +306,7 @@ async fn build(
         }),
         journal: domain::journal_summary(&tasks),
         calendar,
+        page_facts,
         export,
     })
 }

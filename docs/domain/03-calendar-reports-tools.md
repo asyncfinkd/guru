@@ -375,8 +375,17 @@ shared product selector («Для какой категории / какого �
 «<Название>» with a status pill and a lead; «Точка отсчёта» and «Журнал и
 выводы» are open by default, the others closed.
 
-**Without Evaluation facts** (no confirmed report slice — always so until
-Evaluation imports are ported) the sections read:
+**Динамика результатов · Gate 4.** A complete page result appears with the
+source, exact dates, end of coverage and the source page. Paid clicks, organic
+clicks, entry visits, target visits, qualified leads and paid orders keep their
+own definitions and units. Reports display confirmed company pages separately
+and select the same product URL for a product report. A percentage uses an
+earlier non-overlapping, equally long period with the same scope and measurement
+basis. One complete period is enough to show the result. PDF and CSV use the
+same rows as the report. Viewing a report leaves imports and the baseline
+untouched.
+
+**Without Evaluation facts** the sections read:
 
 - **История развития** — status «N событий» (no plural, as live), «Датированные
   события и переходы к источникам.»; empty: «Для этого уровня пока нет

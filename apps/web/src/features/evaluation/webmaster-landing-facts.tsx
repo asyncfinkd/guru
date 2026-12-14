@@ -2,6 +2,7 @@ import type { Schemas } from '@guru/api-client';
 import { useTranslation } from 'react-i18next';
 
 import { Disclosure } from '../../components/disclosure';
+import { reportFactHash } from './active-tool';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 
 const k = 'evaluation.webmasterLanding';
@@ -25,7 +26,14 @@ function WebmasterPage({ page }: { page: Schemas['EvalWebmasterLanding'] }) {
   const totals = page.totals;
 
   return (
-    <section className='flex flex-col gap-2 rounded-lg border border-line p-3 text-xs'>
+    <section
+      id={reportFactHash(
+        'yandex_organic',
+        page.key.startsWith('product:') ? page.key.slice(8) : null,
+        page.key,
+      )}
+      className='flex flex-col gap-2 rounded-lg border border-line p-3 text-xs'
+    >
       <div className='flex flex-wrap items-baseline gap-2'>
         <h5 className='font-semibold'>{page.name}</h5>
         <a

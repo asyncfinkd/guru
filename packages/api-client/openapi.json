@@ -49460,6 +49460,12 @@
           "journal": {
             "$ref": "#/components/schemas/ReportJournalSummary",
             "description": "«Журнал и выводы»."
+          },
+          "page_facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportPageFact"
+            }
           }
         }
       },
@@ -49734,6 +49740,119 @@
           }
         }
       },
+      "ReportFactMetric": {
+        "type": "string",
+        "enum": [
+          "ad_impressions",
+          "paid_clicks",
+          "ad_spend",
+          "direct_conversions",
+          "organic_impressions",
+          "organic_clicks",
+          "entry_visits",
+          "entry_visitors",
+          "target_visits",
+          "qualified_leads",
+          "paid_orders"
+        ]
+      },
+      "ReportFactPeriod": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ReportFactPrevious": {
+        "type": "object",
+        "required": [
+          "period",
+          "value"
+        ],
+        "properties": {
+          "percent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportFactScope": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "page_name",
+          "page_url",
+          "source",
+          "tool",
+          "source_id"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "campaign_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "page_name": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReportFactSource"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "ReportFactSource": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "metrika",
+          "webmaster",
+          "business"
+        ]
+      },
       "ReportGoal": {
         "type": "object",
         "description": "A goal as the report shows it: «Текущая цель» or the «Цель» of a checkpoint.",
@@ -49914,6 +50033,71 @@
             "format": "int32",
             "description": "N: tasks that are not recurring tasks themselves.",
             "minimum": 0
+          }
+        }
+      },
+      "ReportMetricValue": {
+        "type": "object",
+        "required": [
+          "metric",
+          "value",
+          "unit"
+        ],
+        "properties": {
+          "metric": {
+            "$ref": "#/components/schemas/ReportFactMetric"
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportFactPrevious"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportPageFact": {
+        "type": "object",
+        "required": [
+          "scope",
+          "period",
+          "complete_through",
+          "checked_at",
+          "source_detail",
+          "metrics"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete_through": {
+            "type": "string",
+            "format": "date"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportMetricValue"
+            }
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportFactScope"
+          },
+          "source_detail": {
+            "type": "string"
           }
         }
       },

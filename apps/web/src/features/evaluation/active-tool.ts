@@ -26,6 +26,33 @@ export function directRegistryView(hash: string): ActiveView | null {
     : { scope: 'product', productId: target, tool: 'yandex_rsya' };
 }
 
+const reportFactPrefix = 'g4-report-fact/';
+const reportFactTools: EvaluationTool[] = [
+  'yandex_search',
+  'yandex_rsya',
+  'yandex_metrika',
+  'yandex_organic',
+];
+
+export function reportFactHash(
+  tool: EvaluationTool,
+  productId?: string | null,
+  pageKey?: string,
+) {
+  const base = `${reportFactPrefix}${tool}/${productId || 'company'}`;
+  return pageKey ? `${base}/${encodeURIComponent(pageKey)}` : base;
+}
+
+export function reportFactView(hash: string): ActiveView | null {
+  if (!hash.startsWith(reportFactPrefix)) return null;
+  const [toolKey, product] = hash.slice(reportFactPrefix.length).split('/');
+  const tool = reportFactTools.find((tool) => tool === toolKey);
+  if (!tool || !product) return null;
+  return product === 'company'
+    ? { scope: 'company', productId: '', tool }
+    : { scope: 'product', productId: product, tool };
+}
+
 /** Every tool a scope lists (groups, «Яндекс Директ» placements and the separate Yandex tools). */
 export function catalogTools(c: EvaluationCatalog): EvaluationTool[] {
   return [

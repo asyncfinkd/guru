@@ -15,6 +15,7 @@ import {
 } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { ActiveCard } from './active-card';
+import { reportFactHash } from './active-tool';
 import type { AnalysisData } from './analysis-blocks';
 import { type GuidePlace, type GuideScope, toolPurpose } from './export-guide';
 
@@ -168,6 +169,10 @@ function ToolCard({
   return (
     <details
       className={`rounded-lg border ${ctx.active === tool.tool ? 'border-ink-muted' : 'border-line'}`}
+      id={reportFactHash(
+        tool.tool,
+        ctx.scope.kind === 'product' ? ctx.scope.id : null,
+      )}
       data-evaluation-tool={tool.tool}
       data-active={ctx.active === tool.tool || undefined}
       open={open}

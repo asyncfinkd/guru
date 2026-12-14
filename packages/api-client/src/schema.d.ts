@@ -12820,6 +12820,7 @@ export interface components {
             initial_goal?: components["schemas"]["ReportInitialGoal"] | null;
             /** @description «Журнал и выводы». */
             journal: components["schemas"]["ReportJournalSummary"];
+            page_facts?: components["schemas"]["ReportPageFact"][];
         };
         /** @enum {string} */
         Qualification: "unverified" | "qualified" | "duplicate" | "spam" | "test";
@@ -12907,6 +12908,33 @@ export interface components {
             kind: components["schemas"]["ReportValueKind"];
             value: string;
         };
+        /** @enum {string} */
+        ReportFactMetric: "ad_impressions" | "paid_clicks" | "ad_spend" | "direct_conversions" | "organic_impressions" | "organic_clicks" | "entry_visits" | "entry_visitors" | "target_visits" | "qualified_leads" | "paid_orders";
+        ReportFactPeriod: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start: string;
+        };
+        ReportFactPrevious: {
+            percent?: string | null;
+            period: components["schemas"]["ReportFactPeriod"];
+            value: string;
+        };
+        ReportFactScope: {
+            account?: string | null;
+            campaign_id?: string | null;
+            page_key: string;
+            page_name: string;
+            page_url: string;
+            /** Format: uuid */
+            product_id?: string | null;
+            source: components["schemas"]["ReportFactSource"];
+            source_id: string;
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        /** @enum {string} */
+        ReportFactSource: "direct" | "metrika" | "webmaster" | "business";
         /** @description A goal as the report shows it: «Текущая цель» or the «Цель» of a checkpoint. */
         ReportGoal: {
             /** @description «Бюджет цели», decimal string. */
@@ -12969,6 +12997,22 @@ export interface components {
              * @description N: tasks that are not recurring tasks themselves.
              */
             total: number;
+        };
+        ReportMetricValue: {
+            metric: components["schemas"]["ReportFactMetric"];
+            previous?: components["schemas"]["ReportFactPrevious"] | null;
+            unit: string;
+            value: string;
+        };
+        ReportPageFact: {
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: date */
+            complete_through: string;
+            metrics: components["schemas"]["ReportMetricValue"][];
+            period: components["schemas"]["ReportFactPeriod"];
+            scope: components["schemas"]["ReportFactScope"];
+            source_detail: string;
         };
         /** @description One Gate 2 company block in a checkpoint. */
         ReportReadiness: {

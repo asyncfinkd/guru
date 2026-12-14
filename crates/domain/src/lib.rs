@@ -70,6 +70,7 @@ pub mod profile;
 pub mod project;
 pub mod report_baseline;
 pub mod report_history;
+pub mod report_page_facts;
 pub mod rsya_build;
 pub mod search_build;
 pub mod segment;
