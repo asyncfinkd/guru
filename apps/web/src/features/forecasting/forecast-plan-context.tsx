@@ -94,7 +94,7 @@ export function ForecastPlanProgress({
   productId?: string;
 }) {
   const { t } = useTranslation();
-  const { goal_schedule: goal, budget_pace: funds, progress } = context;
+  const { goal_schedule: goal, progress } = context;
   const plan = context.plans.find(
     (plan) => plan.version === context.active_plan_version,
   );
@@ -135,54 +135,7 @@ export function ForecastPlanProgress({
           )}
         </>
       )}
-      {funds && (
-        <dl className='grid gap-y-1 sm:grid-cols-[minmax(12rem,auto)_1fr] sm:gap-x-5'>
-          <dt>{t(`${k}.spent`)}</dt>
-          <dd>
-            {fmt(funds.spent)} ₽ ·{' '}
-            {t(`${k}.through`, {
-              date: fmtDate(context.spend_complete_through),
-            })}
-          </dd>
-          <dt>
-            {t(
-              `${k}.${Number(funds.remaining) < 0 ? 'overspent' : 'budgetLeft'}`,
-            )}
-          </dt>
-          <dd>{fmt(String(Math.abs(Number(funds.remaining))))} ₽</dd>
-          {funds.per_remaining_result != null && (
-            <>
-              <dt>{t(`${k}.perRemaining`)}</dt>
-              <dd>{fmt(funds.per_remaining_result)} ₽</dd>
-            </>
-          )}
-          {funds.projected_shortfall != null && (
-            <>
-              <dt>{t(`${k}.shortfall`)}</dt>
-              <dd>
-                {t(`${k}.shortfallAtCost`, {
-                  extra: fmt(funds.projected_shortfall),
-                  cost: fmt(funds.measured_cost),
-                })}
-              </dd>
-            </>
-          )}
-          {context.projected_result != null && (
-            <>
-              <dt>{t(`${k}.projection`)}</dt>
-              <dd>
-                {t(`${k}.projectedAtCost`, {
-                  count: fmt(context.projected_result),
-                  cost: fmt(funds.measured_cost),
-                })}
-              </dd>
-            </>
-          )}
-        </dl>
-      )}
-      {!funds && context.plan_period_matches && (
-        <p className='text-ink-muted'>{t(`${k}.spendUnknown`)}</p>
-      )}
+      <PlanBudgetProgress context={context} />
       {(context.progress_issue || context.plan_period_matches) && (
         <Link
           to='/projects/$projectId/gates/$gateSlug'
@@ -194,6 +147,60 @@ export function ForecastPlanProgress({
         </Link>
       )}
     </section>
+  );
+}
+
+function PlanBudgetProgress({ context }: { context: Context }) {
+  const { t } = useTranslation();
+  const funds = context.budget_pace;
+  if (!funds) {
+    return context.plan_period_matches ? (
+      <p className='text-ink-muted'>{t(`${k}.spendUnknown`)}</p>
+    ) : null;
+  }
+
+  return (
+    <dl className='grid gap-y-1 sm:grid-cols-[minmax(12rem,auto)_1fr] sm:gap-x-5'>
+      <dt>{t(`${k}.spent`)}</dt>
+      <dd>
+        {fmt(funds.spent)} ₽ ·{' '}
+        {t(`${k}.through`, {
+          date: fmtDate(context.spend_complete_through),
+        })}
+      </dd>
+      <dt>
+        {t(`${k}.${Number(funds.remaining) < 0 ? 'overspent' : 'budgetLeft'}`)}
+      </dt>
+      <dd>{fmt(String(Math.abs(Number(funds.remaining))))} ₽</dd>
+      {funds.per_remaining_result != null && (
+        <>
+          <dt>{t(`${k}.perRemaining`)}</dt>
+          <dd>{fmt(funds.per_remaining_result)} ₽</dd>
+        </>
+      )}
+      {funds.projected_shortfall != null && (
+        <>
+          <dt>{t(`${k}.shortfall`)}</dt>
+          <dd>
+            {t(`${k}.shortfallAtCost`, {
+              extra: fmt(funds.projected_shortfall),
+              cost: fmt(funds.measured_cost),
+            })}
+          </dd>
+        </>
+      )}
+      {context.projected_result != null && (
+        <>
+          <dt>{t(`${k}.projection`)}</dt>
+          <dd>
+            {t(`${k}.projectedAtCost`, {
+              count: fmt(context.projected_result),
+              cost: fmt(funds.measured_cost),
+            })}
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }
 
