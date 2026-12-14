@@ -262,6 +262,8 @@ pub struct AdLink {
     pub campaign: String,
     pub group: String,
     pub href: String,
+    pub title: Option<String>,
+    pub text: Option<String>,
 }
 
 /// Int64 ids as JSON numbers (they fit `u64`).
@@ -270,6 +272,23 @@ fn id_json(ids: &[String]) -> Vec<serde_json::Value> {
         .filter_map(|i| i.parse::<u64>().ok())
         .map(serde_json::Value::from)
         .collect()
+}
+
+fn ad_text(row: &Value, responsive_list: &str, field: &str) -> Option<String> {
+    use guru_domain::direct_ad_comparison::single;
+    if let Some(responsive) = row["ResponsiveAd"].as_object() {
+        let values = responsive.get(responsive_list)?.as_array()?;
+        let texts = values
+            .iter()
+            .map(|value| value[field].as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?;
+        return single(texts);
+    }
+    single(
+        ["TextAd", "DynamicTextAd"]
+            .iter()
+            .filter_map(|kind| row[*kind][field].as_str().map(str::to_owned)),
+    )
 }
 
 impl Yandex {
@@ -419,6 +438,9 @@ impl Yandex {
                 for t in HREF_TYPES {
                     params[format!("{t}FieldNames")] = json!(["Href"]);
                 }
+                params["TextAdFieldNames"] = json!(["Href", "Title", "Text"]);
+                params["DynamicTextAdFieldNames"] = json!(["Text"]);
+                params["ResponsiveAdFieldNames"] = json!(["Href", "Titles", "Texts"]);
                 let r = self.direct_call(token, "ads", params, client_login).await?;
                 let rows = r["Ads"].as_array().ok_or(YandexError::ApiSchema)?;
                 for row in rows {
@@ -444,6 +466,8 @@ impl Yandex {
                         campaign,
                         group,
                         href,
+                        title: ad_text(row, "Titles", "Title"),
+                        text: ad_text(row, "Texts", "Text"),
                     });
                 }
                 if r["LimitedBy"].is_null() {

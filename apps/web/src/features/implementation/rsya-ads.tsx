@@ -19,7 +19,7 @@ import { RsyaImages } from './rsya-images';
 import { type RsyaMutations, adIssue, rk } from './rsya-query';
 
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
-const CTAS: RsyaCta[] = ['none', 'auto', 'learn_more', 'go_to_site'];
+const CTAS: RsyaCta[] = ['none', 'auto', 'learn_more', 'go_to_site', 'order'];
 const SITELINK_FIELDS: RsyaSitelinkField[] = ['title', 'url', 'description'];
 
 /** «Объявление N»: headings, texts, images, the button, callouts and sitelinks of one combinatorial ad. */

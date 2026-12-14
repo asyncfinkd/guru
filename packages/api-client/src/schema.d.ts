@@ -7214,6 +7214,29 @@ export interface components {
             campaign_id: string;
             campaign_name: string;
         };
+        DirectAdComparedField: {
+            direct?: string | null;
+            field: components["schemas"]["DirectAdField"];
+            local?: string | null;
+            reason?: components["schemas"]["DirectAdComparisonReason"] | null;
+            status: components["schemas"]["DirectAdComparisonStatus"];
+        };
+        DirectAdComparison: {
+            ad_id: string;
+            fields: components["schemas"]["DirectAdComparedField"][];
+            local_revision: string;
+            /** Format: date-time */
+            observed_at?: string | null;
+            state: components["schemas"]["DirectAdComparisonState"];
+        };
+        /** @enum {string} */
+        DirectAdComparisonReason: "local_missing" | "source_missing" | "template_vs_address";
+        /** @enum {string} */
+        DirectAdComparisonState: "current" | "refresh_required" | "unavailable" | "ad_missing";
+        /** @enum {string} */
+        DirectAdComparisonStatus: "matches" | "differs" | "unknown";
+        /** @enum {string} */
+        DirectAdField: "title" | "text" | "destination" | "parameters" | "button";
         DirectAdLinkInput: {
             local_ad: string;
             selection: components["schemas"]["DirectAdSelection"];
@@ -7318,6 +7341,7 @@ export interface components {
             status: components["schemas"]["DirectLaunchStatus"];
         };
         DirectLocalAd: {
+            comparison?: components["schemas"]["DirectAdComparison"] | null;
             id: string;
             linked?: components["schemas"]["DirectAdSelection"] | null;
             number: number;
@@ -12882,7 +12906,7 @@ export interface components {
          * @description «Кнопка действия».
          * @enum {string}
          */
-        RsyaCta: "none" | "auto" | "learn_more" | "go_to_site";
+        RsyaCta: "none" | "auto" | "learn_more" | "go_to_site" | "order";
         /**
          * @description «Рекомендация» of the button: the category closest to the target action (`g4RsyaCtaRecommendationV479`).
          * @enum {string}

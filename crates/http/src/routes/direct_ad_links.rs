@@ -3,10 +3,14 @@
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
+use chrono::{DateTime, Utc};
 use guru_db::direct_ad_links::{self as db, Scope};
 use guru_db::evaluation_landings::{self, Confirmation};
+use guru_domain::direct_ad_comparison::{self as comparison, Compared, Values};
+use guru_domain::platform::Platform;
 use guru_domain::yandex::{ConnectionState, Source};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -62,6 +66,25 @@ pub struct DirectLocalAd {
     pub title: String,
     pub linked: Option<DirectAdSelection>,
     pub outdated: bool,
+    pub comparison: Option<DirectAdComparison>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DirectAdComparisonState {
+    Current,
+    RefreshRequired,
+    Unavailable,
+    AdMissing,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DirectAdComparison {
+    pub ad_id: String,
+    pub observed_at: Option<DateTime<Utc>>,
+    pub local_revision: String,
+    pub state: DirectAdComparisonState,
+    pub fields: Vec<Compared>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -85,16 +108,107 @@ pub struct DirectAdLinkView {
 struct Context {
     scope: Scope,
     page: Option<EvalLandingPage>,
-    ads: Vec<DirectLocalAd>,
+    ads: Vec<PreparedAd>,
 }
 
-fn local_ad(id: String, index: usize, title: String) -> DirectLocalAd {
-    DirectLocalAd {
-        id,
-        number: index + 1,
-        title,
-        linked: None,
-        outdated: false,
+struct PreparedAd {
+    local: DirectLocalAd,
+    values: Values,
+    revision: String,
+}
+
+fn filled(value: String) -> Option<String> {
+    (!value.trim().is_empty()).then_some(value)
+}
+
+fn revision(ad: impl Serialize, href: &Option<String>) -> String {
+    let saved = serde_json::to_vec(&(ad, href)).expect("ad values serialize");
+    let digest = format!("{:x}", Sha256::digest(saved));
+    digest[..12].to_owned()
+}
+
+fn local_ad(
+    id: String,
+    index: usize,
+    title: String,
+    values: Values,
+    revision: String,
+) -> PreparedAd {
+    PreparedAd {
+        local: DirectLocalAd {
+            id,
+            number: index + 1,
+            title,
+            linked: None,
+            outdated: false,
+            comparison: None,
+        },
+        values,
+        revision,
+    }
+}
+
+/// Use the same Gate 0 landing and saved URL template as the launch preview.
+async fn product_final_url(
+    state: &AppState,
+    user: &CurrentUser,
+    scope: Scope,
+    product: Uuid,
+) -> ApiResult<Option<String>> {
+    use guru_domain::{rsya_build, search_build};
+    let pool = &state.pool;
+    let project = scope.project;
+    let Some(landing) = guru_db::marketing::get(pool, user.id, project)
+        .await?
+        .and_then(|row| serde_json::from_value::<Platform>(row.platform).ok())
+        .and_then(|mut platform| platform.products.remove(&product))
+        .map(|url| search_build::landing_url(&url))
+        .and_then(filled)
+    else {
+        return Ok(None);
+    };
+    let template = if scope.placement == "yandex_search" {
+        guru_db::product_search::build(pool, user.id, project, product)
+            .await?
+            .map(|row| row.utm_template)
+            .unwrap_or_default()
+    } else {
+        guru_db::product_rsya::rsya_build(pool, user.id, project, product)
+            .await?
+            .and_then(|row| filled(row.utm_template))
+            .unwrap_or_else(|| rsya_build::UTM_TEMPLATE.to_owned())
+    };
+    Ok(Some(
+        filled(search_build::final_url(&landing, &template)).unwrap_or(landing),
+    ))
+}
+
+fn comparison_view(ad: &PreparedAd, link: &db::Link) -> DirectAdComparison {
+    use DirectAdComparisonState::*;
+    let observed = &link.observation;
+    let state = match (observed.observed_at, observed.observed_issue.as_deref()) {
+        (None, _) => RefreshRequired,
+        (Some(_), Some("ad_missing")) => AdMissing,
+        (Some(_), Some(_)) => Unavailable,
+        (Some(_), None) => Current,
+    };
+    let direct = if matches!(state, Current) {
+        Values {
+            title: observed.observed_title.clone(),
+            text: observed.observed_text.clone(),
+            href: observed.observed_href.clone(),
+            // Ads.get does not expose the selected action button in its documented fields.
+            button: None,
+        }
+    } else {
+        Values::default()
+    };
+    DirectAdComparison {
+        ad_id: link.external_ad.clone(),
+        observed_at: observed.observed_at,
+        local_revision: ad.revision.clone(),
+        state,
+        fields: comparison::fields(&ad.values, &direct, ad.values.button.is_some()),
     }
 }
 
@@ -123,6 +237,7 @@ async fn context(
             .await?
             .into_iter()
             .find(|p| p.key == key);
+        let href = product_final_url(state, user, scope, product).await?;
         let ads = match placement {
             CompanyLaunchPlacement::Search => {
                 let rows =
@@ -137,7 +252,16 @@ async fn context(
                 ads.into_iter()
                     .enumerate()
                     .filter(|(_, ad)| ad.counted())
-                    .map(|(index, ad)| local_ad((index + 1).to_string(), index, ad.title))
+                    .map(|(index, ad)| {
+                        let revision = revision(&ad, &href);
+                        let values = Values {
+                            title: filled(ad.title.clone()),
+                            text: filled(ad.text),
+                            href: href.clone(),
+                            button: None,
+                        };
+                        local_ad((index + 1).to_string(), index, ad.title, values, revision)
+                    })
                     .collect()
             }
             CompanyLaunchPlacement::Rsya => {
@@ -153,12 +277,28 @@ async fn context(
                 ads.into_iter()
                     .enumerate()
                     .filter_map(|(index, ad)| {
-                        let title = ad
+                        use guru_domain::rsya_build::Cta;
+                        let label = ad
                             .headings
-                            .into_iter()
-                            .find(|value| !value.trim().is_empty());
-                        let text = ad.texts.into_iter().find(|value| !value.trim().is_empty());
-                        title.or(text).map(|title| local_ad(ad.id, index, title))
+                            .iter()
+                            .chain(&ad.texts)
+                            .find(|value| !value.trim().is_empty())?
+                            .clone();
+                        let button = match ad.cta {
+                            Cta::None => "none",
+                            Cta::Auto => "auto",
+                            Cta::LearnMore => "learn_more",
+                            Cta::GoToSite => "go_to_site",
+                            Cta::Order => "order",
+                        };
+                        let revision = revision(&ad, &href);
+                        let values = Values {
+                            title: comparison::single(ad.headings),
+                            text: comparison::single(ad.texts),
+                            href: href.clone(),
+                            button: Some(button.to_owned()),
+                        };
+                        Some(local_ad(ad.id, index, label, values, revision))
                     })
                     .collect()
             }
@@ -175,9 +315,16 @@ async fn context(
                 product_id: None,
             })
         });
+        let revision = launch.version.to_string();
         let settings = launch.settings;
-        let ads = (!settings.headline.trim().is_empty() || !settings.ad_text.trim().is_empty())
-            .then(|| local_ad("1".to_owned(), 0, settings.headline))
+        let values = Values {
+            title: filled(settings.headline.clone()),
+            text: filled(settings.ad_text),
+            href: launch.final_url,
+            button: None,
+        };
+        let ads = (values.title.is_some() || values.text.is_some())
+            .then(|| local_ad("1".to_owned(), 0, settings.headline, values, revision))
             .into_iter()
             .collect();
         (page, ads)
@@ -212,6 +359,14 @@ enum Inventory {
     All,
 }
 
+fn selection(link: &db::Link) -> DirectAdSelection {
+    DirectAdSelection {
+        registry_id: link.campaign_id,
+        group_id: link.external_group.clone(),
+        ad_id: link.external_ad.clone(),
+    }
+}
+
 async fn lookup(
     state: &AppState,
     user: &CurrentUser,
@@ -227,7 +382,7 @@ async fn lookup(
             reason: None,
         },
     };
-    result.view.ads.clone_from(&context.ads);
+    result.view.ads = context.ads.iter().map(|ad| ad.local.clone()).collect();
     let Some(page) = context.page.as_ref() else {
         result.view.reason = Some(DirectAdLinkReason::PageMissing);
         return Ok(result);
@@ -245,12 +400,15 @@ async fn lookup(
         return Ok(result);
     };
     result.account.clone_from(&resource.id);
-    let (data, history, saved) = tokio::try_join!(
+    let (data, history, mut saved) = tokio::try_join!(
         guru_db::evaluation::load(&state.pool, user.id, scope.project),
         evaluation_landings::placement_history(&state.pool, scope.project, scope.placement),
         db::list(&state.pool, scope),
     )?;
     let mut has_confirmation = false;
+    let mut observed_link = false;
+    let mut eligible = Vec::new();
+    let attempt_at = Utc::now();
     let mut inventory_failed = false;
     let today = forecasting::today();
     for campaign in data.campaigns.iter().filter(|campaign| {
@@ -273,14 +431,36 @@ async fn lookup(
         has_confirmation = true;
         let mut observed = reported_ads(&data, campaign.id, scope.placement);
         let mut live = false;
-        if matches!(inventory, Inventory::All)
-            || matches!(inventory, Inventory::Campaign(id) if id == campaign.id)
-        {
-            match direct_inventory(state, user, scope.project, campaign).await {
+        let refresh = matches!(inventory, Inventory::All)
+            || matches!(inventory, Inventory::Campaign(id) if id == campaign.id);
+        let mut links_for_page: Vec<_> = saved
+            .iter_mut()
+            .filter(|linked| {
+                linked.campaign_id == campaign.id
+                    && linked.account_id == resource.id
+                    && linked.page_key == page.key
+                    && linked.page_url == page.url
+                    && confirmed(&links, page, &linked.external_group, &linked.external_ad)
+            })
+            .collect();
+        eligible.extend(
+            links_for_page
+                .iter()
+                .map(|link| (link.local_ad.clone(), selection(link))),
+        );
+        if refresh {
+            let response = direct_inventory(state, user, scope.project, campaign).await;
+            match &response {
                 Ok(ads) => {
                     observed = ads
-                        .into_iter()
-                        .map(|ad| (ad.group, ad.id, destination(&ad.href).into_iter().collect()))
+                        .iter()
+                        .map(|ad| {
+                            (
+                                ad.group.clone(),
+                                ad.id.clone(),
+                                destination(&ad.href).into_iter().collect(),
+                            )
+                        })
                         .collect();
                     live = true;
                 }
@@ -288,6 +468,35 @@ async fn lookup(
                     tracing::debug!(?error, "Direct ad inventory unavailable");
                     inventory_failed = true;
                 }
+            }
+            for link in &mut links_for_page {
+                let snapshot = match &response {
+                    Ok(ads) => match ads
+                        .iter()
+                        .find(|ad| ad.id == link.external_ad && ad.group == link.external_group)
+                    {
+                        Some(ad) => db::Observation {
+                            observed_title: ad.title.clone(),
+                            observed_text: ad.text.clone(),
+                            observed_href: filled(ad.href.clone()),
+                            ..Default::default()
+                        },
+                        None => db::Observation {
+                            observed_issue: Some("ad_missing".to_owned()),
+                            ..Default::default()
+                        },
+                    },
+                    Err(_) => db::Observation {
+                        observed_issue: Some("unavailable".to_owned()),
+                        ..Default::default()
+                    },
+                };
+                link.observation = db::Observation {
+                    observed_at: Some(attempt_at),
+                    ..snapshot
+                };
+                db::observe(&state.pool, scope, link).await?;
+                observed_link = true;
             }
         }
         let candidate = |group_id, ad_id| DirectAdCandidate {
@@ -300,7 +509,11 @@ async fn lookup(
             campaign_name: campaign.name.clone(),
         };
         for (group, ad, urls) in &observed {
-            if urls.iter().all(|url| url == &page.url) && confirmed(&links, page, group, ad) {
+            if urls
+                .iter()
+                .all(|url| comparison::same_landing(url, &page.url))
+                && confirmed(&links, page, group, ad)
+            {
                 result
                     .view
                     .candidates
@@ -309,13 +522,7 @@ async fn lookup(
         }
         // A saved choice was already verified by Direct or a confirmed report. Preserve it
         // while the same registry proof is current, unless newer evidence contradicts it.
-        for linked in saved.iter().filter(|linked| {
-            linked.campaign_id == campaign.id
-                && linked.account_id == resource.id
-                && linked.page_key == page.key
-                && linked.page_url == page.url
-                && confirmed(&links, page, &linked.external_group, &linked.external_ad)
-        }) {
+        for linked in links_for_page {
             let selection = candidate(linked.external_group.clone(), linked.external_ad.clone());
             if result
                 .view
@@ -330,13 +537,18 @@ async fn lookup(
             }
         }
     }
-    for ad in &mut result.view.ads {
+    if observed_link {
+        saved = db::list(&state.pool, scope).await?;
+    }
+    for (ad, draft) in result.view.ads.iter_mut().zip(&context.ads) {
         if let Some(saved) = saved.iter().find(|row| row.local_ad == ad.id) {
-            let selection = DirectAdSelection {
-                registry_id: saved.campaign_id,
-                group_id: saved.external_group.clone(),
-                ad_id: saved.external_ad.clone(),
-            };
+            let selection = selection(saved);
+            let current = eligible
+                .iter()
+                .any(|(local, selected)| local == &ad.id && selected == &selection);
+            if current {
+                ad.comparison = Some(comparison_view(draft, saved));
+            }
             ad.linked = (saved.account_id == resource.id
                 && saved.page_key == page.key
                 && saved.page_url == page.url
@@ -398,7 +610,7 @@ pub async fn save_link(
         .page
         .as_ref()
         .ok_or_else(|| ApiError::validation("page", "Выберите страницу запуска."))?;
-    if !context.ads.iter().any(|ad| ad.id == input.local_ad) {
+    if !context.ads.iter().any(|ad| ad.local.id == input.local_ad) {
         return Err(ApiError::validation(
             "local_ad",
             "Выберите сохранённое объявление GURU.",
@@ -438,6 +650,7 @@ pub async fn save_link(
             campaign_id: input.selection.registry_id,
             external_group: input.selection.group_id.clone(),
             external_ad: input.selection.ad_id.clone(),
+            observation: db::Observation::default(),
         },
     )
     .await?;
@@ -447,6 +660,9 @@ pub async fn save_link(
         .iter_mut()
         .find(|ad| ad.id == input.local_ad)
     {
+        if ad.linked.as_ref() != Some(&input.selection) {
+            ad.comparison = None;
+        }
         ad.linked = Some(input.selection);
         ad.outdated = false;
     }

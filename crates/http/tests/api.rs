@@ -17118,7 +17118,12 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
 /// #52: publisher-confirmed landing links only attribute detail and are isolated by Direct account and network.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_registry_landing_attribution(pool: PgPool) {
-    let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use wiremock::matchers::{body_partial_json, method, path as stub_path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let direct = MockServer::start().await;
+    let app = yandex_app(pool.clone(), &direct.uri());
     let cookie = register(&app, "registry-landings@example.com").await;
     let c = Some(cookie.as_str());
     let project = new_project(&app, &cookie).await;
@@ -17473,7 +17478,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
           access_token, refresh_token, expires_at, resource_id, resource_owner,
           resource_target, access, checked_at, resource_campaigns, direct_campaign_status)
          select $1, $2, 'direct', id, 'test-client', '7', 'direct:api',
-                ''::bytea, ''::bytea, now(), '7', 'coffee-shop',
+                $4, $5, now() + interval '1 hour', '7', 'coffee-shop',
                 'https://shop.example/', 'available', now(), array['7123456','7123457'], $3
          from users where email = 'registry-landings@example.com'",
     )
@@ -17486,6 +17491,8 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             {"id":"7123457","name":"Кампания продукта","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"}
         ]
     })))
+    .bind(TokenCipher::from_base64(YANDEX_KEY).unwrap().seal("direct-fixture", &aad(grant.as_bytes(), "access")))
+    .bind(TokenCipher::from_base64(YANDEX_KEY).unwrap().seal("direct-refresh-fixture", &aad(grant.as_bytes(), "refresh")))
     .execute(&pool)
     .await
     .unwrap();
@@ -17633,6 +17640,37 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     let wrong_placement = product_links.replace("/rsya/", "/search/");
     assert_eq!(read(wrong_placement).await.status, StatusCode::NOT_FOUND);
 
+    Mock::given(method("POST"))
+        .and(stub_path("/json/v501/ads"))
+        .and(body_partial_json(json!({"params":{"SelectionCriteria":{"CampaignIds":[7123456]}}})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "result":{"Ads":[
+                {"Id":9001,"CampaignId":7123456,"AdGroupId":551,
+                 "TextAd":{"Title":"Other ad","Text":"Other text","Href":"https://shop.example/simvol-2027-koza"}},
+                {"Id":9002,"CampaignId":7123456,"AdGroupId":552,
+                 "TextAd":{"Title":"Коллекции","Text":"Сезонные подарки","Href":"https://shop.example/"}},
+                {"Id":9003,"CampaignId":7123456,"AdGroupId":553,
+                 "ResponsiveAd":{"Titles":[{"Title":"Коза"}],"Texts":[{"Text":"Подарок"}],
+                    "Href":"https://shop.example/simvol-2027-koza?utm_source=yandex&utm_medium=cpc&utm_content={ad_id}&utm_term={source}"}}
+            ]}
+        })))
+        .mount(&direct)
+        .await;
+    let refresh = read(format!("{product_links}&from_direct=true")).await;
+    assert_eq!(refresh.status, StatusCode::OK, "{:?}", refresh.body);
+    let comparison = &refresh.body["ads"][0]["comparison"];
+    assert_eq!(comparison["ad_id"], "9003");
+    assert_eq!(comparison["state"], "current", "{:?}", refresh.body);
+    let fields = comparison["fields"].as_array().unwrap();
+    let field = |key| fields.iter().find(|row| row["field"] == key).unwrap();
+    assert_eq!(field("title")["status"], "matches");
+    assert_eq!(field("text")["status"], "matches");
+    assert_eq!(field("destination")["status"], "matches");
+    assert_eq!(field("parameters")["status"], "differs");
+    assert_eq!(field("button")["status"], "unknown");
+    let reread = read(product_links.clone()).await;
+    assert_eq!(reread.body["ads"][0]["comparison"], *comparison);
+
     let company_group = group.body["groups"][0]["id"].as_str().unwrap();
     let company_launch = format!("{root}/implementation/company-launch/rsya/{company_group}");
     let prepared = call(&app, "PUT", &company_launch, c, Some(json!({
@@ -17650,6 +17688,31 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         read(company_links.clone()).await.body["ads"][0]["linked"]["ad_id"],
         "9002"
     );
+    let compared = read(format!("{company_links}?from_direct=true")).await;
+    let company = &compared.body["ads"][0]["comparison"];
+    assert_eq!(company["ad_id"], "9002");
+    assert_eq!(company["fields"][0]["status"], "matches");
+    assert_eq!(company["fields"][2]["status"], "differs");
+    assert_eq!(company["fields"][2]["direct"], "https://shop.example/");
+
+    direct.reset().await;
+    Mock::given(method("POST"))
+        .and(stub_path("/json/v501/ads"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&direct)
+        .await;
+    let failed = read(format!("{product_links}&from_direct=true")).await;
+    assert_eq!(failed.body["ads"][0]["comparison"]["state"], "unavailable");
+    assert_eq!(
+        failed.body["ads"][0]["comparison"]["fields"][0]["status"],
+        "unknown"
+    );
+    let failed_reread = read(product_links.clone()).await;
+    assert_eq!(
+        failed_reread.body["ads"][0]["comparison"],
+        failed.body["ads"][0]["comparison"]
+    );
+
     let moved = call(
         &app, "PUT", &format!("{root}/implementation/company-rsya/groups/{company_group}"),
         c, Some(json!({

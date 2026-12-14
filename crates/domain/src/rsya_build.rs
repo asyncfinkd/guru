@@ -408,6 +408,8 @@ pub enum Cta {
     LearnMore,
     /// «Перейти на сайт».
     GoToSite,
+    /// «Заказать».
+    Order,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, utoipa::ToSchema)]

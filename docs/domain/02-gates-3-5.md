@@ -565,6 +565,15 @@ a final landing URL and confirmed measurement for «Готово». Incomplete g
 show «В работе». If the group or launch data is unavailable, the header shows
 «Нет данных».
 
+The ad link in «2 Запуск» compares the saved GURU ad with a fresh Direct
+observation for that exact account, campaign, group and ad. The comparison shows
+the saved GURU revision, source time, and both values when a field differs. URL
+destination and parameters are evaluated separately. Query order is immaterial,
+including repeated parameter names, while dynamic placeholders are compared as
+templates. Absent or ambiguous source fields stay unknown. A failed refresh or
+invalidated ad link withdraws the previous confirmation. The action button is an
+independent field and has an unknown state when Direct does not return it.
+
 The company and product Direct launch sections show the last campaign state from
 «Проверить права» in the Passport. The campaign must belong to the bound
 advertiser and match the selected product or the confirmed page and placement.
