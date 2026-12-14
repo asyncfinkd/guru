@@ -7440,6 +7440,32 @@ export interface components {
             results: components["schemas"]["EvalLandingResult"][];
             targets: components["schemas"]["EvalLandingTarget"][];
         };
+        /** @enum {string} */
+        EvalChangeComparisonReason: "planned" | "no_campaign" | "no_metric" | "no_check_date" | "no_duration" | "check_too_early" | "incomplete_period" | "missing_evidence" | "incompatible_evidence" | "ambiguous_scope" | "missing_metric";
+        EvalChangeDelta: {
+            absolute: string;
+            after: string;
+            before: string;
+            relative_percent?: string | null;
+        };
+        EvalChangeEvidence: {
+            /** Format: uuid */
+            after_report: string;
+            after_source: string;
+            /** Format: uuid */
+            before_report: string;
+            before_source: string;
+            business_records: boolean;
+            currency: string;
+            goal: string;
+            page_url: string;
+        };
+        EvalChangeWindow: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start: string;
+        };
         /**
          * @description «Лучше / Хуже / Без изменений / Недостаточно данных».
          * @enum {string}
@@ -8014,6 +8040,20 @@ export interface components {
             snapshots: components["schemas"]["EvalSnapshotRow"][];
             structure_loaded: boolean;
         };
+        EvalIteratedComparison: {
+            after?: components["schemas"]["EvalChangeWindow"] | null;
+            before?: components["schemas"]["EvalChangeWindow"] | null;
+            campaign: string;
+            /** Format: date */
+            change_date: string;
+            delta?: components["schemas"]["EvalChangeDelta"] | null;
+            evidence?: components["schemas"]["EvalChangeEvidence"] | null;
+            /** Format: uuid */
+            iteration_id: string;
+            metric?: components["schemas"]["EvalIterationMetric"] | null;
+            overlapping_changes: string[];
+            reason?: components["schemas"]["EvalChangeComparisonReason"] | null;
+        };
         /** @description A change as entered in «6. Журнал изменений». */
         EvalIterationInput: {
             after: string;
@@ -8518,6 +8558,7 @@ export interface components {
             finance: components["schemas"]["EvalFinanceView"];
             history: components["schemas"]["EvalHistoryItem"][];
             input: components["schemas"]["EvalInput"];
+            iteration_comparisons: components["schemas"]["EvalIteratedComparison"][];
             journal: components["schemas"]["EvalJournalRow"][];
             /** @description «План и прогноз»: the Gate 3 campaign cards of the scope (company: every product). */
             plans: components["schemas"]["EvalPlanLine"][];

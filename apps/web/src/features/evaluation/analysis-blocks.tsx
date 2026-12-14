@@ -13,6 +13,7 @@ import { StatusPill } from '../starting-point/status-pill';
 import { directRegistryHash } from './active-tool';
 import { ConfirmedBusiness } from './confirmed-business';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
+import { IterationComparisons } from './iteration-comparisons';
 import { JournalBody } from './journal';
 import { RegistryLandings } from './registry-landings';
 
@@ -416,21 +417,7 @@ function BlockBody({
         <JournalBody view={view} projectId={projectId} productId={productId} />
       );
     case 'compare':
-      return titled(
-        `${k}.auto`,
-        null,
-        table(
-          view?.compare.map((c) => [
-            c.campaign,
-            period(c.before_start, c.before_end),
-            period(c.after_start, c.after_end),
-            `${fmt(c.before_spend)} / ${fmt(c.before_leads)} / ${fmt(c.before_cpa)}`,
-            `${fmt(c.after_spend)} / ${fmt(c.after_leads)} / ${fmt(c.after_cpa)}`,
-            c.change ? `${fmt(String(Number(c.change) * 100), 1)}%` : '—',
-            t(`${k}.conclusions.${c.conclusion}`),
-          ]),
-        ),
-      );
+      return <CompareBody view={view} direct={direct} />;
     case 'decision':
       return titled(
         `${k}.perCampaign`,
@@ -446,6 +433,40 @@ function BlockBody({
         ),
       );
   }
+}
+
+function CompareBody({
+  view,
+  direct,
+}: {
+  view: EvaluationDataView | undefined;
+  direct: boolean;
+}) {
+  const { t } = useTranslation();
+  const k = `${b}.compare`;
+  const { table, titled } = useBlockLayout(k);
+  return (
+    <>
+      {direct && (
+        <IterationComparisons rows={view?.iteration_comparisons ?? []} />
+      )}
+      {titled(
+        `${k}.auto`,
+        null,
+        table(
+          view?.compare.map((c) => [
+            c.campaign,
+            period(c.before_start, c.before_end),
+            period(c.after_start, c.after_end),
+            `${fmt(c.before_spend)} / ${fmt(c.before_leads)} / ${fmt(c.before_cpa)}`,
+            `${fmt(c.after_spend)} / ${fmt(c.after_leads)} / ${fmt(c.after_cpa)}`,
+            c.change ? `${fmt(String(Number(c.change) * 100), 1)}%` : '—',
+            t(`${k}.conclusions.${c.conclusion}`),
+          ]),
+        ),
+      )}
+    </>
+  );
 }
 
 const FILTERS = ['campaign', 'period', 'type', 'platform'] as const;

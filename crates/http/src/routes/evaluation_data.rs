@@ -30,6 +30,7 @@ use guru_domain::evaluation_view::{
     TrendReason, Verdict,
 };
 
+use super::evaluation_change_comparison::{self, EvalIteratedComparison};
 use crate::AppState;
 use crate::error::{ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
@@ -488,6 +489,7 @@ pub struct EvaluationDataView {
     pub finance: EvalFinanceView,
     pub journal: Vec<EvalJournalRow>,
     pub compare: Vec<EvalCompareRow>,
+    pub iteration_comparisons: Vec<EvalIteratedComparison>,
     pub decisions: Vec<EvalDecisionRow>,
     /// «План и прогноз»: the Gate 3 campaign cards of the scope (company: every product).
     pub plans: Vec<EvalPlanLine>,
@@ -1638,6 +1640,7 @@ fn data_view(
         finance,
         journal: s.journal(),
         compare,
+        iteration_comparisons: Vec::new(),
         decisions,
         plans: plan_lines(data, product),
         search: search_panels(&s),
@@ -1777,7 +1780,12 @@ pub async fn get_evaluation_data(
     require_project(&state, &user, id).await?;
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
     let disabled = super::marketing::disabled_for_project(&state, &user, id).await?;
-    Ok(Json(data_view(&data, q.product_id, &disabled)))
+    let mut view = data_view(&data, q.product_id, &disabled);
+    if evaluation_tools::visible(Tool::YandexRsya, &disabled) {
+        view.iteration_comparisons =
+            evaluation_change_comparison::load(&state, &user, id, q.product_id, &data).await?;
+    }
+    Ok(Json(view))
 }
 
 #[cfg(test)]

@@ -1588,6 +1588,20 @@ Ported 2026-12-06 (`crates/domain/src/evaluation_iteration.rs`, table
   characters, check date not before the change date. Routes
   `POST /api/projects/{id}/evaluation/iterations` (201), `PUT` /
   `DELETE …/iterations/{iteration_id}`; the product must be the project's.
+- For a recorded RSYA change, «По записям журнала» uses the saved Passport
+  duration for that scope and two exact, complete windows on either side of the
+  change day. Both windows must end by the requested check date and the later
+  window must have closed. The change day is skipped. Use the same verified
+  campaign landing, placement, goal, time zone and compatible report settings.
+  Report totals are used only when their detail supports the whole selected
+  page.
+- Compare the selected metric. CPA divides spend by the specific goal's
+  conversions, CTR divides clicks by impressions, and CR divides the same goal's
+  conversions by clicks. CPL, qualified leads, and ROAS use confirmed business
+  records from the same scope. The displayed change is after minus before, with
+  the relative percentage available only for a positive baseline. Other applied
+  changes in the two windows are listed as possible influences. This comparison
+  keeps the manual outcome and status as saved.
 - **Registry:** each row shows the name and «GURU: — · кабинет: <id>» as live;
   «Родительская» is «—».
 

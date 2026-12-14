@@ -231,6 +231,7 @@ export function JournalBody({
                 <tr
                   key={n}
                   className='border-b border-line last:border-0'
+                  id={i ? `evaluation-iteration-${i.id}` : undefined}
                   data-evaluation-journal={i ? 'iteration' : 'event'}
                 >
                   {cells.map((c, m) => (

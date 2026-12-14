@@ -283,14 +283,25 @@ pub async fn get_business(
     Query(query): Query<EvaluationScopeQuery>,
 ) -> ApiResult<Json<Vec<BusinessPeriod>>> {
     require_project(&state, &user, id).await?;
-    let mut periods: Vec<_> = available(&state, &user, id, query.product_id)
+    Ok(Json(
+        periods_for_scope(&state, &user, id, query.product_id).await?,
+    ))
+}
+
+pub(super) async fn periods_for_scope(
+    state: &AppState,
+    user: &CurrentUser,
+    id: Uuid,
+    product_id: Option<Uuid>,
+) -> ApiResult<Vec<BusinessPeriod>> {
+    let mut periods: Vec<_> = available(state, user, id, product_id)
         .await?
         .into_iter()
         .map(|(context, spend)| period(context, spend, true))
         .collect();
     for row in db::latest(&state.pool, user.id, id).await? {
         let (context, revision) = stored(row)?;
-        if !context.visible(query.product_id) {
+        if !context.visible(product_id) {
             continue;
         }
         if let Some(period) = periods.iter_mut().find(|p| p.context.same_scope(&context)) {
@@ -309,7 +320,7 @@ pub async fn get_business(
             period.net_profit = period_profit(period, closure.period_costs);
         }
     }
-    Ok(Json(periods))
+    Ok(periods)
 }
 
 #[utoipa::path(put, path = "/api/projects/{id}/evaluation/business", tag = "evaluation",
