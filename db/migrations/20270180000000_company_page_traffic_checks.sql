@@ -10,7 +10,7 @@ create table company_page_traffic_checks (
     goal_id text,
     checked_at timestamptz not null,
     confirmed boolean not null,
-    jsonb_schema_version smallint not null default 1,
+    jsonb_schema_version bigint not null default 1,
     url_result jsonb,
     primary key (project_id, page_key, kind)
 );
