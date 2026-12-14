@@ -29,6 +29,20 @@ pub(super) async fn load(
     disabled: &BTreeSet<String>,
 ) -> ApiResult<Vec<ReportPageFact>> {
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
+    Ok(page_dynamics(
+        samples(state, user, project, product, &data, disabled, None).await?,
+    ))
+}
+
+pub(super) async fn samples(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &EvaluationData,
+    disabled: &BTreeSet<String>,
+    exact_period: Option<ReportFactPeriod>,
+) -> ApiResult<Vec<FactSample>> {
     if data.imports.is_empty() {
         return Ok(Vec::new());
     }
@@ -39,37 +53,45 @@ pub(super) async fn load(
         .map(|page| (page.key.clone(), page))
         .collect();
     let (direct, metrika, webmaster, business) = tokio::try_join!(
-        direct_samples(state, project, &data, &pages, disabled),
+        direct_samples(state, project, data, &pages, disabled),
         async {
             if !evaluation_tools::visible(Tool::YandexMetrika, disabled) {
                 return Ok(Vec::new());
             }
-            evaluation_data::metrika_landings(state, user, project, product, &data, true).await
+            evaluation_data::metrika_landings(state, user, project, product, data, true).await
         },
         async {
             if !evaluation_tools::visible(Tool::YandexOrganic, disabled) {
                 return Ok(Vec::new());
             }
-            evaluation_data::webmaster_landings(state, user, project, product, &data, true).await
+            evaluation_data::webmaster_landings(
+                state,
+                user,
+                project,
+                product,
+                data,
+                exact_period.is_none(),
+                exact_period,
+            )
+            .await
         },
         business_samples(state, user, project, product, &pages, disabled),
     )?;
-    Ok(page_dynamics(
-        direct
-            .into_iter()
-            .chain(
-                metrika
-                    .into_iter()
-                    .flat_map(|page| metrika_samples(page, product)),
-            )
-            .chain(
-                webmaster
-                    .into_iter()
-                    .flat_map(|page| webmaster_samples(page, product)),
-            )
-            .chain(business)
-            .collect(),
-    ))
+    Ok(direct
+        .into_iter()
+        .chain(
+            metrika
+                .into_iter()
+                .flat_map(|page| metrika_samples(page, product)),
+        )
+        .chain(
+            webmaster
+                .into_iter()
+                .flat_map(|page| webmaster_samples(page, product)),
+        )
+        .chain(business)
+        .filter(|sample| exact_period.is_none_or(|period| period == sample.period))
+        .collect())
 }
 
 fn metrics(values: impl IntoIterator<Item = (ReportFactMetric, Option<Decimal>)>) -> Metrics {
@@ -184,6 +206,7 @@ async fn direct_samples(
                         account: Some(campaign.account_id.clone()),
                         campaign_id: Some(campaign.external_id.clone()),
                     },
+                    report_id: Some(result.report_id),
                     period: ReportFactPeriod {
                         start: result.period_start,
                         end: result.period_end,
@@ -223,6 +246,7 @@ fn metrika_samples(page: EvalMetrikaLanding, product: Option<Uuid>) -> Vec<FactS
                 account: None,
                 campaign_id: None,
             },
+            report_id: None,
             period: ReportFactPeriod {
                 start: fact.start,
                 end: fact.end,
@@ -268,6 +292,7 @@ fn webmaster_samples(page: EvalWebmasterLanding, product: Option<Uuid>) -> Vec<F
             account: None,
             campaign_id: None,
         },
+        report_id: None,
         period: ReportFactPeriod { start, end },
         complete_through: end,
         checked_at,
@@ -343,6 +368,7 @@ async fn business_samples(
                     account: Some(c.account_id),
                     campaign_id: Some(c.external_campaign_id),
                 },
+                report_id: Some(c.target.report_id),
                 period: ReportFactPeriod {
                     start: c.period_start,
                     end: c.period_end,

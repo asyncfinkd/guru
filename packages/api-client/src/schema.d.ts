@@ -9042,6 +9042,14 @@ export interface components {
             /** @enum {string} */
             kind: "cookie_settings";
         };
+        ForecastBaseline: {
+            cpl?: string | null;
+            facts: components["schemas"]["ReportPageFact"][];
+            period: components["schemas"]["ReportFactPeriod"];
+            status: components["schemas"]["ForecastBaselineStatus"];
+        };
+        /** @enum {string} */
+        ForecastBaselineStatus: "no_facts" | "no_paid_scope" | "several_paid_scopes" | "paid_basis_missing" | "qualified_lead_evidence_missing" | "comparable";
         /** @description «Календарь: запланировано N, выполнено M.» for the forecast period. */
         ForecastCalendar: {
             /** Format: int64 */
@@ -9072,6 +9080,7 @@ export interface components {
         ForecastGoalGap: "metric" | "target" | "deadline";
         /** @description «Исходные показатели». */
         ForecastInputs: {
+            baseline?: components["schemas"]["ForecastBaseline"] | null;
             /** @description «Бюджет на период, ₽», decimal string. */
             budget?: string | null;
             calendar?: components["schemas"]["ForecastCalendar"] | null;

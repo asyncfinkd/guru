@@ -2070,6 +2070,7 @@ pub(super) async fn webmaster_landings(
     product: Option<Uuid>,
     data: &EvaluationData,
     include_history: bool,
+    exact_period: Option<guru_domain::report_page_facts::ReportFactPeriod>,
 ) -> ApiResult<Vec<EvalWebmasterLanding>> {
     use crate::error::ApiError;
     use crate::jobs::webmaster_landing::{product_pages, saved_reports};
@@ -2121,9 +2122,9 @@ pub(super) async fn webmaster_landings(
         let after = timing.after.filter(|_| timing.planned)?;
         Some((passport::date(&after.start)?, passport::date(&after.end)?))
     };
-    let (start, end) = scope
-        .as_deref()
-        .and_then(period)
+    let (start, end) = exact_period
+        .map(|range| (range.start, range.end))
+        .or_else(|| scope.as_deref().and_then(period))
         .or_else(|| period("company"))
         .unwrap_or_else(|| (today - chrono::Days::new(14), today - chrono::Days::new(1)));
     let reports: Vec<_> = saved_reports(data, product)
@@ -2221,7 +2222,7 @@ pub async fn get_evaluation_data(
     }
     if evaluation_tools::visible(Tool::YandexOrganic, &disabled) {
         view.webmaster_landings =
-            webmaster_landings(&state, &user, id, q.product_id, &data, false).await?;
+            webmaster_landings(&state, &user, id, q.product_id, &data, false, None).await?;
     }
     validate_direct_goals(&state, &user, id, q.product_id, &data, &mut view.tools).await?;
     Ok(Json(view))

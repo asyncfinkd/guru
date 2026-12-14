@@ -171,6 +171,8 @@ pub struct ForecastInputs {
     pub search_groups: Option<ForecastSearchGroups>,
     /// Only while the period is set.
     pub calendar: Option<ForecastCalendar>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<guru_domain::forecasting_baseline::ForecastBaseline>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -342,6 +344,22 @@ async fn view(
     };
     let evaluation = guru_db::evaluation::load(pool, user.id, pid).await?;
     let disabled = super::marketing::disabled_for_project(state, user, pid).await?;
+    let baseline = match super::forecast_baseline::period(&timing) {
+        Some(period) => Some(
+            super::forecast_baseline::load(
+                state,
+                user,
+                pid,
+                product,
+                &evaluation,
+                &disabled,
+                period,
+            )
+            .await?
+            .view,
+        ),
+        None => None,
+    };
     let product_campaigns = match product {
         Some(product) => {
             let baseline = timing
@@ -381,6 +399,7 @@ async fn view(
             product_campaigns,
             search_groups,
             calendar,
+            baseline,
         },
         goal: ForecastGoal {
             metric: goal.metric.map(Into::into),

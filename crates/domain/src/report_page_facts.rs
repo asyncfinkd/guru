@@ -148,6 +148,7 @@ impl FactBasis {
 
 pub struct FactSample {
     pub scope: ReportFactScope,
+    pub report_id: Option<Uuid>,
     pub period: ReportFactPeriod,
     pub complete_through: NaiveDate,
     pub checked_at: DateTime<Utc>,
@@ -240,6 +241,7 @@ mod tests {
                 account: None,
                 campaign_id: None,
             },
+            report_id: None,
             period: ReportFactPeriod {
                 start: date(start),
                 end: date(end),

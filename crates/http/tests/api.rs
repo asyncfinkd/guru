@@ -16694,10 +16694,25 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     .await;
     assert_eq!(config.status, StatusCode::OK, "{:?}", config.body);
 
-    let mut sheets = eval_direct_search("3000");
+    let mut sheets = eval_direct_search("2000");
     let rows = sheets[0]["rows"].as_array_mut().unwrap();
     rows[2][0] = json!("Период: 01.11.2026 - 07.11.2026");
-    rows[10][2] = json!("551");
+    rows[5][0] = json!("Цель: Ecommerce: покупка");
+    rows[9][9] = json!("4");
+    rows.remove(10);
+    rows[10] = json!([
+        "Итого",
+        "",
+        "",
+        "",
+        "",
+        "1200",
+        "60",
+        "5",
+        "2000",
+        "4",
+        "500"
+    ]);
     let entry = json!({"tool":"yandex_search","product_id":null});
     let preview = eval_post(
         &app,
@@ -16744,6 +16759,39 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     assert_eq!(initial.body[0]["metrics"]["qualified_leads"], Value::Null);
     let target = initial.body[0]["context"]["target"].clone();
     assert_eq!(target["report_id"], report.body["import_id"]);
+    let forecast = format!("{root}/forecast/products/{product}");
+    let forecast_period = format!("{forecast}/period");
+    for (key, value) in [("duration", "7"), ("change", "2026-11-08")] {
+        let saved = call(
+            &app,
+            "PUT",
+            &forecast_period,
+            c,
+            Some(json!({"key":key,"value":value})),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    }
+    let baseline = call(&app, "GET", &forecast, c, None, None).await;
+    assert_eq!(baseline.status, StatusCode::OK, "{:?}", baseline.body);
+    let no_leads = &baseline.body["inputs"]["baseline"];
+    assert_eq!(
+        no_leads["period"],
+        json!({"start":"2026-11-01","end":"2026-11-07"})
+    );
+    assert_eq!(
+        no_leads["status"], "qualified_lead_evidence_missing",
+        "{no_leads:?}"
+    );
+    assert_eq!(no_leads["cpl"], Value::Null);
+    assert!(
+        no_leads["facts"][0]["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|metric| { metric["metric"] == "direct_conversions" && metric["value"] == "4" })
+    );
     let mut lead = json!({"source":"tilda","lead_id":"L1","date":"2026-11-03",
         "qualification":"qualified","orders":[{"id":"O1","date":"2026-11-03",
         "status":"awaiting_payment","payments":[],"costs":{}}]});
@@ -16834,7 +16882,7 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         save(target.clone(), lead.clone(), "1").await.status,
         StatusCode::CONFLICT
     );
-    assert_eq!(save(target, lead, "2").await.status, StatusCode::OK);
+    assert_eq!(save(target.clone(), lead, "2").await.status, StatusCode::OK);
     let revised = call(&app, "GET", &scoped, c, None, None).await;
     assert_eq!(revised.body[0]["metrics"]["received"], "1600");
     assert_eq!(revised.body[0]["net_profit"], Value::Null);
@@ -16844,6 +16892,51 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         .await
         .unwrap();
     assert_eq!(entries, 3);
+    for id in ["L3", "L4", "L5"] {
+        let saved = save(
+            target.clone(),
+            json!({
+                "source":"workshop","lead_id":id,"date":"2026-11-03",
+                "qualification":"qualified","orders":[]
+            }),
+            "0",
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    }
+    let current = call(&app, "GET", &forecast, c, None, None).await;
+    let measured = &current.body["inputs"]["baseline"];
+    assert_eq!(measured["status"], "comparable", "{measured:?}");
+    assert_eq!(measured["cpl"], "500");
+    assert_eq!(measured["facts"].as_array().unwrap().len(), 2);
+    let company_forecast = format!("{root}/forecast/company/period");
+    for (key, value) in [("duration", "7"), ("change", "2026-11-08")] {
+        let saved = call(
+            &app,
+            "PUT",
+            &company_forecast,
+            c,
+            Some(json!({"key":key,"value":value})),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        if key == "change" {
+            assert_eq!(saved.body["inputs"]["baseline"]["facts"], json!([]));
+        }
+    }
+
+    let moved = call(
+        &app,
+        "PUT",
+        &forecast_period,
+        c,
+        Some(json!({"key":"change","value":"2026-11-09"})),
+        None,
+    )
+    .await;
+    assert_eq!(moved.body["inputs"]["baseline"]["facts"], json!([]));
+    assert_eq!(moved.body["inputs"]["baseline"]["cpl"], Value::Null);
     let outsider = register(&app, "other-business-evidence@example.com").await;
     assert_eq!(
         call(&app, "GET", &scoped, Some(&outsider), None, None)

@@ -25,6 +25,7 @@ pub mod evaluation_landings;
 pub mod evaluation_plans;
 pub mod export;
 pub mod forecast_aladdin;
+mod forecast_baseline;
 pub mod forecast_learning;
 pub mod forecasting;
 pub mod foundation;
