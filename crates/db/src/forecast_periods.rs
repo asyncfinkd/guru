@@ -12,6 +12,7 @@ pub struct Row {
     /// `""` until a duration is chosen.
     pub duration: String,
     pub custom: String,
+    pub plan_version_id: Option<Uuid>,
 }
 
 pub async fn get(
@@ -21,7 +22,7 @@ pub async fn get(
     scope: &str,
 ) -> Result<Option<Row>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select f.change, f.duration, f.custom from forecast_periods f
+        "select f.change, f.duration, f.custom, f.plan_version_id from forecast_periods f
           where f.project_id = $1 and f.scope = $3 and {}",
         project_access("f.project_id", "$2")
     )))
@@ -42,7 +43,7 @@ pub async fn save(
 ) -> Result<bool, sqlx::Error> {
     let written = match previous {
         None => sqlx::query(
-            "insert into forecast_periods (project_id, scope, change, duration, custom) values ($1, $2, $3, $4, $5)
+            "insert into forecast_periods (project_id, scope, change, duration, custom, plan_version_id) values ($1, $2, $3, $4, $5, $6)
              on conflict (project_id, scope) do nothing",
         )
         .bind(project_id)
@@ -50,20 +51,24 @@ pub async fn save(
         .bind(&r.change)
         .bind(&r.duration)
         .bind(&r.custom)
+        .bind(r.plan_version_id)
         .execute(pool)
         .await?,
         Some(p) => sqlx::query(
-            "update forecast_periods set change = $3, duration = $4, custom = $5, updated_at = now()
-              where project_id = $1 and scope = $2 and change = $6 and duration = $7 and custom = $8",
+            "update forecast_periods set change = $3, duration = $4, custom = $5, plan_version_id = $6, updated_at = now()
+              where project_id = $1 and scope = $2 and change = $7 and duration = $8 and custom = $9
+                and plan_version_id is not distinct from $10",
         )
         .bind(project_id)
         .bind(scope)
         .bind(&r.change)
         .bind(&r.duration)
         .bind(&r.custom)
+        .bind(r.plan_version_id)
         .bind(&p.change)
         .bind(&p.duration)
         .bind(&p.custom)
+        .bind(p.plan_version_id)
         .execute(pool)
         .await?,
     };

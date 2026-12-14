@@ -229,6 +229,7 @@ pub struct CompanyForecast {
     pub timing: Timing,
     pub goal: ForecastGoal,
     pub inputs: ForecastInputs,
+    pub plan_context: super::forecast_plan_context::ForecastPlanContext,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -247,6 +248,7 @@ pub(crate) fn settings(row: Option<guru_db::forecast_periods::Row>) -> Settings 
         duration: PeriodLength::parse(&r.duration),
         change: r.change,
         custom: r.custom,
+        plan_version_id: r.plan_version_id,
     })
     .unwrap_or_default()
 }
@@ -311,18 +313,47 @@ async fn view(
 ) -> ApiResult<CompanyForecast> {
     let pool = &state.pool;
     let today = today();
-    let (fields, product_goal) = scope_goal(state, user, pid, product).await?;
-    let timing = domain::timing(&settings, today);
-    let goal = domain::goal(fields.as_ref(), &timing, today);
-    // A product's budget is its goal's budget for the exact period; the company sums its products' (Evaluation and
-    // the campaign plans are not ported).
-    let budget = match product {
-        Some(_) => domain::product_budget(&goal, product_goal.as_ref(), &timing),
-        None => {
-            let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
-            let budgets = product_budgets(state, user, pid, &products, today).await?;
-            domain::company_budget(timing.planned, &budgets)
-        }
+    let ((fields, _), evaluation, disabled) = tokio::try_join!(
+        scope_goal(state, user, pid, product),
+        async { Ok::<_, ApiError>(guru_db::evaluation::load(pool, user.id, pid).await?) },
+        super::marketing::disabled_for_project(state, user, pid),
+    )?;
+    let mut prepared = super::forecast_plan_context::prepare(
+        state,
+        user,
+        pid,
+        product,
+        &evaluation,
+        &disabled,
+        &settings,
+    )
+    .await?;
+    let samples = if prepared.has_progress_campaign() {
+        super::report_page_facts::samples(
+            state,
+            user,
+            pid,
+            product,
+            &evaluation,
+            &disabled,
+            super::report_page_facts::SampleWindow::PaidProgress,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    prepared.measure(&samples, settings.plan_version_id.is_some(), today);
+    let goal = prepared.goal(fields.as_ref(), today);
+    let timing = prepared.timing;
+    let budget = if product.is_none()
+        && prepared.context.active_plan_version.is_none()
+        && !prepared.context.selection_unavailable
+    {
+        let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
+        let budgets = product_budgets(state, user, pid, &products, today).await?;
+        domain::company_budget(timing.planned, &budgets)
+    } else {
+        prepared.budget
     };
     // docs 03 «Gate 5 counts»: the company calendar over the forecast period.
     let calendar = match timing.after.as_ref().filter(|_| timing.planned) {
@@ -342,8 +373,6 @@ async fn view(
         },
         None => None,
     };
-    let evaluation = guru_db::evaluation::load(pool, user.id, pid).await?;
-    let disabled = super::marketing::disabled_for_project(state, user, pid).await?;
     let baseline = match super::forecast_baseline::period(&timing) {
         Some(period) => Some(
             super::forecast_baseline::load(
@@ -412,6 +441,7 @@ async fn view(
         },
         settings,
         timing,
+        plan_context: prepared.context,
     })
 }
 
@@ -489,6 +519,13 @@ async fn set_period(
         message: message.into(),
     };
     match input.key {
+        Key::Plan if !input.value.is_empty() => {
+            let version = input
+                .value
+                .parse()
+                .map_err(|_| invalid("expected approved version id"))?;
+            super::forecast_plan_context::require_plan(state, user, id, product, version).await?;
+        }
         Key::Duration if PeriodLength::parse(&input.value).is_none() => {
             return Err(invalid("unknown duration"));
         }
@@ -512,6 +549,7 @@ async fn set_period(
             change: next.change.clone(),
             duration: next.duration.map(PeriodLength::key).unwrap_or("").into(),
             custom: next.custom.clone(),
+            plan_version_id: next.plan_version_id,
         };
         if guru_db::forecast_periods::save(&state.pool, id, &scope, stored.as_ref(), &row).await? {
             break next;

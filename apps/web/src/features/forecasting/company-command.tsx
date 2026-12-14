@@ -19,6 +19,10 @@ import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-lin
 import { BaselineFacts } from './baseline-facts';
 import { CompanyAladdinParts } from './company-aladdin';
 import {
+  ForecastPeriodSource,
+  ForecastPlanProgress,
+} from './forecast-plan-context';
+import {
   aladdinQuery,
   type ForecastScope,
   forecastQuery,
@@ -358,6 +362,12 @@ function PeriodControls({
           />
         </Field>
       </div>
+      <ForecastPeriodSource
+        context={data.plan_context}
+        selected={settings.plan_version_id}
+        busy={save.isPending}
+        onSelect={(value) => set('plan', value)}
+      />
       {save.isError && (
         <span className='text-xs text-status-problem'>
           {errorMessage(save.error, t('errors.generic'))}
@@ -428,6 +438,11 @@ function InputsPart({
           ))}
         </span>
       </div>
+      <ForecastPlanProgress
+        context={data.plan_context}
+        projectId={scope.projectId}
+        productId={scope.product?.id}
+      />
       <BaselineFacts projectId={scope.projectId} baseline={inputs.baseline} />
     </div>
   );

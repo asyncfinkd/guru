@@ -28,8 +28,15 @@ pub(super) async fn load(
     disabled: &BTreeSet<String>,
     period: ReportFactPeriod,
 ) -> ApiResult<Selection> {
-    let samples =
-        report_page_facts::samples(state, user, project, product, data, disabled, Some(period))
-            .await?;
+    let samples = report_page_facts::samples(
+        state,
+        user,
+        project,
+        product,
+        data,
+        disabled,
+        report_page_facts::SampleWindow::Exact(period),
+    )
+    .await?;
     Ok(domain::select(period, samples))
 }

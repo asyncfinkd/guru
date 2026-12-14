@@ -23,6 +23,8 @@ pub struct Settings {
     pub duration: Option<PeriodLength>,
     /// «Дней» of «Своя», as typed.
     pub custom: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_version_id: Option<uuid::Uuid>,
 }
 
 /// What a period control changed.
@@ -33,6 +35,7 @@ pub enum Key {
     Change,
     Duration,
     Custom,
+    Plan,
 }
 
 /// Applies one control; the other values are kept (switching to «Своя» keeps the typed number).
@@ -46,6 +49,7 @@ pub fn apply(settings: &Settings, key: Key, value: &str) -> Settings {
             }
         }
         Key::Custom => next.custom = value.to_owned(),
+        Key::Plan => next.plan_version_id = value.parse().ok(),
     }
     next
 }
@@ -216,6 +220,7 @@ mod tests {
             change: change.into(),
             duration: duration.and_then(PeriodLength::parse),
             custom: custom.into(),
+            plan_version_id: None,
         }
     }
 

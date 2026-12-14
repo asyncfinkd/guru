@@ -2465,6 +2465,29 @@ metrics «Недостаточно данных» / «—» and «Для оце�
   ported, so the product correction never applies and both scopes show the live
   empty state.
 
+### Источник периода и темп выполнения цели
+
+Gate 5 can reuse a dated Gate 0 product goal or a signed Gate 3 campaign plan
+for the exact page and placement. An explicitly configured manual period takes
+precedence. Several approved versions require a selection for campaign-level
+calculations. A period read from a goal or plan has no comparison window until a
+change date is supplied. The company budget roll-up continues to use the
+existing formula for an unscoped company forecast.
+
+A weekly goal retains its saved version and minimum for each seven-day interval.
+Each interval uses only completed days with confirmed outcomes for the selected
+campaign. For a minimum of 10 and 4 qualified leads after 4 completed days, the
+remaining 6 leads over 3 days require 2 per day. The observed pace is 1 per day.
+An open interval remains in progress even while below the minimum.
+
+The selected plan's remaining budget equals its signed limit minus measured
+spend for the same scope, complete dates, currency, VAT and reporting basis. A
+negative balance remains visible. If 900 ₽ and 6 results remain in the one
+interval covered by the plan, the available budget per remaining result is 150
+₽. This figure describes pacing. The economic limit continues to come from the
+saved goal or business economics. A whole-plan budget is kept intact when it
+covers multiple weekly intervals.
+
 ### Прогноз · Продукт/Услуга (live 2.3.526)
 
 Legacy `gate8-workbench.js` with a product scope (`gsfV14Model` /

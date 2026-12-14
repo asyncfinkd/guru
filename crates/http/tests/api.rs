@@ -13786,6 +13786,73 @@ async fn evaluation_active_tool_card(pool: PgPool) {
 /// (goal and period, budget, checklist, recommendations) and the learning loop (lock, journal, review, close,
 /// knowledge base).
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn forecasting_uses_the_saved_weekly_goal_without_a_change_date(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "weekly-forecast@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{p}/products"),
+        c,
+        Some(json!({"name": "Коза"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let product = r.body["id"].as_str().unwrap();
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{p}/products/{product}/goal"),
+        c,
+        Some(
+            json!({"metric": "leads", "mode": "weekly", "start": "2026-12-07",
+            "weeks": "2", "target": "10", "budget": "1000"}),
+        ),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{p}/forecast/products/{product}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["plan_context"]["period_source"], "product_goal");
+    assert_eq!(
+        r.body["timing"]["after"],
+        json!({"start":"2026-12-07","end":"2026-12-20"})
+    );
+    assert_eq!(r.body["timing"]["before"], Value::Null);
+    assert_eq!(r.body["inputs"]["budget"], "1000");
+    let context = &r.body["plan_context"];
+    assert_eq!(context["goal_schedule"]["version"], 1);
+    assert_eq!(context["goal_schedule"]["minimum"], "10");
+    assert_eq!(context["goal_schedule"]["total"], "20");
+    assert_eq!(context["goal_schedule"]["mode"], "weekly");
+    let intervals = context["progress"].as_array().unwrap();
+    assert_eq!(intervals.len(), 2);
+    assert_eq!(
+        intervals[0]["period"],
+        json!({"start":"2026-12-07","end":"2026-12-13"})
+    );
+    assert_eq!(
+        intervals[1]["period"],
+        json!({"start":"2026-12-14","end":"2026-12-20"})
+    );
+    assert!(intervals.iter().all(|row| row["actual"].is_null()));
+    assert_eq!(context["progress_issue"], "confirm_campaign_scope");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn forecasting_product_scope_and_learning_loop(pool: PgPool) {
     let app = app(pool.clone(), true);
     let cookie = register(&app, "owner@example.com").await;
@@ -15032,6 +15099,16 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     .await;
     assert_eq!(retry.body["rsya"]["plan"]["approved"], *first);
 
+    let forecast = format!("{base}/forecast/products/{product}");
+    let get_forecast = || call(&app, "GET", &forecast, c, None, None);
+    let r = get_forecast().await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["plan_context"]["period_source"], "approved_plan");
+    assert_eq!(r.body["plan_context"]["active_plan_version"], first["id"]);
+    assert_eq!(r.body["timing"]["after"], period);
+    assert_eq!(r.body["timing"]["before"], Value::Null);
+    assert_eq!(r.body["inputs"]["budget"], "4800");
+
     let r = update_field("geography", "Тбилиси").await;
     assert_eq!(r.body["rsya"]["plan"]["approved"], *first);
     let stale = call(
@@ -15067,6 +15144,39 @@ async fn product_rsya_plan_versions(pool: PgPool) {
         comparison["coverage"],
         "API Директа, все кампании кабинета, Тип площадки = Сети"
     );
+    let r = get_forecast().await;
+    assert_eq!(r.body["plan_context"]["period_source"], "none");
+    assert_eq!(r.body["plan_context"]["plans"].as_array().unwrap().len(), 2);
+    assert_eq!(r.body["plan_context"]["active_plan_version"], Value::Null);
+    let set = |key: &str, value: &str| {
+        let url = format!("{forecast}/period");
+        let body = json!({"key": key, "value": value});
+        let app = &app;
+        async move { call(app, "PUT", &url, c, Some(body), None).await }
+    };
+    assert_eq!(
+        set("plan", "10000000-0000-4000-8000-000000000001")
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let r = set("plan", current["id"].as_str().unwrap()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = get_forecast().await;
+    assert_eq!(r.body["plan_context"]["active_plan_version"], current["id"]);
+    assert_eq!(r.body["timing"]["after"], period);
+    assert_eq!(set("duration", "7").await.status, StatusCode::OK);
+    let r = set("change", &end.to_string()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = get_forecast().await;
+    assert_eq!(r.body["plan_context"]["period_source"], "manual");
+    assert_eq!(r.body["plan_context"]["plan_period_matches"], false);
+    assert_eq!(
+        r.body["timing"]["after"]["start"],
+        json!(end.succ_opt().unwrap())
+    );
+    assert_eq!(r.body["inputs"]["budget"], Value::Null);
+
     let id = first["id"].as_str().unwrap();
     let r = call(&app, "GET", &format!("{versions}/{id}"), c, None, None).await;
     assert_eq!(r.body, *first);

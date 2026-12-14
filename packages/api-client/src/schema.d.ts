@@ -6508,6 +6508,7 @@ export interface components {
         CompanyForecast: {
             goal: components["schemas"]["ForecastGoal"];
             inputs: components["schemas"]["ForecastInputs"];
+            plan_context: components["schemas"]["ForecastPlanContext"];
             settings: components["schemas"]["ForecastPeriodSettings"];
             timing: components["schemas"]["PassportTiming"];
             /** @description The control day (Moscow time). */
@@ -9050,12 +9051,41 @@ export interface components {
         };
         /** @enum {string} */
         ForecastBaselineStatus: "no_facts" | "no_paid_scope" | "several_paid_scopes" | "paid_basis_missing" | "qualified_lead_evidence_missing" | "comparable";
+        ForecastBudgetPace: {
+            measured_cost?: string | null;
+            per_remaining_result?: string | null;
+            projected_shortfall?: string | null;
+            remaining: string;
+            spent: string;
+        };
         /** @description «Календарь: запланировано N, выполнено M.» for the forecast period. */
         ForecastCalendar: {
             /** Format: int64 */
             done: number;
             /** Format: int64 */
             planned: number;
+        };
+        ForecastCampaignBinding: {
+            account: string;
+            external_id: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ForecastCampaignPlan: {
+            /** Format: date-time */
+            approved_at: string;
+            budget?: string | null;
+            campaign?: components["schemas"]["ForecastCampaignBinding"] | null;
+            currency: string;
+            page_key: string;
+            page_name: string;
+            page_url: string;
+            period: components["schemas"]["ReportFactPeriod"];
+            tool: components["schemas"]["EvaluationTool"];
+            vat: string;
+            /** Format: uuid */
+            version: string;
         };
         /** @description «Цель»: the primary company goal of Gate 0 as the forecast reads it. */
         ForecastGoal: {
@@ -9078,6 +9108,20 @@ export interface components {
          * @enum {string}
          */
         ForecastGoalGap: "metric" | "target" | "deadline";
+        ForecastGoalSchedule: {
+            budget?: string | null;
+            /** Format: int32 */
+            interval_days?: number | null;
+            /** Format: int64 */
+            intervals: number;
+            metric: components["schemas"]["ProductGoalMetric"];
+            minimum: string;
+            mode: components["schemas"]["ProductGoalMode"];
+            period: components["schemas"]["ReportFactPeriod"];
+            total: string;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description «Исходные показатели». */
         ForecastInputs: {
             baseline?: components["schemas"]["ForecastBaseline"] | null;
@@ -9091,6 +9135,25 @@ export interface components {
             product_campaigns?: components["schemas"]["ForecastProductCampaigns"] | null;
             search_groups?: components["schemas"]["ForecastSearchGroups"] | null;
         };
+        ForecastIntervalProgress: {
+            actual?: string | null;
+            /** Format: date */
+            complete_through?: string | null;
+            /** Format: int64 */
+            completed_days: number;
+            current_daily?: string | null;
+            /** Format: int64 */
+            days_left: number;
+            /** Format: int64 */
+            index: number;
+            minimum: string;
+            period: components["schemas"]["ReportFactPeriod"];
+            remaining?: string | null;
+            required_daily?: string | null;
+            status: components["schemas"]["ForecastIntervalStatus"];
+        };
+        /** @enum {string} */
+        ForecastIntervalStatus: "scheduled" | "awaiting_evidence" | "in_progress" | "achieved" | "missed";
         ForecastPeriodInput: {
             key: components["schemas"]["ForecastPeriodKey"];
             value?: string;
@@ -9099,7 +9162,7 @@ export interface components {
          * @description What a period control changed.
          * @enum {string}
          */
-        ForecastPeriodKey: "change" | "duration" | "custom";
+        ForecastPeriodKey: "change" | "duration" | "custom" | "plan";
         /** @description The stored forecast period of a scope. Nothing is chosen until the user picks a duration. */
         ForecastPeriodSettings: {
             /** @description «Дата изменений», as entered. */
@@ -9107,11 +9170,33 @@ export interface components {
             /** @description «Дней» of «Своя», as typed. */
             custom: string;
             duration?: components["schemas"]["PassportPeriodLength"] | null;
+            /** Format: uuid */
+            plan_version_id?: string | null;
+        };
+        /** @enum {string} */
+        ForecastPeriodSource: "manual" | "product_goal" | "approved_plan" | "none";
+        ForecastPlanContext: {
+            /** Format: uuid */
+            active_plan_version?: string | null;
+            budget_pace?: components["schemas"]["ForecastBudgetPace"] | null;
+            goal_schedule?: components["schemas"]["ForecastGoalSchedule"] | null;
+            period_source: components["schemas"]["ForecastPeriodSource"];
+            plan_budget?: string | null;
+            plan_period_matches: boolean;
+            plans: components["schemas"]["ForecastCampaignPlan"][];
+            progress: components["schemas"]["ForecastIntervalProgress"][];
+            progress_issue?: components["schemas"]["ForecastProgressIssue"] | null;
+            projected_result?: string | null;
+            selection_unavailable: boolean;
+            /** Format: date */
+            spend_complete_through?: string | null;
         };
         ForecastProductCampaigns: {
             confirmed_page: components["schemas"]["ForecastRegistryCampaign"][];
             direct: components["schemas"]["ForecastRegistryCampaign"][];
         };
+        /** @enum {string} */
+        ForecastProgressIssue: "goal_period_mismatch" | "confirm_campaign_scope" | "campaign_unlinked" | "missing_facts";
         ForecastRegistryCampaign: {
             account_id: string;
             external_id: string;

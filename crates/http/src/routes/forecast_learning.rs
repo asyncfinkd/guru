@@ -8,7 +8,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use guru_db::forecast_learning as store;
-use guru_domain::forecasting::{self as forecast, Settings};
+use guru_domain::forecasting::Settings;
 use guru_domain::forecasting_learning::{
     self as domain, Block, ClosedCycle, Forecast, JournalEntry, JournalInput, KnowledgeRow, Lock,
     LockContext, LockGoal, Refusal, Review,
@@ -167,6 +167,7 @@ fn f(v: Option<rust_decimal::Decimal>) -> Option<f64> {
 struct Model {
     product_name: String,
     timing_periods: Option<(Range, Range)>,
+    forecast_period: Option<Range>,
     goal_valid: bool,
     goal: LockGoal,
     metric: Option<GoalMetric>,
@@ -197,12 +198,27 @@ async fn model(state: &AppState, user: &CurrentUser, pid: Uuid, product: Uuid) -
             duration: PeriodLength::parse(&r.duration),
             change: r.change,
             custom: r.custom,
+            plan_version_id: r.plan_version_id,
         })
         .unwrap_or_default();
-    let timing = forecast::timing(&settings, today);
-    let pg = product_goal(state, user, pid, product).await?;
-    let view = forecast::goal(pg.as_ref().map(|g| &g.fields), &timing, today);
-    let budget = forecast::product_budget(&view, pg.as_ref(), &timing);
+    let (pg, evaluation, disabled) = tokio::try_join!(
+        product_goal(state, user, pid, product),
+        async { Ok::<_, ApiError>(guru_db::evaluation::load(pool, user.id, pid).await?) },
+        super::marketing::disabled_for_project(state, user, pid),
+    )?;
+    let prepared = super::forecast_plan_context::prepare(
+        state,
+        user,
+        pid,
+        Some(product),
+        &evaluation,
+        &disabled,
+        &settings,
+    )
+    .await?;
+    let view = prepared.goal(pg.as_ref().map(|g| &g.fields), today);
+    let budget = prepared.budget;
+    let timing = prepared.timing;
     let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
     let row = products
         .iter()
@@ -240,6 +256,7 @@ async fn model(state: &AppState, user: &CurrentUser, pid: Uuid, product: Uuid) -
     let fields = pg.as_ref().map(|g| &g.fields);
     Ok(Model {
         product_name: row.name.clone(),
+        forecast_period: timing.after.clone().filter(|_| timing.planned),
         timing_periods: timing
             .after
             .clone()
@@ -334,7 +351,7 @@ fn view(m: Model, product: Uuid) -> ApiResult<ProductLearning> {
     }
     Ok(ProductLearning {
         product_name: m.product_name,
-        period: m.timing_periods.map(|(_, after)| after),
+        period: m.forecast_period,
         goal: LearningGoalView {
             metric: m.metric,
             target: m.goal.target,
