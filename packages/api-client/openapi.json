@@ -36638,7 +36638,8 @@
         "type": "string",
         "enum": [
           "search_list",
-          "important_pages"
+          "important_pages",
+          "manual"
         ]
       },
       "InfraInput": {

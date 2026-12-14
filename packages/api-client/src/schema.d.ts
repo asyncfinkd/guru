@@ -9080,7 +9080,7 @@ export interface components {
             value: string;
         };
         /** @enum {string} */
-        IndexSource: "search_list" | "important_pages";
+        IndexSource: "search_list" | "important_pages" | "manual";
         InfraInput: {
             comment?: string | null;
             /** @description Default row key, or `null` with `name` for a custom row. */
