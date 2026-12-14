@@ -31963,6 +31963,16 @@
                 "type": "null"
               }
             ]
+          },
+          "webmaster_landing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebmasterLandingImport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -35319,6 +35329,80 @@
           }
         }
       },
+      "EvalWebmasterLanding": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "url",
+          "host_id",
+          "region",
+          "device",
+          "location",
+          "start",
+          "end",
+          "expected_days",
+          "days"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebmasterLandingDay"
+            }
+          },
+          "device": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "expected_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "host_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebmasterLandingTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "EvaluationBlock": {
         "type": "string",
         "description": "One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).",
@@ -35558,6 +35642,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EvalToolData"
+            }
+          },
+          "webmaster_landings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalWebmasterLanding"
             }
           }
         }
@@ -58969,6 +59059,129 @@
           },
           "status": {
             "$ref": "#/components/schemas/WebmasterPartStatus"
+          }
+        }
+      },
+      "WebmasterLandingDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "impressions",
+          "clicks"
+        ],
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ctr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WebmasterLandingImport": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "url",
+          "owner",
+          "host_id",
+          "device",
+          "region",
+          "location",
+          "month",
+          "checked_at",
+          "days"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "days": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WebmasterLandingDay"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "device": {
+            "type": "string"
+          },
+          "host_id": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "WebmasterLandingTotals": {
+        "type": "object",
+        "required": [
+          "impressions",
+          "clicks"
+        ],
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ctr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

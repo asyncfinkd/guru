@@ -351,7 +351,15 @@ coverage, status, Direct TSV totals),
   `organic_impressions` = Σ shows, `organic_clicks` = Σ clicks, `organic_ctr` =
   100 · clicks / shows (shows > 0), `organic_position` = Σ(position · shows) /
   shows when every day with shows has a position ≥ 1. `HOST_NOT_INDEXED` /
-  `HOST_NOT_LOADED` (`no_statistics`) → nothing stored.
+  `HOST_NOT_LOADED` (`no_statistics`) → nothing stored. The same refresh
+  independently requests the exact Gate 0 company and product URLs through
+  `POST /v4/user/{uid}/hosts/{host}/query-analytics/list` (`URL`, `TEXT_MATCH`,
+  `WEB_LOCATION`, all devices, all regions). The path and query are compared as
+  published, with fragments ignored. Only the completed days in the provider's
+  two-week window with both clicks and impressions are saved. Gate 4 retains one
+  active import per URL, scope, source filters and month, updating days returned
+  again and retaining older days missing from a refresh. This page history is
+  independent of the site's aggregate Passport metrics.
 - **Direct** (job `passport_fetch_direct`): `Clients.get` must be the bound
   advertiser (as the import); the proven project campaigns of the binding
   (`resource_campaigns`; none → `direct_project_campaigns_not_found`). Per

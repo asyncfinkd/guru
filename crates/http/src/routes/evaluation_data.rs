@@ -483,12 +483,31 @@ pub struct EvalMetrikaLanding {
     pub issue: Option<guru_domain::metrika_landing::MetrikaLandingAttempt>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalWebmasterLanding {
+    pub key: String,
+    pub name: String,
+    pub url: String,
+    pub host_id: String,
+    pub region: &'static str,
+    pub device: &'static str,
+    pub location: &'static str,
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    pub expected_days: i64,
+    pub checked_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub days: Vec<guru_domain::webmaster_landing::WebmasterLandingDay>,
+    pub totals: Option<guru_domain::webmaster_landing::WebmasterLandingTotals>,
+}
+
 /// Everything Gate 4 shows from imported data for the company or one product.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvaluationDataView {
     pub history: Vec<EvalHistoryItem>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub metrika_landings: Vec<EvalMetrikaLanding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub webmaster_landings: Vec<EvalWebmasterLanding>,
     pub tools: Vec<EvalToolData>,
     pub registry: Vec<EvalRegistryRow>,
     pub setup: EvalSetup,
@@ -1641,6 +1660,7 @@ fn data_view(
 
     EvaluationDataView {
         metrika_landings: Vec::new(),
+        webmaster_landings: Vec::new(),
         history,
         tools,
         registry: s.registry(),
@@ -1878,6 +1898,112 @@ async fn metrika_landings(
         .collect())
 }
 
+async fn webmaster_landings(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &EvaluationData,
+) -> ApiResult<Vec<EvalWebmasterLanding>> {
+    use crate::error::ApiError;
+    use crate::jobs::webmaster_landing::{product_pages, saved_reports};
+    use guru_domain::passport_metrics::{self as passport, control_day};
+    use guru_domain::webmaster_landing::{DEVICE, LOCATION, REGION, totals};
+    use guru_domain::webmaster_product_index::exact_url;
+    use guru_domain::yandex::{Source, target};
+
+    let (site, account, settings) = tokio::try_join!(
+        super::traffic_readiness::company_site(&state.pool, user, project),
+        async {
+            Ok::<_, ApiError>(
+                guru_db::oauth_accounts::get(
+                    &state.pool,
+                    user.id,
+                    project,
+                    Source::Webmaster.key(),
+                )
+                .await?,
+            )
+        },
+        async {
+            Ok::<_, ApiError>(guru_db::passport_periods::list(&state.pool, user.id, project).await?)
+        },
+    )?;
+    let (Some(site), Some(account)) = (target(&site), account) else {
+        return Ok(Vec::new());
+    };
+    let Some(host) = account
+        .resource_id
+        .filter(|_| account.resource_target.as_deref() == Some(site.as_str()))
+    else {
+        return Ok(Vec::new());
+    };
+    let pages = if let Some(id) = product {
+        product_pages(state, user.id, project)
+            .await?
+            .into_iter()
+            .filter_map(|(product, page)| (product == id).then_some(page))
+            .collect()
+    } else {
+        super::company_rsya::company_pages(state, user.id, project).await?
+    };
+    let today = control_day(chrono::Utc::now());
+    let scope = product.map(|id| format!("product:{id}"));
+    let period = |name| {
+        let saved = settings.iter().find(|row| row.scope == name)?;
+        let timing = passport::plan(&super::passport_metrics::settings(saved), today);
+        let after = timing.after.filter(|_| timing.planned)?;
+        Some((passport::date(&after.start)?, passport::date(&after.end)?))
+    };
+    let (start, end) = scope
+        .as_deref()
+        .and_then(period)
+        .or_else(|| period("company"))
+        .unwrap_or_else(|| (today - chrono::Days::new(14), today - chrono::Days::new(1)));
+    let reports: Vec<_> = saved_reports(data, product)
+        .filter(|report| {
+            report.owner == account.account_id
+                && report.host_id == host
+                && report.region == REGION
+                && report.device == DEVICE
+                && report.location == LOCATION
+        })
+        .collect();
+    Ok(pages
+        .into_iter()
+        .filter_map(|page| {
+            let url = exact_url(&site, &page.url)?;
+            let mut days = BTreeMap::new();
+            let mut checked_at = None;
+            for report in reports
+                .iter()
+                .filter(|report| report.page_key == page.key && report.url == url)
+            {
+                for (&date, day) in report.days.range(start..=end) {
+                    days.entry(date).or_insert_with(|| day.clone());
+                    checked_at = checked_at.max(Some(report.checked_at));
+                }
+            }
+            let days: Vec<_> = days.into_values().collect();
+            Some(EvalWebmasterLanding {
+                key: page.key,
+                name: page.name,
+                url,
+                host_id: host.clone(),
+                region: REGION,
+                device: DEVICE,
+                location: LOCATION,
+                start,
+                end,
+                expected_days: (end - start).num_days() + 1,
+                checked_at,
+                totals: totals(&days),
+                days,
+            })
+        })
+        .collect())
+}
+
 /// Gate 4 imported data of the company or of one product.
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/data", tag = "evaluation",
     params(("id" = Uuid, Path), EvaluationScopeQuery),
@@ -1898,6 +2024,10 @@ pub async fn get_evaluation_data(
     }
     if evaluation_tools::visible(Tool::YandexMetrika, &disabled) {
         view.metrika_landings = metrika_landings(&state, &user, id, q.product_id, &data).await?;
+    }
+    if evaluation_tools::visible(Tool::YandexOrganic, &disabled) {
+        view.webmaster_landings =
+            webmaster_landings(&state, &user, id, q.product_id, &data).await?;
     }
     Ok(Json(view))
 }

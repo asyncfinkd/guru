@@ -347,6 +347,20 @@ pub fn issues(report: &Report, ctx: &Context) -> Vec<Issue> {
 /// The import axis (legacy `g5EvalImportAxis`): tool, account, type, period, currency, time zone, conversion
 /// definition and kind; for Direct also attribution, VAT, coverage, report kind and its dimensions.
 pub fn axis(report: &Report, search: bool) -> String {
+    if let Some(page) = &report.evidence.webmaster_landing {
+        return json!([
+            "webmaster-organic-page",
+            page.owner,
+            page.host_id,
+            page.page_key,
+            page.url,
+            page.device,
+            page.region,
+            page.location,
+            page.month,
+        ])
+        .to_string();
+    }
     let m = &report.meta;
     let date = |d: Option<NaiveDate>| d.map(|d| d.to_string()).unwrap_or_default();
     let mut axis = vec![

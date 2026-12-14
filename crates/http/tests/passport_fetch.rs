@@ -1426,3 +1426,249 @@ async fn passport_metrika_import_keeps_separate_entry_pages_and_last_complete_re
     assert_eq!(retained["issue"]["issue"], "incomplete");
     assert_eq!(imports().await.unwrap(), before);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: PgPool) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    let stub = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"^/v4/user/1/hosts/[^/]+/search-queries/all/history$",
+        ))
+        .respond_with(webmaster_history)
+        .mount(&stub)
+        .await;
+    let stage = Arc::new(AtomicU8::new(0));
+    let response_stage = stage.clone();
+    Mock::given(method("POST"))
+        .and(path_regex(r"^/v4/user/1/hosts/[^/]+/query-analytics/list$"))
+        .respond_with(move |req: &WireRequest| {
+            let body: Value = req.body_json().unwrap();
+            assert_eq!(body["search_location"], "WEB_LOCATION");
+            assert_eq!(body["device_type_indicator"], "ALL");
+            assert!(body.get("region_ids").is_none());
+            let filter = &body["filters"]["text_filters"][0];
+            assert_eq!(filter["operation"], "TEXT_MATCH");
+            let url = filter["value"].as_str().unwrap();
+            let phase = response_stage.load(Ordering::SeqCst);
+            if phase == 2 {
+                return ResponseTemplate::new(429)
+                    .set_body_json(json!({"error_code":"TOO_MANY_REQUESTS"}));
+            }
+            let stats = |days: &[(i64, u64, u64)]| {
+                days.iter()
+                    .flat_map(|&(ago, impressions, clicks)| {
+                        let date = (today() - Duration::days(ago)).to_string();
+                        [
+                            json!({"date": date, "field": "IMPRESSIONS", "value": impressions}),
+                            json!({"date": date, "field": "CLICKS", "value": clicks}),
+                            json!({"date": date, "field": "POSITION", "value": 4.0}),
+                        ]
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let row = |url: &str, stats| {
+                json!({
+                    "text_indicator": {"type": "URL", "value": url},
+                    "statistics": stats
+                })
+            };
+            let rows = match url {
+                "https://pizza.ru/kollekcii" => vec![
+                    row("https://pizza.ru/Kollekcii", stats(&[(2, 900, 90)])),
+                    row(
+                        url,
+                        if phase == 0 {
+                            stats(&[(4, 100, 5), (2, 100, 5)])
+                        } else {
+                            stats(&[(2, 120, 6)])
+                        },
+                    ),
+                ],
+                "https://pizza.ru/simvol-2027-koza" => vec![row(url, stats(&[(2, 100, 3)]))],
+                "https://pizza.ru/" => Vec::new(),
+                other => panic!("unexpected URL {other}"),
+            };
+            ResponseTemplate::new(200).set_body_json(json!({
+                "count": rows.len(), "text_indicator_to_statistics": rows
+            }))
+        })
+        .mount(&stub)
+        .await;
+
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (_, _, cookie) = call(&app, "POST", "/api/auth/register", None, Some(json!({
+        "email":"webmaster-organic-page@example.com", "name":"Тест", "password":"очень-длинный-пароль"
+    }))).await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user = me["id"].as_str().unwrap().parse().unwrap();
+    let (_, project, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name":"Gift shop"})),
+    )
+    .await;
+    let project = project["id"].as_str().unwrap().parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let (status, _, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/profile"),
+        c,
+        Some(json!({
+            "website":"https://pizza.ru/", "niche":"подарки", "geography":"Москва"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, category, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Игрушки"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, product, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({
+            "name":"Коза","primary_category_id":category["id"],"additional_category_ids":[]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let product = product["id"].as_str().unwrap();
+    let (status, platform, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/marketing-system"),
+        c,
+        Some(json!({
+            "platform":{
+                "fixed":{"catalog":"/kollekcii"},
+                "products":{product:"https://pizza.ru/simvol-2027-koza"}
+            },
+            "channels":[],"infra":[]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{platform:?}");
+    grant(
+        &pool,
+        project,
+        user,
+        "webmaster",
+        "https:pizza.ru:443",
+        "https://pizza.ru/",
+        &[],
+    )
+    .await;
+    let (status, period, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/passport-metrics/period"),
+        c,
+        Some(json!({
+            "scope":"","key":"change","value":(today() - Duration::days(15)).to_string()
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{period:?}");
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let company_uri = format!("{root}/evaluation/data");
+    let product_uri = format!("{company_uri}?product_id={product}");
+    let get_page = |response: &Value, key: &str| {
+        response["webmaster_landings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    let active_count = || async {
+        sqlx::query_scalar::<_, i64>(
+            "select count(*) from evaluation_imports
+               where project_id = $1 and source = 'api' and tool = 'yandex_organic'",
+        )
+        .bind(project)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let repeat = || async {
+        let (status, answer, _) = call(
+            &app,
+            "POST",
+            &format!("{root}/passport-metrics/fetch"),
+            c,
+            Some(json!({
+                "source":"webmaster"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{answer:?}");
+        assert_eq!(worker.run_due().await.unwrap(), 2);
+    };
+    let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
+    let catalog = get_page(&company, "fixed:catalog");
+    assert_eq!(catalog["totals"]["impressions"], 200, "{catalog:?}");
+    assert_eq!(catalog["totals"]["clicks"], 10);
+    assert_eq!(
+        catalog["totals"]["ctr"]
+            .as_str()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap(),
+        5.0
+    );
+    assert_eq!(catalog["days"].as_array().unwrap().len(), 2);
+    assert_eq!(catalog["expected_days"], 28);
+    assert!(get_page(&company, "fixed:home")["totals"].is_null());
+    let (_, product_data, _) = call(&app, "GET", &product_uri, c, None).await;
+    let koza = get_page(&product_data, &format!("product:{product}"));
+    assert_eq!(
+        product_data["webmaster_landings"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(koza["totals"]["impressions"], 100);
+    assert_eq!(
+        koza["totals"]["ctr"]
+            .as_str()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap(),
+        3.0
+    );
+    let before_repeat = active_count().await;
+    assert!(before_repeat >= 2);
+    repeat().await;
+    assert_eq!(active_count().await, before_repeat);
+
+    stage.store(1, Ordering::SeqCst);
+    repeat().await;
+    let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
+    let catalog = get_page(&company, "fixed:catalog");
+    assert_eq!(catalog["totals"]["impressions"], 220, "{catalog:?}");
+    assert_eq!(catalog["days"].as_array().unwrap().len(), 2);
+    stage.store(2, Ordering::SeqCst);
+    repeat().await;
+    let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
+    assert_eq!(get_page(&company, "fixed:catalog"), catalog);
+}

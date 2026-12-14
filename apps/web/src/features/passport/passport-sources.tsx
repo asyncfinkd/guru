@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Card } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { evaluationKey } from '../evaluation/import-api';
 import {
   directImportCoverage,
   directImportLine,
@@ -158,10 +159,13 @@ function usePassportSourceActions(projectId: string) {
       );
       qc.setQueryData(passportMetricsQuery(projectId).queryKey, next);
       if (source === 'webmaster') {
-        await qc.invalidateQueries({
-          queryKey: ['project', projectId, 'product'],
-          predicate: ({ queryKey }) => queryKey[4] === 'traffic-readiness',
-        });
+        await Promise.all([
+          qc.invalidateQueries({
+            queryKey: ['project', projectId, 'product'],
+            predicate: ({ queryKey }) => queryKey[4] === 'traffic-readiness',
+          }),
+          qc.invalidateQueries({ queryKey: evaluationKey(projectId) }),
+        ]);
       }
     } catch {
       await qc.invalidateQueries({

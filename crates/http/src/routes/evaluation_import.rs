@@ -677,16 +677,28 @@ pub(crate) async fn commit_report(
             failure: None,
         });
     }
-    let landing = report.evidence.metrika_landing.as_ref();
-    if let Some(page) = landing
+    let landing = report
+        .evidence
+        .metrika_landing
+        .as_ref()
+        .map(|page| ("metrika_landing", page.checked_at))
+        .or_else(|| {
+            report
+                .evidence
+                .webmaster_landing
+                .as_ref()
+                .map(|page| ("webmaster_landing", page.checked_at))
+        });
+    if let Some((evidence, checked_at)) = landing
         && plan.outcome == Outcome::Unchanged
     {
-        let updated = guru_db::evaluation::refresh_metrika_landing(
+        let updated = guru_db::evaluation::refresh_landing_import(
             &state.pool,
             id,
             &plan.key,
             &plan.digest,
-            page.checked_at,
+            checked_at,
+            evidence,
         )
         .await?;
         if !updated {

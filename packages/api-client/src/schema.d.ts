@@ -7742,6 +7742,7 @@ export interface components {
              */
             direct_requested_end?: string | null;
             metrika_landing?: components["schemas"]["MetrikaLandingFact"] | null;
+            webmaster_landing?: components["schemas"]["WebmasterLandingImport"] | null;
         };
         /** @description Why a file cannot be imported; one field is set. */
         EvalImportFailure: {
@@ -8613,6 +8614,25 @@ export interface components {
             revenue?: string | null;
             romi?: string | null;
         };
+        EvalWebmasterLanding: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            days: components["schemas"]["WebmasterLandingDay"][];
+            device: string;
+            /** Format: date */
+            end: string;
+            /** Format: int64 */
+            expected_days: number;
+            host_id: string;
+            key: string;
+            location: string;
+            name: string;
+            region: string;
+            /** Format: date */
+            start: string;
+            totals?: components["schemas"]["WebmasterLandingTotals"] | null;
+            url: string;
+        };
         /**
          * @description One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).
          * @enum {string}
@@ -8668,6 +8688,7 @@ export interface components {
             search: components["schemas"]["EvalSearchPanel"][];
             setup: components["schemas"]["EvalSetup"];
             tools: components["schemas"]["EvalToolData"][];
+            webmaster_landings?: components["schemas"]["EvalWebmasterLanding"][];
         };
         /**
          * @description A line under «5. Финансовая оценка» (legacy `g5FinanceChecks`).
@@ -15741,6 +15762,40 @@ export interface components {
             incomplete: boolean;
             issues: components["schemas"]["WebmasterDiagnosticIssue"][];
             status: components["schemas"]["WebmasterPartStatus"];
+        };
+        WebmasterLandingDay: {
+            /** Format: int64 */
+            clicks: number;
+            ctr?: string | null;
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            impressions: number;
+            position?: string | null;
+        };
+        WebmasterLandingImport: {
+            /** Format: date-time */
+            checked_at: string;
+            days: {
+                [key: string]: components["schemas"]["WebmasterLandingDay"];
+            };
+            device: string;
+            host_id: string;
+            location: string;
+            /** Format: date */
+            month: string;
+            owner: string;
+            page_key: string;
+            region: string;
+            url: string;
+        };
+        WebmasterLandingTotals: {
+            /** Format: int64 */
+            clicks: number;
+            ctr?: string | null;
+            /** Format: int64 */
+            impressions: number;
+            position?: string | null;
         };
         /** @description A Sitemap file read by the crawl. */
         WebmasterMapFile: {

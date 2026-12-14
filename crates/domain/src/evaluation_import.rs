@@ -820,6 +820,8 @@ pub struct Evidence {
     /// Scoped period totals from the bound counter's entry-page report.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrika_landing: Option<crate::metrika_landing::MetrikaLandingFact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webmaster_landing: Option<crate::webmaster_landing::WebmasterLandingImport>,
 }
 
 /// A problem of the file that blocks the import until fixed.
