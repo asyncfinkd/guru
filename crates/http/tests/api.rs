@@ -19560,7 +19560,7 @@ async fn company_advertising_page_checks_follow_the_current_page_counter_and_goa
     use uuid::Uuid;
 
     let app = yandex_app(pool.clone(), "http://127.0.0.1:1");
-    let (project, cookie) = yandex_project(
+    let (cookie, project) = yandex_project(
         &app,
         "company-page-traffic@example.com",
         "https://shop.example/",
