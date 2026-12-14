@@ -8,18 +8,16 @@ import { api, errorMessage } from '../../lib/api';
 import { directRegistryHash } from '../evaluation/active-tool';
 import { smallBtn } from './blog-parts';
 import { DirectAdComparison } from './direct-ad-comparison';
+import {
+  type DirectAdScope,
+  directAdLinksEndpoint,
+  directAdLinksKey,
+  directAdLinksParams,
+} from './direct-ad-links-model';
 
-const endpoint =
-  '/api/projects/{id}/implementation/direct-ad-links/{placement}/{group}';
 const k = 'implementation.directAdLinks';
 type Selection = Schemas['DirectAdSelection'];
 type Candidate = Schemas['DirectAdCandidate'];
-export type DirectAdScope = {
-  projectId: string;
-  productId?: string;
-  placement: Schemas['CompanyLaunchPlacement'];
-  group: string;
-};
 
 const selectionKey = (selection: Selection) =>
   JSON.stringify([selection.registry_id, selection.group_id, selection.ad_id]);
@@ -57,38 +55,31 @@ function LinkEditor({
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const queryKey = [
-    'project',
-    scope.projectId,
-    'direct-ad-links',
-    scope,
-    context,
-  ];
-  const params = {
-    path: {
-      id: scope.projectId,
-      placement: scope.placement,
-      group: scope.group,
-    },
-    query: { product_id: scope.productId },
+  const queryKey = [...directAdLinksKey(scope), context];
+  const params = directAdLinksParams(scope);
+  const update = (view: Schemas['DirectAdLinkView']) => {
+    client.setQueryData(queryKey, view);
+    void client.invalidateQueries({
+      queryKey: [...directAdLinksKey(scope), 'search-group-facts'],
+    });
   };
   const query = useQuery({
     queryKey,
-    queryFn: () => unwrap(api.GET(endpoint, { params })),
+    queryFn: () => unwrap(api.GET(directAdLinksEndpoint, { params })),
   });
   const save = useMutation({
     mutationFn: (body: Schemas['DirectAdLinkInput']) =>
-      unwrap(api.PUT(endpoint, { params, body })),
-    onSuccess: (view) => client.setQueryData(queryKey, view),
+      unwrap(api.PUT(directAdLinksEndpoint, { params, body })),
+    onSuccess: update,
   });
   const refresh = useMutation({
     mutationFn: () =>
       unwrap(
-        api.GET(endpoint, {
+        api.GET(directAdLinksEndpoint, {
           params: { ...params, query: { ...params.query, from_direct: true } },
         }),
       ),
-    onSuccess: (view) => client.setQueryData(queryKey, view),
+    onSuccess: update,
   });
   const view = query.data;
   const error = query.error ?? save.error ?? refresh.error;

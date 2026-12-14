@@ -117,3 +117,80 @@ pub async fn observe(pool: &PgPool, scope: Scope, link: &Link) -> Result<(), sql
     .await?;
     Ok(())
 }
+
+#[derive(FromRow)]
+pub struct SearchGroupObservation {
+    pub account_id: String,
+    pub campaign_id: Uuid,
+    pub external_group: String,
+    pub page_key: String,
+    pub page_url: String,
+    pub attempted_at: DateTime<Utc>,
+    pub observed_at: Option<DateTime<Utc>>,
+    pub snapshot: Option<sqlx::types::Json<serde_json::Value>>,
+}
+
+pub async fn search_groups(
+    pool: &PgPool,
+    scope: Scope,
+) -> Result<Vec<SearchGroupObservation>, sqlx::Error> {
+    sqlx::query_as(
+        "select account_id, campaign_id, external_group, page_key, page_url,
+                attempted_at, observed_at, snapshot
+           from direct_search_group_observations where project_id = $1 and group_id = $2
+            and product_id is not distinct from $3
+          order by campaign_id, external_group",
+    )
+    .bind(scope.project)
+    .bind(scope.group)
+    .bind(scope.product)
+    .fetch_all(pool)
+    .await
+}
+
+/// Keep the last successful observation after an error for the same association.
+pub async fn observe_search_group(
+    pool: &PgPool,
+    scope: Scope,
+    link: &Link,
+    attempt: DateTime<Utc>,
+    snapshot: Option<&serde_json::Value>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into direct_search_group_observations as old
+           (project_id, product_id, group_id, account_id, campaign_id, external_group,
+            page_key, page_url, attempted_at, observed_at, snapshot)
+         select $1, $2, $3, $4, $5, $6, $7, $8, $9, case when $10::jsonb is not null then $9 end, $10
+          where exists (select from direct_ad_links l
+                         where l.project_id = $1 and l.product_id is not distinct from $2
+                           and l.group_id = $3 and l.account_id = $4 and l.campaign_id = $5
+                           and l.external_group = $6 and l.page_key = $7 and l.page_url = $8
+                           and l.placement = 'yandex_search')
+         on conflict (project_id, group_id, account_id, campaign_id, external_group)
+         do update set attempted_at = excluded.attempted_at, page_key = excluded.page_key,
+            page_url = excluded.page_url,
+            observed_at = case
+                when excluded.observed_at is not null then excluded.observed_at
+                when old.page_key = excluded.page_key and old.page_url = excluded.page_url
+                then old.observed_at end,
+            snapshot = case
+                when excluded.snapshot is not null then excluded.snapshot
+                when old.page_key = excluded.page_key and old.page_url = excluded.page_url
+                then old.snapshot end
+          where old.product_id is not distinct from excluded.product_id
+            and old.attempted_at < excluded.attempted_at",
+    )
+    .bind(scope.project)
+    .bind(scope.product)
+    .bind(scope.group)
+    .bind(&link.account_id)
+    .bind(link.campaign_id)
+    .bind(&link.external_group)
+    .bind(&link.page_key)
+    .bind(&link.page_url)
+    .bind(attempt)
+    .bind(snapshot.map(sqlx::types::Json))
+    .execute(pool)
+    .await?;
+    Ok(())
+}

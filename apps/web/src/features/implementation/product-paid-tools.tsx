@@ -238,7 +238,7 @@ function SearchCard({
           title={t(`${kt}.search.steps.groups`)}
           meta={String(s.jtbd.reduce((n, j) => n + j.groups.length, 0))}
         >
-          <SearchGroupsStep data={data} mutations={mutations} />
+          <SearchGroupsStep scope={scope} data={data} mutations={mutations} />
         </Step>
         <Step
           number={2}

@@ -30383,6 +30383,12 @@
                 "type": "null"
               }
             ]
+          },
+          "search_groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectSearchGroupView"
+            }
           }
         }
       },
@@ -30803,6 +30809,220 @@
           "confirmed",
           "other_user"
         ]
+      },
+      "DirectSearchAd": {
+        "type": "object",
+        "required": [
+          "id",
+          "responsive"
+        ],
+        "properties": {
+          "callouts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "responsive": {
+            "type": "boolean"
+          },
+          "sitelinks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DirectSearchSitelink"
+            }
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "texts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "titles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DirectSearchGroupSnapshot": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "group_id"
+        ],
+        "properties": {
+          "ads": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DirectSearchAd"
+            }
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "campaign_negatives": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group_negatives": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "keywords": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DirectSearchKeyword"
+            },
+            "description": "None means the source did not provide the list. An empty list is explicit."
+          }
+        }
+      },
+      "DirectSearchGroupView": {
+        "type": "object",
+        "required": [
+          "campaign_id",
+          "group_id",
+          "refresh_failed"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "facts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectSearchGroupSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "refresh_failed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DirectSearchKeyword": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Preserve Direct's operators and character case."
+          }
+        }
+      },
+      "DirectSearchSitelink": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "href": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "DomainService": {
         "type": "object",

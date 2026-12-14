@@ -7314,6 +7314,7 @@ export interface components {
             ads: components["schemas"]["DirectLocalAd"][];
             candidates: components["schemas"]["DirectAdCandidate"][];
             reason?: components["schemas"]["DirectAdLinkReason"] | null;
+            search_groups?: components["schemas"]["DirectSearchGroupView"][];
         };
         DirectAdSelection: {
             ad_id: string;
@@ -7437,6 +7438,47 @@ export interface components {
         };
         /** @enum {string} */
         DirectPassportStatus: "missing" | "reauthorize" | "unconfirmed" | "denied" | "confirmed" | "other_user";
+        DirectSearchAd: {
+            callouts?: string[] | null;
+            id: string;
+            kind?: string | null;
+            responsive: boolean;
+            sitelinks?: components["schemas"]["DirectSearchSitelink"][] | null;
+            state?: string | null;
+            status?: string | null;
+            texts?: string[] | null;
+            titles?: string[] | null;
+        };
+        DirectSearchGroupSnapshot: {
+            ads?: components["schemas"]["DirectSearchAd"][] | null;
+            campaign_id: string;
+            campaign_negatives?: string[] | null;
+            group_id: string;
+            group_name?: string | null;
+            group_negatives?: string[] | null;
+            /** @description None means the source did not provide the list. An empty list is explicit. */
+            keywords?: components["schemas"]["DirectSearchKeyword"][] | null;
+        };
+        DirectSearchGroupView: {
+            campaign_id: string;
+            /** Format: date-time */
+            checked_at?: string | null;
+            facts?: components["schemas"]["DirectSearchGroupSnapshot"] | null;
+            group_id: string;
+            refresh_failed: boolean;
+        };
+        DirectSearchKeyword: {
+            id: string;
+            state?: string | null;
+            status?: string | null;
+            /** @description Preserve Direct's operators and character case. */
+            text: string;
+        };
+        DirectSearchSitelink: {
+            description?: string | null;
+            href?: string | null;
+            title: string;
+        };
         /** @description «Домен и HTTPS · Компания»: the automatic check of the passport website. */
         DomainService: {
             /** @description «Адрес»: the host checked; empty → «Не указан в Паспорте проекта» and no check. */

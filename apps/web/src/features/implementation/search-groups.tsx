@@ -20,8 +20,10 @@ import { useTranslation } from 'react-i18next';
 
 import { StatusPill } from '../starting-point/status-pill';
 import { smallBtn } from './blog-parts';
+import { DirectSearchGroup } from './direct-search-group';
 import {
   type SearchMutations,
+  type ToolsScope,
   ddmmyyyy,
   kt,
   num,
@@ -38,9 +40,11 @@ const SCENARIOS: SearchScenarioKey[] = ['cautious', 'base', 'optimistic'];
 
 /** «1 JTBD и группы»: the JTBD cards with their groups, the launch summary and the control plan. */
 export function SearchGroupsStep({
+  scope,
   data,
   mutations,
 }: {
+  scope: ToolsScope;
   data: ProductPaidTools;
   mutations: SearchMutations;
 }) {
@@ -63,6 +67,7 @@ export function SearchGroupsStep({
       {s.jtbd.map((j) => (
         <JtbdCard
           key={j.key}
+          scope={scope}
           jtbd={j}
           data={data}
           mutations={mutations}
@@ -80,12 +85,14 @@ export function SearchGroupsStep({
 }
 
 function JtbdCard({
+  scope,
   jtbd,
   data,
   mutations,
   open,
   onOpen,
 }: {
+  scope: ToolsScope;
   jtbd: SearchJtbdView;
   data: ProductPaidTools;
   mutations: SearchMutations;
@@ -138,6 +145,7 @@ function JtbdCard({
         {jtbd.groups.map((g) => (
           <GroupCard
             key={g.id}
+            scope={scope}
             group={g}
             jtbd={jtbd}
             data={data}
@@ -174,6 +182,7 @@ function JtbdCard({
 }
 
 function GroupCard({
+  scope,
   group: g,
   jtbd,
   data,
@@ -181,6 +190,7 @@ function GroupCard({
   open,
   onOpen,
 }: {
+  scope: ToolsScope;
   group: SearchGroupView;
   jtbd: SearchJtbdView;
   data: ProductPaidTools;
@@ -261,6 +271,7 @@ function GroupCard({
       </div>
       {open && (
         <GroupEditor
+          scope={scope}
           group={g}
           jtbd={jtbd}
           data={data}
@@ -337,12 +348,14 @@ function Blur({
 }
 
 function GroupEditor({
+  scope,
   group: g,
   jtbd,
   data,
   mutations,
   onClose,
 }: {
+  scope: ToolsScope;
   group: SearchGroupView;
   jtbd: SearchJtbdView;
   data: ProductPaidTools;
@@ -377,6 +390,9 @@ function GroupEditor({
           <p className='text-xs text-status-work'>{t(`${ke}.fixedNote`)}</p>
         )}
       </div>
+      <DirectSearchGroup
+        scope={{ ...scope, placement: 'search', group: g.id }}
+      />
       <Section title={t(`${ke}.foundation`)}>
         <dl className='grid gap-1 text-xs sm:grid-cols-[auto_1fr]'>
           <dt className='text-ink-muted'>

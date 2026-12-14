@@ -1,5 +1,7 @@
 //! Link a prepared announcement to an ad confirmed for this launch context.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -7,6 +9,7 @@ use chrono::{DateTime, Utc};
 use guru_db::direct_ad_links::{self as db, Scope};
 use guru_db::evaluation_landings::{self, Confirmation};
 use guru_domain::direct_ad_comparison::{self as comparison, Compared, Values};
+use guru_domain::direct_search_group::{DirectSearchAd, DirectSearchGroupSnapshot};
 use guru_domain::platform::Platform;
 use guru_domain::yandex::{ConnectionState, Source};
 use serde::{Deserialize, Serialize};
@@ -101,8 +104,19 @@ pub enum DirectAdLinkReason {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DirectAdLinkView {
     pub ads: Vec<DirectLocalAd>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub search_groups: Vec<DirectSearchGroupView>,
     pub candidates: Vec<DirectAdCandidate>,
     pub reason: Option<DirectAdLinkReason>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DirectSearchGroupView {
+    pub campaign_id: String,
+    pub group_id: String,
+    pub checked_at: Option<DateTime<Utc>>,
+    pub refresh_failed: bool,
+    pub facts: Option<DirectSearchGroupSnapshot>,
 }
 
 struct Context {
@@ -183,7 +197,11 @@ async fn product_final_url(
     ))
 }
 
-fn comparison_view(ad: &PreparedAd, link: &db::Link) -> DirectAdComparison {
+fn comparison_view(
+    ad: &PreparedAd,
+    link: &db::Link,
+    responsive: Option<&DirectSearchAd>,
+) -> DirectAdComparison {
     use DirectAdComparisonState::*;
     let observed = &link.observation;
     let state = match (observed.observed_at, observed.observed_issue.as_deref()) {
@@ -203,12 +221,31 @@ fn comparison_view(ad: &PreparedAd, link: &db::Link) -> DirectAdComparison {
     } else {
         Values::default()
     };
+    let mut fields = comparison::fields(&ad.values, &direct, ad.values.button.is_some());
+    if matches!(state, Current)
+        && let Some(responsive) = responsive.filter(|ad| ad.responsive)
+    {
+        if let Some(titles) = &responsive.titles {
+            fields[0] = comparison::compare_variants(
+                comparison::Field::Title,
+                ad.values.title.clone(),
+                titles,
+            );
+        }
+        if let Some(texts) = &responsive.texts {
+            fields[1] = comparison::compare_variants(
+                comparison::Field::Text,
+                ad.values.text.clone(),
+                texts,
+            );
+        }
+    }
     DirectAdComparison {
         ad_id: link.external_ad.clone(),
         observed_at: observed.observed_at,
         local_revision: ad.revision.clone(),
         state,
-        fields: comparison::fields(&ad.values, &direct, ad.values.button.is_some()),
+        fields,
     }
 }
 
@@ -367,6 +404,55 @@ fn selection(link: &db::Link) -> DirectAdSelection {
     }
 }
 
+/// The same account and group must remain bound when refreshing a saved group.
+async fn refresh_search_groups(
+    state: &AppState,
+    user: &CurrentUser,
+    scope: Scope,
+    campaign: &guru_db::evaluation::CampaignRow,
+    links: &[&mut db::Link],
+    attempt_at: DateTime<Utc>,
+) -> ApiResult<()> {
+    let mut seen = BTreeSet::new();
+    let linked: Vec<_> = links
+        .iter()
+        .filter(|link| seen.insert(link.external_group.clone()))
+        .collect();
+    if linked.is_empty() {
+        return Ok(());
+    }
+    let account = yandex::account(state, user, scope.project, Source::Direct).await?;
+    let api = &state.integrations.yandex;
+    for link in linked {
+        let eligible = account.resource_id.as_deref() == Some(link.account_id.as_str())
+            && account.resource_campaigns.contains(&campaign.external_id);
+        let facts = if eligible {
+            yandex::with_token(state, &account, |token| {
+                let login = account.resource_client_login.as_deref();
+                async move {
+                    api.direct_search_group(
+                        &token,
+                        &campaign.external_id,
+                        &link.external_group,
+                        login,
+                    )
+                    .await
+                }
+            })
+            .await
+            .ok()
+        } else {
+            None
+        };
+        let snapshot = facts
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        db::observe_search_group(&state.pool, scope, link, attempt_at, snapshot.as_ref()).await?;
+    }
+    Ok(())
+}
+
 async fn lookup(
     state: &AppState,
     user: &CurrentUser,
@@ -378,6 +464,7 @@ async fn lookup(
         account: String::new(),
         view: DirectAdLinkView {
             ads: Vec::new(),
+            search_groups: Vec::new(),
             candidates: Vec::new(),
             reason: None,
         },
@@ -387,7 +474,7 @@ async fn lookup(
         result.view.reason = Some(DirectAdLinkReason::PageMissing);
         return Ok(result);
     };
-    if context.ads.is_empty() {
+    if context.ads.is_empty() && scope.placement != "yandex_search" {
         result.view.reason = Some(DirectAdLinkReason::AdMissing);
         return Ok(result);
     }
@@ -405,12 +492,17 @@ async fn lookup(
         evaluation_landings::placement_history(&state.pool, scope.project, scope.placement),
         db::list(&state.pool, scope),
     )?;
+    if context.ads.is_empty() && saved.is_empty() {
+        result.view.reason = Some(DirectAdLinkReason::AdMissing);
+        return Ok(result);
+    }
     let mut has_confirmation = false;
     let mut observed_link = false;
     let mut eligible = Vec::new();
     let attempt_at = Utc::now();
     let mut inventory_failed = false;
     let today = forecasting::today();
+    let mut group_campaigns = BTreeMap::new();
     for campaign in data.campaigns.iter().filter(|campaign| {
         campaign.family == "yandex_direct"
             && (resource.owner.eq_ignore_ascii_case(&campaign.account_id)
@@ -448,6 +540,18 @@ async fn lookup(
                 .iter()
                 .map(|link| (link.local_ad.clone(), selection(link))),
         );
+        if scope.placement == "yandex_search" {
+            for link in &links_for_page {
+                group_campaigns.insert(
+                    (campaign.id, link.external_group.clone()),
+                    campaign.external_id.clone(),
+                );
+            }
+            if matches!(inventory, Inventory::All) {
+                refresh_search_groups(state, user, scope, campaign, &links_for_page, attempt_at)
+                    .await?;
+            }
+        }
         if refresh {
             let response = direct_inventory(state, user, scope.project, campaign).await;
             match &response {
@@ -537,6 +641,37 @@ async fn lookup(
             }
         }
     }
+    if !group_campaigns.is_empty() {
+        let mut observations: BTreeMap<_, _> = db::search_groups(&state.pool, scope)
+            .await?
+            .into_iter()
+            .filter(|row| {
+                row.account_id == resource.id
+                    && row.page_key == page.key
+                    && row.page_url == page.url
+            })
+            .map(|row| ((row.campaign_id, row.external_group.clone()), row))
+            .collect();
+        result.view.search_groups = group_campaigns
+            .iter()
+            .map(|(key, campaign)| {
+                let observation = observations.remove(key);
+                let checked_at = observation.as_ref().and_then(|row| row.observed_at);
+                let refresh_failed = observation
+                    .as_ref()
+                    .is_some_and(|row| row.observed_at != Some(row.attempted_at));
+                DirectSearchGroupView {
+                    campaign_id: campaign.clone(),
+                    group_id: key.1.clone(),
+                    checked_at,
+                    refresh_failed,
+                    facts: observation
+                        .and_then(|row| row.snapshot)
+                        .and_then(|snapshot| serde_json::from_value(snapshot.0).ok()),
+                }
+            })
+            .collect();
+    }
     if observed_link {
         saved = db::list(&state.pool, scope).await?;
     }
@@ -547,7 +682,19 @@ async fn lookup(
                 .iter()
                 .any(|(local, selected)| local == &ad.id && selected == &selection);
             if current {
-                ad.comparison = Some(comparison_view(draft, saved));
+                let responsive = group_campaigns
+                    .get(&(saved.campaign_id, saved.external_group.clone()))
+                    .and_then(|campaign| {
+                        result.view.search_groups.iter().find(|group| {
+                            &group.campaign_id == campaign
+                                && group.group_id == saved.external_group
+                                && group.checked_at == saved.observation.observed_at
+                                && !group.refresh_failed
+                        })
+                    })
+                    .and_then(|group| group.facts.as_ref()?.ads.as_ref())
+                    .and_then(|ads| ads.iter().find(|ad| ad.id == saved.external_ad));
+                ad.comparison = Some(comparison_view(draft, saved, responsive));
             }
             ad.linked = (saved.account_id == resource.id
                 && saved.page_key == page.key

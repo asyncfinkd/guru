@@ -17647,6 +17647,9 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             "result":{"Ads":[
                 {"Id":9001,"CampaignId":7123456,"AdGroupId":551,
                  "TextAd":{"Title":"Other ad","Text":"Other text","Href":"https://shop.example/simvol-2027-koza"}},
+                {"Id":9004,"CampaignId":7123456,"AdGroupId":554,
+                 "ResponsiveAd":{"Titles":[{"Title":"Купить"},{"Title":"Коза"}],"Texts":[{"Text":"Подарок"}],
+                    "Href":"https://shop.example/simvol-2027-koza"}},
                 {"Id":9002,"CampaignId":7123456,"AdGroupId":552,
                  "TextAd":{"Title":"Коллекции","Text":"Сезонные подарки","Href":"https://shop.example/"}},
                 {"Id":9003,"CampaignId":7123456,"AdGroupId":553,
@@ -17695,6 +17698,164 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(company["fields"][2]["status"], "differs");
     assert_eq!(company["fields"][2]["direct"], "https://shop.example/");
 
+    // #132: one observed search group retains its exact keywords and responsive variants.
+    // Use a new ad. The reassigned ad above needs the next completed reporting day.
+    sqlx::query(
+        "insert into evaluation_rows (project_id, import_id, campaign_id, record)
+         select r.project_id, r.import_id, r.campaign_id,
+                r.record || '{\"group_id\":\"554\",\"ad_id\":\"9004\"}'::jsonb
+           from evaluation_rows r join evaluation_imports i on i.id = r.import_id
+           where r.campaign_id = $1 and i.tool = 'yandex_search' and r.record ->> 'ad_id' = '9001'",
+    )
+    .bind(registry_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let search_confirmed = confirm(
+        path(main, "yandex_search"),
+        "ad",
+        "9004",
+        product_key.clone(),
+        Some("https://shop.example/simvol-2027-koza"),
+    )
+    .await;
+    assert_eq!(
+        search_confirmed.status,
+        StatusCode::OK,
+        "{:?}",
+        search_confirmed.body
+    );
+    let search_group = uuid::Uuid::new_v4();
+    sqlx::query(
+        "insert into product_search_groups (id, project_id, product_id, jtbd_key, phrases, ads)
+           values ($1, $2, $3, 'primary', array['draft-phrase'], $4)",
+    )
+    .bind(search_group)
+    .bind(project_id)
+    .bind(product.parse::<uuid::Uuid>().unwrap())
+    .bind(sqlx::types::Json(
+        json!([{"title":"Коза","extra_title":"","text":"Подарок"}]),
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let search_links =
+        format!("{root}/implementation/direct-ad-links/search/{search_group}?product_id={product}");
+    let link = put_link(search_links.clone(), "1", &main["id"], "554", "9004").await;
+    assert_eq!(link.status, StatusCode::OK, "{:?}", link.body);
+    assert!(read(search_links.clone()).await.body["search_groups"][0]["facts"].is_null());
+
+    for (service, selection, result) in [
+        (
+            "adgroups",
+            json!({"Ids":[554]}),
+            json!({"AdGroups":[
+                {"Id":554,"CampaignId":7123456,"Name":"Коза","NegativeKeywords":null}
+            ]}),
+        ),
+        (
+            "campaigns",
+            json!({"Ids":[7123456]}),
+            json!({"Campaigns":[
+                {"Id":7123456,"NegativeKeywords":{"Items":["бесплатно"]}}
+            ]}),
+        ),
+        (
+            "keywords",
+            json!({"AdGroupIds":[554]}),
+            json!({"Keywords": (1..=10).map(|id| json!({
+            "Id":id, "CampaignId":7123456, "AdGroupId":554,
+            "Keyword":format!("!коза +на заказ {id}"),"State":"ON","Status":"ACCEPTED"
+        })).collect::<Vec<_>>()}),
+        ),
+        (
+            "ads",
+            json!({"AdGroupIds":[554]}),
+            json!({"Ads":[
+                {"Id":9004,"CampaignId":7123456,"AdGroupId":554,"State":"ON","Status":"ACCEPTED",
+                 "Type":"RESPONSIVE_AD","ResponsiveAd":{
+                    "Titles":[{"Title":"Купить"},{"Title":"Коза"},{"Title":"Мастерская"},{"Title":"Новый год"},{"Title":"Сувенир"}],
+                    "Texts":[{"Text":"Сезонный товар"},{"Text":"Подарок"}],
+                    "SitelinkSetId":20,"AdExtensions":[
+                        {"AdExtensionId":31,"Type":"CALLOUT"},
+                        {"AdExtensionId":32,"Type":"CALLOUT"},
+                        {"AdExtensionId":33,"Type":"CALLOUT"}
+                    ]
+                 }}
+            ]}),
+        ),
+        (
+            "sitelinks",
+            json!({"Ids":[20]}),
+            json!({"SitelinksSets":[
+                {"Id":20,"Sitelinks":(1..=4).map(|n| json!({
+                    "Title":format!("Раздел {n}"),"Href":format!("https://shop.example/section-{n}")
+                })).collect::<Vec<_>>()}
+            ]}),
+        ),
+        (
+            "adextensions",
+            json!({"Ids":[31,32,33]}),
+            json!({"AdExtensions":[
+                {"Id":31,"Callout":{"CalloutText":"Сделано вручную"}},
+                {"Id":32,"Callout":{"CalloutText":"В наличии"}},
+                {"Id":33,"Callout":{"CalloutText":"Доставка"}}
+            ]}),
+        ),
+    ] {
+        Mock::given(method("POST"))
+            .and(stub_path(format!("/json/v501/{service}")))
+            .and(body_partial_json(
+                json!({"params":{"SelectionCriteria":selection}}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":result})))
+            .expect(1)
+            .mount(&direct_stub)
+            .await;
+    }
+    let search_refresh = read(format!("{search_links}&from_direct=true")).await;
+    assert_eq!(
+        search_refresh.status,
+        StatusCode::OK,
+        "{:?}",
+        search_refresh.body
+    );
+    let group_fact = &search_refresh.body["search_groups"][0];
+    let actual = &group_fact["facts"];
+    assert_eq!(actual["group_id"], "554");
+    assert_eq!(actual["keywords"].as_array().unwrap().len(), 10);
+    assert_eq!(actual["keywords"][0]["text"], "!коза +на заказ 1");
+    assert_eq!(actual["group_negatives"], json!([]));
+    assert_eq!(actual["campaign_negatives"], json!(["бесплатно"]));
+    assert_eq!(actual["ads"].as_array().unwrap().len(), 1);
+    assert_eq!(actual["ads"][0]["titles"].as_array().unwrap().len(), 5);
+    assert_eq!(actual["ads"][0]["texts"].as_array().unwrap().len(), 2);
+    assert_eq!(actual["ads"][0]["callouts"].as_array().unwrap().len(), 3);
+    assert_eq!(actual["ads"][0]["sitelinks"].as_array().unwrap().len(), 4);
+    let compared = &search_refresh.body["ads"][0]["comparison"]["fields"];
+    assert_eq!(compared[0]["status"], "matches");
+    assert_eq!(compared[1]["status"], "matches");
+    assert_eq!(
+        read(search_links.clone()).await.body["search_groups"][0],
+        *group_fact
+    );
+    let draft: (bool, String, Vec<String>, String) = sqlx::query_as(
+        "select fixed, minus, phrases, ads->0->>'title' from product_search_groups where id = $1",
+    )
+    .bind(search_group)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        draft,
+        (
+            false,
+            String::new(),
+            vec!["draft-phrase".into()],
+            "Коза".into()
+        )
+    );
+
     direct_stub.reset().await;
     Mock::given(method("POST"))
         .and(stub_path("/json/v501/ads"))
@@ -17707,6 +17868,9 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         failed.body["ads"][0]["comparison"]["fields"][0]["status"],
         "unknown"
     );
+    let stale_group = read(format!("{search_links}&from_direct=true")).await;
+    assert_eq!(stale_group.body["search_groups"][0]["refresh_failed"], true);
+    assert_eq!(stale_group.body["search_groups"][0]["facts"], *actual);
     let failed_reread = read(product_links.clone()).await;
     assert_eq!(
         failed_reread.body["ads"][0]["comparison"],

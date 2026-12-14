@@ -13,7 +13,8 @@ import { StatusPill } from '../starting-point/status-pill';
 import { rub } from './paid-tools-query';
 import { RsyaPlanForm } from './rsya-plan';
 import { type RsyaMutations, rk } from './rsya-query';
-import { DirectAdLinks, type DirectAdScope } from './direct-ad-links';
+import { DirectAdLinks } from './direct-ad-links';
+import type { DirectAdScope } from './direct-ad-links-model';
 import { FieldInput, RsyaExclusions, RsyaStrategy } from './rsya-strategy';
 
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';

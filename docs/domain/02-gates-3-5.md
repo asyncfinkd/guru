@@ -741,6 +741,13 @@ same tables with `product_id` (`content_plans`, `content_plan_activities`; null
 
 ### Яндекс Директ / Поиск · Продукт/Услуга (live 2.3.526)
 
+A Search group's edit view can display a saved read of its linked Direct group.
+Live keywords, group and campaign negatives, and each ad's variants, callouts
+and sitelinks are shown alongside the preparation draft. A prepared title or
+text can match the corresponding variant of the same responsive ad. Refreshing
+the group creates no prepared ads and does not change planning or
+launch-readiness checks.
+
 Legacy `app.js` «Gate 4 / Поиск» (`g4sbV128Forecast`, `G4_V392_COST_STATUS`,
 `g4sbV392PhraseCost`, `g4sbV395BudgetRisk`, `g4sbV140ConversionScenarios`,
 `g4sbV140ForecastAssessment`, `g4sbGroupSaveReadiness`, `g4sbGroupReadiness`,

@@ -174,6 +174,19 @@ pub fn fields(local: &Values, direct: &Values, with_button: bool) -> Vec<Compare
     rows
 }
 
+/// A prepared Search field corresponds to any identical variant of the linked responsive ad.
+pub fn compare_variants(field: Field, local: Option<String>, variants: &[String]) -> Compared {
+    let labels: Vec<_> = variants
+        .iter()
+        .filter(|value| !value.trim().is_empty())
+        .map(String::as_str)
+        .collect();
+    let direct = (!labels.is_empty()).then(|| labels.join(" · "));
+    compare(field, local, direct, |local, _| {
+        Some(labels.iter().any(|label| label.trim() == local.trim()))
+    })
+}
+
 /// A single comparable text value. Multiple distinct variants have separate correspondence rules.
 pub fn single(values: impl IntoIterator<Item = String>) -> Option<String> {
     let mut values = values.into_iter().filter(|value| !value.trim().is_empty());
