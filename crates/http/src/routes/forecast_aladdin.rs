@@ -158,15 +158,33 @@ async fn model(
         .filter(|_| timing.planned)
         .and_then(|r| periods::date(&r.end))
         .is_some_and(|end| end < today);
-    // No measurement source is ported: the current forecast has no values.
-    let before = adjusted::Values::default();
+    let before = match super::forecast_baseline::period(&timing) {
+        Some(period) => {
+            let (evaluation, disabled) = tokio::try_join!(
+                async { Ok::<_, ApiError>(guru_db::evaluation::load(pool, user.id, pid).await?) },
+                super::marketing::disabled_for_project(state, user, pid),
+            )?;
+            super::forecast_baseline::load(
+                state,
+                user,
+                pid,
+                product,
+                &evaluation,
+                &disabled,
+                period,
+            )
+            .await?
+            .before
+        }
+        None => adjusted::Values::default(),
+    };
     let (recommendations, missing, after) = match product {
         Some(p) => {
             let goal_budget = forecast::product_budget(&goal, product_goal.as_ref(), &timing);
             let budget = goal_budget.is_some();
             let stages = product_funnel(state, user, pid, p).await?;
-            // The budget ceiling needs a computable forecast (a measured baseline) and the signed plan budget of the
-            // period, neither of which is ported yet, so the joint model stays empty.
+            // A budget correction needs the signed plan budget and, for an active period,
+            // the spend over completed days. Baseline spend belongs to a different period.
             let window = adjusted::Window {
                 current: !past && timing.elapsed > 0,
                 completed: timing.elapsed > 0,
@@ -179,10 +197,16 @@ async fn model(
                 completed: window.completed,
                 actual_spend: None,
             });
+            let parameters = adjusted::Parameters {
+                cpc: before.cpc,
+                ctr: before.ctr,
+                click_to_lead: before.click_to_lead,
+                cpl: before.cpl,
+                cpa: before.cpa,
+                ..adjusted::Parameters::default()
+            };
             let joint = adjusted::joint(
-                correction.map(|b| {
-                    adjusted::project(&adjusted::Parameters::default(), Some(b), None, window)
-                }),
+                correction.map(|b| adjusted::project(&parameters, Some(b), None, window)),
                 false,
             );
             (

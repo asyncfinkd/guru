@@ -15,8 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure } from '../../components/disclosure';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { CompanyGoalMetricLink } from '../starting-point/company-goal-metric-link';
+import { BaselineFacts } from './baseline-facts';
 import { CompanyAladdinParts } from './company-aladdin';
 import {
   aladdinQuery,
@@ -428,10 +428,7 @@ function InputsPart({
           ))}
         </span>
       </div>
-      <ConfirmedBusiness
-        projectId={scope.projectId}
-        productId={scope.product?.id ?? null}
-      />
+      <BaselineFacts projectId={scope.projectId} baseline={inputs.baseline} />
     </div>
   );
 }

@@ -12,9 +12,11 @@ const k = 'reports.sections.dynamics';
 export function ReportPageFacts({
   projectId,
   facts,
+  showPrevious = true,
 }: {
   projectId: string;
   facts: PageFact[];
+  showPrevious?: boolean;
 }) {
   return (
     <div className='flex flex-col gap-3'>
@@ -28,6 +30,7 @@ export function ReportPageFacts({
           ].join('/')}
           projectId={projectId}
           fact={fact}
+          showPrevious={showPrevious}
         />
       ))}
     </div>
@@ -37,9 +40,11 @@ export function ReportPageFacts({
 function PageResult({
   projectId,
   fact,
+  showPrevious,
 }: {
   projectId: string;
   fact: PageFact;
+  showPrevious: boolean;
 }) {
   const { t } = useTranslation();
   const { scope } = fact;
@@ -72,7 +77,7 @@ function PageResult({
       </div>
       <dl className='grid gap-y-2 sm:grid-cols-[minmax(12rem,auto)_1fr] sm:gap-x-5'>
         {fact.metrics.map((row) => (
-          <MetricRow key={row.metric} row={row} />
+          <MetricRow key={row.metric} row={row} showPrevious={showPrevious} />
         ))}
       </dl>
       <Link
@@ -91,7 +96,13 @@ function PageResult({
   );
 }
 
-function MetricRow({ row }: { row: Schemas['ReportMetricValue'] }) {
+function MetricRow({
+  row,
+  showPrevious,
+}: {
+  row: Schemas['ReportMetricValue'];
+  showPrevious: boolean;
+}) {
   const { t } = useTranslation();
   const previous = row.previous;
   const digits = row.metric === 'ad_spend' ? 2 : 0;
@@ -102,22 +113,23 @@ function MetricRow({ row }: { row: Schemas['ReportMetricValue'] }) {
         <span className='font-medium'>
           {fmt(row.value, digits)} · {row.unit}
         </span>
-        {previous ? (
-          <span className='text-ink-muted'>
-            {t(`${k}.previous`, {
-              value: fmt(previous.value, digits),
-              unit: row.unit,
-              start: fmtDate(previous.period.start),
-              end: fmtDate(previous.period.end),
-            })}
-            {' · '}
-            {previous.percent == null
-              ? t(`${k}.percentUnknown`)
-              : `${Number(previous.percent) > 0 ? '+' : ''}${fmt(previous.percent)}%`}
-          </span>
-        ) : (
-          <span className='text-ink-muted'>{t(`${k}.noPrevious`)}</span>
-        )}
+        {showPrevious &&
+          (previous ? (
+            <span className='text-ink-muted'>
+              {t(`${k}.previous`, {
+                value: fmt(previous.value, digits),
+                unit: row.unit,
+                start: fmtDate(previous.period.start),
+                end: fmtDate(previous.period.end),
+              })}
+              {' · '}
+              {previous.percent == null
+                ? t(`${k}.percentUnknown`)
+                : `${Number(previous.percent) > 0 ? '+' : ''}${fmt(previous.percent)}%`}
+            </span>
+          ) : (
+            <span className='text-ink-muted'>{t(`${k}.noPrevious`)}</span>
+          ))}
       </dd>
     </>
   );
