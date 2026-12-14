@@ -1,18 +1,24 @@
 import { useRememberedDisclosure } from '../../components/disclosure';
-import type { ProductPaidTools, RsyaGroupView } from '@guru/api-client';
+import type {
+  ProductPaidTools,
+  RsyaGroupView,
+  Schemas,
+} from '@guru/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
 import { smallBtn } from './blog-parts';
 import type { ToolsScope } from './paid-tools-query';
 import { RsyaAd } from './rsya-ads';
+import { RsyaAudienceFields } from './rsya-audience';
 import { RsyaCompetitorSites } from './rsya-competitor-sites';
 import { type RsyaMutations, rk } from './rsya-query';
 
 const input = 'rounded-lg border border-line bg-surface px-2 py-1';
 
-/** «1 JTBD и группы»: one group per JTBD, «+ Добавить группу» for a free JTBD. */
+/** «1 JTBD и группы»: prepare separate groups for a selected JTBD. */
 export function RsyaGroupsStep({
   scope,
   data,
@@ -26,7 +32,7 @@ export function RsyaGroupsStep({
   const k = `${rk}.groups`;
   const r = data.rsya;
   const [jtbd, setJtbd] = useState('');
-  const free = r.available_jtbd;
+  const options = r.available_jtbd;
   return (
     <div className='flex flex-col gap-4'>
       <h4 className='font-medium'>{t(`${k}.editingTitle`)}</h4>
@@ -37,7 +43,7 @@ export function RsyaGroupsStep({
           data={data}
           group={g}
           mutations={mutations}
-          canDuplicate={free.length > 0}
+          canDuplicate={options.length > 0}
           single={r.groups.length <= 1}
         />
       ))}
@@ -47,11 +53,11 @@ export function RsyaGroupsStep({
             aria-label={t(`${k}.choose`)}
             className={input}
             value={jtbd}
-            disabled={free.length === 0}
+            disabled={options.length === 0}
             onChange={(e) => setJtbd(e.target.value)}
           >
             <option value=''>{t(`${k}.choose`)}</option>
-            {free.map((j) => (
+            {options.map((j) => (
               <option key={j.key} value={j.key}>
                 {j.text}
               </option>
@@ -69,7 +75,7 @@ export function RsyaGroupsStep({
           </button>
         </div>
         <span className='text-xs text-ink-muted'>
-          {t(free.length ? `${k}.hint` : `${k}.allTaken`)}
+          {t(options.length ? `${k}.hint` : `${k}.noJtbd`)}
         </span>
       </div>
     </div>
@@ -94,7 +100,7 @@ function RsyaGroup({
   const { t } = useTranslation();
   const k = `${rk}.groups`;
   const [open, setOpen] = useRememberedDisclosure(`rsya-group:${g.id}`, false);
-  const edit = (value: string, op: 'name' | 'keywords' | 'interests') =>
+  const edit = (value: string, op: 'name' | 'interests') =>
     mutations.edit.mutate({ group: g.id, edit: { op, value } });
   return (
     <section className='flex flex-col gap-3 rounded-lg border border-line px-3 py-3'>
@@ -202,7 +208,7 @@ function RsyaGroupEditor({
   g: RsyaGroupView;
   k: string;
   data: ProductPaidTools;
-  edit: (value: string, op: 'name' | 'keywords' | 'interests') => void;
+  edit: (value: string, op: 'name' | 'interests') => void;
   scope: ToolsScope;
   mutations: RsyaMutations;
 }) {
@@ -257,30 +263,11 @@ function RsyaGroupEditor({
             }
           />
         </label>
-        <label className='flex flex-col gap-1'>
-          <span className='flex items-center gap-2 text-xs text-ink-muted'>
-            {t(`${k}.keywords`)}
-            {!g.keywords && (
-              <span className='rounded border border-line px-1'>
-                {t(`${k}.keywordsBadge`, {
-                  count: g.default_keywords.length,
-                })}
-              </span>
-            )}
-          </span>
-          <textarea
-            key={g.keywords}
-            rows={4}
-            className={input}
-            defaultValue={g.keywords}
-            placeholder={
-              g.default_keywords.join('\n') || t(`${k}.keywordsPlaceholder`)
-            }
-            onBlur={(e) =>
-              e.target.value !== g.keywords && edit(e.target.value, 'keywords')
-            }
-          />
-        </label>
+        <ProductAudienceEditor
+          key={JSON.stringify(g.audience)}
+          group={g}
+          mutations={mutations}
+        />
         <label className='flex flex-col gap-1'>
           <span className='text-xs text-ink-muted'>{t(`${k}.interests`)}</span>
           <textarea
@@ -324,5 +311,49 @@ function RsyaGroupEditor({
         )}
       </fieldset>
     </>
+  );
+}
+
+function ProductAudienceEditor({
+  group,
+  mutations,
+}: {
+  group: RsyaGroupView;
+  mutations: RsyaMutations;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<Schemas['RsyaAudience'] | null>(null);
+  const audience = draft ?? group.audience;
+  const unchanged = JSON.stringify(audience) === JSON.stringify(group.audience);
+  const failure =
+    mutations.edit.variables?.group === group.id &&
+    mutations.edit.variables.edit.op === 'audience' &&
+    mutations.edit.error;
+  return (
+    <div className='flex flex-col gap-2'>
+      <RsyaAudienceFields
+        value={audience}
+        suggestions={group.default_keywords}
+        onChange={setDraft}
+      />
+      <button
+        type='button'
+        className={`${smallBtn} self-start`}
+        disabled={unchanged || mutations.edit.isPending}
+        onClick={() =>
+          mutations.edit.mutate({
+            group: group.id,
+            edit: { op: 'audience', value: audience },
+          })
+        }
+      >
+        {t('implementation.rsyaAudience.save')}
+      </button>
+      {failure && (
+        <p role='alert' className='text-xs text-status-problem'>
+          {errorMessage(failure, t('errors.generic'))}
+        </p>
+      )}
+    </div>
   );
 }

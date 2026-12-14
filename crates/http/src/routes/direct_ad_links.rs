@@ -786,7 +786,7 @@ pub async fn save_link(
             "Группа и объявление не подтверждены для этой страницы в реестре.",
         ));
     }
-    db::save(
+    if !db::save(
         &state.pool,
         context.scope,
         &db::Link {
@@ -800,7 +800,13 @@ pub async fn save_link(
             observation: db::Observation::default(),
         },
     )
-    .await?;
+    .await?
+    {
+        return Err(ApiError::validation(
+            "selection",
+            "Эта группа Директа уже связана с другой группой РСЯ в GURU.",
+        ));
+    }
     if let Some(ad) = result
         .view
         .ads

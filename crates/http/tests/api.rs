@@ -15352,7 +15352,7 @@ async fn product_rsya_master(pool: PgPool) {
     assert_eq!(available.len(), 2, "{available:?}");
     assert_eq!(available[0]["key"], "primary");
 
-    // «+ Добавить группу»: one per JTBD, with an empty ad.
+    // A group starts as a separate draft with an empty ad.
     let r = call(
         &app,
         "POST",
@@ -15371,20 +15371,18 @@ async fn product_rsya_master(pool: PgPool) {
     assert_eq!(g["can_delete"], false);
     assert_eq!(
         r.body["rsya"]["available_jtbd"].as_array().unwrap().len(),
-        1
+        2
     );
-    for jtbd in ["primary", "nope"] {
-        let r = call(
-            &app,
-            "POST",
-            &format!("{rsya}/groups"),
-            c,
-            Some(json!({"jtbd": jtbd})),
-            None,
-        )
-        .await;
-        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{jtbd}");
-    }
+    let invalid = call(
+        &app,
+        "POST",
+        &format!("{rsya}/groups"),
+        c,
+        Some(json!({"jtbd":"nope"})),
+        None,
+    )
+    .await;
+    assert_eq!(invalid.status, StatusCode::UNPROCESSABLE_ENTITY);
 
     // Not ready: fixation refused.
     let gu = format!("{rsya}/groups/{group}");
@@ -15452,7 +15450,7 @@ async fn product_rsya_master(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // «Дублировать»: an editing copy for the free JTBD; then none is free.
+    // An editing copy keeps the ad independent and does not inherit audience conditions.
     let dup = format!("{gu}/duplicate");
     let r = call(&app, "POST", &dup, c, None, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
@@ -15464,13 +15462,45 @@ async fn product_rsya_master(pool: PgPool) {
         groups[1]["ads"][0]["ad"]["id"],
         groups[0]["ads"][0]["ad"]["id"]
     );
-    assert_eq!(r.body["rsya"]["available_jtbd"], json!([]));
+    assert_eq!(r.body["rsya"]["available_jtbd"], json!(available));
     assert_eq!(
         r.body["rsya"]["launch"]["groups"].as_array().unwrap().len(),
         2
     );
-    let r = call(&app, "POST", &dup, c, None, None).await;
-    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let same_jtbd = call(
+        &app,
+        "POST",
+        &format!("{rsya}/groups"),
+        c,
+        Some(json!({"jtbd":"primary"})),
+        None,
+    )
+    .await;
+    assert_eq!(same_jtbd.status, StatusCode::OK, "{:?}", same_jtbd.body);
+    let same_group = same_jtbd.body["rsya"]["groups"][2]["id"].as_str().unwrap();
+    let same_url = format!("{rsya}/groups/{same_group}");
+    let no_phrases = json!({
+        "op":"audience","value":{
+            "keywords":"","segment":"Сегмент РСЯ",
+            "include":"Посмотрел карточку", "exclude":"Оформил заказ",
+            "domains":"one.example\ntwo.example\nthree.example", "autotargeting":false
+        }
+    });
+    let updated = call(&app, "PUT", &same_url, c, Some(no_phrases.clone()), None).await;
+    assert_eq!(updated.status, StatusCode::OK, "{:?}", updated.body);
+    let reopened = call(&app, "GET", &tools, c, None, None).await;
+    let group_views = &reopened.body["rsya"]["groups"];
+    assert_eq!(group_views[0]["id"], group);
+    assert_eq!(group_views[0]["audience"]["keywords"], "пицца на ужин");
+    assert_eq!(group_views[0]["ads"][0]["ad"]["id"], ad);
+    assert_eq!(group_views[2]["jtbd_key"], group_views[0]["jtbd_key"]);
+    assert_eq!(group_views[2]["audience"], no_phrases["value"]);
+    let launch = &reopened.body["rsya"]["launch"]["groups"][2];
+    assert_eq!(launch["id"], same_group);
+    assert_eq!(launch["keywords"], "");
+    assert_eq!(launch["audience"], no_phrases["value"]);
+    let removed = call(&app, "DELETE", &same_url, c, None, None).await;
+    assert_eq!(removed.status, StatusCode::OK, "{:?}", removed.body);
     // A fixed group is not deleted; the copy is.
     let r = call(&app, "DELETE", &gu, c, None, None).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -17573,7 +17603,8 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         &format!("{root}/implementation/company-rsya/groups"),
         c,
         Some(json!({"name":"Коллекции","segment_id":segment.body["id"],
-            "page_key":"fixed:catalog","interests":""})),
+            "page_key":"fixed:catalog","interests":"",
+            "audience":{"include":"Посетители каталога","exclude":"Купили","autotargeting":false}})),
         None,
     )
     .await;
@@ -17686,6 +17717,27 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(count, 1);
+    let duplicate_group = uuid::Uuid::new_v4();
+    sqlx::query(
+        "insert into product_rsya_groups (id, project_id, product_id, jtbd_key, ads)
+         select $1, project_id, product_id, jtbd_key, ads
+           from product_rsya_groups where id = $2",
+    )
+    .bind(duplicate_group)
+    .bind(local_group)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let duplicate_url = format!(
+        "{root}/implementation/direct-ad-links/rsya/{duplicate_group}?product_id={product}"
+    );
+    let duplicate = put_link(duplicate_url, "local-1", &main["id"], "553", "9003").await;
+    assert_eq!(
+        duplicate.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        duplicate.body
+    );
     let wrong_placement = product_links.replace("/rsya/", "/search/");
     assert_eq!(read(wrong_placement).await.status, StatusCode::NOT_FOUND);
 
@@ -17730,6 +17782,13 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         "settings":{"headline":"Коллекции","ad_text":"Сезонные подарки","strategy":"","budget":""}
     })), None).await;
     assert_eq!(prepared.status, StatusCode::OK, "{:?}", prepared.body);
+    assert_eq!(prepared.body["rsya_segment"], "Частные покупатели");
+    assert_eq!(
+        prepared.body["rsya_audience"]["include"],
+        "Посетители каталога"
+    );
+    assert_eq!(prepared.body["rsya_audience"]["exclude"], "Купили");
+    assert_eq!(prepared.body["rsya_audience"]["autotargeting"], false);
     let company_links = format!("{root}/implementation/direct-ad-links/rsya/{company_group}");
     let available = read(company_links.clone()).await;
     assert_eq!(available.body["candidates"].as_array().unwrap().len(), 1);

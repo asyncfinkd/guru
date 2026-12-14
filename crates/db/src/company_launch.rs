@@ -25,6 +25,7 @@ impl GroupKey {
 pub struct Group {
     pub segment_id: Option<Uuid>,
     pub page_key: Option<String>,
+    pub audience: Option<Json<Value>>,
 }
 
 pub async fn group(
@@ -36,9 +37,12 @@ pub async fn group(
     let (id, from) = match key {
         GroupKey::Search(id) => (
             id,
-            "null::uuid as segment_id, null::text as page_key from company_search_groups g",
+            "null::uuid as segment_id, null::text as page_key, null::jsonb as audience from company_search_groups g",
         ),
-        GroupKey::Rsya(id) => (id, "g.segment_id, g.page_key from company_rsya_groups g"),
+        GroupKey::Rsya(id) => (
+            id,
+            "g.segment_id, g.page_key, g.audience from company_rsya_groups g",
+        ),
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select {from} where g.project_id = $1 and g.id = $3 and {}",

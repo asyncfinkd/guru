@@ -11,6 +11,14 @@ it("shows only the current group's saved interests, including after an update", 
     callouts: [],
     fixed: false,
     keywords: '',
+    audience: {
+      keywords: '',
+      segment: 'Ретаргетинг',
+      include: 'Посмотрел карточку',
+      exclude: 'Оформил заказ',
+      domains: 'one.example\ntwo.example\nthree.example',
+      autotargeting: false,
+    },
     name: 'Группа',
     number: 1,
     sitelinks: [],
@@ -29,6 +37,12 @@ it("shows only the current group's saved interests, including after an update", 
   const { rerender } = render(
     <LaunchGroup data={data('  \n ')} group={group} />,
   );
+  expect(
+    screen.getByText('Фразы отключены для этой группы'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Посмотрел карточку')).toBeInTheDocument();
+  expect(screen.getByText('Оформил заказ')).toBeInTheDocument();
+  expect(screen.getByText('Выключен')).toBeInTheDocument();
   const row = within(screen.getByText('6. Интересы и привычки').parentElement!);
   expect(row.getByText('Не заполнять')).toBeInTheDocument();
   expect(row.queryByText('competitor.ru')).not.toBeInTheDocument();

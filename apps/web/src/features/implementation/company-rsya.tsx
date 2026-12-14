@@ -10,6 +10,8 @@ import { api, errorMessage } from '../../lib/api';
 import { AUDIENCE_ANCHOR } from '../analytics/target-audience';
 import { smallBtn } from './blog-parts';
 import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
+import { RsyaAudienceFields } from './rsya-audience';
+import { emptyRsyaAudience } from './rsya-audience-model';
 import { RsyaCompetitorSites } from './rsya-competitor-sites';
 import { rk } from './rsya-query';
 import { companyRsyaQuery } from './company-rsya-model';
@@ -179,6 +181,9 @@ function GroupEditor({
   const [segment, setSegment] = useState(group?.segment_id ?? '');
   const [page, setPage] = useState(group?.page_key ?? '');
   const [interests, setInterests] = useState(group?.interests ?? '');
+  const [audience, setAudience] = useState<Schemas['RsyaAudience']>(
+    group?.audience ?? emptyRsyaAudience,
+  );
   const unavailableSegment =
     segment && !data.segments.some((item) => item.id === segment);
   const unavailablePage = page && !data.pages.some((item) => item.key === page);
@@ -222,6 +227,7 @@ function GroupEditor({
           save.mutate({
             name,
             interests,
+            audience,
             segment_id: segment || null,
             page_key: page || null,
           });
@@ -323,6 +329,7 @@ function GroupEditor({
             </Link>
           )}
         </div>
+        <RsyaAudienceFields value={audience} onChange={setAudience} />
         <div className='grid gap-3 sm:grid-cols-2'>
           <label className='flex flex-col gap-1'>
             <span>{t(`${fields}.interests`)}</span>

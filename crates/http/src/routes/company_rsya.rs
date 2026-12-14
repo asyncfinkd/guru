@@ -63,6 +63,8 @@ pub struct CompanyRsyaGroup {
     pub segment_id: Option<Uuid>,
     pub page_key: Option<String>,
     pub interests: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<rsya_build::Audience>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -80,6 +82,8 @@ pub struct CompanyRsyaDraft {
     pub segment_id: Option<Uuid>,
     pub page_key: Option<String>,
     pub interests: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<rsya_build::Audience>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -308,6 +312,9 @@ impl Workspace {
                     segment_id: group.segment_id,
                     page_key: group.page_key,
                     interests: group.interests,
+                    audience: group
+                        .audience
+                        .and_then(|value| serde_json::from_value(value.0).ok()),
                 })
                 .collect(),
             segments: self.segments,
@@ -328,11 +335,20 @@ impl CompanyRsyaDraft {
                 TextError::TooLong(rsya_build::TEXT_MAX),
             ));
         }
+        if let Some(audience) = &self.audience {
+            audience
+                .validate()
+                .map_err(|_| text_error("audience", TextError::TooLong(rsya_build::TEXT_MAX)))?;
+        }
         Ok(Draft {
             name: self.name.trim(),
             segment_id: self.segment_id,
             page_key: self.page_key.as_deref(),
             interests: &self.interests,
+            audience: self
+                .audience
+                .as_ref()
+                .map(|value| sqlx::types::Json(serde_json::json!(value))),
         })
     }
 }

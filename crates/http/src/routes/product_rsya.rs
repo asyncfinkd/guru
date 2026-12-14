@@ -17,6 +17,7 @@ use guru_domain::rsya_build::{
     PlacementDuplicate, Volume, VolumeCheck,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::types::Json as DbJson;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -190,10 +191,11 @@ pub struct RsyaGroupView {
     pub issues: Vec<GroupIssue>,
     /// The manual name; empty = the JTBD («← равно JTBD»).
     pub name: String,
-    /// The manual keywords; empty = `default_keywords`.
+    /// The prepared keywords.
     pub keywords: String,
     /// «← Gate 1 · N · Норма»: the JTBD's Search phrases with the status «Норма».
     pub default_keywords: Vec<String>,
+    pub audience: domain::Audience,
     pub interests: String,
     /// «N фраз».
     pub phrase_count: u32,
@@ -239,6 +241,8 @@ pub struct RsyaLaunchGroup {
     pub status: BlockStatus,
     /// «4. Ключевые фразы».
     pub keywords: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<domain::Audience>,
     pub sitelinks: Vec<String>,
     pub callouts: Vec<String>,
     pub ads: Vec<RsyaLaunchAd>,
@@ -364,7 +368,14 @@ fn content_of(g: &RsyaGroupRow) -> Content {
         keywords: g.keywords.clone(),
         interests: g.interests.clone(),
         ads: ads_of(g),
+        audience: stored_audience(g),
     }
+}
+
+fn stored_audience(g: &RsyaGroupRow) -> Option<domain::Audience> {
+    g.audience
+        .as_ref()
+        .and_then(|value| serde_json::from_value(value.0.clone()).ok())
 }
 
 fn store(g: &mut RsyaGroupRow, c: &Content) {
@@ -372,6 +383,7 @@ fn store(g: &mut RsyaGroupRow, c: &Content) {
     g.keywords.clone_from(&c.keywords);
     g.interests.clone_from(&c.interests);
     g.ads = DbJson(serde_json::to_value(&c.ads).unwrap_or_default());
+    g.audience = c.audience.as_ref().map(|value| DbJson(json!(value)));
 }
 
 fn placements_of(b: &RsyaBuildRow) -> Vec<Placement> {
@@ -424,16 +436,22 @@ fn rule_group(l: &Loaded, g: &RsyaGroupRow) -> (domain::Group, Vec<String>, Stri
     } else {
         g.name.clone()
     };
-    let keywords = if g.keywords.trim().is_empty() {
-        defaults.join("\n")
-    } else {
-        g.keywords.clone()
+    let stored = stored_audience(g);
+    let keywords = match &stored {
+        Some(audience) => audience.keywords.clone().unwrap_or_default(),
+        None if g.keywords.trim().is_empty() => defaults.join("\n"),
+        None => g.keywords.clone(),
     };
+    let audience = stored.unwrap_or_else(|| domain::Audience {
+        keywords: (!g.keywords.trim().is_empty()).then(|| g.keywords.clone()),
+        ..domain::Audience::default()
+    });
     (
         domain::Group {
             name,
             keywords,
             interests: g.interests.clone(),
+            audience,
             ads: ads_of(g),
         },
         defaults,
@@ -458,13 +476,15 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
     let b = &e.rsya;
     let now = Utc::now();
     let landing = l.landing.as_str();
-    let occupied: Vec<&str> = e.groups.iter().map(|g| g.jtbd_key.as_str()).collect();
     let mut groups = Vec::new();
     let mut launch_groups = Vec::new();
     let mut statuses = Vec::new();
     for (i, g) in e.groups.iter().enumerate() {
         let (rule, defaults, jtbd) = rule_group(l, g);
-        let f = foundation(l, &jtbd);
+        let mut f = foundation(l, &jtbd);
+        if !rule.audience.segment.trim().is_empty() {
+            f.segment.clone_from(&rule.audience.segment);
+        }
         let readiness = domain::card_readiness(&rule);
         let launch_status = domain::group_status(&rule, &f, landing);
         statuses.push((g.fixed, launch_status));
@@ -493,6 +513,7 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
             fixed: g.fixed,
             status: launch_status.into(),
             keywords: rule.keywords.clone(),
+            audience: Some(rule.audience.clone()),
             sitelinks: domain::launch_extras(&rule.ads, true),
             callouts: domain::launch_extras(&rule.ads, false),
             ads: rule
@@ -547,6 +568,7 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
             keywords: g.keywords.clone(),
             phrase_count: line_count(&rule.keywords),
             default_keywords: defaults,
+            audience: rule.audience,
             interests: g.interests.clone(),
             can_delete: !g.fixed && e.groups.len() > 1,
             ads,
@@ -633,7 +655,6 @@ pub(crate) fn rsya_view(l: &Loaded) -> RsyaBuild {
         available_jtbd: l
             .jtbd
             .iter()
-            .filter(|(k, ..)| !occupied.contains(&k.as_str()))
             .map(|(k, t, ..)| RsyaJtbdOption {
                 key: k.clone(),
                 text: t.clone(),
@@ -824,7 +845,7 @@ pub struct RsyaPlacementInput {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct RsyaGroupAddInput {
-    /// `primary` or an additional JTBD id without a group; empty for the first group of a product (no JTBD).
+    /// `primary` or an additional JTBD id. Empty is allowed for the first group without a JTBD.
     pub jtbd: String,
 }
 
@@ -1025,18 +1046,20 @@ fn new_group(jtbd_key: &str) -> RsyaGroupRow {
         keywords: String::new(),
         interests: String::new(),
         ads: DbJson(serde_json::Value::Null),
+        audience: None,
     };
     store(
         &mut g,
         &Content {
             ads: vec![Ad::blank(guru_db::new_id().to_string())],
+            audience: Some(domain::Audience::default()),
             ..Content::default()
         },
     );
     g
 }
 
-/// «+ Добавить группу»: an editing group for a JTBD without one, with one empty ad.
+/// «+ Добавить группу»: a new group with one empty ad.
 #[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/groups", tag = "implementation",
     request_body = RsyaGroupAddInput,
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
@@ -1057,7 +1080,7 @@ pub async fn add_rsya_group(
     if !guru_db::product_rsya::insert_rsya_group(&state.pool, id, product_id, &g).await? {
         return Err(ApiError::validation(
             "jtbd",
-            "У этого JTBD уже есть группа.",
+            "Выберите JTBD для новой группы.",
         ));
     }
     respond(&state, &user, id, product_id).await
@@ -1145,7 +1168,7 @@ pub async fn set_rsya_group_fixed(
     respond(&state, &user, id, product_id).await
 }
 
-/// «Дублировать»: an editing copy for the first JTBD without a group (name and keywords start empty).
+/// «Дублировать»: copy the ads into an independent draft.
 #[utoipa::path(post, path = "/api/projects/{id}/products/{product_id}/implementation/rsya/groups/{group}/duplicate", tag = "implementation",
     params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("group" = Uuid, Path)),
     responses((status = 200, body = ProductPaidTools), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
@@ -1161,15 +1184,18 @@ pub async fn duplicate_rsya_group(
         .iter()
         .map(|(k, ..)| k)
         .find(|k| !l.paid.groups.iter().any(|g| &g.jtbd_key == *k))
-        .ok_or_else(|| ApiError::validation("group", "Все JTBD товара уже имеют группу"))?;
+        .or_else(|| (!source.jtbd_key.is_empty()).then_some(&source.jtbd_key))
+        .ok_or_else(|| ApiError::validation("group", "Выберите JTBD для новой группы."))?;
     let mut copy = source.clone();
     copy.id = guru_db::new_id();
     copy.jtbd_key = free.clone();
     copy.fixed = false;
     copy.fixed_at = None;
     copy.name = String::new();
-    copy.keywords = String::new();
+    copy.keywords.clear();
+    copy.interests.clear();
     let mut c = content_of(&copy);
+    c.audience = Some(domain::Audience::default());
     for a in &mut c.ads {
         let preview = a.images.iter().position(|im| im.id == a.preview_image);
         a.id = guru_db::new_id().to_string();

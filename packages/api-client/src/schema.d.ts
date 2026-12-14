@@ -2821,7 +2821,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** «+ Добавить группу»: an editing group for a JTBD without one, with one empty ad. */
+        /** «+ Добавить группу»: a new group with one empty ad. */
         post: operations["add_rsya_group"];
         delete?: never;
         options?: never;
@@ -2859,7 +2859,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** «Дублировать»: an editing copy for the first JTBD without a group (name and keywords start empty). */
+        /** «Дублировать»: copy the ads into an independent draft. */
         post: operations["duplicate_rsya_group"];
         delete?: never;
         options?: never;
@@ -6578,6 +6578,8 @@ export interface components {
             /** @description Available for Search. РСЯ uses the source page on the group. */
             pages: components["schemas"]["CompanyRsyaPage"][];
             recommended_utm: string;
+            rsya_audience?: components["schemas"]["RsyaAudience"] | null;
+            rsya_segment?: string | null;
             settings: components["schemas"]["CompanyLaunchSettings"];
             /** Format: int64 */
             version: number;
@@ -6787,6 +6789,7 @@ export interface components {
             segments: components["schemas"]["CompanyRsyaSegment"][];
         };
         CompanyRsyaDraft: {
+            audience?: components["schemas"]["RsyaAudience"] | null;
             interests: string;
             name: string;
             page_key?: string | null;
@@ -6794,6 +6797,7 @@ export interface components {
             segment_id?: string | null;
         };
         CompanyRsyaGroup: {
+            audience?: components["schemas"]["RsyaAudience"] | null;
             /** Format: uuid */
             id: string;
             interests: string;
@@ -13089,6 +13093,24 @@ export interface components {
             /** @description «Совпадает со ссылкой N…» per sitelink. */
             sitelink_duplicates: (number | null)[];
         };
+        /** @description Conditions explicitly prepared for this group. Missing values are unknown. */
+        RsyaAudience: {
+            /** @default null */
+            autotargeting: boolean | null;
+            /** @default  */
+            domains: string;
+            /** @default  */
+            exclude: string;
+            /** @default  */
+            include: string;
+            /**
+             * @description An empty value explicitly disables thematic phrases.
+             * @default null
+             */
+            keywords: string | null;
+            /** @default  */
+            segment: string;
+        };
         /**
          * @description The budget pill of the strategy panel.
          * @enum {string}
@@ -13218,7 +13240,7 @@ export interface components {
             value: string;
         };
         RsyaGroupAddInput: {
-            /** @description `primary` or an additional JTBD id without a group; empty for the first group of a product (no JTBD). */
+            /** @description `primary` or an additional JTBD id. Empty is allowed for the first group without a JTBD. */
             jtbd: string;
         };
         /** @description One edit of a group. */
@@ -13230,6 +13252,10 @@ export interface components {
             /** @enum {string} */
             op: "keywords";
             value: string;
+        } | {
+            /** @enum {string} */
+            op: "audience";
+            value: components["schemas"]["RsyaAudience"];
         } | {
             /** @enum {string} */
             op: "interests";
@@ -13306,7 +13332,7 @@ export interface components {
         RsyaGroupIssue: "name" | "segment" | "jtbd" | "offer" | "audience" | "no_ad" | "too_many_ads";
         /** @description «Для фиксации: …» (`g4RsyaGroupCardReadinessV458`). */
         RsyaGroupReadiness: {
-            /** @description Keywords or interests are filled. */
+            /** @description A positive audience condition is configured. */
             audience_ready: boolean;
             /**
              * Format: int32
@@ -13317,6 +13343,7 @@ export interface components {
         };
         RsyaGroupView: {
             ads: components["schemas"]["RsyaAdView"][];
+            audience: components["schemas"]["RsyaAudience"];
             /** @description «×» is enabled: an editing group and not the only one. */
             can_delete: boolean;
             /** @description «← Gate 1 · N · Норма»: the JTBD's Search phrases with the status «Норма». */
@@ -13329,7 +13356,7 @@ export interface components {
             /** @description «JTBD … зафиксирован». */
             jtbd: string;
             jtbd_key: string;
-            /** @description The manual keywords; empty = `default_keywords`. */
+            /** @description The prepared keywords. */
             keywords: string;
             /** @description The launch status (`g4RsyaGroupStatusV289`). */
             launch_status: components["schemas"]["BlockStatus"];
@@ -13459,6 +13486,7 @@ export interface components {
         };
         RsyaLaunchGroup: {
             ads: components["schemas"]["RsyaLaunchAd"][];
+            audience?: components["schemas"]["RsyaAudience"] | null;
             callouts: string[];
             fixed: boolean;
             /** Format: uuid */

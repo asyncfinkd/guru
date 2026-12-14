@@ -932,41 +932,38 @@ per JTBD); API
   domains as the launch step, from the selected product’s comparison. With no
   sites it links to that product’s comparison in Gate 1. This recommendation
   leaves manual interests and group readiness unchanged.
-- **Группы РСЯ (`group_fixation_needs_audience_and_complete_ad`):** one group
-  per Gate 1 JTBD of the product (main, then additional). Under the heading
-  «Редактирование групп объявлений» the groups come first, then «— выберите JTBD
-  для новой группы —» (disabled when every JTBD has a group) and «+ Добавить
-  группу», which makes an editing group with one empty ad (hint «Выберите один
-  из ещё не занятых JTBD товара.» / «все JTBD этого товара уже имеют группу»). A
-  group row: «ГРУППА N», «N фраз · M объявлений · развернуть ↓» (plural forms;
-  the editor is collapsed until toggled), «Зафиксирована» / «Редактируется», the
-  readiness pill, the switch «Зафиксировать группу» / «Вернуть в редактирование»
-  (the current state disabled), «Дублировать» and «×» (both always shown,
-  disabled when not allowed). «Дублировать» copies the group for the first JTBD
-  without one (unfixed, name and keywords cleared, ads copied with new ids;
-  appended at the end); «×» only for an editing group that is not the only one.
-  A fixed group refuses edits until «Вернуть в редактирование».
+- **Группы РСЯ (`group_fixation_needs_audience_and_complete_ad`):** one Gate 1
+  JTBD can serve several groups with independent IDs, audiences and ads. «+
+  Добавить группу» creates a draft with an empty ad for the selected JTBD.
+  «Дублировать» copies ads with fresh IDs into a new draft and leaves the new
+  group's audience open for preparation. One Direct group can be linked to one
+  local РСЯ group through the existing verified ad association. The shared
+  campaign budget stays at campaign level. A fixed group refuses edits until
+  «Вернуть в редактирование». Only an unfixed group with another group remaining
+  can be removed.
 - **Фиксация группы РСЯ (`card_readiness`):** «Зафиксировать группу» needs a
-  condition of the audience (keywords or interests) and one complete ad (a
-  heading, a text and an image with a file); «Для фиксации: условия аудитории,
-  объявление с заголовком, текстом и изображением». Group pill «Готово» / «В
-  работе». The launch status of a group (`group_status`): not started until
-  anything is filled (the JTBD name counts), ready without group issues
-  («Добавьте название группы», «Сегмент аудитории / Задача клиента / Оффер:
-  заполните источник Gate 0/1», «Добавьте хотя бы одно условие подбора
-  аудитории», «Добавьте объявление», «… до 3 неархивных комбинаторных
-  объявлений») and ad issues, else in progress.
+  positive audience condition and one complete ad (a heading, a text and an
+  image with a file); «Для фиксации: условия аудитории, объявление с заголовком,
+  текстом и изображением». Group pill «Готово» / «В работе». The launch status
+  of a group (`group_status`): not started until anything is filled (the JTBD
+  name counts), ready without group issues («Добавьте название группы», «Сегмент
+  аудитории / Задача клиента / Оффер: заполните источник Gate 0/1», «Добавьте
+  хотя бы одно условие подбора аудитории», «Добавьте объявление», «… до 3
+  неархивных комбинаторных объявлений») and ad issues, else in progress.
 - **Фундамент группы:** JTBD «зафиксирован» (the JTBD text), «Продукт /
   категория» (the product), the product's first Gate 1 segment portrait and its
   offer (Gate 1 product foundation).
-- **Условия аудитории:** «Название группы» (empty = the JTBD, badge «← равно
-  JTBD»); «Ключевые фразы / тематические сигналы» (empty = the defaults, badge
-  «← Gate 1 · N · Норма»); «Интересы и привычки». Defaults
-  (`default_keywords_take_normal_phrases`): the phrases of the product's first
-  Search group of the same JTBD, else all Gate 1 phrases of the JTBD, with the
-  Search cost status «Норма» against their group CPC, unique, at most 8. Skip
-  «Не релевантна» from either source without changing the CPC calculation, saved
-  groups or manual input.
+- **Условия аудитории:** a group can record a segment, inclusion and exclusion
+  rules, competitor domains and a confirmed on/off autotargeting state. Missing
+  conditions stay unknown. Gate 1 keyword suggestions
+  (`default_keywords_take_normal_phrases`) remain available to select
+  explicitly. A new draft starts without selected phrases. Explicitly disabled
+  phrases stay disabled. Existing inferred phrases are preserved for old groups
+  until their targeting is edited. Competitor suggestions and unrelated audience
+  settings are never applied automatically. Product and company launch read the
+  conditions from the selected group. Company groups use their company segment
+  and page and do not require a product JTBD.
+
 - **Ограничения Директа (`limits_heading_text_and_words`):** heading ≤ 56
   characters, a word ≤ 22; text ≤ 81 regular characters plus ≤ 15 narrow
   punctuation marks `! , . ; : "`, a word ≤ 23; link ≤ 1024 and http(s) with a
@@ -1036,12 +1033,12 @@ per JTBD); API
   code, dates, page), 11 ПРОПУСТИТЬ, 12 Расширенные (Корректировки, Минус-фразы
   — не заполнять; Мониторинг — включить; Запрет показов). «Шаг 2 · Группа»:
   «Групп всего: N · Зафиксировано: M», «География для всех групп», per group
-  rows 1–11 (География, «Вся заинтересованная аудитория», Автотаргетинг
-  «Включён», Ключевые фразы, Минус-фразы / Сегменты — не заполнять, «Интересы и
-  привычки» = the interests saved in that group, with «N из 30» or «Не
-  заполнять» for an empty field, Быстрые ссылки and Уточнения = unique values
-  over the group's ads, Параметры URL, Корректировки) and «Шаг 3 · Объявление N»
-  (Ссылка, Заголовки, Тексты, Изображения, Кнопка).
+  rows 1–11 (География, prepared audience, Автотаргетинг, Ключевые фразы,
+  Минус-фразы, Сегменты and their conditions, «Интересы и привычки» = the
+  interests saved in that group, with «N из 30» or «Не заполнять» for an empty
+  field, Быстрые ссылки and Уточнения = unique values over the group's ads,
+  Параметры URL, Корректировки) and «Шаг 3 · Объявление N» (Ссылка, Заголовки,
+  Тексты, Изображения, Кнопка).
 - **Стратегия · Директ:** the launch shows the preparation recommendation,
   approved version, and Direct settings as separate values. Only a confirmed
   placement with one campaign and the same dated period, currency, and VAT basis

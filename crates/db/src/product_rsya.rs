@@ -184,6 +184,7 @@ pub struct RsyaGroupRow {
     pub keywords: String,
     pub interests: String,
     pub ads: Json<serde_json::Value>,
+    pub audience: Option<Json<serde_json::Value>>,
 }
 
 /// The product's РСЯ groups in creation order.
@@ -194,7 +195,7 @@ pub async fn rsya_groups(
     product_id: Uuid,
 ) -> Result<Vec<RsyaGroupRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select g.id, g.jtbd_key, g.fixed, g.fixed_at, g.name, g.keywords, g.interests, g.ads
+        "select g.id, g.jtbd_key, g.fixed, g.fixed_at, g.name, g.keywords, g.interests, g.ads, g.audience
            from product_rsya_groups g
           where g.project_id = $1 and g.product_id = $2 and {}
           order by g.created_at, g.id",
@@ -207,18 +208,23 @@ pub async fn rsya_groups(
     .await
 }
 
-/// Inserts a group; false when the JTBD already has one.
+/// Inserts a group; a group without a JTBD is allowed only as the first group.
 pub async fn insert_rsya_group(
     pool: &PgPool,
     project_id: Uuid,
     product_id: Uuid,
     g: &RsyaGroupRow,
 ) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended('rsya-product:' || $1::uuid, 0))")
+        .bind(product_id)
+        .execute(&mut *tx)
+        .await?;
     let done = sqlx::query(
         "insert into product_rsya_groups (id, project_id, product_id, jtbd_key, fixed, fixed_at, name, keywords,
-                interests, ads)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         on conflict (product_id, jtbd_key) do nothing",
+                interests, ads, audience)
+         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+         where $4 <> '' or not exists (select from product_rsya_groups where product_id = $3)",
     )
     .bind(g.id)
     .bind(project_id)
@@ -230,8 +236,10 @@ pub async fn insert_rsya_group(
     .bind(&g.keywords)
     .bind(&g.interests)
     .bind(&g.ads)
-    .execute(pool)
+    .bind(&g.audience)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(done.rows_affected() > 0)
 }
 
@@ -243,7 +251,7 @@ pub async fn save_rsya_group(
     g: &RsyaGroupRow,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "update product_rsya_groups set fixed = $4, fixed_at = $5, name = $6, keywords = $7, interests = $8, ads = $9
+        "update product_rsya_groups set fixed = $4, fixed_at = $5, name = $6, keywords = $7, interests = $8, ads = $9, audience = $10
           where id = $1 and project_id = $2 and product_id = $3",
     )
     .bind(g.id)
@@ -255,6 +263,7 @@ pub async fn save_rsya_group(
     .bind(&g.keywords)
     .bind(&g.interests)
     .bind(&g.ads)
+    .bind(&g.audience)
     .execute(pool)
     .await?;
     Ok(())
