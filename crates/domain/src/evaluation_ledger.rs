@@ -361,6 +361,25 @@ pub fn axis(report: &Report, search: bool) -> String {
         ])
         .to_string();
     }
+    if !report.evidence.webmaster_query_file.is_empty() {
+        let meta = &report.meta;
+        let regions: BTreeSet<_> = report
+            .evidence
+            .webmaster_query_file
+            .iter()
+            .map(|row| (&row.host, &row.region))
+            .collect();
+        return json!([
+            "webmaster-query-export",
+            meta.account_id,
+            meta.product_id,
+            meta.time_zone,
+            meta.period_start,
+            meta.period_end,
+            regions,
+        ])
+        .to_string();
+    }
     let m = &report.meta;
     let date = |d: Option<NaiveDate>| d.map(|d| d.to_string()).unwrap_or_default();
     let mut axis = vec![
@@ -626,7 +645,14 @@ pub fn commit(
     } else {
         rows.sort_by_cached_key(|r| serde_json::to_string(r).unwrap_or_default());
     }
-    let row_digest = if report.evidence.direct_goals.is_empty() {
+    let queries = report
+        .evidence
+        .webmaster_landing
+        .as_ref()
+        .map(|page| &page.queries);
+    let row_digest = if let Some(queries) = queries.filter(|queries| !queries.is_empty()) {
+        digest(&(&rows, queries))
+    } else if report.evidence.direct_goals.is_empty() {
         digest(&rows)
     } else {
         digest(&(&rows, &report.evidence.direct_goals))
@@ -661,6 +687,16 @@ pub fn commit(
         && !(revision && duplicates.iter().all(|d| d.search))
     {
         return Err(CommitError::CoverageRequired);
+    }
+
+    if !report.evidence.webmaster_query_file.is_empty() {
+        return Ok(done(if duplicates.is_empty() {
+            Outcome::Imported
+        } else {
+            Outcome::Updated {
+                superseded: duplicates.iter().map(|row| row.id.clone()).collect(),
+            }
+        }));
     }
 
     let company_analysis = report.evidence.company_analysis;

@@ -320,6 +320,22 @@ fn prepare(input: &EvalImportInput, entry: Option<&Entry>, ledger: &Ledger) -> P
                 Some(e) => ledger::apply_entry(&mut report, e, ledger),
                 None => EntryNotes::default(),
             };
+            if report.meta.tool == Some(Tool::YandexOrganic)
+                && report.direct.is_none()
+                && guru_domain::webmaster_queries::file_columns(&report.source_columns)
+            {
+                let pairs = guru_domain::webmaster_queries::file_pairs(&report.records);
+                if pairs.len() != report.records.len() || pairs.is_empty() {
+                    return failed(EvalImportFailure {
+                        parse: Some(import::ParseError::WebmasterQueryFileIncomplete),
+                        ..Default::default()
+                    });
+                }
+                if report.meta.time_zone.is_empty() {
+                    report.meta.time_zone = "Europe/Moscow".into();
+                }
+                report.evidence.webmaster_query_file = pairs;
+            }
             Prepared::Report {
                 report,
                 notes,
@@ -713,6 +729,8 @@ pub(crate) async fn commit_report(
         });
     }
     let m = &report.meta;
+    let query_file = &report.evidence.webmaster_query_file;
+    let evidence_only = landing.is_some() || !query_file.is_empty();
     let tool = m.tool.unwrap_or(Tool::YandexSearch);
     let (status, superseded) = match &plan.outcome {
         Outcome::Updated { superseded } => (
@@ -731,8 +749,8 @@ pub(crate) async fn commit_report(
             .len()
     };
     let counts = json!({
-        "rows": plan.rows.len(),
-        "campaigns": if landing.is_some() { 0 } else { plan.campaigns.len() },
+        "rows": plan.rows.len() + query_file.len(),
+        "campaigns": if evidence_only { 0 } else { plan.campaigns.len() },
         "groups": distinct(|r| r.group_id.as_str()),
         "ads": distinct(|r| r.ad_id.as_str()),
         "phrases": distinct(|r| if r.query.is_empty() { r.condition_name.as_str() } else { r.query.as_str() }),
@@ -761,7 +779,7 @@ pub(crate) async fn commit_report(
         counts,
         superseded,
         planned_from,
-        campaigns: if landing.is_some() {
+        campaigns: if evidence_only {
             Vec::new()
         } else {
             plan.campaigns
@@ -778,7 +796,7 @@ pub(crate) async fn commit_report(
                 })
                 .collect()
         },
-        records: if landing.is_some() {
+        records: if evidence_only {
             Vec::new()
         } else {
             plan.rows
@@ -791,7 +809,7 @@ pub(crate) async fn commit_report(
                 })
                 .collect()
         },
-        snapshots: if landing.is_some() {
+        snapshots: if evidence_only {
             Vec::new()
         } else {
             plan.snapshots
@@ -805,7 +823,7 @@ pub(crate) async fn commit_report(
                 })
                 .collect()
         },
-        links: if landing.is_some() {
+        links: if evidence_only {
             Vec::new()
         } else {
             plan.links

@@ -11,8 +11,16 @@ use guru_domain::product_yandex::{RecrawlStatus, normalized_webmaster_url};
 use guru_domain::webmaster_audit::{self as audit, Reports};
 use guru_domain::webmaster_landing::{DEVICE, LOCATION, WebmasterLandingDay};
 use guru_domain::webmaster_product_index::{MonitoredStatus, exact_url};
+use guru_domain::webmaster_queries::{QueryCoverage, WebmasterQueryPair, query_key};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult};
+
+/// Request one side of the query/URL pair and group statistics by the other.
+#[derive(Debug, Clone, Copy)]
+pub enum WebmasterQueryFilter<'a> {
+    Page(&'a str),
+    Query(&'a str),
+}
 
 /// A Webmaster host confirmed for the project target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -518,6 +526,83 @@ impl Yandex {
         page_days(raw.json()?, site, page_url, today)
     }
 
+    pub async fn webmaster_query_pairs(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        site: &str,
+        filter: WebmasterQueryFilter<'_>,
+        today: NaiveDate,
+    ) -> YandexResult<(Vec<WebmasterQueryPair>, QueryCoverage)> {
+        // Each pair includes daily values for every statistic and must fit the response cap.
+        const LIMIT: usize = 100;
+        const MAX_PAGES: usize = 4;
+        let path = format!(
+            "/v4/user/{}/hosts/{}/query-analytics/list",
+            encode(user_id),
+            encode(host_id)
+        );
+        let (group, filtered, value) = match filter {
+            WebmasterQueryFilter::Page(url) => ("QUERY", "URL", url),
+            WebmasterQueryFilter::Query(phrase) => ("URL", "QUERY", phrase),
+        };
+        let mut pairs = BTreeMap::<(String, String), WebmasterQueryPair>::new();
+        let mut seen = 0;
+        let mut expected = None;
+        let mut plausible = true;
+        for offset in (0..MAX_PAGES).map(|page| page * LIMIT) {
+            let raw = self.send(
+                Provider::Webmaster,
+                self.http().post(self.url(Provider::Webmaster, &path))
+                    .header("Authorization", format!("OAuth {token}"))
+                    .header("Accept", "application/json")
+                    .json(&serde_json::json!({
+                        "offset": offset,
+                        "limit": LIMIT,
+                        "device_type_indicator": DEVICE,
+                        "search_location": LOCATION,
+                        "text_indicator": group,
+                        "filters": {"text_filters": [{
+                            "text_indicator": filtered, "operation": "TEXT_MATCH", "value": value,
+                        }]},
+                    })),
+            ).await?;
+            if raw.status != 200 {
+                return Err(map_error(&raw));
+            }
+            let response: PageAnalytics = raw.json()?;
+            plausible &= expected.is_none_or(|count| count == response.count);
+            expected = Some(response.count);
+            let received = response.text_indicator_to_statistics.len();
+            for row in response.text_indicator_to_statistics {
+                let Some(pair) = query_pair(row, group, filter, site, today)? else {
+                    plausible = false;
+                    continue;
+                };
+                let key = (pair.key.clone(), pair.url.clone());
+                if let Some(old) = pairs.get(&key) {
+                    if old.days != pair.days {
+                        return Err(YandexError::ApiSchema);
+                    }
+                    plausible = false;
+                } else {
+                    pairs.insert(key, pair);
+                }
+            }
+            seen += received;
+            if seen >= response.count || received < LIMIT {
+                break;
+            }
+        }
+        let coverage = if plausible && expected == Some(seen) {
+            QueryCoverage::Complete
+        } else {
+            QueryCoverage::Partial
+        };
+        Ok((pairs.into_values().collect(), coverage))
+    }
+
     /// `GET …/hosts/{host}/search-queries/all/history` (legacy passport `webmasterRead`): the daily `TOTAL_SHOWS`,
     /// `TOTAL_CLICKS` and `AVG_SHOW_POSITION` of all queries, all devices, for `date_from … date_to` (Moscow days).
     /// The answer is parsed by `passport_assessment::webmaster_days`; a host without statistics is `NoStatistics`.
@@ -596,8 +681,48 @@ fn page_days(
     if matched.next().is_some() {
         return Err(YandexError::ApiSchema);
     }
+    statistic_days(row.statistics, today)
+}
+
+fn query_pair(
+    row: PageAnalyticsRow,
+    group: &str,
+    filter: WebmasterQueryFilter<'_>,
+    site: &str,
+    today: NaiveDate,
+) -> YandexResult<Option<WebmasterQueryPair>> {
+    if row.text_indicator.kind != group {
+        return Ok(None);
+    }
+    let (phrase, url) = match filter {
+        WebmasterQueryFilter::Page(url) => (row.text_indicator.value, url.to_owned()),
+        WebmasterQueryFilter::Query(phrase) => (phrase.to_owned(), row.text_indicator.value),
+    };
+    let Some(url) = exact_url(site, &url) else {
+        return Ok(None);
+    };
+    let key = query_key(&phrase);
+    if key.is_empty() {
+        return Ok(None);
+    }
+    let days = statistic_days(row.statistics, today)?
+        .into_iter()
+        .map(|day| (day.date, day))
+        .collect();
+    Ok(Some(WebmasterQueryPair {
+        key,
+        phrase,
+        url,
+        days,
+    }))
+}
+
+fn statistic_days(
+    statistics: Vec<PageStatistic>,
+    today: NaiveDate,
+) -> YandexResult<Vec<WebmasterLandingDay>> {
     let mut days = BTreeMap::<_, BTreeMap<_, _>>::new();
-    for statistic in row.statistics {
+    for statistic in statistics {
         if statistic.date >= today {
             continue;
         }

@@ -102,6 +102,7 @@ pub mod webmaster_audit;
 pub mod webmaster_company;
 pub mod webmaster_landing;
 pub mod webmaster_product_index;
+pub mod webmaster_queries;
 pub mod yandex;
 
 pub use gate::{GateDefinition, GateSlug, LegacyGateId};

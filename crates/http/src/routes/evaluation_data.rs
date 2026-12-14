@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -513,8 +514,17 @@ pub struct EvalWebmasterLanding {
     pub checked_at: Option<chrono::DateTime<chrono::Utc>>,
     pub days: Vec<guru_domain::webmaster_landing::WebmasterLandingDay>,
     pub totals: Option<guru_domain::webmaster_landing::WebmasterLandingTotals>,
+    pub query_period: Option<guru_domain::report_page_facts::ReportFactPeriod>,
+    pub query_exports: Vec<EvalWebmasterQueryExport>,
+    pub queries: Vec<guru_domain::webmaster_queries::WebmasterQueryResult>,
     #[serde(skip)]
     pub(super) history: Vec<WebmasterPrevious>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalWebmasterQueryExport {
+    pub region: String,
+    pub queries: Vec<guru_domain::webmaster_queries::WebmasterQueryResult>,
 }
 
 #[derive(Debug)]
@@ -2063,6 +2073,90 @@ pub(super) async fn metrika_landings(
         .collect())
 }
 
+fn webmaster_query_exports(
+    data: &EvaluationData,
+    product: Option<Uuid>,
+    host: &str,
+    site: &str,
+) -> BTreeMap<String, guru_domain::webmaster_queries::WebmasterQueryEvidence> {
+    use guru_domain::webmaster_product_index::exact_url;
+    use guru_domain::webmaster_queries::{
+        WebmasterQueryEvidence, WebmasterQueryFileRow, WebmasterQueryPair, query_key,
+    };
+
+    let mut imports: Vec<_> = data
+        .imports
+        .iter()
+        .filter(|row| {
+            row.source == "file"
+                && row.tool.as_deref() == Some("yandex_organic")
+                && row.product_id == product
+                && matches!(row.status.as_str(), "imported" | "updated")
+                && row.superseded_by.is_none()
+                && row
+                    .meta
+                    .0
+                    .pointer("/meta/account_id")
+                    .and_then(Value::as_str)
+                    == Some(host)
+                && row
+                    .meta
+                    .0
+                    .pointer("/meta/time_zone")
+                    .and_then(Value::as_str)
+                    == Some("Europe/Moscow")
+        })
+        .collect();
+    imports.sort_by_key(|row| (row.created_at, row.id));
+    let mut regions = BTreeMap::<String, BTreeMap<(String, String), WebmasterQueryPair>>::new();
+    for row in imports {
+        let Some(file) = row.meta.0.pointer("/evidence/webmaster_query_file") else {
+            continue;
+        };
+        let Ok(rows) = serde_json::from_value::<Vec<WebmasterQueryFileRow>>(file.clone()) else {
+            continue;
+        };
+        for row in rows {
+            let origin = if row.host.contains("://") {
+                row.host.clone()
+            } else {
+                let scheme = site.split_once("://").map_or("https", |(scheme, _)| scheme);
+                format!("{scheme}://{}", row.host)
+            };
+            if row.host != host && exact_url(site, &origin).is_none() {
+                continue;
+            }
+            let Some(url) = exact_url(site, &row.url) else {
+                continue;
+            };
+            let key = query_key(&row.phrase);
+            let pair = regions
+                .entry(row.region)
+                .or_default()
+                .entry((key.clone(), url.clone()))
+                .or_insert(WebmasterQueryPair {
+                    key,
+                    phrase: row.phrase,
+                    url,
+                    days: BTreeMap::new(),
+                });
+            pair.days.insert(row.day.date, row.day);
+        }
+    }
+    regions
+        .into_iter()
+        .map(|(region, pairs)| {
+            (
+                region,
+                WebmasterQueryEvidence {
+                    pairs: pairs.into_values().collect(),
+                    ..Default::default()
+                },
+            )
+        })
+        .collect()
+}
+
 pub(super) async fn webmaster_landings(
     state: &AppState,
     user: &CurrentUser,
@@ -2075,8 +2169,10 @@ pub(super) async fn webmaster_landings(
     use crate::error::ApiError;
     use crate::jobs::webmaster_landing::{product_pages, saved_reports};
     use guru_domain::passport_metrics::{self as passport, control_day};
+    use guru_domain::report_page_facts::ReportFactPeriod;
     use guru_domain::webmaster_landing::{DEVICE, LOCATION, REGION, totals};
     use guru_domain::webmaster_product_index::exact_url;
+    use guru_domain::webmaster_queries::{WebmasterQueryEvidence, compare};
     use guru_domain::yandex::{Source, target};
 
     let (site, account, settings) = tokio::try_join!(
@@ -2122,11 +2218,30 @@ pub(super) async fn webmaster_landings(
         let after = timing.after.filter(|_| timing.planned)?;
         Some((passport::date(&after.start)?, passport::date(&after.end)?))
     };
+    let selected = scope
+        .as_deref()
+        .and_then(period)
+        .or_else(|| period("company"));
     let (start, end) = exact_period
         .map(|range| (range.start, range.end))
-        .or_else(|| scope.as_deref().and_then(period))
-        .or_else(|| period("company"))
+        .or(selected)
         .unwrap_or_else(|| (today - chrono::Days::new(14), today - chrono::Days::new(1)));
+    let yesterday = today - chrono::Days::new(1);
+    let query_period = (!include_history && exact_period.is_none())
+        .then(|| {
+            let (start, end) = selected.unwrap_or((today - chrono::Days::new(7), yesterday));
+            ReportFactPeriod {
+                start,
+                end: end.min(yesterday),
+            }
+        })
+        .filter(|range| range.start <= range.end);
+    let targets = if query_period.is_some() {
+        super::site_audit::semantics::webmaster_targets(state, user.id, project).await?
+    } else {
+        BTreeMap::new()
+    };
+    let exports = query_period.map(|_| webmaster_query_exports(data, product, &host, &site));
     let reports: Vec<_> = saved_reports(data, product)
         .filter(|report| {
             report.owner == account.account_id
@@ -2178,6 +2293,46 @@ pub(super) async fn webmaster_landings(
             {
                 history.push(previous);
             }
+            let queries = query_period.map_or_else(Vec::new, |range| {
+                let mut matching: Vec<_> = reports
+                    .iter()
+                    .filter(|report| report.page_key == page.key && report.url == url)
+                    .collect();
+                matching.sort_by_key(|report| report.checked_at);
+                let mut evidence = WebmasterQueryEvidence::default();
+                for report in matching {
+                    evidence.merge(report.queries.clone());
+                }
+                compare(
+                    &url,
+                    targets.get(&page.key).cloned().unwrap_or_default(),
+                    evidence,
+                    range,
+                )
+            });
+            let query_exports =
+                query_period
+                    .zip(exports.as_ref())
+                    .map_or_else(Vec::new, |(range, regions)| {
+                        let targets = targets.get(&page.key).map_or(&[][..], Vec::as_slice);
+                        regions
+                            .iter()
+                            .filter_map(|(region, evidence)| {
+                                let matched = targets
+                                    .iter()
+                                    .filter(|target| {
+                                        evidence.pairs.iter().any(|pair| pair.key == target.key)
+                                    })
+                                    .cloned()
+                                    .collect();
+                                let queries = compare(&url, matched, evidence.clone(), range);
+                                (!queries.is_empty()).then(|| EvalWebmasterQueryExport {
+                                    region: region.clone(),
+                                    queries,
+                                })
+                            })
+                            .collect()
+                    });
             Some(EvalWebmasterLanding {
                 key: page.key,
                 name: page.name,
@@ -2193,6 +2348,9 @@ pub(super) async fn webmaster_landings(
                 totals: totals(&days),
                 days,
                 history,
+                query_period,
+                queries,
+                query_exports,
             })
         })
         .collect())

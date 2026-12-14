@@ -1475,6 +1475,39 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
                     "statistics": stats
                 })
             };
+            const QUERY: &str = "Купить символ 2027 года";
+            let product_url = "https://pizza.ru/simvol-2027-koza";
+            let catalog_url = "https://pizza.ru/kollekcii";
+            let paired_rows = match (
+                body["text_indicator"].as_str(),
+                filter["text_indicator"].as_str(),
+            ) {
+                (Some("QUERY"), Some("URL")) => Some(if url == catalog_url {
+                    vec![json!({
+                        "text_indicator": {"type": "QUERY", "value": QUERY},
+                        "statistics": stats(&[(2, 50, 1)])
+                    })]
+                } else {
+                    Vec::new()
+                }),
+                (Some("URL"), Some("QUERY")) => {
+                    assert_eq!(url, QUERY);
+                    Some(vec![
+                        row(
+                            product_url,
+                            stats(&[(2, if phase == 1 { 120 } else { 100 }, 4)]),
+                        ),
+                        row(catalog_url, stats(&[(2, 50, 1)])),
+                    ])
+                }
+                (Some("URL"), Some("URL")) => None,
+                other => panic!("unexpected filter {other:?}"),
+            };
+            if let Some(rows) = paired_rows {
+                return ResponseTemplate::new(200).set_body_json(json!({
+                    "count": rows.len(), "text_indicator_to_statistics": rows
+                }));
+            }
             let complete_window = (2..=8)
                 .map(|ago| (ago, 100, if ago == 2 { 4 } else { 6 }))
                 .chain((10..=16).map(|ago| (ago, 100, if ago == 10 { 2 } else { 5 })))
@@ -1575,6 +1608,18 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{platform:?}");
+    let (status, semantics, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/site-audit/semantics"),
+        c,
+        Some(json!({
+            "page":format!("product:{product}"),
+            "keywords":["Купить символ 2027 года"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{semantics:?}");
     grant(
         &pool,
         project,
@@ -1662,6 +1707,75 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
             .unwrap(),
         3.0
     );
+    let query = &koza["queries"][0];
+    assert_eq!(query["phrase"], "Купить символ 2027 года");
+    assert_eq!(query["status"], "several_pages", "{query:?}");
+    assert_eq!(query["urls"][0]["current"]["totals"]["impressions"], 100);
+    assert_eq!(query["urls"][0]["current"]["totals"]["clicks"], 4);
+    assert_eq!(query["urls"][1]["current"]["totals"]["impressions"], 50);
+    assert_eq!(query["urls"][1]["current"]["totals"]["clicks"], 1);
+    assert!(query["urls"][0]["change"].is_null());
+    let company_query = &catalog["queries"][0];
+    assert_eq!(company_query["status"], "unassessed");
+    assert_eq!(company_query["urls"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        company_query["urls"][0]["url"],
+        "https://pizza.ru/kollekcii"
+    );
+
+    let table = json!([{"name":"webmaster", "rows":[
+        ["Дата", "Хост", "URL", "Запрос", "Регион", "Клики", "Показы", "Позиция"],
+        [(today() - Duration::days(2)).to_string(), "pizza.ru",
+          "/simvol-2027-koza", "Купить символ 2027 года", "Москва", "2", "25", "4"],
+        [(today() - Duration::days(2)).to_string(), "pizza.ru",
+          "/simvol-2027-koza", "Купить символ 2027 года", "Казань", "1", "20", "5"]
+    ]}]);
+    let upload = format!("{root}/evaluation/imports");
+    let file = json!({
+        "file_name":"webmaster.tsv","sheets":table,
+        "entry":{"tool":"yandex_organic","product_id":product}
+    });
+    let (status, preview, _) = call(
+        &app,
+        "POST",
+        &format!("{upload}/preview"),
+        c,
+        Some(file.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview:?}");
+    assert_eq!(
+        preview["report"]["evidence"]["webmaster_query_file"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let mut meta = preview["report"]["meta"].clone();
+    meta["account_id"] = json!("https:pizza.ru:443");
+    meta["scope"] = json!("product");
+    meta["product_id"] = json!(product);
+    meta["confirmed"] = json!(true);
+    let mut confirmed = file;
+    confirmed["meta"] = meta;
+    let (status, receipt, _) = call(&app, "POST", &upload, c, Some(confirmed)).await;
+    assert_eq!(status, StatusCode::OK, "{receipt:?}");
+    assert_eq!(receipt["outcome"]["kind"], "imported", "{receipt:?}");
+    assert_eq!(receipt["campaigns"], 0);
+    let (_, product_data, _) = call(&app, "GET", &product_uri, c, None).await;
+    let koza = get_page(&product_data, &format!("product:{product}"));
+    assert_eq!(koza["totals"]["impressions"], 100);
+    assert_eq!(
+        koza["queries"][0]["urls"][0]["current"]["totals"]["impressions"],
+        100
+    );
+    assert_eq!(koza["query_exports"].as_array().unwrap().len(), 2);
+    assert_eq!(koza["query_exports"][1]["region"], "Москва");
+    assert_eq!(
+        koza["query_exports"][1]["queries"][0]["urls"][0]["current"]["totals"]["impressions"],
+        25
+    );
+
     let before_repeat = active_count().await;
     assert!(before_repeat >= 2);
     repeat().await;
@@ -1673,6 +1787,13 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     let catalog = get_page(&company, "fixed:catalog");
     assert_eq!(catalog["totals"]["impressions"], 220, "{catalog:?}");
     assert_eq!(catalog["days"].as_array().unwrap().len(), 2);
+    let (_, product_data, _) = call(&app, "GET", &product_uri, c, None).await;
+    let koza = get_page(&product_data, &format!("product:{product}"));
+    assert_eq!(koza["totals"]["impressions"], 100);
+    assert_eq!(
+        koza["queries"][0]["urls"][0]["current"]["totals"]["impressions"],
+        120
+    );
     stage.store(2, Ordering::SeqCst);
     repeat().await;
     let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;

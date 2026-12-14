@@ -7969,6 +7969,7 @@ export interface components {
             direct_requested_end?: string | null;
             metrika_landing?: components["schemas"]["MetrikaLandingFact"] | null;
             webmaster_landing?: components["schemas"]["WebmasterLandingImport"] | null;
+            webmaster_query_file?: components["schemas"]["WebmasterQueryFileRow"][];
         };
         /** @description Why a file cannot be imported; one field is set. */
         EvalImportFailure: {
@@ -8134,6 +8135,9 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "no_metrics";
+        } | {
+            /** @enum {string} */
+            kind: "webmaster_query_file_incomplete";
         } | {
             /** @enum {string} */
             kind: "structure_no_header";
@@ -8859,11 +8863,18 @@ export interface components {
             key: string;
             location: string;
             name: string;
+            queries: components["schemas"]["WebmasterQueryResult"][];
+            query_exports: components["schemas"]["EvalWebmasterQueryExport"][];
+            query_period?: components["schemas"]["ReportFactPeriod"] | null;
             region: string;
             /** Format: date */
             start: string;
             totals?: components["schemas"]["WebmasterLandingTotals"] | null;
             url: string;
+        };
+        EvalWebmasterQueryExport: {
+            queries: components["schemas"]["WebmasterQueryResult"][];
+            region: string;
         };
         /**
          * @description One of the nine «Аналитические разделы» (legacy `data-gate5-open`), in display order (0 … 8).
@@ -13058,6 +13069,10 @@ export interface components {
         /** @enum {string} */
         Qualification: "unverified" | "qualified" | "duplicate" | "spam" | "test";
         /** @enum {string} */
+        QueryCoverage: "complete" | "partial" | "rate_limited" | "unavailable";
+        /** @enum {string} */
+        QueryLandingStatus: "expected_page" | "other_page" | "several_pages" | "unassessed" | "insufficient";
+        /** @enum {string} */
         Question: "processes_personal_data" | "data_basis" | "tracking_consent" | "audience" | "sale_type" | "distance_goods" | "contract" | "site_functions" | "site_rules_placement";
         RegisterRequest: {
             email: string;
@@ -16211,6 +16226,7 @@ export interface components {
             month: string;
             owner: string;
             page_key: string;
+            queries?: components["schemas"]["WebmasterQueryEvidence"];
             region: string;
             url: string;
         };
@@ -16298,6 +16314,72 @@ export interface components {
             /** @description True for a saved crawl queue; false for addresses recovered from older settings. */
             known_not_started: boolean;
             urls: string[];
+        };
+        WebmasterQueryChange: {
+            clicks: string;
+            ctr_points?: string | null;
+            impressions: string;
+            position?: string | null;
+        };
+        WebmasterQueryEvidence: {
+            discovery?: components["schemas"]["QueryCoverage"] | null;
+            lookups: {
+                [key: string]: components["schemas"]["QueryCoverage"];
+            };
+            pairs: components["schemas"]["WebmasterQueryPair"][];
+        };
+        /** @description A row of the provider's separate regional query export. */
+        WebmasterQueryFileRow: {
+            day: components["schemas"]["WebmasterLandingDay"];
+            host: string;
+            phrase: string;
+            region: string;
+            url: string;
+        };
+        WebmasterQueryPair: {
+            days: {
+                [key: string]: components["schemas"]["WebmasterLandingDay"];
+            };
+            key: string;
+            phrase: string;
+            url: string;
+        };
+        WebmasterQueryPeriod: {
+            complete: boolean;
+            /** Format: int64 */
+            covered_days: number;
+            period: components["schemas"]["ReportFactPeriod"];
+            totals: components["schemas"]["WebmasterLandingTotals"];
+        };
+        WebmasterQueryResult: {
+            coverage?: components["schemas"]["QueryCoverage"] | null;
+            key: string;
+            phrase: string;
+            status: components["schemas"]["QueryLandingStatus"];
+            target?: components["schemas"]["WebmasterQueryTarget"] | null;
+            urls: components["schemas"]["WebmasterQueryUrlResult"][];
+        };
+        /** @description One option explicitly recorded in Gate 1's page semantics. */
+        WebmasterQueryTarget: {
+            /** Format: uuid */
+            jtbd_id?: string | null;
+            jtbd_scope?: string | null;
+            key: string;
+            not_relevant: boolean;
+            phrase: string;
+            relevance?: components["schemas"]["Relevance"] | null;
+            semantic_key: string;
+            semantic_page: string;
+            /** Format: uuid */
+            source_id?: string | null;
+            wordstat_frequency?: string | null;
+        };
+        WebmasterQueryUrlResult: {
+            change?: components["schemas"]["WebmasterQueryChange"] | null;
+            current: components["schemas"]["WebmasterQueryPeriod"];
+            matches_page: boolean;
+            previous?: components["schemas"]["WebmasterQueryPeriod"] | null;
+            url: string;
         };
         WebmasterReports: {
             diagnostics: components["schemas"]["WebmasterDiagnostics"];
