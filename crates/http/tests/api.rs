@@ -17647,6 +17647,9 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             "result":{"Ads":[
                 {"Id":9001,"CampaignId":7123456,"AdGroupId":551,
                  "TextAd":{"Title":"Other ad","Text":"Other text","Href":"https://shop.example/simvol-2027-koza"}},
+                {"Id":9004,"CampaignId":7123456,"AdGroupId":554,
+                 "ResponsiveAd":{"Titles":[{"Title":"Купить"},{"Title":"Коза"}],"Texts":[{"Text":"Подарок"}],
+                    "Href":"https://shop.example/simvol-2027-koza"}},
                 {"Id":9002,"CampaignId":7123456,"AdGroupId":552,
                  "TextAd":{"Title":"Коллекции","Text":"Сезонные подарки","Href":"https://shop.example/"}},
                 {"Id":9003,"CampaignId":7123456,"AdGroupId":553,
@@ -17696,10 +17699,22 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(company["fields"][2]["direct"], "https://shop.example/");
 
     // #132: one observed search group retains its exact keywords and responsive variants.
+    // Use a new ad. The reassigned ad above needs the next completed reporting day.
+    sqlx::query(
+        "insert into evaluation_rows (project_id, import_id, campaign_id, record)
+         select r.project_id, r.import_id, r.campaign_id,
+                r.record || '{\"group_id\":\"554\",\"ad_id\":\"9004\"}'::jsonb
+           from evaluation_rows r join evaluation_imports i on i.id = r.import_id
+           where r.campaign_id = $1 and i.tool = 'yandex_search' and r.record ->> 'ad_id' = '9001'",
+    )
+    .bind(registry_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let search_confirmed = confirm(
         path(main, "yandex_search"),
         "ad",
-        "9001",
+        "9004",
         product_key.clone(),
         Some("https://shop.example/simvol-2027-koza"),
     )
@@ -17726,16 +17741,16 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     .unwrap();
     let search_links =
         format!("{root}/implementation/direct-ad-links/search/{search_group}?product_id={product}");
-    let link = put_link(search_links.clone(), "1", &main["id"], "551", "9001").await;
+    let link = put_link(search_links.clone(), "1", &main["id"], "554", "9004").await;
     assert_eq!(link.status, StatusCode::OK, "{:?}", link.body);
     assert!(read(search_links.clone()).await.body["search_groups"][0]["facts"].is_null());
 
     for (service, selection, result) in [
         (
             "adgroups",
-            json!({"Ids":[551]}),
+            json!({"Ids":[554]}),
             json!({"AdGroups":[
-                {"Id":551,"CampaignId":7123456,"Name":"Коза","NegativeKeywords":null}
+                {"Id":554,"CampaignId":7123456,"Name":"Коза","NegativeKeywords":null}
             ]}),
         ),
         (
@@ -17747,17 +17762,17 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         ),
         (
             "keywords",
-            json!({"AdGroupIds":[551]}),
+            json!({"AdGroupIds":[554]}),
             json!({"Keywords": (1..=10).map(|id| json!({
-            "Id":id, "CampaignId":7123456, "AdGroupId":551,
+            "Id":id, "CampaignId":7123456, "AdGroupId":554,
             "Keyword":format!("!коза +на заказ {id}"),"State":"ON","Status":"ACCEPTED"
         })).collect::<Vec<_>>()}),
         ),
         (
             "ads",
-            json!({"AdGroupIds":[551]}),
+            json!({"AdGroupIds":[554]}),
             json!({"Ads":[
-                {"Id":9001,"CampaignId":7123456,"AdGroupId":551,"State":"ON","Status":"ACCEPTED",
+                {"Id":9004,"CampaignId":7123456,"AdGroupId":554,"State":"ON","Status":"ACCEPTED",
                  "Type":"RESPONSIVE_AD","ResponsiveAd":{
                     "Titles":[{"Title":"Купить"},{"Title":"Коза"},{"Title":"Мастерская"},{"Title":"Новый год"},{"Title":"Сувенир"}],
                     "Texts":[{"Text":"Сезонный товар"},{"Text":"Подарок"}],
@@ -17807,7 +17822,7 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     );
     let group_fact = &search_refresh.body["search_groups"][0];
     let actual = &group_fact["facts"];
-    assert_eq!(actual["group_id"], "551");
+    assert_eq!(actual["group_id"], "554");
     assert_eq!(actual["keywords"].as_array().unwrap().len(), 10);
     assert_eq!(actual["keywords"][0]["text"], "!коза +на заказ 1");
     assert_eq!(actual["group_negatives"], json!([]));
