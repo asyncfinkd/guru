@@ -38123,6 +38123,8 @@
           "no_paid_scope",
           "several_paid_scopes",
           "paid_basis_missing",
+          "attribution_mismatch",
+          "conversion_definition_mismatch",
           "qualified_lead_evidence_missing",
           "comparable"
         ]

@@ -17430,6 +17430,39 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     assert_eq!(measured["status"], "comparable", "{measured:?}");
     assert_eq!(measured["cpl"], "500");
     assert_eq!(measured["facts"].as_array().unwrap().len(), 2);
+    for (field, wrong, expected, original) in [
+        (
+            "attribution_model",
+            "Первый переход",
+            "attribution_mismatch",
+            &meta["attribution"],
+        ),
+        (
+            "conversion_definition",
+            "Добавление в корзину",
+            "conversion_definition_mismatch",
+            &meta["conversion_definition"],
+        ),
+    ] {
+        let update_context = |value: Value| {
+            sqlx::query(
+                "update product_paid_plan_versions
+                 set snapshot = jsonb_set(snapshot, array['context', $2], $3)
+                 where id = $1",
+            )
+            .bind(plan)
+            .bind(field)
+            .bind(value)
+            .execute(&pool)
+        };
+        update_context(json!(wrong)).await.unwrap();
+        let incompatible = call(&app, "GET", &forecast, c, None, None).await;
+        let baseline = &incompatible.body["inputs"]["baseline"];
+        assert_eq!(baseline["status"], expected, "{baseline:?}");
+        assert_eq!(baseline["cpl"], Value::Null);
+        assert_eq!(baseline["facts"], json!([]));
+        update_context(original.clone()).await.unwrap();
+    }
     let company_forecast = format!("{root}/forecast/company/period");
     for (key, value) in [("duration", "7"), ("change", "2026-11-08")] {
         let saved = call(
