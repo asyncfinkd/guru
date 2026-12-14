@@ -19,6 +19,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { ProductDirectTracking } from './product-direct-tracking';
+import { EcommerceItemConfirmation } from './ecommerce-evidence';
 import { ProductMetrikaGoalDetails } from './product-metrika-goal-details';
 import { ProductUtmControl } from './product-utm';
 import { productTrafficQuery } from './product-services-model';
@@ -700,10 +701,10 @@ export function Sources({
         value={t(`${k}.${leadProofLabel(y)}`)}
         href='#g2-product-lead'
       />
-      <Source
-        label={t(`${k}.ecommerce`)}
-        value={t(`${k}.ecommerceUnknown`)}
-        href='#g2-company-yandex-metrika'
+      <EcommerceItemConfirmation
+        key={productId}
+        scope={{ projectId, productId }}
+        disabled={disabled}
       />
     </div>
   );

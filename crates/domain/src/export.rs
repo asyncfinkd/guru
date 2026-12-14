@@ -154,6 +154,7 @@ pub const TABLES: &[Table] = &[
     t("product_services", G2),
     t("product_service_steps", G2),
     t("product_yandex", G2),
+    t("product_ecommerce_items", G2),
     t("product_yandex_reviews", G2),
     // 3. Реализация (with the marketing calendar).
     t("implementation_messages", G3),

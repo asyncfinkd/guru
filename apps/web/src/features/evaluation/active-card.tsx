@@ -24,6 +24,7 @@ import { AiButton, CompareSection, FactCard, PlanSection } from './plan-fact';
 import { ApprovedComparisons } from './approved-comparison';
 import { DirectGoalHistory } from './direct-goal-facts';
 import { MetrikaLandingFacts } from './metrika-landing-facts';
+import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
 import { WebmasterLandingFacts } from './webmaster-landing-facts';
 
 const a = 'evaluation.active';
@@ -165,6 +166,7 @@ export function ActiveCard({
       </Step>
       <ToolFacts
         projectId={projectId}
+        productId={productId}
         tool={tool}
         observations={state?.observations}
         pages={view.data?.metrika_landings}
@@ -198,12 +200,14 @@ export function ActiveCard({
 
 function ToolFacts({
   projectId,
+  productId,
   tool,
   observations = [],
   pages,
   webmasterPages,
 }: {
   projectId: string;
+  productId: string | null;
   tool: EvaluationTool;
   observations?: Schemas['EvalObservationView'][];
   pages?: Schemas['EvalMetrikaLanding'][];
@@ -215,6 +219,14 @@ function ToolFacts({
   return (
     <Step title={t(`${a}.facts.title`)}>
       {entryPages.length > 0 && <MetrikaLandingFacts pages={entryPages} />}
+      {tool === 'yandex_metrika' && productId && (
+        <EcommerceEvidence
+          scope={{ projectId, productId }}
+          period={
+            entryPages.find(({ key }) => key === `product:${productId}`)?.fact
+          }
+        />
+      )}
       {organicPages.length > 0 && (
         <WebmasterLandingFacts projectId={projectId} pages={organicPages} />
       )}

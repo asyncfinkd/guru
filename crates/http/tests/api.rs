@@ -16208,7 +16208,7 @@ async fn yandex_sources_not_configured(pool: PgPool) {
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) {
-    use wiremock::matchers::{body_string_contains, header as h, method, path};
+    use wiremock::matchers::{body_string_contains, header as h, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
     let stub = MockServer::start().await;
     Mock::given(method("POST"))
@@ -16368,6 +16368,100 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
     assert_eq!(d.body["view"]["access"], "available");
     assert_eq!(d.body["view"]["note"], "confirmed");
     assert!(d.body["options"].as_array().unwrap().is_empty());
+
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/98765432"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "counter":{"id":98765432,"name":"Пиццерия","site":"pizza.ru","time_zone_name":"Europe/Moscow"}
+        })))
+        .mount(&stub)
+        .await;
+    for (item, events) in [
+        ("SKU-GOAT", vec![("detail", 25), ("add", 0)]),
+        ("SKU-HAT", vec![("detail", 3), ("purchase", 1)]),
+    ] {
+        let filters = format!(
+            "ym:s:productID=='{item}' AND ym:s:startURLDomain=='pizza.ru' AND ym:s:lastDirectPlatformType=='search'"
+        );
+        let data: Vec<_> = events
+            .into_iter()
+            .map(|(event, visits)| {
+                json!({
+                    "dimensions":[{"name":item},{"name":event}],
+                    "metrics":[visits]
+                })
+            })
+            .collect();
+        Mock::given(method("GET"))
+            .and(path("/stat/v1/data"))
+            .and(query_param("filters", filters.clone()))
+            .and(query_param("attribution", "last"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query":{
+                    "ids":[98765432],"dimensions":["ym:s:productID","ym:s:productEventType"],
+                    "metrics":["ym:s:visits"],"date1":"2026-11-01","date2":"2026-11-07",
+                    "filters":filters
+                },
+                "data":data,"total_rows":data.len(),"sampled":false,"data_lag":10
+            })))
+            .expect(1)
+            .mount(&stub)
+            .await;
+    }
+    let c = Some(cookie.as_str());
+    for (name, item, cart, purchase) in [
+        ("Коза", "SKU-GOAT", json!(0), Value::Null),
+        ("Шапка Коза", "SKU-HAT", Value::Null, json!(1)),
+    ] {
+        let created = call(
+            &app,
+            "POST",
+            &format!("/api/projects/{project}/products"),
+            c,
+            Some(json!({"name":name})),
+            None,
+        )
+        .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
+        let product = created.body["id"].as_str().unwrap();
+        let root = format!("/api/projects/{project}/products/{product}/metrika");
+        let item_path = format!("{root}/ecommerce-item");
+        let wrong = call(
+            &app,
+            "PUT",
+            &item_path,
+            c,
+            Some(json!({"counter_id":"11","item_id":item})),
+            None,
+        )
+        .await;
+        assert_eq!(wrong.status, StatusCode::CONFLICT);
+        let saved = call(
+            &app,
+            "PUT",
+            &item_path,
+            c,
+            Some(json!({"counter_id":"98765432","item_id":item})),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        assert_eq!(saved.body["item_id"], item);
+        assert!(saved.body["confirmed_at"].is_string());
+        let report = call(
+            &app,
+            "GET",
+            &format!("{root}/ecommerce-visits?start=2026-11-01&end=2026-11-07&traffic=search"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(report.status, StatusCode::OK, "{:?}", report.body);
+        assert_eq!(report.body["item_id"], item);
+        assert_eq!(report.body["cart_visits"], cart);
+        assert_eq!(report.body["purchase_visits"], purchase);
+    }
 
     // An expiring grant is refreshed and sealed again before the next read.
     sqlx::query("update oauth_accounts set expires_at = now()")

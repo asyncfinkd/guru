@@ -91,3 +91,22 @@ mod tests {
         );
     }
 }
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Deserialize,
+    serde::Serialize,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EcommerceTraffic {
+    #[default]
+    All,
+    Search,
+    Network,
+    Organic,
+}

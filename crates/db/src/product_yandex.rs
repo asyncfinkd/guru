@@ -32,6 +32,66 @@ pub struct Goal {
 }
 
 #[derive(Debug, Clone, FromRow)]
+pub struct EcommerceItem {
+    pub counter_id: String,
+    pub item_id: String,
+    pub confirmed_at: DateTime<Utc>,
+}
+
+pub async fn ecommerce_item(
+    pool: &PgPool,
+    user: Uuid,
+    project: Uuid,
+    product: Uuid,
+) -> Result<Option<EcommerceItem>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select e.counter_id, e.item_id, e.confirmed_at from product_ecommerce_items e
+          where e.project_id = $1 and e.product_id = $2 and {}",
+        project_access("e.project_id", "$3")
+    )))
+    .bind(project)
+    .bind(product)
+    .bind(user)
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn save_ecommerce_item(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+    counter: &str,
+    item: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "insert into product_ecommerce_items (project_id, product_id, counter_id, item_id)
+         select project_id, id, $3, $4 from products where project_id = $1 and id = $2
+         on conflict (product_id) do update set counter_id = excluded.counter_id,
+           item_id = excluded.item_id, confirmed_at = excluded.confirmed_at",
+    )
+    .bind(project)
+    .bind(product)
+    .bind(counter)
+    .bind(item)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn clear_ecommerce_item(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("delete from product_ecommerce_items where project_id = $1 and product_id = $2")
+        .bind(project)
+        .bind(product)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, FromRow)]
 pub struct Review {
     pub service_id: String,
     pub step_id: String,
