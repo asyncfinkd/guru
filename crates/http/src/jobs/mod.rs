@@ -5,6 +5,7 @@ pub mod cleanup;
 pub mod direct_import;
 pub(crate) mod metrika_landing;
 pub mod passport_fetch;
+pub(crate) mod webmaster_landing;
 pub mod webmaster_product_index;
 
 use std::sync::Arc;

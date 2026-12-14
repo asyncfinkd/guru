@@ -707,26 +707,27 @@ pub async fn record_metrika_landing_failure(
 }
 
 /// A repeat reading with identical metrics reports a fresh verification time without another import.
-pub async fn refresh_metrika_landing(
+pub async fn refresh_landing_import(
     pool: &PgPool,
     project: Uuid,
     import_key: &str,
     digest: &str,
     checked_at: DateTime<Utc>,
+    evidence: &str,
 ) -> Result<bool, sqlx::Error> {
+    let checked_at_path = ["evidence", evidence, "checked_at"];
     let updated = sqlx::query(
         "update evaluation_imports
-            set meta = jsonb_set(meta, '{evidence,metrika_landing,checked_at}', to_jsonb($3::timestamptz))
-          where project_id = $1 and import_key = $2 and source = 'api'
-            and tool = 'yandex_metrika' and kind = 'report'
-            and status in ('imported','updated') and meta #> '{evidence,metrika_landing}' is not null
-            and digest = $4
-            and (meta #>> '{evidence,metrika_landing,checked_at}')::timestamptz <= $3",
+            set meta = jsonb_set(meta, $5, to_jsonb($3::timestamptz))
+          where project_id = $1 and import_key = $2 and source = 'api' and kind = 'report'
+            and status in ('imported','updated') and digest = $4
+            and (meta #>> $5)::timestamptz <= $3",
     )
     .bind(project)
     .bind(import_key)
     .bind(checked_at)
     .bind(digest)
+    .bind(checked_at_path)
     .execute(pool)
     .await?;
     Ok(updated.rows_affected() != 0)

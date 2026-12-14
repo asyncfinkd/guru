@@ -3,11 +3,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use guru_domain::product_yandex::{RecrawlStatus, normalized_webmaster_url};
 use guru_domain::webmaster_audit::{self as audit, Reports};
+use guru_domain::webmaster_landing::{DEVICE, LOCATION, WebmasterLandingDay};
 use guru_domain::webmaster_product_index::{MonitoredStatus, exact_url};
 
 use super::{Provider, Raw, Yandex, YandexError, YandexResult};
@@ -473,6 +475,49 @@ impl Yandex {
             recommendation: n(&p["RECOMMENDATION"]),
         })
     }
+    /// The latest two weeks of standard organic results filtered to one exact URL.
+    pub async fn webmaster_page_days(
+        &self,
+        token: &str,
+        user_id: &str,
+        host_id: &str,
+        site: &str,
+        page_url: &str,
+        today: NaiveDate,
+    ) -> YandexResult<Vec<WebmasterLandingDay>> {
+        let path = format!(
+            "/v4/user/{}/hosts/{}/query-analytics/list",
+            encode(user_id),
+            encode(host_id),
+        );
+        let raw = self
+            .send(
+                Provider::Webmaster,
+                self.http()
+                    .post(self.url(Provider::Webmaster, &path))
+                    .header("Authorization", format!("OAuth {token}"))
+                    .header("Accept", "application/json")
+                    .json(&serde_json::json!({
+                        "limit": 500,
+                        "device_type_indicator": DEVICE,
+                        "search_location": LOCATION,
+                        "text_indicator": "URL",
+                        "filters": {
+                            "text_filters": [{
+                                "text_indicator": "URL",
+                                "operation": "TEXT_MATCH",
+                                "value": page_url,
+                            }],
+                        },
+                    })),
+            )
+            .await?;
+        if raw.status != 200 {
+            return Err(map_error(&raw));
+        }
+        page_days(raw.json()?, site, page_url, today)
+    }
+
     /// `GET …/hosts/{host}/search-queries/all/history` (legacy passport `webmasterRead`): the daily `TOTAL_SHOWS`,
     /// `TOTAL_CLICKS` and `AVG_SHOW_POSITION` of all queries, all devices, for `date_from … date_to` (Moscow days).
     /// The answer is parsed by `passport_assessment::webmaster_days`; a host without statistics is `NoStatistics`.
@@ -501,6 +546,101 @@ impl Yandex {
         )
         .await
     }
+}
+
+#[derive(Deserialize)]
+struct PageAnalytics {
+    count: usize,
+    text_indicator_to_statistics: Vec<PageAnalyticsRow>,
+}
+
+#[derive(Deserialize)]
+struct PageAnalyticsRow {
+    text_indicator: PageIndicator,
+    statistics: Vec<PageStatistic>,
+}
+
+#[derive(Deserialize)]
+struct PageIndicator {
+    #[serde(rename = "type")]
+    kind: String,
+    value: String,
+}
+
+#[derive(Deserialize)]
+struct PageStatistic {
+    date: NaiveDate,
+    field: String,
+    value: Option<f64>,
+}
+
+fn page_days(
+    response: PageAnalytics,
+    site: &str,
+    page: &str,
+    today: NaiveDate,
+) -> YandexResult<Vec<WebmasterLandingDay>> {
+    if response.count != response.text_indicator_to_statistics.len() {
+        return Err(YandexError::InventoryPartial);
+    }
+    let mut matched = response
+        .text_indicator_to_statistics
+        .into_iter()
+        .filter(|row| {
+            row.text_indicator.kind == "URL"
+                && exact_url(site, &row.text_indicator.value).as_deref() == Some(page)
+        });
+    let Some(row) = matched.next() else {
+        return Ok(Vec::new());
+    };
+    if matched.next().is_some() {
+        return Err(YandexError::ApiSchema);
+    }
+    let mut days = BTreeMap::<_, BTreeMap<_, _>>::new();
+    for statistic in row.statistics {
+        if statistic.date >= today {
+            continue;
+        }
+        if days
+            .entry(statistic.date)
+            .or_default()
+            .insert(statistic.field, statistic.value)
+            .is_some()
+        {
+            return Err(YandexError::ApiSchema);
+        }
+    }
+    let count = |value: f64| {
+        if (0.0..=9_007_199_254_740_991.0).contains(&value) && value.fract() == 0.0 {
+            Ok(value as u64)
+        } else {
+            Err(YandexError::ApiSchema)
+        }
+    };
+    let mut result = Vec::new();
+    for (date, metrics) in days {
+        let (Some(Some(impressions)), Some(Some(clicks))) =
+            (metrics.get("IMPRESSIONS"), metrics.get("CLICKS"))
+        else {
+            continue;
+        };
+        let (impressions, clicks) = (count(*impressions)?, count(*clicks)?);
+        if clicks > impressions {
+            return Err(YandexError::ApiSchema);
+        }
+        let position = metrics
+            .get("POSITION")
+            .copied()
+            .flatten()
+            .filter(|value| *value >= 1.0 && impressions > 0);
+        result.push(WebmasterLandingDay::new(
+            date,
+            impressions,
+            clicks,
+            position,
+        ));
+    }
+    Ok(result)
 }
 
 fn encode(s: &str) -> String {

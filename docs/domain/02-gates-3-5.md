@@ -1614,6 +1614,19 @@ Ported 2026-12-06 (`crates/domain/src/evaluation_iteration.rs`, table
 - **Registry:** each row shows the name and «GURU: — · кабинет: <id>» as live;
   «Родительская» is «—».
 
+### Webmaster organic results by page
+
+The Passport Webmaster refresh adds exact company and product URLs to the Gate 4
+organic search import history. The automatic facts use the bound host's standard
+organic search, across all devices and regions. Gate 4 shows dates with observed
+clicks and impressions in the selected evaluation period, with the company
+period used if a product has no confirmed period. With no confirmed period, the
+view shows the last 14 completed Moscow days. Missing days are excluded from the
+subtotal and appear as incomplete coverage. CTR is 100 × clicks / impressions
+when impressions are positive. Average position is weighted by impressions when
+all days with impressions have a position. An unavailable source retains
+previous facts, and the file import remains available to supplement the history.
+
 ### Gate 4 in the sidebar
 
 `sidebar::evaluation(product)` counts the six navigator blocks of the **selected

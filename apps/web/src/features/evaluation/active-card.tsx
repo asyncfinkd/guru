@@ -23,6 +23,7 @@ import { ImportFlow } from './import-dialog';
 import { AiButton, CompareSection, FactCard, PlanSection } from './plan-fact';
 import { ApprovedComparisons } from './approved-comparison';
 import { MetrikaLandingFacts } from './metrika-landing-facts';
+import { WebmasterLandingFacts } from './webmaster-landing-facts';
 
 const a = 'evaluation.active';
 const im = 'evaluation.imports';
@@ -162,6 +163,7 @@ export function ActiveCard({
         tool={tool}
         observations={state?.observations}
         pages={view.data?.metrika_landings}
+        webmasterPages={view.data?.webmaster_landings}
       />
       <Step title={t(`${a}.plan.title`)}>
         <PlanSection
@@ -193,16 +195,22 @@ function ToolFacts({
   tool,
   observations = [],
   pages,
+  webmasterPages,
 }: {
   tool: EvaluationTool;
   observations?: Schemas['EvalObservationView'][];
   pages?: Schemas['EvalMetrikaLanding'][];
+  webmasterPages?: Schemas['EvalWebmasterLanding'][];
 }) {
   const { t } = useTranslation();
   const entryPages = tool === 'yandex_metrika' ? (pages ?? []) : [];
+  const organicPages = tool === 'yandex_organic' ? (webmasterPages ?? []) : [];
   return (
     <Step title={t(`${a}.facts.title`)}>
       {entryPages.length > 0 && <MetrikaLandingFacts pages={entryPages} />}
+      {organicPages.length > 0 && (
+        <WebmasterLandingFacts pages={organicPages} />
+      )}
       {observations.map((observation) => (
         <FactCard
           key={`${observation.campaign_id}:${observation.period_start}:${observation.period_end}`}
@@ -210,9 +218,11 @@ function ToolFacts({
           tool={tool}
         />
       ))}
-      {entryPages.length === 0 && observations.length === 0 && (
-        <p className={note}>{t(`${a}.facts.empty`)}</p>
-      )}
+      {entryPages.length === 0 &&
+        organicPages.length === 0 &&
+        observations.length === 0 && (
+          <p className={note}>{t(`${a}.facts.empty`)}</p>
+        )}
     </Step>
   );
 }

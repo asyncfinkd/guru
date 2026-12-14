@@ -242,7 +242,7 @@ async fn run(state: &AppState, source: Source, job: &Job) -> Result<Outcome, Job
     match source {
         Source::Metrika => metrika(state, project, &user, &acc, &bound, &target).await,
         Source::Direct => direct(state, job, project, user_id, &acc, &bound).await,
-        Source::Webmaster => webmaster(state, project, user_id, &acc, &bound).await,
+        Source::Webmaster => webmaster(state, project, user_id, &acc, &bound, &target).await,
         _ => Err(JobError::fatal("invalid_source")),
     }
 }
@@ -573,16 +573,38 @@ async fn webmaster(
     user: Uuid,
     acc: &Account,
     host: &str,
+    site: &str,
 ) -> Result<Outcome, JobError> {
-    let y = &state.integrations.yandex;
     let today = passport::control_day(Utc::now());
+    let site_result = webmaster_site(state, project, user, acc, host, today).await;
+    let pages_result =
+        super::webmaster_landing::import(state, user, project, acc, host, site, today).await;
+    let mut result = site_result?;
+    match pages_result {
+        Ok(count) => result["page_imports"] = json!(count),
+        Err(JobError::Retry { code, .. } | JobError::Fatal { code }) => {
+            result["page_import_issue"] = json!(code);
+        }
+    }
+    Ok(Outcome::Done(result))
+}
+
+async fn webmaster_site(
+    state: &AppState,
+    project: Uuid,
+    user: Uuid,
+    acc: &Account,
+    host: &str,
+    today: NaiveDate,
+) -> Result<Value, JobError> {
+    let y = &state.integrations.yandex;
     let timing = company_timing(state, user, project, today).await?;
     let Some(plan) = assessment::fetch_plan(&timing, today) else {
-        return Ok(idle(if timing.planned {
+        return Ok(json!({ "note": if timing.planned {
             "awaiting_start"
         } else {
             "not_configured"
-        }));
+        } }));
     };
     let uid = acc.account_id.clone();
     // The days of a period; `None` when the host has no statistics.
@@ -645,7 +667,5 @@ async fn webmaster(
     }
     // Diagnostics: roles only (no host, no figures).
     tracing::info!(saved = saved.len(), "passport webmaster fetch");
-    Ok(Outcome::Done(
-        json!({ "saved": saved, "through": through_text }),
-    ))
+    Ok(json!({ "saved": saved, "through": through_text }))
 }
