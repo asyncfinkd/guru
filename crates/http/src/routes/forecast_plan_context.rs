@@ -86,6 +86,8 @@ pub struct ForecastPlanContext {
     pub selection_unavailable: bool,
     pub plan_period_matches: bool,
     pub plan_budget: Option<Decimal>,
+    /// The latest complete report for the exact campaign and period used another VAT basis.
+    pub plan_budget_vat_mismatch: bool,
     pub progress: Vec<ForecastIntervalProgress>,
     pub progress_issue: Option<ForecastProgressIssue>,
     pub budget_pace: Option<ForecastBudgetPace>,
@@ -323,6 +325,7 @@ pub(super) async fn prepare(
         selection_unavailable,
         plan_period_matches,
         plan_budget,
+        plan_budget_vat_mismatch: false,
         progress: Vec::new(),
         progress_issue: None,
         budget_pace: None,
@@ -330,11 +333,27 @@ pub(super) async fn prepare(
         projected_result: None,
     };
     context.plans = plans;
-    Ok(Prepared {
+    let mut prepared = Prepared {
         timing,
         budget,
         context,
-    })
+    };
+    if prepared.has_progress_campaign() {
+        let samples = super::report_page_facts::samples(
+            state,
+            user,
+            project,
+            product,
+            data,
+            disabled,
+            super::report_page_facts::SampleWindow::PaidProgress,
+        )
+        .await?;
+        prepared.measure(&samples, settings.plan_version_id.is_some(), today);
+    } else {
+        prepared.measure(&[], settings.plan_version_id.is_some(), today);
+    }
+    Ok(prepared)
 }
 
 impl Prepared {
@@ -356,7 +375,7 @@ impl Prepared {
         goal
     }
 
-    pub(super) fn has_progress_campaign(&self) -> bool {
+    fn has_progress_campaign(&self) -> bool {
         self.context.plan_period_matches
             && self
                 .active_plan()
@@ -386,13 +405,22 @@ impl Prepared {
         (plans.next().is_none() && first.campaign.is_some()).then_some(first)
     }
 
-    pub(super) fn measure(&mut self, samples: &[FactSample], explicit: bool, today: NaiveDate) {
+    fn measure(&mut self, samples: &[FactSample], explicit: bool, today: NaiveDate) {
         let plan = self.active_plan().cloned();
         let scoped: Vec<_> = samples
             .iter()
             .filter(|sample| plan.as_ref().is_some_and(|plan| belongs_to(plan, sample)))
             .collect();
         let budget = self.context.plan_budget;
+        if budget.is_some()
+            && self.context.plan_period_matches
+            && plan
+                .as_ref()
+                .is_some_and(|plan| plan_budget_vat_mismatch(plan, &scoped))
+        {
+            self.context.plan_budget_vat_mismatch = true;
+            self.budget = None;
+        }
         add_progress(
             &mut self.context,
             explicit,
@@ -403,6 +431,22 @@ impl Prepared {
             today,
         );
     }
+}
+
+fn plan_budget_vat_mismatch(plan: &ForecastCampaignPlan, paid: &[&FactSample]) -> bool {
+    paid.iter()
+        .filter(|sample| {
+            sample.scope.source == ReportFactSource::Direct
+                && sample.period == plan.period
+                && sample.complete_through >= plan.period.end
+        })
+        .max_by_key(|sample| sample.checked_at)
+        .and_then(|sample| sample.basis.as_ref())
+        .is_some_and(|basis| {
+            !plan.vat.trim().is_empty()
+                && !basis.vat.trim().is_empty()
+                && !plan.vat.trim().eq_ignore_ascii_case(basis.vat.trim())
+        })
 }
 
 pub(super) fn belongs_to(plan: &ForecastCampaignPlan, sample: &FactSample) -> bool {
@@ -727,6 +771,7 @@ mod tests {
                 selection_unavailable: false,
                 plan_period_matches: true,
                 plan_budget: plan.budget,
+                plan_budget_vat_mismatch: false,
                 progress: Vec::new(),
                 progress_issue: None,
                 budget_pace: None,

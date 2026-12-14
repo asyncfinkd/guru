@@ -17226,6 +17226,93 @@ async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgP
     for (report_route, lock) in frozen_reports {
         assert_report(report_route, &lock).await;
     }
+
+    // Keep the approved «без НДС» plan fixed while the report changes to «с НДС».
+    let historical = Uuid::new_v4();
+    sqlx::query(
+        "insert into product_paid_plan_versions (id,project_id,placement,company_key,snapshot)
+         select $1,project_id,placement,$2,snapshot || jsonb_build_object('period',$3::jsonb)
+         from product_paid_plan_versions where id=$4",
+    )
+    .bind(historical)
+    .bind(historical.to_string())
+    .bind(json!({"start":before.0,"end":before.1}))
+    .bind(company_plan)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let campaign_id = company_campaign.parse::<Uuid>().unwrap();
+    let landing_id = sqlx::query_scalar(
+        "select id from evaluation_campaign_landings
+          where campaign_id = $1 and placement = 'yandex_search' and page_key = 'fixed:catalog'",
+    )
+    .bind(campaign_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        guru_db::evaluation_plans::set_approved_link(
+            &pool,
+            guru_db::evaluation_plans::ApprovedLinkInput {
+                project_id,
+                campaign_id,
+                placement: "yandex_search",
+                period_slot: &format!("{}/{}", before.0, before.1),
+                version_id: historical,
+                landing_id,
+            },
+        )
+        .await
+        .unwrap()
+    );
+    let company_forecast = format!("{root}/forecast/company");
+    let selected = call(
+        &app,
+        "PUT",
+        &format!("{company_forecast}/period"),
+        c,
+        Some(json!({"key":"plan","value":historical})),
+        None,
+    )
+    .await;
+    assert_eq!(selected.status, StatusCode::OK, "{:?}", selected.body);
+    assert_eq!(selected.body["inputs"]["budget"], "4000");
+    assert_eq!(
+        selected.body["plan_context"]["plan_budget_vat_mismatch"],
+        false
+    );
+    let report_id = report.body["import_id"]
+        .as_str()
+        .unwrap()
+        .parse::<Uuid>()
+        .unwrap();
+    sqlx::query(
+        "update evaluation_imports
+            set meta = jsonb_set(meta, '{meta,vat}', $2)
+          where id = $1",
+    )
+    .bind(report_id)
+    .bind(json!("с НДС"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let incompatible = call(&app, "GET", &company_forecast, c, None, None).await;
+    assert_eq!(
+        incompatible.status,
+        StatusCode::OK,
+        "{:?}",
+        incompatible.body
+    );
+    assert_eq!(
+        incompatible.body["plan_context"]["active_plan_version"],
+        json!(historical)
+    );
+    assert_eq!(incompatible.body["plan_context"]["plan_budget"], "4000");
+    assert_eq!(
+        incompatible.body["plan_context"]["plan_budget_vat_mismatch"],
+        true
+    );
+    assert_eq!(incompatible.body["inputs"]["budget"], Value::Null);
 }
 
 /// #57: link the same eligible version in both gates without comparing another placement or all-goals conversions.

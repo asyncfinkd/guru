@@ -28,6 +28,7 @@ const context: Schemas['ForecastPlanContext'] = {
   period_source: 'product_goal',
   plans: [],
   plan_period_matches: false,
+  plan_budget_vat_mismatch: false,
   selection_unavailable: false,
   progress: [],
   goal_schedule: {

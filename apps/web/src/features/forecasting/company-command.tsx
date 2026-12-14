@@ -85,11 +85,13 @@ function Readout({
   value,
   hint,
   id,
+  description,
 }: {
   label: string;
   value: string;
   hint: string;
   id: string;
+  description?: string;
 }) {
   return (
     <label htmlFor={id} className='flex flex-1 flex-col gap-1 text-sm'>
@@ -100,8 +102,14 @@ function Readout({
         readOnly
         value={value}
         placeholder={hint}
+        aria-describedby={description ? `${id}-reason` : undefined}
         className={fieldCls}
       />
+      {description && (
+        <span id={`${id}-reason`} className='text-xs text-status-work'>
+          {description}
+        </span>
+      )}
     </label>
   );
 }
@@ -407,6 +415,11 @@ function InputsPart({
           label={t(`${k}.inputs.budget`)}
           value={inputs.budget ?? ''}
           hint={t(`${k}.inputs.budgetHint`)}
+          description={
+            data.plan_context.plan_budget_vat_mismatch
+              ? t(`${k}.inputs.budgetVatMismatch`)
+              : undefined
+          }
         />
         <Readout
           id='forecast-cpl'
