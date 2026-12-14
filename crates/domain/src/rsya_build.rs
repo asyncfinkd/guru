@@ -711,7 +711,7 @@ pub fn cta_category(target_action: &str) -> CtaCategory {
     }
 }
 
-/// «Ключевые фразы / тематические сигналы» when the group has none of its own (`g4RsyaGroupGate1DefaultsV456`):
+/// Suggestions for «Ключевые фразы / тематические сигналы» (`g4RsyaGroupGate1DefaultsV456`):
 /// the JTBD's Search phrases with the cost status «Норма» against their group CPC, unique, at most 8.
 pub fn default_keywords(phrases: &[Phrase], not_relevant: &HashSet<String>) -> Vec<String> {
     let cpc = search_build::group_cpc(&search_build::forecast(phrases));

@@ -962,12 +962,12 @@ per JTBD); API
   rules, competitor domains and a confirmed on/off autotargeting state. Missing
   conditions stay unknown. Gate 1 keyword suggestions
   (`default_keywords_take_normal_phrases`) remain available to select
-  explicitly. A new draft starts without selected phrases. Explicitly disabled
-  phrases stay disabled. Existing inferred phrases are preserved for old groups
-  until their targeting is edited. Competitor suggestions and unrelated audience
-  settings are never applied automatically. Product and company launch read the
-  conditions from the selected group. Company groups use their company segment
-  and page and do not require a product JTBD.
+  explicitly. The editor and launch use the group's saved phrases, including
+  phrases saved by older groups. Until selected, Gate 1 suggestions stay in the
+  editor. Competitor suggestions and unrelated audience settings are never
+  applied automatically. Product and company launch read the conditions from the
+  selected group. Company groups use their company segment and page and do not
+  require a product JTBD.
 
 - **Ограничения Директа (`limits_heading_text_and_words`):** heading ≤ 56
   characters, a word ≤ 22; text ≤ 81 regular characters plus ≤ 15 narrow
