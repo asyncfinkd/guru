@@ -15,6 +15,7 @@ import { RsyaPlanForm } from './rsya-plan';
 import { type RsyaMutations, rk } from './rsya-query';
 import { DirectAdLinks } from './direct-ad-links';
 import type { DirectAdScope } from './direct-ad-links-model';
+import { DirectStrategySummary } from './direct-strategy-summary';
 import { FieldInput, RsyaExclusions, RsyaStrategy } from './rsya-strategy';
 
 const input = 'w-full rounded-lg border border-line bg-surface px-2 py-1';
@@ -65,6 +66,9 @@ export function RsyaLaunchStep({
   );
   const promotion = l.promotion;
   const plan = data.rsya.plan;
+  const recommendation = (
+    <RsyaStrategy data={data} mutations={mutations} projectId={projectId} />
+  );
   return (
     <div className='flex flex-col gap-4'>
       <div className='flex flex-wrap gap-4 text-xs'>
@@ -110,11 +114,15 @@ export function RsyaLaunchStep({
           <span>{t(`${k}.placementsValue`)}</span>
         </Row>
         <Row n='5' title={t(`${k}.strategy`)}>
-          <RsyaStrategy
-            data={data}
-            mutations={mutations}
-            projectId={projectId}
-          />
+          {projectId && productId ? (
+            <DirectStrategySummary
+              scope={{ projectId, productId, placement: 'rsya' }}
+              pageUrl={l.landing_url}
+              recommended={recommendation}
+            />
+          ) : (
+            recommendation
+          )}
         </Row>
         <Row n='6' title={t(`${k}.calls`)}>
           {skip}

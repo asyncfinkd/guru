@@ -1,54 +1,25 @@
-import { type Schemas, unwrap } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
-import { api, errorMessage } from '../../lib/api';
+import { errorMessage } from '../../lib/api';
+import {
+  type DirectLaunchScope,
+  directLaunchStatusQuery,
+} from './direct-launch-status-model';
 
 const k = 'implementation.directLaunchStatus';
-type Scope = {
-  projectId: string;
-  placement: Schemas['CompanyLaunchPlacement'];
-} & ({ productId: string } | { group: string });
-
-function getStatus(scope: Scope) {
-  const { projectId: id, placement } = scope;
-  return 'productId' in scope
-    ? unwrap(
-        api.GET(
-          '/api/projects/{id}/products/{product_id}/implementation/direct-status/{placement}',
-          { params: { path: { id, placement, product_id: scope.productId } } },
-        ),
-      )
-    : unwrap(
-        api.GET(
-          '/api/projects/{id}/implementation/company-launch/{placement}/{group}/direct-status',
-          { params: { path: { id, placement, group: scope.group } } },
-        ),
-      );
-}
-
 export function DirectLaunchStatus({
   scope,
   pageKey,
   pageUrl,
 }: {
-  scope: Scope;
+  scope: DirectLaunchScope;
   pageKey?: string;
   pageUrl?: string;
 }) {
   const { t } = useTranslation();
-  const query = useQuery({
-    queryKey: [
-      'project',
-      scope.projectId,
-      'direct-launch-status',
-      scope,
-      pageKey,
-      pageUrl,
-    ],
-    queryFn: () => getStatus(scope),
-  });
+  const query = useQuery(directLaunchStatusQuery(scope, pageKey, pageUrl));
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-line p-3 text-xs'>
       <h5 className='font-medium'>{t(`${k}.title`)}</h5>

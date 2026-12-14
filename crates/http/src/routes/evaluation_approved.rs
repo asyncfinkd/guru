@@ -99,16 +99,17 @@ pub struct EvalApprovedComparison {
     pub metrics: Vec<EvalApprovedMetric>,
 }
 
-struct Version {
-    id: Uuid,
-    product_id: Option<Uuid>,
-    page_key: Option<String>,
-    approved_at: DateTime<Utc>,
-    landing: String,
-    plan: ApprovedPlan,
-    coverage: String,
-    vat: String,
+pub(super) struct Version {
+    pub(super) id: Uuid,
+    pub(super) product_id: Option<Uuid>,
+    pub(super) page_key: Option<String>,
+    pub(super) approved_at: DateTime<Utc>,
+    pub(super) landing: String,
+    pub(super) plan: ApprovedPlan,
+    pub(super) coverage: String,
+    pub(super) vat: String,
     attribution: String,
+    pub(super) strategy: Option<guru_domain::rsya_build::Strategy>,
 }
 
 fn placement(tool: Tool) -> ApiResult<(&'static str, Placement)> {
@@ -130,7 +131,7 @@ fn forecast(values: [(Metric, Option<f64>); 4]) -> Metrics {
         .collect()
 }
 
-fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
+pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
     if row.product_id.is_none() {
         let snapshot: CompanyPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
         let source = snapshot.source;
@@ -161,9 +162,10 @@ fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
             coverage: String::new(),
             vat: String::new(),
             attribution: String::new(),
+            strategy: None,
         });
     }
-    let (landing, plan, coverage, vat, attribution) = match tool {
+    let (landing, plan, coverage, vat, attribution, strategy) = match tool {
         Tool::YandexSearch => {
             let snapshot: SearchPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
             let f = snapshot.forecast;
@@ -188,6 +190,7 @@ fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
                 c.coverage,
                 c.vat_mode,
                 c.attribution_model,
+                None,
             )
         }
         Tool::YandexRsya => {
@@ -218,6 +221,7 @@ fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
                 coverage,
                 vat_mode,
                 String::new(),
+                Some(snapshot.source.campaign.strategy),
             )
         }
         _ => return None,
@@ -232,6 +236,7 @@ fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
         coverage,
         vat,
         attribution,
+        strategy,
     })
 }
 

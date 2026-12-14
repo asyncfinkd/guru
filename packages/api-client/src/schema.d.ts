@@ -7322,6 +7322,31 @@ export interface components {
             /** Format: uuid */
             registry_id: string;
         };
+        DirectApprovedBudgetView: {
+            amount?: string | null;
+            /** Format: date-time */
+            approved_at: string;
+            currency: string;
+            period: components["schemas"]["DirectImpressionPeriod"];
+            strategy?: components["schemas"]["RsyaStrategy"] | null;
+            vat_mode?: string | null;
+            /** Format: uuid */
+            version: string;
+        };
+        DirectBudgetComparison: {
+            /** @enum {string} */
+            status: "matches";
+        } | {
+            delta: string;
+            /** @enum {string} */
+            status: "differs";
+        } | {
+            reason: components["schemas"]["DirectBudgetReason"];
+            /** @enum {string} */
+            status: "unknown";
+        };
+        /** @enum {string} */
+        DirectBudgetReason: "approved_missing" | "direct_missing" | "stale" | "scope" | "period" | "currency" | "vat";
         /** @enum {string} */
         DirectCampaignState: "on" | "suspended" | "off" | "ended" | "archived" | "converted" | "unknown";
         DirectGoalResult: {
@@ -7406,6 +7431,7 @@ export interface components {
             to: string;
         };
         DirectLaunchCampaign: {
+            budget_comparison: components["schemas"]["DirectBudgetComparison"];
             /** Format: date-time */
             checked_at?: string | null;
             id: string;
@@ -7413,13 +7439,36 @@ export interface components {
             name: string;
             stale: boolean;
             state: components["schemas"]["DirectCampaignState"];
+            strategy?: components["schemas"]["DirectStrategySettings"] | null;
+            strategy_currency?: string | null;
         };
         /** @enum {string} */
         DirectLaunchStatus: "page_missing" | "no_campaign" | "account_unavailable" | "available";
         DirectLaunchView: {
+            approved?: components["schemas"]["DirectApprovedBudgetView"] | null;
             campaigns: components["schemas"]["DirectLaunchCampaign"][];
             status: components["schemas"]["DirectLaunchStatus"];
         };
+        DirectLimit: {
+            /** @description The base limit is still visible when budget adaptation can change the effective limit. */
+            adaptive: boolean;
+            amount: string;
+            period: components["schemas"]["DirectLimitPeriod"];
+            scope: components["schemas"]["DirectLimitScope"];
+        };
+        DirectLimitPeriod: {
+            /** @enum {string} */
+            kind: "week";
+        } | {
+            /** Format: date */
+            end: string;
+            /** @enum {string} */
+            kind: "dates";
+            /** Format: date */
+            start: string;
+        };
+        /** @enum {string} */
+        DirectLimitScope: "placement" | "campaign" | "package";
         DirectLocalAd: {
             comparison?: components["schemas"]["DirectAdComparison"] | null;
             id: string;
@@ -7438,6 +7487,8 @@ export interface components {
         };
         /** @enum {string} */
         DirectPassportStatus: "missing" | "reauthorize" | "unconfirmed" | "denied" | "confirmed" | "other_user";
+        /** @enum {string} */
+        DirectPayment: "clicks" | "conversions";
         DirectSearchAd: {
             callouts?: string[] | null;
             id: string;
@@ -7478,6 +7529,12 @@ export interface components {
             description?: string | null;
             href?: string | null;
             title: string;
+        };
+        DirectStrategySettings: {
+            limit?: components["schemas"]["DirectLimit"] | null;
+            payment?: components["schemas"]["DirectPayment"] | null;
+            scope: components["schemas"]["DirectLimitScope"];
+            strategy?: string | null;
         };
         /** @description «Домен и HTTPS · Компания»: the automatic check of the passport website. */
         DomainService: {

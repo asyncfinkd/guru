@@ -189,7 +189,28 @@ it("opens only the selected company's launch settings and keeps ad text when the
   };
   const campaignStatus: Schemas['DirectLaunchView'] = {
     status: 'available',
-    campaigns: [{ id: '77', name: '', state: 'suspended', stale: false }],
+    campaigns: [
+      {
+        id: '77',
+        name: '',
+        state: 'suspended',
+        stale: false,
+        checked_at: '2026-12-10T12:00:00Z',
+        strategy_currency: 'RUB',
+        strategy: {
+          strategy: 'HIGHEST_POSITION',
+          payment: 'clicks',
+          scope: 'campaign',
+          limit: {
+            amount: '1500',
+            period: { kind: 'week' },
+            scope: 'campaign',
+            adaptive: false,
+          },
+        },
+        budget_comparison: { status: 'unknown', reason: 'scope' },
+      },
+    ],
   };
   const plan: Schemas['CompanyPlanView'] = {
     missing: ['period'],
@@ -261,6 +282,9 @@ it("opens only the selected company's launch settings and keeps ad text when the
     },
   );
   expect(await screen.findByText(/Кампания приостановлена/)).toBeVisible();
+  expect(screen.getByText('Общий лимит кампании')).toBeVisible();
+  expect(screen.getByText(/RUB без НДС · неделя/)).toBeVisible();
+  expect(screen.queryByText(/Лимит совпадает/)).toBeNull();
   expect(get).toHaveBeenCalledWith(
     '/api/projects/{id}/implementation/company-launch/{placement}/{group}/direct-status',
     {

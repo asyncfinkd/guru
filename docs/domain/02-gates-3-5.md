@@ -1042,6 +1042,13 @@ per JTBD); API
   заполнять» for an empty field, Быстрые ссылки and Уточнения = unique values
   over the group's ads, Параметры URL, Корректировки) and «Шаг 3 · Объявление N»
   (Ссылка, Заголовки, Тексты, Изображения, Кнопка).
+- **Стратегия · Директ:** the launch shows the preparation recommendation,
+  approved version, and Direct settings as separate values. Only a confirmed
+  placement with one campaign and the same dated period, currency, and VAT basis
+  supports an amount difference. A weekly limit remains a weekly limit, and a
+  shared campaign or package limit has its own scope. Failed reads and
+  observations older than the approved version cannot establish a match.
+
 - **Запрет показов (`placements_starter_and_own`):** «54 стартовые площадки · N
   своих», «Копировать» (starter + own, one per line, unique), «Показать
   стартовый список»; «Свои площадки проекта · N из 1000», «+ Добавить площадку»

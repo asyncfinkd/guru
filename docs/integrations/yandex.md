@@ -237,6 +237,16 @@ phrases are separate. The keyword operators and all responsive text variants are
 retained. Missing provider values stay unknown, and an unavailable refresh
 retains the last successful observation with its timestamp.
 
+## Campaign strategy in Gate 3
+
+The existing Passport Direct refresh reads `BiddingStrategy` and
+`PackageBiddingStrategy` with `Campaigns.get`. Gate 3 displays the saved
+observation for the linked page and placement, including the advertiser currency
+and the time of the read. Weekly limits and exact dated limits are kept
+distinct. The unified Search and network setting and package strategies carry
+their original scope, so their limits are never compared as placement budgets.
+Direct budget limits are before VAT.
+
 ## Direct report import
 
 For project-bound campaigns with a confirmed Gate 2 Metrika goal in the

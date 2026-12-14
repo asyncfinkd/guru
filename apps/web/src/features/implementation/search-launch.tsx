@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { smallBtn } from './blog-parts';
 import { DirectAdLinks } from './direct-ad-links';
 import type { DirectAdScope } from './direct-ad-links-model';
+import { DirectStrategySummary } from './direct-strategy-summary';
 import {
   type SearchMutations,
   type ToolsScope,
@@ -153,16 +154,22 @@ export function SearchLaunchStep({
       </span>
     ),
     4: (
-      <span className='rounded-lg bg-canvas px-2 py-1'>
-        {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
-        <small className='text-ink-muted'>
-          {base?.weekly == null
-            ? t(`${kl}.noData`)
-            : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
-                value: weeklyValue,
-              })}
-        </small>
-      </span>
+      <>
+        <span className='rounded-lg bg-canvas px-2 py-1'>
+          {t(`${kl}.weeklyLeads`, { value: weeklyValue })}{' '}
+          <small className='text-ink-muted'>
+            {base?.weekly == null
+              ? t(`${kl}.noData`)
+              : t(`${kl}.${weekly ? 'weeklyReached' : 'weeklyMissed'}`, {
+                  value: weeklyValue,
+                })}
+          </small>
+        </span>
+        <DirectStrategySummary
+          scope={{ ...scope, placement: 'search' }}
+          pageUrl={l.landing_url}
+        />
+      </>
     ),
     7: <UrlBlock data={data} mutations={mutations} />,
   };
