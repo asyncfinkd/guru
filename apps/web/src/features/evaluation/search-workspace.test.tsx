@@ -91,10 +91,18 @@ it('distinguishes confirmed zero Product Gallery impressions from missing slot e
     period_start: '2026-12-08',
     period_end: '2026-12-11',
     metrics: { impressions: '100' },
+    conversion_definition: '',
+    finance: {},
+    kind: 'paid',
+    rows: [],
+    source: 'Директ',
+    time_zone: 'Europe/Moscow',
   };
+  const tool = { loaded: true, imports: [], totals: [] };
   client.setQueryData(evaluationDataQuery('project', null).queryKey, {
     tools: [
       {
+        ...tool,
         tool: 'yandex_search',
         observations: [
           {
@@ -110,11 +118,12 @@ it('distinguishes confirmed zero Product Gallery impressions from missing slot e
         ],
       },
       {
+        ...tool,
         tool: 'yandex_rsya',
         observations: [{ ...observation, campaign: 'Другая площадка' }],
       },
     ],
-  });
+  } as EvaluationDataView);
 
   render(
     <QueryClientProvider client={client}>
