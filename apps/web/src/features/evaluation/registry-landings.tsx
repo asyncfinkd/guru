@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { businessKey } from './business-api';
 import { evaluationKey, fmt, fmtDate } from './import-api';
 
 const k = 'evaluation.blocks.registry.landings';
@@ -111,7 +112,10 @@ function LandingDetails({
   const mutation = useMutation({
     mutationFn: (body: Schemas['EvalLandingInput']) =>
       unwrap(api.PUT(path, { params, body })),
-    onSuccess: (response) => client.setQueryData(queryKey, response),
+    onSuccess: async (response) => {
+      client.setQueryData(queryKey, response);
+      await client.invalidateQueries({ queryKey: businessKey(projectId) });
+    },
   });
   const [selected, setSelected] = useState<string>();
   if (query.isPending) return <p role='status'>{t(`${k}.loading`)}</p>;
