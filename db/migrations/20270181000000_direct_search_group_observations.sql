@@ -1,3 +1,6 @@
+set local lock_timeout = '1s';
+set local statement_timeout = '5s';
+
 create table direct_search_group_observations (
     project_id uuid not null references projects(id) on delete cascade,
     product_id uuid references products(id) on delete cascade,
