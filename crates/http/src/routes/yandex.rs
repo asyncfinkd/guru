@@ -101,6 +101,8 @@ pub struct ResourceView {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct DirectCampaignSnapshot {
     pub checked_at: DateTime<Utc>,
+    #[serde(default)]
+    pub currency: Option<String>,
     pub campaigns: Vec<Campaign>,
 }
 
@@ -737,6 +739,7 @@ async fn direct_project(
     }
     let campaign_status = DirectCampaignSnapshot {
         checked_at: Utc::now(),
+        currency: Some(advertiser.currency),
         campaigns: inventory
             .into_iter()
             .filter(|campaign| project.contains(&campaign.id))

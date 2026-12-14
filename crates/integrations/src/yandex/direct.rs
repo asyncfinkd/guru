@@ -7,6 +7,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use guru_domain::direct_strategy::DirectCampaignStrategies;
+
 use super::{Provider, Raw, Yandex, YandexError, YandexResult, bounded, id_string};
 
 /// The advertiser the token acts for (`Clients.get`).
@@ -28,6 +30,8 @@ pub struct Campaign {
     pub state: String,
     pub status: String,
     pub kind: String,
+    #[serde(default)]
+    pub strategies: DirectCampaignStrategies,
 }
 
 #[derive(Debug)]
@@ -174,6 +178,26 @@ struct CampaignRow {
     status: Option<String>,
     #[serde(rename = "Type")]
     kind: Option<String>,
+    #[serde(rename = "TextCampaign", default)]
+    text_campaign: Value,
+    #[serde(rename = "UnifiedCampaign", default)]
+    unified_campaign: Value,
+}
+
+fn campaign(c: CampaignRow) -> Campaign {
+    let settings = match c.kind.as_deref() {
+        Some("TEXT_CAMPAIGN") => &c.text_campaign,
+        Some("UNIFIED_CAMPAIGN") => &c.unified_campaign,
+        _ => &Value::Null,
+    };
+    Campaign {
+        id: c.id,
+        name: bounded(c.name, 256),
+        state: bounded(c.state, 40),
+        status: bounded(c.status, 40),
+        kind: bounded(c.kind, 64),
+        strategies: strategy::strategies(settings),
+    }
 }
 
 /// An int64 id as a string (number or string in the JSON).
@@ -235,6 +259,7 @@ fn advertiser(row: ClientRow) -> YandexResult<Advertiser> {
 /// `clients` with `Client-Login` (a managed advertiser) is v501 too; the token's own `clients` and `agencyclients`
 /// stay on v5.
 mod search_group;
+mod strategy;
 
 fn api_version(service: &str, client_login: Option<&str>) -> &'static str {
     match service {
@@ -497,7 +522,9 @@ impl Yandex {
                 token,
                 "campaigns",
                 json!({"SelectionCriteria": {"Ids": id_json(ids)},
-                       "FieldNames": ["Id", "Name", "State", "Status", "Type"]}),
+                       "FieldNames": ["Id", "Name", "State", "Status", "Type"],
+                       "TextCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
+                       "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"]}),
                 client_login,
             )
             .await?;
@@ -508,13 +535,7 @@ impl Yandex {
             if !ids.contains(&c.id) || out.iter().any(|o| o.id == c.id) {
                 return Err(YandexError::ApiSchema);
             }
-            out.push(Campaign {
-                id: c.id,
-                name: bounded(c.name, 256),
-                state: bounded(c.state, 40),
-                status: bounded(c.status, 40),
-                kind: bounded(c.kind, 64),
-            });
+            out.push(campaign(c));
         }
         Ok(out)
     }
@@ -568,6 +589,8 @@ impl Yandex {
                 token,
                 "campaigns",
                 json!({"SelectionCriteria": {}, "FieldNames": ["Id", "Name", "State", "Status", "Type"],
+                       "TextCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
+                       "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
                        "Page": {"Limit": 500, "Offset": 0}}),
                 client_login,
             )
@@ -583,13 +606,7 @@ impl Yandex {
                 if !seen.insert(c.id.clone()) {
                     return Err(YandexError::ApiSchema);
                 }
-                Ok(Campaign {
-                    id: c.id,
-                    name: bounded(c.name, 256),
-                    state: bounded(c.state, 40),
-                    status: bounded(c.status, 40),
-                    kind: bounded(c.kind, 64),
-                })
+                Ok(campaign(c))
             })
             .collect()
     }

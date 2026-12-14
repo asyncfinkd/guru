@@ -30412,6 +30412,119 @@
           }
         }
       },
+      "DirectApprovedBudgetView": {
+        "type": "object",
+        "required": [
+          "version",
+          "approved_at",
+          "currency",
+          "period"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/DirectImpressionPeriod"
+          },
+          "strategy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RsyaStrategy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vat_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "DirectBudgetComparison": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "matches"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "delta",
+              "status"
+            ],
+            "properties": {
+              "delta": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "differs"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "status"
+            ],
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/DirectBudgetReason"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unknown"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "DirectBudgetReason": {
+        "type": "string",
+        "enum": [
+          "approved_missing",
+          "direct_missing",
+          "stale",
+          "scope",
+          "period",
+          "currency",
+          "vat"
+        ]
+      },
       "DirectCampaignState": {
         "type": "string",
         "enum": [
@@ -30660,9 +30773,13 @@
           "id",
           "name",
           "state",
-          "stale"
+          "stale",
+          "budget_comparison"
         ],
         "properties": {
+          "budget_comparison": {
+            "$ref": "#/components/schemas/DirectBudgetComparison"
+          },
           "checked_at": {
             "type": [
               "string",
@@ -30691,6 +30808,22 @@
           },
           "state": {
             "$ref": "#/components/schemas/DirectCampaignState"
+          },
+          "strategy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectStrategySettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -30710,6 +30843,16 @@
           "campaigns"
         ],
         "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectApprovedBudgetView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "campaigns": {
             "type": "array",
             "items": {
@@ -30720,6 +30863,80 @@
             "$ref": "#/components/schemas/DirectLaunchStatus"
           }
         }
+      },
+      "DirectLimit": {
+        "type": "object",
+        "required": [
+          "amount",
+          "period",
+          "scope",
+          "adaptive"
+        ],
+        "properties": {
+          "adaptive": {
+            "type": "boolean",
+            "description": "The base limit is still visible when budget adaptation can change the effective limit."
+          },
+          "amount": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/DirectLimitPeriod"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DirectLimitScope"
+          }
+        }
+      },
+      "DirectLimitPeriod": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "week"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "start",
+              "end",
+              "kind"
+            ],
+            "properties": {
+              "end": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "dates"
+                ]
+              },
+              "start": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          }
+        ]
+      },
+      "DirectLimitScope": {
+        "type": "string",
+        "enum": [
+          "placement",
+          "campaign",
+          "package"
+        ]
       },
       "DirectLocalAd": {
         "type": "object",
@@ -30808,6 +31025,13 @@
           "denied",
           "confirmed",
           "other_user"
+        ]
+      },
+      "DirectPayment": {
+        "type": "string",
+        "enum": [
+          "clicks",
+          "conversions"
         ]
       },
       "DirectSearchAd": {
@@ -31021,6 +31245,43 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "DirectStrategySettings": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "limit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectPayment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DirectLimitScope"
+          },
+          "strategy": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

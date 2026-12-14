@@ -16490,7 +16490,12 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
         .and(path("/json/v501/campaigns"))
         .and(h("Client-Login", "k-apple-ru"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"{"result":{"Campaigns":[{"Id":71,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+            r#"{"result":{"Campaigns":[{
+                "Id":71,"Name":"Поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN",
+                "UnifiedCampaign":{"BiddingStrategy":{"Search":{
+                    "BiddingStrategyType":"HIGHEST_POSITION","HighestPosition":{"WeeklySpendLimit":1500000000}
+                }}}
+            },
                 {"Id":72,"Name":"Другой сайт","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}]}}"#,
         ))
         .with_priority(1)
@@ -16572,9 +16577,26 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
     .await
     .unwrap();
     assert!(snapshot["checked_at"].is_string());
+    assert_eq!(snapshot["currency"], "RUB");
+    let actual_limit = &snapshot["campaigns"][0]["strategies"]["search"]["limit"];
+    let amount = actual_limit["amount"]
+        .as_str()
+        .unwrap()
+        .parse::<rust_decimal::Decimal>()
+        .unwrap();
+    assert_eq!(amount, rust_decimal::Decimal::from(1500));
     assert_eq!(
         snapshot["campaigns"],
-        json!([{"id":"71","name":"Поиск","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"}])
+        json!([{
+            "id":"71","name":"Поиск","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN",
+            "strategies":{
+                "search":{
+                    "strategy":"HIGHEST_POSITION","payment":"clicks","scope":"placement",
+                    "limit":{"amount":actual_limit["amount"],"period":{"kind":"week"},"scope":"placement","adaptive":false}
+                },
+                "network":null
+            }
+        }])
     );
     // A new authorization keeps the named advertiser.
     let (url, binding) = yandex_connect(&app, &cookie, &project, "direct").await;
@@ -17486,8 +17508,21 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     .bind(project_id)
     .bind(sqlx::types::Json(json!({
         "checked_at": checked,
+        "currency": "RUB",
         "campaigns": [
-            {"id":"7123456","name":"Общая","state":"SUSPENDED","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"},
+            {
+                "id":"7123456","name":"Общая","state":"SUSPENDED",
+                "status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN",
+                "strategies":{"network":{
+                    "strategy":"PAY_FOR_CONVERSION",
+                    "payment":"conversions",
+                    "scope":"placement",
+                    "limit":{
+                        "amount":"1500","scope":"placement","adaptive":false,
+                        "period":{"kind":"dates","start":"2026-12-07","end":"2026-12-20"}
+                    }
+                }}
+            },
             {"id":"7123457","name":"Кампания продукта","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN"}
         ]
     })))
@@ -17505,6 +17540,16 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     assert_eq!(status_of("7123456")["state"], "suspended");
     assert_eq!(status_of("7123456")["checked_at"], checked);
     assert_eq!(status_of("7123456")["stale"], false);
+    assert_eq!(status_of("7123456")["strategy_currency"], "RUB");
+    assert_eq!(status_of("7123456")["strategy"]["payment"], "conversions");
+    assert_eq!(
+        status_of("7123456")["strategy"]["limit"]["period"],
+        json!({"kind":"dates","start":"2026-12-07","end":"2026-12-20"})
+    );
+    assert_eq!(
+        status_of("7123456")["budget_comparison"],
+        json!({"status":"unknown","reason":"approved_missing"})
+    );
     assert_eq!(
         status_of("7123456")["impressions"],
         json!({"from":"2026-11-01","to":"2026-11-14"})
@@ -17556,6 +17601,10 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
         1
     );
     assert_eq!(company_status.body["campaigns"][0]["id"], "7123456");
+    assert_eq!(
+        company_status.body["campaigns"][0]["strategy"],
+        *status_of("7123456").get("strategy").unwrap()
+    );
     assert_eq!(
         company_status.body["campaigns"][0]["impressions"]["to"],
         "2026-11-14"
@@ -17898,7 +17947,11 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
             .as_array()
             .unwrap()
             .iter()
-            .all(|row| { row["stale"] == true && row["checked_at"] == checked })
+            .all(|row| {
+                row["stale"] == true
+                    && row["checked_at"] == checked
+                    && row["budget_comparison"]["reason"] == "stale"
+            })
     );
 
     let outsider = register(&app, "registry-outsider@example.com").await;

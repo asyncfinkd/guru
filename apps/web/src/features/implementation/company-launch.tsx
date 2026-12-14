@@ -21,6 +21,7 @@ import { CompanyPaidPlan } from './company-paid-plan';
 import { CompanyLaunchPageTraffic } from '../traffic/company-page-traffic';
 import { DirectAdLinks } from './direct-ad-links';
 import { DirectLaunchStatus } from './direct-launch-status';
+import { DirectStrategySummary } from './direct-strategy-summary';
 import { type RsyaImageEdit, RsyaImages, rsyaImageLimit } from './rsya-images';
 
 const k = 'implementation.companyLaunch';
@@ -371,11 +372,18 @@ function LaunchForm({
         scope={scope}
       />
       {settings.page_key === data.settings.page_key && (
-        <DirectLaunchStatus
-          scope={scope}
-          pageKey={data.page?.key}
-          pageUrl={data.page?.url}
-        />
+        <>
+          <DirectLaunchStatus
+            scope={scope}
+            pageKey={data.page?.key}
+            pageUrl={data.page?.url}
+          />
+          <DirectStrategySummary
+            scope={scope}
+            pageKey={data.page?.key}
+            pageUrl={data.page?.url}
+          />
+        </>
       )}
       {version !== data.version && <Alert>{t(`${k}.conflict`)}</Alert>}
       {save.isError && (

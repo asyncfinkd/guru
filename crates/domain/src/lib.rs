@@ -13,6 +13,7 @@ pub mod description;
 pub mod direct_ad_comparison;
 pub mod direct_goal_report;
 pub mod direct_search_group;
+pub mod direct_strategy;
 pub mod evaluation_api;
 pub mod evaluation_business;
 pub mod evaluation_card;
