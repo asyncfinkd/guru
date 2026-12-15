@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CtaPicker, k, SiteCaption } from './site-audit-parts';
 import { isCtaKey } from './site-audit-parts-model';
 import { siteLook } from './site-audit-site-model';
+import { useSiteAuditText } from './site-audit-text';
 
 /** Building blocks of the site-like page cards («Карточка товара», «Страница услуги»): each section is drawn as the
  * page the visitor sees, with its fields typed in place. Presentation only. */
@@ -103,6 +104,7 @@ export function SiteCtaField({
   onSave: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { inputProps, submit } = useSiteAuditText(value, onSave);
   const look = {
     primary: 'border-brand bg-brand text-on-brand',
     secondary: 'border-brand bg-surface text-brand',
@@ -119,12 +121,10 @@ export function SiteCtaField({
         </span>
       )}
       <input
-        key={value}
+        {...inputProps}
         aria-label={label}
-        defaultValue={value}
         placeholder={placeholder}
         className='field-sizing-content max-w-[42ch] min-w-[6ch] border-0 bg-transparent p-0 text-[13px] font-semibold text-inherit outline-none placeholder:text-current placeholder:opacity-70'
-        onBlur={(e) => e.target.value !== value && onSave(e.target.value)}
         onClick={() => setOpen(true)}
         aria-haspopup='dialog'
       />
@@ -132,7 +132,7 @@ export function SiteCtaField({
         open={open}
         value={value}
         onOpen={setOpen}
-        onPick={onSave}
+        onPick={submit}
         triggerClassName='rounded px-1 text-current opacity-80 hover:opacity-100'
       />
       <span aria-hidden='true' className='text-[17px] leading-none'>

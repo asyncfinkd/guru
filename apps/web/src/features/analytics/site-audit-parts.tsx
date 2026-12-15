@@ -13,7 +13,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -24,6 +23,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert } from '../../components/ui';
 import { apiUrl } from '../../lib/api';
 import { jump } from '../starting-point/company-foundation-model';
+import { useSiteAuditText } from './site-audit-text';
 import { StatusPill } from '../starting-point/status-pill';
 import {
   imageSrc,
@@ -675,47 +675,15 @@ export function Text({
   onSave: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const input = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
-  const edited = useRef(false);
-  const submitted = useRef<string[]>([]);
-
-  useLayoutEffect(() => {
-    const saves = submitted.current;
-    const acknowledged = saves.indexOf(value);
-    // Keep a newer draft or queued edit when an older save is confirmed.
-    saves.splice(0, acknowledged === -1 ? saves.length : acknowledged + 1);
-    if (!edited.current && saves.length === 0 && input.current) {
-      input.current.value = value;
-    }
-  }, [value]);
-
+  const { inputProps: draftProps } = useSiteAuditText(value, onSave);
   const look = site
     ? 'min-w-0 text-[15px] leading-normal placeholder:text-ink-muted'
     : '';
   const cls = `min-h-[42px] w-full rounded-lg border border-line bg-surface px-[11px] py-[9px] ${look} ${inputClassName}`;
-  const blur = (next: string) => {
-    const previous = submitted.current.at(-1);
-    const changedSinceSubmit =
-      edited.current && previous !== undefined && next !== previous;
-    edited.current = false;
-    if (next !== value || changedSinceSubmit) {
-      if (next !== previous) submitted.current.push(next);
-      onSave(next);
-    }
-  };
   const inputProps = {
-    ref: (element: HTMLInputElement | HTMLTextAreaElement | null) => {
-      input.current = element;
-    },
+    ...draftProps,
     'aria-label': label,
     placeholder: placeholder || label,
-    defaultValue: value,
-    onChange: () => {
-      edited.current = true;
-    },
-    onBlur: (
-      e: import('react').FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
-    ) => blur(e.target.value),
     onClick: pickCta ? () => setOpen(true) : undefined,
     'aria-haspopup': pickCta ? ('dialog' as const) : undefined,
   };
