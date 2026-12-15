@@ -46670,7 +46670,8 @@
         "description": "The paid campaign line under the coverage.",
         "enum": [
           "no_paid",
-          "not_confirmed"
+          "not_confirmed",
+          "by_placement"
         ]
       },
       "PlanCoverage": {
@@ -46765,6 +46766,281 @@
           },
           "row": {
             "$ref": "#/components/schemas/PlanRow"
+          }
+        }
+      },
+      "PlanPaidBudget": {
+        "type": "object",
+        "required": [
+          "currency",
+          "period"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The full approved amount over the original period, irrespective of the selected week."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "overlap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanPaidDates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/PlanPaidDates"
+          },
+          "vat_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlanPaidCheck": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "landing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fixed_groups"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "step",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "search_campaign"
+                ]
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "search_duplicates"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "search_content"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "search_group"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rsya_group"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rsya_goal_check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rsya_balance_check"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "PlanPaidDates": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PlanPaidPlacement": {
+        "type": "object",
+        "required": [
+          "tool",
+          "disabled",
+          "launch_ready",
+          "launch_checks",
+          "rsya_campaign_issues",
+          "has_fact"
+        ],
+        "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanPaidBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "The Gate 0 channel is excluded. Its saved plan is still available."
+          },
+          "has_fact": {
+            "type": "boolean",
+            "description": "A confirmed Direct performance import for this product and placement overlaps the requested week."
+          },
+          "launch_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPaidCheck"
+            }
+          },
+          "launch_ready": {
+            "type": "boolean"
+          },
+          "rsya_campaign_issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RsyaCampaignIssue"
+            }
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "PlanPaidVisualization": {
+        "type": "object",
+        "required": [
+          "placements",
+          "connection"
+        ],
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/YandexConnectionState"
+          },
+          "connection_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPaidPlacement"
+            }
           }
         }
       },
@@ -47204,6 +47480,16 @@
           },
           "priority": {
             "$ref": "#/components/schemas/PlanPriority"
+          },
+          "product_paid": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanPaidVisualization"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "quarter": {
             "$ref": "#/components/schemas/PlanQuarterView"

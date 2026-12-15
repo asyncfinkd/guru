@@ -15,7 +15,7 @@ use guru_domain::content_plan::{
     Kind, Platform, Priority, Row, Topic, VolumeLine, activity_available,
 };
 use guru_domain::content_plan_calendar::{
-    self as domain, Coverage, DateOption, Item, MAIN_WEEKLY, STRATEGY_TOPICS, Source,
+    self as domain, Campaign, Coverage, DateOption, Item, MAIN_WEEKLY, STRATEGY_TOPICS, Source,
 };
 use guru_domain::implementation_blog::ArticleField;
 use guru_domain::implementation_message::Scope;
@@ -27,6 +27,7 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::content_plan::{context, period_and_base, plan_scope};
+use crate::routes::content_plan_paid::{self, PlanPaidDates, PlanPaidVisualization};
 use crate::routes::implementation::require_scope;
 use crate::routes::implementation_blog::articles;
 use crate::routes::starting_point::require_project;
@@ -135,6 +136,7 @@ pub struct PlanVisualization {
     pub ideas: u32,
     /// «Запланировано в базовом объёме».
     pub coverage: Coverage,
+    pub product_paid: Option<PlanPaidVisualization>,
     /// «Формат / активность» (empty for «Масштабирование»).
     pub summary: Vec<PlanSummaryRowView>,
     pub quarter: PlanQuarterView,
@@ -200,6 +202,23 @@ async fn visualization(
         .week
         .map_or_else(|| domain::default_week(today, &period), domain::week_start);
     let week = domain::week_days(start);
+    let product_paid = match scope {
+        Scope::Company => None,
+        Scope::Product(product) => Some(
+            content_plan_paid::visualization(
+                state,
+                user,
+                id,
+                product,
+                &ctx.disabled,
+                PlanPaidDates {
+                    start,
+                    end: week[6],
+                },
+            )
+            .await?,
+        ),
+    };
 
     // Activities keep their planning number; articles follow in creation order.
     let mut numbers = HashMap::new();
@@ -297,10 +316,15 @@ async fn visualization(
     // Publications are not ported: nothing is published yet.
     let published = 0;
 
+    let mut coverage = domain::coverage(&items, base, &period);
+    if product_paid.is_some() && coverage.campaign == Campaign::NotConfirmed {
+        coverage.campaign = Campaign::ByPlacement;
+    }
     Ok(Json(PlanVisualization {
         priority,
         ideas: 0,
-        coverage: domain::coverage(&items, base, &period),
+        coverage,
+        product_paid,
         summary: domain::summary(&items, base, priority, &period, level, &ctx.disabled)
             .into_iter()
             .map(|r| PlanSummaryRowView {

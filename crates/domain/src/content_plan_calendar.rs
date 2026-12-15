@@ -239,9 +239,10 @@ pub fn summary(
 pub enum Campaign {
     /// «Без платного запуска».
     NoPaid,
-    /// «Реклама: готовность и бюджет не подтверждены» (paid campaign settings are not ported, so a main ad is never
-    /// confirmed).
+    /// The company summary has no per-placement budget and readiness.
     NotConfirmed,
+    /// The visualization has a separate status per product placement.
+    ByPlacement,
 }
 
 /// «Запланировано в базовом объёме: N из M публикаций».

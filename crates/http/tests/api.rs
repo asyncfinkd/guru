@@ -13783,6 +13783,21 @@ async fn product_search_build(pool: PgPool) {
             assert_eq!(version["snapshot"]["goal"]["counter_id"], "123");
             assert_eq!(version["snapshot"]["context"]["currency"], "RUB");
             assert!(version["approved_at"].is_string());
+            let plan_viz =
+                format!("{base}/products/{p}/implementation/plan/visualization?week=2026-12-07");
+            let viz = call(&app, "GET", &plan_viz, c, None, None).await;
+            assert_eq!(viz.status, StatusCode::OK, "{:?}", viz.body);
+            let paid = &viz.body["product_paid"]["placements"];
+            assert_eq!(paid[0]["tool"], "yandex_search");
+            assert_eq!(paid[0]["approved"]["amount"], "1000");
+            assert_eq!(paid[0]["approved"]["vat_mode"], "С НДС");
+            assert_eq!(
+                paid[0]["approved"]["overlap"],
+                paid[0]["approved"]["period"]
+            );
+            assert_eq!(paid[1]["tool"], "yandex_rsya");
+            assert_eq!(paid[1]["approved"], Value::Null);
+
             let retry = call(&app, "POST", &versions, c, Some(input.clone()), None).await;
             assert_eq!(retry.status, StatusCode::OK, "{:?}", retry.body);
             assert_eq!(retry.body["search"]["plan"]["approved"], version);
@@ -15306,10 +15321,28 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     let rsya = format!("{implementation}/rsya");
     let versions = format!("{rsya}/plan-versions");
     let tools = format!("{implementation}/paid-tools");
+    let read_viz = |week: chrono::NaiveDate| {
+        let app = &app;
+        let url = format!("{implementation}/plan/visualization?week={week}");
+        async move {
+            let r = call(app, "GET", &url, c, None, None).await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            r.body["product_paid"].clone()
+        }
+    };
     let start = chrono::Utc::now().date_naive() + chrono::Days::new(2);
     let end = start + chrono::Days::new(9);
     let period = json!({"start": start, "end": end});
     let input = |revision: &Value, budget: &str, expected_latest: &Value| json!({"revision": revision, "period": period, "budget": budget, "expected_latest": expected_latest});
+
+    let empty = read_viz(start).await;
+    for (index, tool) in ["yandex_search", "yandex_rsya"].into_iter().enumerate() {
+        let placement = &empty["placements"][index];
+        assert_eq!(placement["tool"], tool);
+        assert_eq!(placement["approved"], Value::Null);
+        assert_eq!(placement["launch_ready"], false);
+        assert_eq!(placement["has_fact"], false);
+    }
 
     let r = call(&app, "GET", &tools, c, None, None).await;
     assert_eq!(
@@ -15534,6 +15567,25 @@ async fn product_rsya_plan_versions(pool: PgPool) {
             .unwrap();
     assert_eq!(count, 2);
 
+    use chrono::Datelike;
+    let monday = start - chrono::Days::new(u64::from(start.weekday().num_days_from_monday()));
+    let sunday = monday + chrono::Days::new(6);
+    let visualized = read_viz(start).await;
+    let placements = &visualized["placements"];
+    assert_eq!(placements[0]["approved"], Value::Null);
+    let approved = &placements[1]["approved"];
+    assert_eq!(approved["amount"], "4800");
+    assert_eq!(approved["vat_mode"], "без НДС");
+    assert_eq!(approved["period"], period);
+    assert_eq!(approved["overlap"], json!({"start": start, "end": sunday}));
+    assert_eq!(placements[1]["launch_ready"], false);
+    assert_eq!(placements[1]["has_fact"], false);
+    assert_ne!(visualized["connection"], "connected");
+    assert_eq!(read_viz(start).await, visualized);
+    let outside = read_viz(end + chrono::Days::new(7)).await;
+    assert_eq!(outside["placements"][1]["approved"]["amount"], "4800");
+    assert_eq!(outside["placements"][1]["approved"]["overlap"], Value::Null);
+
     let evaluation = format!("{base}/evaluation");
     let mut sheets = eval_direct_search("3000");
     let rows = sheets[0]["rows"].as_array_mut().unwrap();
@@ -15631,6 +15683,43 @@ async fn product_rsya_plan_versions(pool: PgPool) {
     );
     assert_eq!(spend["reason"], Value::Null);
     assert_eq!(read().await, spend);
+
+    // A file import is not evidence that Direct's API returned data. Mark the same report as API-originated in
+    // this fixture to exercise the stored Direct report and its product landing attribution without a live call.
+    assert_eq!(read_viz(start).await["placements"][1]["has_fact"], false);
+    sqlx::query("update evaluation_imports set source = 'api' where project_id = $1 and report_type = 'perf'")
+        .bind(project_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let with_report = read_viz(start).await;
+    assert_eq!(with_report["placements"][0]["has_fact"], false);
+    assert_eq!(with_report["placements"][1]["has_fact"], true);
+    assert_eq!(with_report["placements"][1]["approved"], *approved);
+    assert_eq!(
+        read_viz(end + chrono::Days::new(7)).await["placements"][1]["has_fact"],
+        false
+    );
+
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/marketing-system"),
+        c,
+        Some(json!({
+            "platform": {"products": {product: "https://shop.example/simvol-2027-koza"}},
+            "infra": [],
+            "channels": [{"key":"direct-rsya","status":"not_needed"}]
+        })),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let disabled = read_viz(start).await;
+    assert_eq!(disabled["placements"][0]["disabled"], false);
+    assert_eq!(disabled["placements"][1]["disabled"], true);
+    assert_eq!(disabled["placements"][1]["launch_ready"], false);
+    assert_eq!(disabled["placements"][1]["approved"], *approved);
 
     // Launch, the period plan and a conversion count all use the same product goal.
     let today = guru_domain::passport_metrics::control_day(chrono::Utc::now());

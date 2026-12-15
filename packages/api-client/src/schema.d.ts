@@ -11726,7 +11726,7 @@ export interface components {
          * @description The paid campaign line under the coverage.
          * @enum {string}
          */
-        PlanCampaignCoverage: "no_paid" | "not_confirmed";
+        PlanCampaignCoverage: "no_paid" | "not_confirmed" | "by_placement";
         /** @description «Запланировано в базовом объёме: N из M публикаций». */
         PlanCoverage: {
             campaign: components["schemas"]["PlanCampaignCoverage"];
@@ -11760,6 +11760,69 @@ export interface components {
         PlanFormatPair: {
             platform: components["schemas"]["PlanPlatform"];
             row: components["schemas"]["PlanRow"];
+        };
+        PlanPaidBudget: {
+            /** @description The full approved amount over the original period, irrespective of the selected week. */
+            amount?: string | null;
+            currency: string;
+            overlap?: components["schemas"]["PlanPaidDates"] | null;
+            period: components["schemas"]["PlanPaidDates"];
+            vat_mode?: string | null;
+        };
+        PlanPaidCheck: {
+            /** @enum {string} */
+            kind: "landing";
+        } | {
+            /** @enum {string} */
+            kind: "fixed_groups";
+        } | {
+            /** @enum {string} */
+            kind: "search_campaign";
+            step: number;
+        } | {
+            /** @enum {string} */
+            kind: "search_duplicates";
+        } | {
+            /** @enum {string} */
+            kind: "search_content";
+        } | {
+            /** @enum {string} */
+            kind: "search_group";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "rsya_group";
+            /** Format: int32 */
+            number: number;
+        } | {
+            /** @enum {string} */
+            kind: "rsya_goal_check";
+        } | {
+            /** @enum {string} */
+            kind: "rsya_balance_check";
+        };
+        PlanPaidDates: {
+            /** Format: date */
+            end: string;
+            /** Format: date */
+            start: string;
+        };
+        PlanPaidPlacement: {
+            approved?: components["schemas"]["PlanPaidBudget"] | null;
+            /** @description The Gate 0 channel is excluded. Its saved plan is still available. */
+            disabled: boolean;
+            /** @description A confirmed Direct performance import for this product and placement overlaps the requested week. */
+            has_fact: boolean;
+            launch_checks: components["schemas"]["PlanPaidCheck"][];
+            launch_ready: boolean;
+            rsya_campaign_issues: components["schemas"]["RsyaCampaignIssue"][];
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        PlanPaidVisualization: {
+            connection: components["schemas"]["YandexConnectionState"];
+            connection_error?: string | null;
+            placements: components["schemas"]["PlanPaidPlacement"][];
         };
         PlanPeriodInput: {
             /**
@@ -11950,6 +12013,7 @@ export interface components {
              */
             ideas: number;
             priority: components["schemas"]["PlanPriority"];
+            product_paid?: components["schemas"]["PlanPaidVisualization"] | null;
             quarter: components["schemas"]["PlanQuarterView"];
             /** @description «Темы без использования». */
             stale_topics: components["schemas"]["PlanTopic"][];
