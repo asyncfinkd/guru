@@ -1,4 +1,4 @@
-import type { BlockStatus, Product } from '@guru/api-client';
+import type { BlockStatus, Product, ProductSelection } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,23 @@ import { productsInCategory } from '../passport/catalog-groups';
 import { ProductPickerSkeleton } from './skeletons';
 
 type Filter = 'all' | 'filled' | 'not_filled';
+
+function resolveCategory(
+  selection: ProductSelection | undefined,
+  options: { id: string }[],
+) {
+  const categoryId = selection?.uncategorized ? '' : selection?.category_id;
+  // A deleted category or an empty «Без категории» has no matching option.
+  return options.find((option) => option.id === categoryId)?.id ?? null;
+}
+
+function productChoice(categoryId: string | null, productId: string | null) {
+  return {
+    category_id: categoryId || null,
+    uncategorized: categoryId === '',
+    product_id: productId,
+  };
+}
 
 function filterProducts(
   products: Product[],
@@ -50,10 +67,7 @@ export function ProductPicker({
   const catalog = useQuery(catalogQuery(projectId));
   const selection = useSelectedProduct(projectId);
   const saveSelection = useSaveProductSelection(projectId);
-  const categoryId = selection.data?.uncategorized
-    ? ''
-    : (selection.data?.category_id ?? null);
-  const productId = selection.data?.product_id ?? null;
+  const productId = selection.data?.product_id;
   const [filter, setFilter] = useState<Filter>('all');
   const readyCount = (ps: Product[]) =>
     ps.filter((p) => readiness(p) === 'ready').length;
@@ -69,11 +83,7 @@ export function ProductPicker({
       ? [{ id: '', name: t('startingPoint.catalog.noCategory') }]
       : []),
   ];
-  // A remembered category that no longer exists (or has no uncategorised products left) counts as none.
-  const category =
-    categoryId !== null && options.some((o) => o.id === categoryId)
-      ? categoryId
-      : null;
+  const category = resolveCategory(selection.data, options);
   const inCategory =
     category === null ? [] : productsInCategory(products, category);
   const filtered = filterProducts(inCategory, filter, readiness);
@@ -81,12 +91,9 @@ export function ProductPicker({
 
   const chooseCategory = (id: string | null) => {
     setFilter('all');
-    saveSelection.mutate({
-      category_id: id || null,
-      uncategorized: id === '',
-      product_id:
-        id === null ? null : (productsInCategory(products, id)[0]?.id ?? null),
-    });
+    const firstProduct =
+      id === null ? null : (productsInCategory(products, id)[0]?.id ?? null);
+    saveSelection.mutate(productChoice(id, firstProduct));
   };
   const ready = readyCount(inCategory);
   const productPlaceholder = t(
@@ -139,11 +146,9 @@ export function ProductPicker({
           value={productId ?? ''}
           disabled={category === null}
           onChange={(e) =>
-            saveSelection.mutate({
-              category_id: category || null,
-              uncategorized: category === '',
-              product_id: e.target.value || null,
-            })
+            saveSelection.mutate(
+              productChoice(category, e.target.value || null),
+            )
           }
         >
           <option value=''>{productPlaceholder}</option>

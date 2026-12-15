@@ -32,15 +32,14 @@ function Picker({ choice }: { choice: string }) {
 }
 
 function pendingResponse(productId: string) {
-  const { promise, resolve } = Promise.withResolvers<{
-    data: ProductSelection;
-    response: Response;
-  }>();
-  return {
-    promise,
-    finish: () =>
-      resolve({ data: { product_id: productId }, response: new Response() }),
-  };
+  let finish!: () => void;
+  const promise = new Promise<{ data: ProductSelection; response: Response }>(
+    (resolve) => {
+      finish = () =>
+        resolve({ data: { product_id: productId }, response: new Response() });
+    },
+  );
+  return { promise, finish };
 }
 
 it('keeps the latest choice visible while an earlier save from another picker finishes', async () => {
