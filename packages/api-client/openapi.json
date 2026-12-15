@@ -16900,6 +16900,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current calculator version (0 if none)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -16940,7 +16949,25 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "428": {
             "content": {
               "application/json": {
                 "schema": {
@@ -50507,6 +50534,7 @@
           "direction",
           "status",
           "saved",
+          "version",
           "model",
           "plan",
           "calc",
@@ -50545,6 +50573,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/UnitStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version 0 identifies a calculator that has yet to be saved."
           }
         }
       },

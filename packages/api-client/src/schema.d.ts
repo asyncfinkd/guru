@@ -12982,6 +12982,11 @@ export interface components {
             /** @description False until the first change: the model is the first-opening seed. */
             saved: boolean;
             status: components["schemas"]["UnitStatus"];
+            /**
+             * Format: int64
+             * @description Version 0 identifies a calculator that has yet to be saved.
+             */
+            version: number;
         };
         ProductUtmCheck: {
             /** Format: date-time */
@@ -27808,7 +27813,10 @@ export interface operations {
     save_product_unit_economics: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Current calculator version (0 if none) */
+                "If-Match": string;
+            };
             path: {
                 id: string;
                 product_id: string;
@@ -27845,7 +27853,23 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

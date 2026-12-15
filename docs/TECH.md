@@ -160,6 +160,12 @@ starts without connected providers, so the report records those unavailable
 sources and expects zero imported facts. The Rust API tests cover fixtures with
 confirmed campaign, page, period and report data.
 
+Run `pnpm --filter @guru/web test:unit-economics-autosave` against the same
+isolated stack to check Gate 1 calculator saves across reload, concurrent tabs,
+and a failed request. The calculator stores pending drafts per browser tab,
+account and product. Each save sends the version it started from in `If-Match`.
+A conflict keeps the local draft available for JSON export.
+
 ### Rules
 
 - Feature folders: `apps/web/src/features/<gate-slug>/…` mirroring

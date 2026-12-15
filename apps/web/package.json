@@ -11,7 +11,8 @@
     "doctor": "react-doctor --no-telemetry --no-supply-chain",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:journeys": "node e2e/gate-journeys.mjs"
+    "test:journeys": "node e2e/gate-journeys.mjs",
+    "test:unit-economics-autosave": "node e2e/unit-economics-autosave.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",
