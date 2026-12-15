@@ -197,6 +197,69 @@ async fn expired_lease_is_claimed_again_and_the_old_claim_is_void(pool: PgPool) 
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn expired_last_attempt_fails_and_releases_the_dedupe_key(pool: PgPool) {
+    let mut new = NewJob::new("demo", json!({}));
+    new.max_attempts = 2;
+    new.dedupe_key = Some("demo:expired".into());
+    let id = enqueue(&pool, &new).await.unwrap().job.id;
+    let kinds = kinds(&["demo"]);
+
+    for attempt in 1..=2 {
+        let job = claim(&pool, &kinds, LEASE).await.unwrap().unwrap();
+        assert_eq!((job.id, job.attempts), (id, attempt));
+        assert!(claim(&pool, &kinds, LEASE).await.unwrap().is_none());
+        sqlx::query("update jobs set locked_until = now() - interval '1 second' where id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    assert!(claim(&pool, &kinds, LEASE).await.unwrap().is_none());
+    let failed = get(&pool, id).await.unwrap().unwrap();
+    assert_eq!((failed.status.as_str(), failed.attempts), ("failed", 2));
+    assert_eq!(failed.last_error.as_deref(), Some("timeout"));
+    assert!(failed.finished_at.is_some());
+    assert!(failed.locked_until.is_none());
+    assert!(failed.note.is_none());
+    assert!(!finish(&pool, &failed, &json!({})).await.unwrap());
+    let replacement = enqueue(&pool, &new).await.unwrap();
+    assert!(replacement.created);
+    assert_ne!(replacement.job.id, id);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn exhausted_locked_job_does_not_block_a_due_job(pool: PgPool) {
+    let mut new = NewJob::new("demo", json!({}));
+    new.max_attempts = 1;
+    let id = enqueue(&pool, &new).await.unwrap().job.id;
+    let kinds = kinds(&["demo"]);
+    let old = claim(&pool, &kinds, LEASE).await.unwrap().unwrap();
+    sqlx::query("update jobs set locked_until = now() - interval '1 second' where id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let due = enqueue(&pool, &new).await.unwrap().job.id;
+
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("select id from jobs where id = $1 for update")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let claim_result = tokio::time::timeout(Duration::from_secs(5), claim(&pool, &kinds, LEASE))
+        .await
+        .expect("a locked expired job must not stall other work");
+    assert_eq!(claim_result.unwrap().unwrap().id, due);
+    assert_eq!(get(&pool, id).await.unwrap().unwrap().status, "running");
+    tx.rollback().await.unwrap();
+    assert!(claim(&pool, &kinds, LEASE).await.unwrap().is_none());
+    assert_eq!(get(&pool, id).await.unwrap().unwrap().status, "failed");
+    assert!(!finish(&pool, &old, &json!({})).await.unwrap());
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn failures_retry_with_delay_until_attempts_run_out(pool: PgPool) {
     let mut new = NewJob::new("demo", json!({}));
     new.max_attempts = 2;

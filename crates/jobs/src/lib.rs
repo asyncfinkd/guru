@@ -3,7 +3,7 @@
 //! - **Queue** (`jobs` table, migration `20270146000000_jobs.sql`): [`enqueue`] adds a job (at most one unfinished
 //!   job per `dedupe_key`); [`claim`] takes the oldest due one with `for update skip locked`, so several workers
 //!   never take the same job, and leases it (`locked_until`); a running job whose lease passed (a crashed worker) is
-//!   due again.
+//!   due again when it has attempts remaining. An expired final attempt fails with `timeout`.
 //! - **Outcome** of a run: [`Outcome::Done`] finishes it; [`Outcome::Again`] queues it again later on purpose (a
 //!   Direct report Yandex is still building, the next hourly cleanup) without counting a failure;
 //!   [`JobError::Retry`] queues it again after [`backoff`] until `max_attempts`; [`JobError::Fatal`] fails it at once.
@@ -134,20 +134,30 @@ fn interval(d: Duration) -> f64 {
     d.as_secs_f64()
 }
 
-/// Takes the oldest due job of these kinds (queued with `run_at` passed, or running with an expired lease), with
-/// `for update skip locked`; marks it running, counts the attempt and leases it for `lease`.
+/// Fails expired final attempts and takes the oldest due job of these kinds with attempts remaining.
+/// Both updates use `for update skip locked` to avoid waiting on another worker.
 pub async fn claim(
     pool: &PgPool,
     kinds: &[String],
     lease: Duration,
 ) -> Result<Option<Job>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "update jobs set status = 'running', attempts = attempts + 1,
+        "with expired_final_attempts as (
+            update jobs set status = 'failed', last_error = 'timeout', note = null,
+                locked_until = null, finished_at = now(), updated_at = now()
+            where id in (
+                select id from jobs
+                where kind = any($1) and status = 'running' and locked_until <= now()
+                  and attempts >= max_attempts
+                for update skip locked
+            )
+         )
+         update jobs set status = 'running', attempts = attempts + 1,
                 locked_until = now() + make_interval(secs => $2), updated_at = now()
          where id = (
              select id from jobs
-             where kind = any($1)
-               and ((status = 'queued' and run_at <= now()) or (status = 'running' and locked_until < now()))
+             where kind = any($1) and attempts < max_attempts
+               and ((status = 'queued' and run_at <= now()) or (status = 'running' and locked_until <= now()))
              order by run_at, id
              limit 1
              for update skip locked)
