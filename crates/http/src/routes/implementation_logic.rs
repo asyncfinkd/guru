@@ -145,7 +145,21 @@ pub struct MessageSummaryRow {
 
 fn fact_view(f: &Fact) -> MessageFact {
     let collapsed = f.value.split_whitespace().collect::<Vec<_>>().join(" ");
-    let preview = f.preview();
+    let preview = match (f.id, f.gate, f.status) {
+        (FactId::Price, Some(GateSlug::Analytics), FactStatus::Missing) => {
+            "Заполните поле «Цена» в блоке «Герой товара».".to_owned()
+        }
+        (FactId::ProductCardDescription, _, FactStatus::Missing) => {
+            "Заполните «Краткое описание» в блоке «Герой товара».".to_owned()
+        }
+        (FactId::Result, Some(GateSlug::Analytics), FactStatus::Missing) => {
+            "Опишите результат в блоке «Смысл товара».".to_owned()
+        }
+        (FactId::Proof, Some(GateSlug::Analytics), FactStatus::Missing) => {
+            "Добавьте условия в блоке «Доставка / оплата / гарантия».".to_owned()
+        }
+        _ => f.preview(),
+    };
     MessageFact {
         id: f.id,
         label: f.label.clone(),
@@ -153,7 +167,10 @@ fn fact_view(f: &Fact) -> MessageFact {
         gate_number: f.gate.map(|g| g.definition().display_number),
         status: f.status,
         status_label: f.row_status(),
-        full_text: f.items.is_none() && f.filled() && preview != collapsed,
+        full_text: f.items.is_none()
+            && f.filled()
+            && (preview != collapsed
+                || f.id == FactId::ProductCardDescription && f.value != collapsed),
         preview,
         value: f.value.clone(),
         items: f.items.clone().unwrap_or_default(),
@@ -521,6 +538,26 @@ async fn product(
         metric,
     };
 
+    let card = guru_db::site_product_pages::get(pool, user.id, pid, product_id).await?;
+    let card_field = |key| card.as_ref().map_or("", |row| row.field(key)).to_owned();
+    let mut card_conditions = vec![card_field("delivery_description")];
+    if let Some(card) = &card {
+        let conditions: Vec<guru_domain::site_product_page::Condition> =
+            serde_json::from_value(card.conditions.clone()).unwrap_or_default();
+        card_conditions.extend(
+            conditions
+                .into_iter()
+                .filter(|row| row.filled())
+                .map(|row| {
+                    [row.title.trim(), row.description.trim()]
+                        .into_iter()
+                        .filter(|text| !text.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(": ")
+                }),
+        );
+    }
+
     let input = ProductInput {
         common: common(&company, competitors, gate2),
         offers,
@@ -548,6 +585,10 @@ async fn product(
         intent: foundation.intent.value.clone(),
         keywords,
         demand,
+        card_price: card.as_ref().map_or("", |row| row.price()).to_owned(),
+        card_description: card_field("short_description"),
+        card_result: card_field("meaning_text"),
+        card_conditions,
     };
     Ok(domain::product_facts(&input))
 }

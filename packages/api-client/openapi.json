@@ -44130,6 +44130,7 @@
           "observations",
           "site_offer",
           "price",
+          "product_card_description",
           "competitors",
           "market_notes",
           "customer_evidence",
@@ -44291,9 +44292,14 @@
         "type": "object",
         "required": [
           "stage",
-          "variants"
+          "variants",
+          "price_review_required"
         ],
         "properties": {
+          "price_review_required": {
+            "type": "boolean",
+            "description": "The chosen product wording needs review against the current Gate 1 price."
+          },
           "selected": {
             "type": [
               "integer",

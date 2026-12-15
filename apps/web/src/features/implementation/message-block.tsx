@@ -223,6 +223,20 @@ function Stage({
           <strong>{t(`${k}.notPublished`)}</strong>
         )}
       </div>
+      {view.price_review_required && selected !== null && (
+        <div className='flex flex-wrap items-center gap-2'>
+          <p role='status' className='text-status-work'>
+            {t(`${k}.priceReview`)}
+          </p>
+          <Button
+            variant='secondary'
+            disabled={choose.isPending}
+            onClick={() => choose.mutate(selected)}
+          >
+            {t(`${k}.confirmPriceReview`)}
+          </Button>
+        </div>
+      )}
       <div
         tabIndex={0}
         role='region'

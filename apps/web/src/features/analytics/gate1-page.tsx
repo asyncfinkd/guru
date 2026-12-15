@@ -1,6 +1,6 @@
 import type { GateDefinition } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -29,6 +29,7 @@ import { AUDIENCE_ANCHOR, TargetAudienceBlock } from './target-audience';
 import { targetAudienceQuery } from './target-audience-model';
 import { UnitEconomicsBlock } from './unit-economics';
 import { GateExports } from '../gates/gate-exports';
+import { reveal } from '../gates/sidebar-anchors';
 import { WorkflowGroup } from '../gates/workflow-group';
 
 /** Gate 1 «Аналитика» (docs/domain/01-gates-0-2.md «Gate 1»), blocks in live order. */
@@ -42,6 +43,11 @@ export function Gate1Page({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [unratedRequest, setUnratedRequest] = useState(0);
+  const hash = useLocation({ select: (location) => location.hash });
+  useEffect(() => {
+    if (/^product-card-(price|description|result|conditions)$/.test(hash))
+      reveal({ id: hash, parent: 'product-card-block' });
+  }, [hash, projectId]);
 
   // «→ Gate 0 · …» links of the foundation panel open that block on the Gate 0 page.
   useEffect(

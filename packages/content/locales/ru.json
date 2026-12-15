@@ -5848,6 +5848,8 @@
       "next": "Следующий вариант этапа «{{stage}}»",
       "published": "Итоговое сообщение выбрано",
       "notPublished": "Сообщение не выбрано",
+      "priceReview": "Сверьте выбранный текст с текущей ценой в Gate 1.",
+      "confirmPriceReview": "Текст сверен с ценой",
       "carousel": "Три варианта. {{stage}}",
       "carouselRole": "карусель",
       "card": "0{{n}} · {{label}}",

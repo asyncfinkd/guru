@@ -35,6 +35,38 @@ pub async fn list(
     .await
 }
 
+/// The saved card of this specific product, scoped to project members.
+pub async fn get(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Option<ProductPageRow>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select p.product_id, p.fields, p.decisions, p.photos, p.main_photo, p.conditions from site_product_pages p
+          where p.project_id = $1 and p.product_id = $3 and {}",
+        project_access("p.project_id", "$2")
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await
+}
+
+impl ProductPageRow {
+    pub fn field(&self, key: &str) -> &str {
+        self.fields
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+    }
+
+    pub fn price(&self) -> &str {
+        self.field("price").trim()
+    }
+}
+
 /// «+ Добавить содержимое»: the product's page with its starting texts; an existing page is kept.
 pub async fn add(
     pool: &PgPool,

@@ -83,6 +83,10 @@ const PRODUCT_ANCHORS: Partial<Record<MessageFactId, string>> = {
   brand: 'gate0-block-brand-purpose',
   goal: 'gate0-block-project-goal',
   observations: 'product-demand-block',
+  price: 'product-card-price',
+  product_card_description: 'product-card-description',
+  result: 'product-card-result',
+  proof: 'product-card-conditions',
   competitors: 'product-comparison-block',
   market_notes: 'product-comparison-block',
   ltv: 'unit-economics-block',
@@ -286,7 +290,9 @@ function SourceRow({ ctx, fact }: { ctx: Ctx; fact: MessageFact }) {
           {fact.status_label}
         </span>
       </div>
-      <p className={fact.value ? '' : 'text-ink-muted'}>{fact.preview}</p>
+      <p className={fact.value ? 'whitespace-pre-wrap' : 'text-ink-muted'}>
+        {fact.preview}
+      </p>
       {fact.items.length > 0 && (
         <RememberedDetails preference={`fact:${fact.id}`}>
           <summary className='cursor-pointer text-xs font-medium'>

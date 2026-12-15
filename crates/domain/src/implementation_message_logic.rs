@@ -44,6 +44,7 @@ pub enum FactId {
     Observations,
     SiteOffer,
     Price,
+    ProductCardDescription,
     Competitors,
     MarketNotes,
     CustomerEvidence,
@@ -590,6 +591,10 @@ pub struct ProductInput {
     /// Confirmed phrases of the product not pinned to another product.
     pub keywords: Vec<String>,
     pub demand: Vec<DemandInput>,
+    pub card_price: String,
+    pub card_description: String,
+    pub card_result: String,
+    pub card_conditions: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1002,6 +1007,12 @@ pub fn product_facts(input: &ProductInput) -> Facts {
         &input.usp
     };
 
+    let card_claim = |id, label, parts: &[&str]| {
+        let mut fact = Fact::new(id, label, parts, G1, HYP);
+        fact.requires_review = fact.filled();
+        fact
+    };
+
     let mut facts = common_facts(&input.common, true);
     facts.extend([
         Fact::new(
@@ -1018,7 +1029,7 @@ pub fn product_facts(input: &ProductInput) -> Facts {
             G0,
             HYP,
         ),
-        Fact::new(Result, "Результат для клиента", &[], None, HYP),
+        card_claim(Result, "Результат для клиента", &[&input.card_result]),
         Fact::new(
             Benefit,
             "Рациональный аргумент продукта",
@@ -1033,7 +1044,15 @@ pub fn product_facts(input: &ProductInput) -> Facts {
             G0,
             HYP,
         ),
-        Fact::new(Proof, "Условия, доставка и гарантии", &[], None, HYP),
+        card_claim(
+            Proof,
+            "Условия, доставка и гарантии",
+            &input
+                .card_conditions
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        ),
         Fact {
             requires_review: !input.description.trim().is_empty() && !input.description_ready,
             ..Fact::new(
@@ -1058,7 +1077,18 @@ pub fn product_facts(input: &ProductInput) -> Facts {
         ),
         Fact::new(Offer, "Оффер продукта", &[&o.value], G0, HYP),
         Fact::new(Action, "Действие клиента", &[&o.cta], G0, HYP),
-        Fact::new(Price, "Цена для клиента", &[], None, HYP),
+        Fact::new(
+            Price,
+            "Цена для клиента",
+            &[&input.card_price],
+            G1,
+            CONFIRMED,
+        ),
+        card_claim(
+            ProductCardDescription,
+            "Краткое описание товара · варианты и условия",
+            &[&input.card_description],
+        ),
         Fact::list(
             Demand,
             "Подтверждённые поисковые фразы позиции",

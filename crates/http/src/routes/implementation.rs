@@ -61,6 +61,8 @@ pub struct MessageStageView {
     pub variants: Vec<MessageVariant>,
     /// The chosen slot (0–2).
     pub selected: Option<u8>,
+    /// The chosen product wording needs review against the current Gate 1 price.
+    pub price_review_required: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -157,24 +159,48 @@ async fn offer_ready(
     Ok(domain::has_current_offer(&offers))
 }
 
+async fn product_price(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    scope: Scope,
+) -> ApiResult<Option<String>> {
+    let Scope::Product(product_id) = scope else {
+        return Ok(None);
+    };
+    let card = guru_db::site_product_pages::get(&state.pool, user.id, pid, product_id).await?;
+    Ok(Some(card.as_ref().map_or("", |row| row.price()).to_owned()))
+}
+
 pub(crate) async fn view(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,
     scope: Scope,
 ) -> ApiResult<Message> {
-    let records = records(state, user, pid, scope).await?;
-    let plain: Vec<StageRecord> = records.iter().map(|(_, r)| r.clone()).collect();
+    let rows =
+        guru_db::implementation_message::list(&state.pool, user.id, pid, &scope.key()).await?;
+    let current_price = product_price(state, user, pid, scope).await?;
+    let stages = Stage::ALL.map(|stage| rows.iter().find(|row| row.stage == stage.key()));
+    let plain = stages.map(record);
     let (status, label) = domain::status(&plain);
     Ok(Message {
         status: status.into(),
         label,
         chosen: domain::chosen(&plain) as u8,
         offer_ready: offer_ready(state, user, pid, scope).await?,
-        stages: records
+        stages: Stage::ALL
             .into_iter()
-            .map(|(stage, r)| MessageStageView {
+            .zip(plain)
+            .zip(stages)
+            .map(|((stage, r), row)| MessageStageView {
                 stage,
+                price_review_required: r.selected.is_some()
+                    && current_price.as_deref().is_some_and(|price| {
+                        row.and_then(|row| row.reviewed_price.as_deref())
+                            .unwrap_or_default()
+                            != price
+                    }),
                 selected: r.selected.map(|s| s as u8),
                 variants: r
                     .variants
@@ -203,11 +229,13 @@ async fn save(
     scope: Scope,
     stage: Stage,
     record: &StageRecord,
+    reviewed_price: Option<String>,
 ) -> ApiResult<()> {
     let row = Row {
         stage: stage.key().into(),
         variants: record.variants.to_vec(),
         selected: record.selected.map(|s| s as i16),
+        reviewed_price,
     };
     guru_db::implementation_message::save(&state.pool, pid, &scope.key(), &row).await?;
     Ok(())
@@ -264,7 +292,7 @@ async fn set_variant(
     if let Some(next) =
         domain::apply_text(&record, input.variant.into(), &input.text).map_err(invalid)?
     {
-        save(state, pid, scope, input.stage, &next).await?;
+        save(state, pid, scope, input.stage, &next, None).await?;
     }
     Ok(Json(view(state, user, pid, scope).await?))
 }
@@ -278,8 +306,13 @@ async fn set_choice(
 ) -> ApiResult<Json<Message>> {
     let record = current(state, user, pid, scope, input.stage).await?;
     let next = domain::choose(&record, input.variant.map(usize::from)).map_err(invalid)?;
-    if next != record {
-        save(state, pid, scope, input.stage, &next).await?;
+    let reviewed_price = if next.selected.is_some() {
+        product_price(state, user, pid, scope).await?
+    } else {
+        None
+    };
+    if next != record || reviewed_price.is_some() {
+        save(state, pid, scope, input.stage, &next, reviewed_price).await?;
     }
     Ok(Json(view(state, user, pid, scope).await?))
 }
