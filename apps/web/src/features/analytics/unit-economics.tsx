@@ -12,17 +12,22 @@ import {
   type UnitRowResult,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Skeleton } from '../../components/ui';
-import { api, errorMessage, productFoundationQuery } from '../../lib/api';
-import { useSerial } from '../../lib/autosave';
+import {
+  api,
+  errorMessage,
+  meQuery,
+  productFoundationQuery,
+} from '../../lib/api';
 import { reportFactHash } from '../evaluation/active-tool';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
+import { useUnitEconomicsAutosave } from './unit-economics-autosave';
 import {
   addRow,
   amount,
@@ -277,58 +282,42 @@ function Calculator({
   productId: string;
 }) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const query = productUnitEconomicsQuery(projectId, productId);
-  const server = useQuery(query);
-  const serial = useSerial();
-  const [model, setModel] = useState<FullModel | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [saving, setSaving] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (server.data && model === null) setModel(complete(server.data.model));
-  }, [server.data, model]);
-  useEffect(
-    () => () => void (timer.current && clearTimeout(timer.current)),
-    [],
-  );
-
-  if (server.isError)
-    return <Alert>{errorMessage(server.error, t('errors.generic'))}</Alert>;
-  if (!server.data || !model)
+  const user = useQuery(meQuery);
+  const server = useQuery(productUnitEconomicsQuery(projectId, productId));
+  if (server.isError || user.isError)
+    return (
+      <Alert>
+        {errorMessage(server.error ?? user.error, t('errors.generic'))}
+      </Alert>
+    );
+  if (!server.data || !user.data)
     return <Skeleton className='h-40 w-full rounded-xl' />;
-  const data = server.data;
+  return (
+    <CalculatorEditor
+      key={user.data.id}
+      userId={user.data.id}
+      projectId={projectId}
+      productId={productId}
+      data={server.data}
+    />
+  );
+}
 
-  /** Sends a model; the answer brings the calculation (and the status of the header). */
-  const put = (body: UnitModel | Record<string, never>, reset = false) =>
-    serial(async () => {
-      setError(null);
-      try {
-        const result = await unwrap(
-          api.PUT('/api/projects/{id}/products/{product_id}/unit-economics', {
-            params: { path: { id: projectId, product_id: productId } },
-            body: body as UnitModel,
-          }),
-        );
-        queryClient.setQueryData(query.queryKey, result);
-        if (reset) setModel(complete(result.model));
-        await queryClient.invalidateQueries({
-          queryKey: unitEconomicsQuery(projectId).queryKey,
-        });
-      } catch (e) {
-        setError(e);
-      } finally {
-        setSaving(false);
-      }
-    });
-
-  const change = (next: FullModel, now = false) => {
-    setModel(next);
-    setSaving(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void put(next), now ? 0 : 500);
-  };
+function CalculatorEditor({
+  userId,
+  projectId,
+  productId,
+  data,
+}: {
+  userId: string;
+  projectId: string;
+  productId: string;
+  data: ProductUnitEconomics;
+}) {
+  const { t } = useTranslation();
+  const [importError, setImportError] = useState<string | null>(null);
+  const save = useUnitEconomicsAutosave(userId, projectId, productId, data);
+  const { model, change } = save;
   const set = (path: string, value: string, now = false) =>
     change(setPath(model, path, value), now);
   const add = (kind: RowKind) => change(addRow(model, kind), true);
@@ -390,26 +379,41 @@ function Calculator({
   const state = viewState(calc);
 
   const importJson = async (file: File) => {
+    setImportError(null);
     try {
       const parsed = JSON.parse(await file.text()) as UnitModel;
-      setModel(complete(parsed));
-      setSaving(true);
-      await put(parsed, true);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(t(`${pk}.check.invalidImport`));
+      }
+      complete(parsed);
+      change(parsed, true);
     } catch (e) {
-      setError(
-        new Error(
-          t(`${pk}.check.importError`, {
-            message: e instanceof Error ? e.message : String(e),
-          }),
-        ),
+      setImportError(
+        t(`${pk}.check.importError`, {
+          message: e instanceof Error ? e.message : String(e),
+        }),
       );
     }
   };
 
   return (
     <div className='flex flex-col gap-4'>
-      {error !== null && (
-        <Alert>{errorMessage(error, t('errors.generic'))}</Alert>
+      {importError && <Alert>{importError}</Alert>}
+      {save.error && (
+        <Alert>
+          <p>
+            {save.conflict
+              ? t(`${pk}.check.saveConflict`)
+              : errorMessage(save.error, t('errors.generic'))}
+          </p>
+          <button
+            type='button'
+            className={smallButton}
+            onClick={save.conflict ? save.useSaved : save.retry}
+          >
+            {t(`${pk}.check.${save.conflict ? 'discardDraft' : 'retrySave'}`)}
+          </button>
+        </Alert>
       )}
 
       <EconomicsPlanFields
@@ -538,12 +542,10 @@ function Calculator({
         calc={calc}
         tr={tr}
         data={data}
-        saving={saving}
+        saveStatus={save.error ? 'unsaved' : save.saving ? 'saving' : 'saved'}
         model={model}
         importJson={importJson}
-        timer={timer}
-        setSaving={setSaving}
-        put={put}
+        reset={() => change({}, true)}
       />
 
       <Sources projectId={projectId} productId={productId} data={data} />
@@ -689,12 +691,10 @@ function EconomicsValidation({
   calc,
   tr,
   data,
-  saving,
+  saveStatus,
   model,
   importJson,
-  timer,
-  setSaving,
-  put,
+  reset,
 }: {
   projectId: string;
   productId: string;
@@ -702,15 +702,10 @@ function EconomicsValidation({
   calc: ProductUnitEconomics['calc'];
   tr: Translate;
   data: ProductUnitEconomics;
-  saving: boolean;
+  saveStatus: 'saving' | 'saved' | 'unsaved';
   model: FullModel;
   importJson: (file: File) => Promise<void>;
-  timer: import('react').RefObject<NodeJS.Timeout | null>;
-  setSaving: import('react').Dispatch<import('react').SetStateAction<boolean>>;
-  put: (
-    body: UnitModel | Record<string, never>,
-    reset?: boolean,
-  ) => Promise<unknown>;
+  reset: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -765,7 +760,7 @@ function EconomicsValidation({
         />
       </Sub>
       <p role='status' className='text-xs text-ink-muted print:hidden'>
-        {saving ? t(`${pk}.check.saving`) : t(`${pk}.check.saved`)}
+        {t(`${pk}.check.${saveStatus}`)}
       </p>
       <div className='print:hidden'>
         <h3 className='mb-2 text-sm font-semibold'>{t(`${pk}.check.tools`)}</h3>
@@ -821,9 +816,7 @@ function EconomicsValidation({
             className={`${smallButton} text-status-problem`}
             onClick={() => {
               if (!window.confirm(t(`${pk}.check.resetConfirm`))) return;
-              if (timer.current) clearTimeout(timer.current);
-              setSaving(true);
-              void put({}, true);
+              reset();
             }}
           >
             {t(`${pk}.check.reset`)}

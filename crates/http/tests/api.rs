@@ -6969,6 +6969,7 @@ async fn product_unit_economics(pool: PgPool) {
     let r = call(&app, "GET", &uri, c, None, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["saved"], false);
+    assert_eq!(r.body["version"], 0);
     assert_eq!(r.body["status"], "not_started");
     assert_eq!(r.body["direction"], "Пицца");
     assert_eq!(r.body["model"]["product"]["name"], "Маргарита");
@@ -6995,15 +6996,44 @@ async fn product_unit_economics(pool: PgPool) {
                     "individual": [{"id": "i1", "name": "Тесто и начинка", "amount": "300"}], "quality_loss": ""},
         "pricing": {"markup": "50", "fees": "10", "round": "100", "actual": ""}
     });
-    let r = call(&app, "PUT", &uri, c, Some(model), None).await;
+    let missing = call(&app, "PUT", &uri, c, Some(model.clone()), None).await;
+    assert_eq!(missing.status, StatusCode::PRECONDITION_REQUIRED);
+    let r = call(&app, "PUT", &uri, c, Some(model), Some("0")).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["saved"], true);
+    assert_eq!(r.body["version"], 1);
     assert_eq!(r.body["status"], "ready");
     assert_eq!(r.body["plan"]["volume"], 100.0);
     assert_eq!(r.body["calc"]["full"], 350.0);
     assert_eq!(r.body["calc"]["recommended"], 600.0);
     assert_eq!(r.body["calc"]["published"]["aov"], 600.0);
     assert_eq!(r.body["calc"]["price_status"]["kind"], "check");
+
+    let mut price_edit = r.body["model"].clone();
+    price_edit["pricing"]["actual"] = json!("720");
+    let mut fee_edit = r.body["model"].clone();
+    fee_edit["pricing"]["fees"] = json!("12");
+    let (price, fee) = tokio::join!(
+        call(&app, "PUT", &uri, c, Some(price_edit.clone()), Some("1")),
+        call(&app, "PUT", &uri, c, Some(fee_edit.clone()), Some("1")),
+    );
+    let (accepted, conflict, accepted_model) = if price.status == StatusCode::OK {
+        (price, fee, price_edit)
+    } else {
+        (fee, price, fee_edit)
+    };
+    assert_eq!(accepted.status, StatusCode::OK, "{:?}", accepted.body);
+    assert_eq!(accepted.body["version"], 2);
+    assert_eq!(accepted.body["model"], accepted_model);
+    assert_eq!(conflict.status, StatusCode::CONFLICT, "{:?}", conflict.body);
+    assert_eq!(
+        conflict.body["error"]["details"]["current"]["model"],
+        accepted_model
+    );
+    assert_eq!(conflict.body["error"]["details"]["current"]["version"], 2);
+    let repeated = call(&app, "PUT", &uri, c, Some(accepted_model), Some("1")).await;
+    assert_eq!(repeated.status, StatusCode::OK);
+    assert_eq!(repeated.body["version"], 2);
 
     // The list: «1 из 1 направлений · 1 из 1 продуктов / услуг готово».
     let r = call(
@@ -7028,7 +7058,7 @@ async fn product_unit_economics(pool: PgPool) {
         &uri,
         c,
         Some(json!({"materials": [{"id": "m", "unit": "ведро"}]})),
-        None,
+        Some("2"),
     )
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
@@ -7038,9 +7068,10 @@ async fn product_unit_economics(pool: PgPool) {
     );
 
     // «Сбросить расчёт»: an empty calculator is «Не начато».
-    let r = call(&app, "PUT", &uri, c, Some(json!({})), None).await;
+    let r = call(&app, "PUT", &uri, c, Some(json!({})), Some("2")).await;
     assert_eq!(r.body["status"], "not_started");
     assert_eq!(r.body["model"]["product"]["name"], "");
+    assert_eq!(r.body["version"], 3);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

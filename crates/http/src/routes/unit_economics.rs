@@ -4,10 +4,12 @@
 use std::collections::HashMap;
 
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use guru_db::catalog::ProductRow;
+use guru_db::unit_economics as db;
 use guru_domain::catalog::Continuum;
 use guru_domain::unit_economics::{self as domain, Calc, Model, Plan, Status};
 use serde::Serialize;
@@ -16,7 +18,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
-use crate::extract::CurrentUser;
+use crate::extract::{CurrentUser, if_match_version};
 use crate::routes::product_strategy::require_product;
 use crate::routes::starting_point::require_project;
 
@@ -83,6 +85,8 @@ pub struct ProductUnitEconomics {
     pub status: Status,
     /// False until the first change: the model is the first-opening seed.
     pub saved: bool,
+    /// Version 0 identifies a calculator that has yet to be saved.
+    pub version: i64,
     pub model: Model,
     pub plan: UnitPlan,
     pub calc: Calc,
@@ -196,6 +200,17 @@ pub(crate) async fn view(
     pid: Uuid,
     product_id: Uuid,
 ) -> ApiResult<ProductUnitEconomics> {
+    let saved = db::get(&state.pool, user.id, pid, product_id).await?;
+    build_view(state, user, pid, product_id, saved).await
+}
+
+async fn build_view(
+    state: &AppState,
+    user: &CurrentUser,
+    pid: Uuid,
+    product_id: Uuid,
+    saved: Option<db::SavedModel>,
+) -> ApiResult<ProductUnitEconomics> {
     let pool = &state.pool;
     let products = guru_db::catalog::list_products(pool, user.id, pid).await?;
     let p = products
@@ -227,11 +242,8 @@ pub(crate) async fn view(
     } else {
         String::new()
     };
-    let saved = guru_db::unit_economics::list(pool, user.id, pid)
-        .await?
-        .into_iter()
-        .find(|r| r.product_id == product_id)
-        .and_then(|r| model_of(&r.model));
+    let version = saved.as_ref().map_or(0, |row| row.version);
+    let saved = saved.and_then(|r| model_of(&r.model));
     let plan = plan(state, user, pid, product_id).await?;
     let status = domain::status(saved.as_ref(), &plan);
     let is_saved = saved.is_some();
@@ -244,6 +256,7 @@ pub(crate) async fn view(
         direction,
         status,
         saved: is_saved,
+        version,
         model,
         plan: UnitPlan {
             start: plan.start,
@@ -271,21 +284,44 @@ pub async fn get_product_unit_economics(
 /// Saves the whole calculator (every change; «Сбросить расчёт» saves an empty one). 422 for a wrong unit,
 /// category or unit type, or too many rows.
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/unit-economics", tag = "analytics",
-    params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = Model,
+    params(("id" = Uuid, Path), ("product_id" = Uuid, Path), ("If-Match" = String, Header, description = "Current calculator version (0 if none)")), request_body = Model,
     responses((status = 200, body = ProductUnitEconomics), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody), (status = 428, body = ErrorBody)))]
 pub async fn save_product_unit_economics(
     State(state): State<AppState>,
     user: CurrentUser,
     Path((pid, product_id)): Path<(Uuid, Uuid)>,
+    headers: HeaderMap,
     Json(model): Json<Model>,
 ) -> ApiResult<Json<ProductUnitEconomics>> {
     require_product(&state, &user, pid, product_id).await?;
+    let expected = if_match_version(&headers)?;
+    if expected < 0 {
+        return Err(ApiError::validation(
+            "If-Match",
+            "Версия не может быть отрицательной.",
+        ));
+    }
     domain::validate(&model).map_err(|e| ApiError::Validation {
         field: "model",
         message: e.to_string(),
     })?;
     let value = serde_json::to_value(&model).map_err(|e| ApiError::Internal(e.to_string()))?;
-    guru_db::unit_economics::save(&state.pool, pid, product_id, &value).await?;
-    Ok(Json(view(&state, &user, pid, product_id).await?))
+    let saved = match db::save(&state.pool, pid, product_id, &value, expected).await? {
+        Some(saved) => saved,
+        None => {
+            let current = db::get(&state.pool, user.id, pid, product_id).await?;
+            match current {
+                // A reload can retry a request that committed before its response arrived.
+                Some(saved) if saved.version > expected && saved.model == value => saved,
+                _ => {
+                    let current = build_view(&state, &user, pid, product_id, current).await?;
+                    return Err(ApiError::Conflict(serde_json::json!(current)));
+                }
+            }
+        }
+    };
+    Ok(Json(
+        build_view(&state, &user, pid, product_id, Some(saved)).await?,
+    ))
 }

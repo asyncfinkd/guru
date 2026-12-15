@@ -13,6 +13,30 @@ pub struct UnitRow {
     pub model: JsonValue,
 }
 
+#[derive(Debug, FromRow)]
+pub struct SavedModel {
+    pub model: JsonValue,
+    pub version: i64,
+}
+
+pub async fn get(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+) -> Result<Option<SavedModel>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select model, version from product_unit_economics
+         where project_id = $1 and product_id = $3 and {}",
+        project_access("$1", "$2")
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(product_id)
+    .fetch_optional(pool)
+    .await
+}
+
 /// The saved calculators of the project's products.
 pub async fn list(
     pool: &PgPool,
@@ -35,15 +59,28 @@ pub async fn save(
     project_id: Uuid,
     product_id: Uuid,
     model: &JsonValue,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "insert into product_unit_economics (product_id, project_id, model) values ($1, $2, $3)
-         on conflict (product_id) do update set model = excluded.model, updated_at = now()",
+    expected: i64,
+) -> Result<Option<SavedModel>, sqlx::Error> {
+    if expected == 0 {
+        return sqlx::query_as(
+            "insert into product_unit_economics (product_id, project_id, model) values ($1, $2, $3)
+             on conflict (product_id) do nothing returning model, version",
+        )
+        .bind(product_id)
+        .bind(project_id)
+        .bind(model)
+        .fetch_optional(pool)
+        .await;
+    }
+    sqlx::query_as(
+        "update product_unit_economics set model = $3, version = version + 1, updated_at = now()
+         where product_id = $1 and project_id = $2 and version = $4
+         returning model, version",
     )
     .bind(product_id)
     .bind(project_id)
     .bind(model)
-    .execute(pool)
-    .await?;
-    Ok(())
+    .bind(expected)
+    .fetch_optional(pool)
+    .await
 }
