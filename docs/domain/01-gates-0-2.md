@@ -1673,7 +1673,9 @@ therefore not held to the 2000-character cap of the other page texts but to 1000
 × (200 + 2)) (`PUT /projects/{id}/site-audit/semantics`, page `<card>`,
 `categories:<page id>` or `landing:<page id>`); typing in «Ключевые слова»
 changes the list. «+» focuses the first empty row or adds one; × removes the
-query and its metrics; a query retyped in place keeps its metrics.
+query and its metrics; a query retyped in place keeps its metrics. The editor
+confirms the change after a successful response. If autosave fails, the draft
+stays in the form and can be sent again with «Повторить сохранение».
 
 - **Анализировать текст** (`guruPageSemanticsCandidatesV1`,
   `POST …/semantics/analyze`): fills the list up to 30 queries. Texts: the page
