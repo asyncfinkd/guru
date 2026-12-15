@@ -6,12 +6,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
-import {
-  catalogQuery,
-  errorMessage,
-  productSelectionQuery,
-  projectQuery,
-} from '../../lib/api';
+import { catalogQuery, errorMessage, projectQuery } from '../../lib/api';
+import { useSelectedProduct } from '../../lib/product-selection';
 import {
   type ActiveView,
   directRegistryView,
@@ -41,7 +37,7 @@ export function Gate4Page({
   const { t } = useTranslation();
   const project = useQuery(projectQuery(projectId));
   const catalog = useQuery(catalogQuery(projectId));
-  const selection = useQuery(productSelectionQuery(projectId));
+  const selection = useSelectedProduct(projectId);
   const selectedProduct =
     catalog.data?.products.find((p) => p.id === selection.data?.product_id)
       ?.id ?? null;
