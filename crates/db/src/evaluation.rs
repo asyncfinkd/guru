@@ -148,6 +148,71 @@ pub async fn imports(
     .await
 }
 
+/// Direct performance reports that overlap the requested week, with rows only for the product's campaigns or
+/// campaigns that have a confirmed landing for this product. Landing history is resolved by the caller.
+pub async fn direct_product_reports(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    product_id: Uuid,
+    week: (NaiveDate, NaiveDate),
+) -> Result<EvaluationData, sqlx::Error> {
+    let imports: Vec<ImportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select {IMPORT_COLUMNS} from evaluation_imports i
+          where i.project_id = $1 and {} and i.source = 'api' and i.kind = 'report'
+            and i.status <> 'superseded' and i.report_type = 'perf'
+            and i.tool in ('yandex_search', 'yandex_rsya')
+            and i.meta->'meta'->>'period_start' <= $3::text
+            and i.meta->'meta'->>'period_end' >= $4::text
+          order by i.created_at desc, i.id desc",
+        project_access("i.project_id", "$2")
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .bind(week.1.to_string())
+    .bind(week.0.to_string())
+    .fetch_all(pool)
+    .await?;
+    if imports.is_empty() {
+        return Ok(EvaluationData::default());
+    }
+
+    let import_ids: Vec<_> = imports.iter().map(|row| row.id).collect();
+    let records: Vec<RecordRow> = sqlx::query_as(
+        "select r.import_id, r.campaign_id, r.record
+           from evaluation_rows r join evaluation_campaigns c on c.id = r.campaign_id
+          where r.project_id = $1 and c.project_id = $1 and r.import_id = any($3)
+            and c.family = 'yandex_direct'
+            and (c.product_id = $2 or exists (
+                select from evaluation_campaign_landings l
+                 where l.campaign_id = c.id and l.product_id = $2
+            ))
+          order by r.id",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(&import_ids)
+    .fetch_all(pool)
+    .await?;
+    let campaign_ids: std::collections::BTreeSet<_> =
+        records.iter().map(|row| row.campaign_id).collect();
+    let campaign_ids: Vec<_> = campaign_ids.into_iter().collect();
+    let campaigns = sqlx::query_as(
+        "select id, tool, family, account_id, external_id, name, campaign_type, product_id, created_at
+           from evaluation_campaigns where project_id = $1 and id = any($2)",
+    )
+    .bind(project_id)
+    .bind(&campaign_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(EvaluationData {
+        imports,
+        records,
+        campaigns,
+        ..EvaluationData::default()
+    })
+}
+
 /// The evaluation facts needed for Sidebar and Navigator progress. Detailed records share the
 /// same typed import writers as the evaluation page. Only their distinct scope keys are read here.
 pub struct EvaluationProgress {

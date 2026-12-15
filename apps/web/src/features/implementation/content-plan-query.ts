@@ -179,13 +179,18 @@ export function usePlanMutations(scope: PlanScope) {
   return { period, base, add, date, remove, dock };
 }
 
+export const visualizationKey = (scope: PlanScope) => [
+  ...planKey(scope),
+  'visualization',
+];
+
 export const visualizationQuery = (
   scope: PlanScope,
   priority: PlanPriority,
   week: string | undefined,
 ) =>
   queryOptions({
-    queryKey: [...planKey(scope), 'visualization', priority, week ?? 'current'],
+    queryKey: [...visualizationKey(scope), priority, week ?? 'current'],
     queryFn: () =>
       unwrap(
         scope.productId

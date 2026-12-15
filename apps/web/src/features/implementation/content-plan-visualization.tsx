@@ -14,6 +14,7 @@ import { errorMessage } from '../../lib/api';
 import { smallBtn } from './blog-parts';
 import { Progress } from './content-plan';
 import { WeekCalendar } from './content-plan-calendar';
+import { PaidPlacements } from './content-plan-paid';
 import {
   type PlanScope,
   contentPlanQuery,
@@ -67,7 +68,12 @@ export function VisualizationBlock({
               <p className='text-ink-muted'>{t(`${kv}.lead`)}</p>
               <span>{t(`${kv}.ideas`, { count: viz.ideas })}</span>
             </div>
-            <Summary anchor={anchor} plan={plan.data} viz={viz} />
+            <Summary
+              anchor={anchor}
+              projectId={scope.projectId}
+              plan={plan.data}
+              viz={viz}
+            />
             <WeekCalendar
               scope={scope}
               viz={viz}
@@ -84,10 +90,12 @@ export function VisualizationBlock({
 /** «Что нужно сделать»: the progress, the coverage, «Формат / активность», the quarter goal, the unused lists. */
 function Summary({
   anchor,
+  projectId,
   plan,
   viz,
 }: {
   anchor: string;
+  projectId: string;
   plan: ContentPlan;
   viz: PlanVisualization;
 }) {
@@ -125,9 +133,11 @@ function Summary({
             total: coverage.total,
           })}
         </strong>
-        <small className='text-ink-muted'>
-          {t(`${kv}.campaign.${coverage.campaign}`)}
-        </small>
+        {coverage.campaign !== 'by_placement' && (
+          <small className='text-ink-muted'>
+            {t(`${kv}.campaign.${coverage.campaign}`)}
+          </small>
+        )}
         <progress
           className='w-full'
           value={coverage.covered}
@@ -136,6 +146,9 @@ function Summary({
         />
         <small className='text-ink-muted'>{t(`${kv}.coverageNote`)}</small>
       </div>
+      {viz.product_paid && (
+        <PaidPlacements projectId={projectId} data={viz.product_paid} />
+      )}
       <div className='overflow-x-auto'>
         <table className='w-full min-w-[48rem] text-left text-xs'>
           <thead>
@@ -156,7 +169,14 @@ function Summary({
               </tr>
             ) : (
               viz.summary.map((row) => (
-                <SummaryRow key={row.row} anchor={anchor} row={row} />
+                <SummaryRow
+                  key={row.row}
+                  anchor={anchor}
+                  row={row}
+                  direct={
+                    row.row === 'paid_search' ? viz.product_paid : undefined
+                  }
+                />
               ))
             )}
           </tbody>
@@ -216,9 +236,11 @@ type Rule = {
 function SummaryRow({
   anchor,
   row,
+  direct,
 }: {
   anchor: string;
   row: PlanSummaryRowView;
+  direct?: PlanVisualization['product_paid'];
 }) {
   const { t } = useTranslation();
   const rule = t(`${kv}.control.${row.row}`, { returnObjects: true }) as Rule;
@@ -241,13 +263,23 @@ function SummaryRow({
         </span>
       </td>
       <td className={cell}>
-        {t(`${kp}.volume.${row.plan.text}`, { n: row.plan.n })}
+        {direct
+          ? t(`${kv}.paid.volumeLink`)
+          : t(`${kp}.volume.${row.plan.text}`, { n: row.plan.n })}
       </td>
       <td className={cell}>{row.bank}</td>
       <td className={cell}>
         {row.days ? t(`${kv}.days`, { n: row.planned }) : row.planned}
       </td>
-      <td className={cell}>{t(`${kv}.noData`)}</td>
+      <td className={cell}>
+        {t(
+          direct?.placements.some(
+            (placement) => placement.has_fact && !placement.disabled,
+          )
+            ? `${kv}.paid.factAvailable`
+            : `${kv}.noData`,
+        )}
+      </td>
       <td className={cell}>
         <RememberedDetails preference='content-plan-visualization:SummaryRow'>
           <summary className='cursor-pointer'>{rule.title}</summary>

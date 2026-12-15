@@ -11,6 +11,7 @@ pub mod company_webmaster_recrawl;
 pub mod comparison;
 pub mod content_plan;
 pub mod content_plan_calendar;
+mod content_plan_paid;
 pub mod demand;
 pub mod direct_ad_links;
 pub mod direct_campaign_status;

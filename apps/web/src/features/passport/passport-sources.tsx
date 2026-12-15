@@ -370,6 +370,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
             <article
               key={s}
               data-source={s}
+              id={`passport-source-${s}`}
               className='rounded-lg border border-line px-4 py-3'
             >
               <div className='flex flex-wrap items-center justify-between gap-3'>

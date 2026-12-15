@@ -6,13 +6,14 @@ import {
   unwrap,
 } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useLocation, useParams } from '@tanstack/react-router';
 import {
   type FormEvent,
   type ReactNode,
   useRef,
   useState,
   useLayoutEffect,
+  useEffect,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -41,6 +42,7 @@ import {
 } from '../../lib/autosave';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { fieldError } from '../starting-point/field-error';
+import { reveal } from '../gates/sidebar-anchors';
 import {
   type CatalogGroup,
   catalogGroups,
@@ -63,6 +65,10 @@ export function PassportPage() {
   const { projectId } = useParams({
     from: '/authed/projects/$projectId/passport',
   });
+  const hash = useLocation({ select: (location) => location.hash });
+  useEffect(() => {
+    if (hash === 'passport-source-direct') reveal({ id: hash });
+  }, [hash, projectId]);
   return (
     <div className='flex max-w-3xl flex-col gap-8'>
       <h1 className='text-2xl font-semibold'>

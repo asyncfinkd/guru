@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
+import { visualizationKey } from './content-plan-query';
 
 export const kt = 'implementation.paidTools';
 
@@ -48,8 +49,10 @@ export const paidToolsQuery = (scope: ToolsScope) =>
 /** Every write returns the whole block; the cache takes it as is. */
 export function useSearchMutations(scope: ToolsScope) {
   const client = useQueryClient();
-  const done = (data: ProductPaidTools) =>
+  const done = (data: ProductPaidTools) => {
     client.setQueryData(key(scope), data);
+    void client.invalidateQueries({ queryKey: visualizationKey(scope) });
+  };
   const field = useMutation({
     mutationFn: (body: { field: SearchField; value: string }) =>
       unwrap(

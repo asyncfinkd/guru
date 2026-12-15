@@ -14,6 +14,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 
 import { api, uploadOriginalImage } from '../../lib/api';
+import { visualizationKey } from './content-plan-query';
 import { type ToolsScope, kt } from './paid-tools-query';
 
 /** i18n prefix of the РСЯ card. */
@@ -43,8 +44,10 @@ const placementPath = (
 /** «Яндекс Директ / РСЯ»: every write returns the whole block. */
 export function useRsyaMutations(scope: ToolsScope) {
   const client = useQueryClient();
-  const done = (data: ProductPaidTools) =>
+  const done = (data: ProductPaidTools) => {
     client.setQueryData(key(scope), data);
+    void client.invalidateQueries({ queryKey: visualizationKey(scope) });
+  };
   const base =
     '/api/projects/{id}/products/{product_id}/implementation/rsya' as const;
   const field = useMutation({
