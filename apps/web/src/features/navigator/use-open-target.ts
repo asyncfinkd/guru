@@ -1,15 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
-import { api, catalogQuery, productSelectionQuery } from '../../lib/api';
+import { catalogQuery } from '../../lib/api';
+import {
+  productSelectionMutationKey,
+  useSaveProductSelection,
+} from '../../lib/product-selection';
 import { type NavTarget, revealTarget } from './navigator-anchors';
 
-/** Event the shared product selector listens to when the navigator chooses a product for it. */
 export const PRODUCT_SELECTION_EVENT = 'guru:product-selection';
-export type ProductSelectionDetail = {
-  categoryId: string | null;
-  productId: string;
-};
 
 /** The product the navigator opened Gate 5 «Объект анализа» with: its page keeps its own scope, so it takes this
  * when it mounts (and on `PRODUCT_SELECTION_EVENT` while mounted). */
@@ -27,33 +26,34 @@ export function useOpenTarget(projectId: string) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const catalog = useQuery(catalogQuery(projectId));
+  const saveSelection = useSaveProductSelection(projectId);
   return async (target: NavTarget) => {
     if (target.productId) {
       const product = catalog.data?.products.find(
         (p) => p.id === target.productId,
       );
       if (product) {
-        if ('gate' in target.page && target.page.gate === 'forecasting')
-          forecastProduct = product.id;
         const categoryId = product.primary_category_id ?? null;
-        const { data } = await api.PUT('/api/projects/{id}/product-selection', {
-          params: { path: { id: projectId } },
-          body: {
+        await saveSelection
+          .mutateAsync({
             category_id: categoryId,
             uncategorized: categoryId === null,
             product_id: product.id,
-          },
-        });
-        if (data)
-          queryClient.setQueryData(
-            productSelectionQuery(projectId).queryKey,
-            data,
-          );
-        window.dispatchEvent(
-          new CustomEvent<ProductSelectionDetail>(PRODUCT_SELECTION_EVENT, {
-            detail: { categoryId: categoryId ?? '', productId: product.id },
-          }),
-        );
+          })
+          .catch(() => {
+            // The route can still be opened when saving the selection fails.
+          });
+        if (
+          queryClient.isMutating({
+            mutationKey: productSelectionMutationKey(projectId),
+            exact: true,
+          })
+        )
+          return;
+        if ('gate' in target.page && target.page.gate === 'forecasting') {
+          forecastProduct = product.id;
+          window.dispatchEvent(new Event(PRODUCT_SELECTION_EVENT));
+        }
         void queryClient.invalidateQueries({
           queryKey: ['project', projectId, 'sidebar'],
         });

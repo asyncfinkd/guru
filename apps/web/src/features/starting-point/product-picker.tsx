@@ -1,85 +1,19 @@
-import type { BlockStatus, Product, ProductSelection } from '@guru/api-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { BlockStatus, Product } from '@guru/api-client';
+import { useQuery } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DisclosureScope } from '../../components/disclosure';
 import { Alert, Card, SelectField } from '../../components/ui';
+import { catalogQuery, errorMessage } from '../../lib/api';
 import {
-  api,
-  catalogQuery,
-  errorMessage,
-  productSelectionQuery,
-} from '../../lib/api';
-import {
-  PRODUCT_SELECTION_EVENT,
-  type ProductSelectionDetail,
-} from '../navigator/use-open-target';
+  useSaveProductSelection,
+  useSelectedProduct,
+} from '../../lib/product-selection';
 import { productsInCategory } from '../passport/catalog-groups';
 import { ProductPickerSkeleton } from './skeletons';
 
 type Filter = 'all' | 'filled' | 'not_filled';
-
-/** The chosen category (`""` = «Без категории») and product. */
-type Selection = { categoryId: string | null; productId: string | null };
-
-/** The user's last choice in this project, kept on the server and shared by every gate. */
-const fromServer = (s: ProductSelection): Selection => ({
-  categoryId: s.uncategorized ? '' : (s.category_id ?? null),
-  productId: s.product_id ?? null,
-});
-
-function useProductSelection(projectId: string) {
-  const queryClient = useQueryClient();
-  const saved = useQuery(productSelectionQuery(projectId));
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [productId, setProductId] = useState<string | null>(null);
-  // Take the saved choice once, when it arrives; after that the selects are the source.
-  const [restored, setRestored] = useState(false);
-  if (!restored && (saved.data || saved.isError)) {
-    setRestored(true);
-    if (saved.data) {
-      const s = fromServer(saved.data);
-      setCategoryId(s.categoryId);
-      setProductId(s.productId);
-    }
-  }
-  // The navigator opens a product block by choosing the product here (it has already saved the choice).
-  useEffect(() => {
-    const onSelect = (e: Event) => {
-      const { categoryId: category, productId: product } = (
-        e as CustomEvent<ProductSelectionDetail>
-      ).detail;
-      setRestored(true);
-      setCategoryId(category);
-      setProductId(product);
-    };
-    window.addEventListener(PRODUCT_SELECTION_EVENT, onSelect);
-    return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, onSelect);
-  }, []);
-  const choose = (next: Selection) => {
-    setCategoryId(next.categoryId);
-    setProductId(next.productId);
-    void api
-      .PUT('/api/projects/{id}/product-selection', {
-        params: { path: { id: projectId } },
-        body: {
-          category_id: next.categoryId || null,
-          uncategorized: next.categoryId === '',
-          product_id: next.productId,
-        },
-      })
-      .then(
-        ({ data }) =>
-          data &&
-          queryClient.setQueryData(
-            productSelectionQuery(projectId).queryKey,
-            data,
-          ),
-      );
-  };
-  return { categoryId, productId, restored, choose };
-}
 
 function filterProducts(
   products: Product[],
@@ -114,15 +48,19 @@ export function ProductPicker({
   const { t } = useTranslation();
   const g = 'startingPoint.gate';
   const catalog = useQuery(catalogQuery(projectId));
-  const { categoryId, productId, restored, choose } =
-    useProductSelection(projectId);
+  const selection = useSelectedProduct(projectId);
+  const saveSelection = useSaveProductSelection(projectId);
+  const categoryId = selection.data?.uncategorized
+    ? ''
+    : (selection.data?.category_id ?? null);
+  const productId = selection.data?.product_id ?? null;
   const [filter, setFilter] = useState<Filter>('all');
   const readyCount = (ps: Product[]) =>
     ps.filter((p) => readiness(p) === 'ready').length;
 
   if (catalog.isError)
     return <Alert>{errorMessage(catalog.error, t('errors.generic'))}</Alert>;
-  if (!catalog.data || !restored) return <ProductPickerSkeleton />;
+  if (!catalog.data || selection.isPending) return <ProductPickerSkeleton />;
   const { categories, products } = catalog.data;
   const uncategorised = productsInCategory(products, '');
   const options = [
@@ -143,9 +81,10 @@ export function ProductPicker({
 
   const chooseCategory = (id: string | null) => {
     setFilter('all');
-    choose({
-      categoryId: id,
-      productId:
+    saveSelection.mutate({
+      category_id: id || null,
+      uncategorized: id === '',
+      product_id:
         id === null ? null : (productsInCategory(products, id)[0]?.id ?? null),
     });
   };
@@ -200,7 +139,11 @@ export function ProductPicker({
           value={productId ?? ''}
           disabled={category === null}
           onChange={(e) =>
-            choose({ categoryId: category, productId: e.target.value || null })
+            saveSelection.mutate({
+              category_id: category || null,
+              uncategorized: category === '',
+              product_id: e.target.value || null,
+            })
           }
         >
           <option value=''>{productPlaceholder}</option>

@@ -3,17 +3,13 @@ import {
   useDisclosurePreference,
 } from '../../components/disclosure';
 import type { GateDefinition, Product } from '@guru/api-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
-import {
-  api,
-  catalogQuery,
-  errorMessage,
-  productSelectionQuery,
-} from '../../lib/api';
+import { catalogQuery, errorMessage } from '../../lib/api';
+import { useSaveProductSelection } from '../../lib/product-selection';
 import { CompanyCommand } from './company-command';
 import { CompanyFunnel } from './company-funnel';
 import { ForecastHistory, ForecastSources } from './forecast-sources';
@@ -59,7 +55,7 @@ export function Gate5Page({
     return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, take);
   }, []);
   const catalog = useQuery(catalogQuery(projectId));
-  const queryClient = useQueryClient();
+  const saveSelection = useSaveProductSelection(projectId);
   const products = catalog.data?.products ?? [];
   const productId = targetProduct ?? rememberedProduct;
   const product = products.find((p) => p.id === productId) ?? null;
@@ -76,23 +72,11 @@ export function Gate5Page({
     if (!next) return;
     // The product is also the shared selection of the other gates, so «Источник» opens its blocks.
     const category = categoryOf(next);
-    void api
-      .PUT('/api/projects/{id}/product-selection', {
-        params: { path: { id: projectId } },
-        body: {
-          category_id: category || null,
-          uncategorized: category === '',
-          product_id: next.id,
-        },
-      })
-      .then(
-        ({ data }) =>
-          data &&
-          queryClient.setQueryData(
-            productSelectionQuery(projectId).queryKey,
-            data,
-          ),
-      );
+    saveSelection.mutate({
+      category_id: category || null,
+      uncategorized: category === '',
+      product_id: next.id,
+    });
   };
 
   const groups = [

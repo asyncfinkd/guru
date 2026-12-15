@@ -1,16 +1,15 @@
 import { DisclosureScope } from '../../components/disclosure';
 import type { Product } from '@guru/api-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, SelectField, Skeleton } from '../../components/ui';
+import { catalogQuery, errorMessage } from '../../lib/api';
 import {
-  api,
-  catalogQuery,
-  errorMessage,
-  productSelectionQuery,
-} from '../../lib/api';
+  useSaveProductSelection,
+  useSelectedProduct,
+} from '../../lib/product-selection';
 
 const k = 'evaluation.picker';
 
@@ -26,12 +25,13 @@ export function EvaluationPicker({
   children: (selected: Product | null) => ReactNode;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const catalog = useQuery(catalogQuery(projectId));
-  const saved = useQuery(productSelectionQuery(projectId));
+  const selection = useSelectedProduct(projectId);
+  const saveSelection = useSaveProductSelection(projectId);
   if (catalog.isError)
     return <Alert>{errorMessage(catalog.error, t('errors.generic'))}</Alert>;
-  if (!catalog.data || saved.isPending) return <Skeleton className='h-16' />;
+  if (!catalog.data || selection.isPending)
+    return <Skeleton className='h-16' />;
   const { categories, products } = catalog.data;
   const groups = [
     ...categories.map((c) => ({
@@ -50,27 +50,18 @@ export function EvaluationPicker({
     },
   ].filter((g) => g.items.length);
   const selected =
-    products.find((p) => p.id === saved.data?.product_id) ?? null;
+    products.find((p) => p.id === selection.data?.product_id) ?? null;
 
   const choose = (id: string) => {
     const product = products.find((p) => p.id === id) ?? null;
     const category = product?.primary_category_id ?? null;
-    void api
-      .PUT('/api/projects/{id}/product-selection', {
-        params: { path: { id: projectId } },
-        body: {
-          category_id: product ? category : (saved.data?.category_id ?? null),
-          uncategorized: product
-            ? category === null
-            : (saved.data?.uncategorized ?? false),
-          product_id: product?.id ?? null,
-        },
-      })
-      .then(
-        ({ data }) =>
-          data &&
-          qc.setQueryData(productSelectionQuery(projectId).queryKey, data),
-      );
+    saveSelection.mutate({
+      category_id: product ? category : (selection.data?.category_id ?? null),
+      uncategorized: product
+        ? category === null
+        : (selection.data?.uncategorized ?? false),
+      product_id: product?.id ?? null,
+    });
   };
 
   return (
