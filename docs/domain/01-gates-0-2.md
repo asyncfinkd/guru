@@ -237,7 +237,9 @@ with a save note: «Автосохранение» (nothing saved), «Сохра
 If another tab saves first, the editor keeps the local draft and pauses
 autosave. The user can preview the saved goal, discard the draft, or explicitly
 replace the saved version. Replacement uses the version shown in the preview and
-asks again if the goal has since changed.
+asks again if the goal has since changed. A new saved version refreshes the
+dependent company and product forecasts, the product's reports, and unit
+economics for that product and its project summary.
 
 - **Fields:** «Показатель» («Выберите показатель», «Заявки», «Продажи»,
   «Выручка», «Прибыль», «Окупаемость»); «Период оценки» («По 7 дней» = `weekly`,
