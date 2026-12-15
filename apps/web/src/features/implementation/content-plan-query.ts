@@ -65,6 +65,7 @@ export function usePlanMutations(scope: PlanScope) {
   };
   const onSuccess = () => qc.invalidateQueries({ queryKey: planKey(scope) });
   const period = useMutation({
+    scope: { id: JSON.stringify(planKey(scope)) },
     mutationFn: (body: { count: number; unit: PlanPeriodUnit }) =>
       unwrap(
         productId

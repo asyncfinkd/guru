@@ -429,7 +429,8 @@ Legacy `gate4-funnel-readiness.js` (`g4SmmStrategyHtmlV298` with `companyPlan`,
   start on the first day of that Monday's month, quarter or year. Label «30
   ноябрь – 6 декабрь 2026» (month names in the nominative, as legacy `Intl`
   `month: long`), «1–30 ноябрь 2026» inside one month. The rewrite takes «today»
-  in UTC (legacy: the browser's day).
+  in UTC (legacy: the browser's day). The company and product forms save both
+  fields together after a short pause and send any pending save on navigation.
 - **Приоритеты продвижения** (a view setting, not stored; default «Обязательный
   минимум»): hints «3 публикации других форматов и 3 SEO-статьи в неделю. Одна
   кампания при готовности и бюджете.» / «Подключайте дополнительные форматы по

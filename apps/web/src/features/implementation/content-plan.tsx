@@ -2,12 +2,11 @@ import type {
   ContentPlan,
   PlanBaseAd,
   PlanBaseFormat,
-  PlanPeriodUnit,
   PlanPriority,
 } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
@@ -23,15 +22,15 @@ import {
   type PlanScope,
   contentPlanQuery,
   kp,
-  periodParts,
   planAnchor,
+  planKey,
   usePlanMutations,
 } from './content-plan-query';
+import { ContentPlanPeriod } from './content-plan-period';
 import { openVisualization } from './content-plan-reveal';
 import { ProductPaidTools } from './product-paid-tools';
 
 const PRIORITIES: PlanPriority[] = ['base', 'improve', 'scale', 'all'];
-const UNITS: PlanPeriodUnit[] = ['week', 'month', 'quarter', 'year'];
 const FORMATS: PlanBaseFormat[] = ['case', 'carousel'];
 const ADS: PlanBaseAd[] = ['paid_search', 'paid_reach', 'none'];
 const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
@@ -85,10 +84,11 @@ export function ContentPlanBlock({
         {plan && (
           <>
             <h4 className='font-semibold'>{t(`${kp}.heading`)}</h4>
-            <PeriodBar
-              key={plan.period.count}
-              plan={plan}
-              mutations={mutations}
+            <ContentPlanPeriod
+              key={JSON.stringify(planKey(scope))}
+              period={plan.period}
+              save={mutations.period.mutate}
+              disabled={query.isPlaceholderData}
             />
             <Priorities
               projectId={projectId}
@@ -153,74 +153,6 @@ export function ContentPlanBlock({
 }
 
 type Mutations = ReturnType<typeof usePlanMutations>;
-
-function PeriodBar({
-  plan,
-  mutations,
-}: {
-  plan: ContentPlan;
-  mutations: Mutations;
-}) {
-  const { t } = useTranslation();
-  const { period } = mutations;
-  const [count, setCount] = useState(String(plan.period.count));
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const parts = periodParts(plan.period.start, plan.period.end);
-  const change = (value: string) => {
-    setCount(value);
-    clearTimeout(timer.current);
-    const n = Number(value);
-    if (value.trim() && Number.isInteger(n))
-      timer.current = setTimeout(
-        () => period.mutate({ count: n, unit: plan.period.unit }),
-        400,
-      );
-  };
-  return (
-    <div className='flex flex-wrap items-end justify-between gap-4'>
-      <div className='flex flex-col'>
-        <strong>{t(`${kp}.period`)}</strong>
-        <small className='text-ink-muted'>
-          {t(`${kp}.${parts.same ? 'periodLabelSame' : 'periodLabel'}`, parts)}
-        </small>
-      </div>
-      <div className='flex flex-wrap gap-3'>
-        <label className='flex flex-col gap-1'>
-          <span className='text-xs text-ink-muted'>{t(`${kp}.count`)}</span>
-          <input
-            className={`${field} w-24`}
-            type='number'
-            min={1}
-            max={999}
-            step={1}
-            value={count}
-            onChange={(e) => change(e.target.value)}
-          />
-        </label>
-        <label className='flex flex-col gap-1'>
-          <span className='text-xs text-ink-muted'>{t(`${kp}.unit`)}</span>
-          <select
-            className={field}
-            value={plan.period.unit}
-            onChange={(e) =>
-              period.mutate({
-                count: plan.period.count,
-                unit: e.target.value as PlanPeriodUnit,
-              })
-            }
-          >
-            {UNITS.map((u) => (
-              <option key={u} value={u}>
-                {t(`${kp}.units.${u}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-    </div>
-  );
-}
 
 function Priorities({
   projectId,
