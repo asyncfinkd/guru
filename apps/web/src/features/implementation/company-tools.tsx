@@ -66,7 +66,11 @@ export function ToolGroup({
       </summary>
       <div className='flex flex-col gap-2 border-t border-line px-4 py-3'>
         {group.tools.map((tool) => (
-          <ToolCard key={tool.tool} projectId={projectId} tool={tool} />
+          <ToolCard
+            key={JSON.stringify([projectId, tool.tool])}
+            projectId={projectId}
+            tool={tool}
+          />
         ))}
         {children}
       </div>
@@ -119,9 +123,14 @@ function ToolCard({
   const { t } = useTranslation();
   const qc = useQueryClient();
   const base = `${k}.items.${tool.tool}`;
-  const [draft, setDraft] = useState(tool.service ?? '');
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [draft, setDraft] = useState<{ value: string } | null>(null);
+  const pending = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    commit: () => void;
+  } | null>(null);
+  const toolsKey = companyToolsQuery(projectId).queryKey;
   const save = useMutation({
+    scope: { id: JSON.stringify(toolsKey) },
     mutationFn: (service: string | null) =>
       unwrap(
         api.PUT('/api/projects/{id}/implementation/tools/service', {
@@ -129,16 +138,36 @@ function ToolCard({
           body: { tool: tool.tool, service },
         }),
       ),
-    onSuccess: (next: CompanyTools) =>
-      qc.setQueryData(companyToolsQuery(projectId).queryKey, next),
+    onSuccess: (next: CompanyTools) => qc.setQueryData(toolsKey, next),
   });
-  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Moving away from the card within the app still saves the latest edit.
+  useEffect(
+    () => () => {
+      const queued = pending.current;
+      if (queued) {
+        clearTimeout(queued.timer);
+        queued.commit();
+      }
+    },
+    [],
+  );
+
   const change = (value: string) => {
-    setDraft(value);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => save.mutate(orNull(value)), 500);
+    const next = { value };
+    setDraft(next);
+    clearTimeout(pending.current?.timer);
+    const commit = () => {
+      pending.current = null;
+      save.mutate(orNull(value), {
+        onSuccess: () =>
+          setDraft((current) => (current === next ? null : current)),
+      });
+    };
+    pending.current = { timer: setTimeout(commit, 500), commit };
   };
-  const service = draft.trim() || t(`${base}.service`);
+  const value = draft?.value ?? tool.service ?? '';
+  const service = value.trim() || t(`${base}.service`);
   const note = t(`${base}.note`, { defaultValue: '' });
   return (
     <article
@@ -175,7 +204,7 @@ function ToolCard({
           label={t(`${k}.service`)}
           data-field='service'
           placeholder={t(`${k}.servicePlaceholder`)}
-          value={draft}
+          value={value}
           maxLength={200}
           onChange={(e) => change(e.target.value)}
           error={

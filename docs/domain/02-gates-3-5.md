@@ -362,8 +362,9 @@ service). Domain: `crates/domain::implementation_tools`. API:
   Компания»; the service also shows under it, then the note.
 - **«Сервис»** (only PR-публикации, Письма о брошенной корзине, Программа
   лояльности): input «Название выбранного сервиса», saved while typing; the
-  title and caption show the typed service, empty → the default service.
-  Trimmed, ≤ 200 characters; other tools refuse a service.
+  title and caption show the typed service, empty → the default service. Leaving
+  the card within the app sends any pending edit. Trimmed, ≤ 200 characters;
+  other tools refuse a service.
 - **Visibility:** a card is hidden when Gate 0 switched its tool off
   (`marketing_view::disabled_tools` on the tool id: `yandex_organization` →
   `yandex_business`, `google_organization` → `google_business`, `email_crm` →
