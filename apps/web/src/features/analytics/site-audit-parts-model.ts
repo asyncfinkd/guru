@@ -5,7 +5,10 @@ import { type CtaChoice, type TildaBlock } from '@guru/api-client';
 /** Saved Tilda codes of the block and how to save a block's rows (docs «Tilda codes»). */
 export const TildaBlocks = createContext<{
   blocks: TildaBlock[];
-  save: (block: string, rows: string[]) => Promise<unknown>;
+  save: (
+    block: string,
+    rows: string[],
+  ) => Promise<{ tilda: TildaBlock[] } | null>;
 }>({
   blocks: [],
   save: async () => null,
