@@ -120,8 +120,7 @@ it('refreshes project progress and forecast after a committed upload', async () 
       target: { files: [file] },
     });
     const commit = await screen.findByRole('button', {
-      name: 'Импортировать',
-      exact: true,
+      name: /^Импортировать$/,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(client.getQueryState(dependentKeys[1]!)?.isInvalidated).toBe(false);
