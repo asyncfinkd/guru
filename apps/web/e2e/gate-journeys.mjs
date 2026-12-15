@@ -197,13 +197,27 @@ async function waitScope(page, gate, product, selected) {
     await productSite.waitFor();
     return Promise.all([company.textContent(), productSite.textContent()]);
   }
+  // The product picker can finish before the evaluation catalogue or reports.
+  if (gate === 'evaluation') {
+    for (const scope of ['company', 'product']) {
+      await page
+        .locator(
+          `main [data-gate-scope="${scope}"] section[aria-labelledby] > h3`,
+        )
+        .waitFor();
+    }
+  }
+  if (gate === 'reports') {
+    for (const scope of ['company', 'product']) {
+      await page
+        .locator(`#report-${scope}-history`)
+        .waitFor({ state: 'attached' });
+    }
+  }
   const headings = await page
     .locator('main section[aria-labelledby] > h3')
     .allTextContents();
-  assert(
-    headings.length || gate === 'evaluation',
-    `${gate}: missing workflow groups`,
-  );
+  assert(headings.length, `${gate}: missing workflow groups`);
   return headings;
 }
 
