@@ -95,7 +95,12 @@ export function ProductCardBlock({
             </SiteAuditContext>
           ) : (
             <>
-              <p className='text-ink-muted'>{t(`${pk}.empty`, { name })}</p>
+              <div id='product-card-price'>
+                <span id='product-card-description' />
+                <span id='product-card-result' />
+                <span id='product-card-conditions' />
+                <p className='text-ink-muted'>{t(`${pk}.empty`, { name })}</p>
+              </div>
               <button
                 type='button'
                 className='self-start rounded border border-line px-2 py-1 text-xs'
@@ -325,7 +330,10 @@ function ProductPage({
         3,
         sec('delivery'),
         <SiteFrame>
-          <section className='flex min-w-0 flex-col gap-4'>
+          <section
+            id='product-card-conditions'
+            className='flex min-w-0 flex-col gap-4'
+          >
             <CopyFromCard
               sources={page.delivery_sources}
               block='delivery'
@@ -467,7 +475,9 @@ function ProductMeaningAndReviews({
               onCopy={(from) => copy('meaning', from)}
             />
             {field('meaning_title', { placeholder: t(`${pk}.titleEmpty`) })}
-            {field('meaning_text', { multiline: true })}
+            <div id='product-card-result'>
+              {field('meaning_text', { multiline: true })}
+            </div>
             <MeaningPhoto
               value={value('meaning_photo')}
               label={t(`${pk}.photos.meaning`)}
@@ -595,7 +605,7 @@ function ProductPageHero({
             site
             onSave={(v) => setField('h1', v)}
           />
-          {field('price')}
+          <div id='product-card-price'>{field('price')}</div>
           <div className='flex flex-col gap-[7px]'>
             <SiteHint>{t(`${pk}.heroCta`)}</SiteHint>
             <div className='flex flex-wrap gap-[9px]'>
@@ -613,7 +623,10 @@ function ProductPageHero({
               ))}
             </div>
           </div>
-          <div className="relative pl-[18px] before:absolute before:top-[7px] before:left-[3px] before:content-['•']">
+          <div
+            id='product-card-description'
+            className="relative pl-[18px] before:absolute before:top-[7px] before:left-[3px] before:content-['•']"
+          >
             {field('short_description', { multiline: true, rows: 4 })}
           </div>
         </div>

@@ -10917,7 +10917,7 @@ export interface components {
          * @description A fact of the message. Declaration order is the reading order of «Исходные данные и источники».
          * @enum {string}
          */
-        MessageFactId: "problem" | "audience" | "audience_refinement" | "result" | "benefit" | "emotion" | "difference" | "positioning" | "usp" | "offer" | "action" | "brand" | "proof" | "description" | "company_profile" | "company_segments" | "company_offers" | "goal" | "forecast" | "metric" | "intent" | "demand" | "observations" | "site_offer" | "price" | "competitors" | "market_notes" | "customer_evidence" | "ltv" | "repeat" | "route" | "route_check" | "lead_check" | "metric_check";
+        MessageFactId: "problem" | "audience" | "audience_refinement" | "result" | "benefit" | "emotion" | "difference" | "positioning" | "usp" | "offer" | "action" | "brand" | "proof" | "description" | "company_profile" | "company_segments" | "company_offers" | "goal" | "forecast" | "metric" | "intent" | "demand" | "observations" | "site_offer" | "price" | "product_card_description" | "competitors" | "market_notes" | "customer_evidence" | "ltv" | "repeat" | "route" | "route_check" | "lead_check" | "metric_check";
         /**
          * @description The certainty of a fact.
          * @enum {string}
@@ -10970,6 +10970,8 @@ export interface components {
          */
         MessageStage: "discover" | "consider" | "return";
         MessageStageView: {
+            /** @description The chosen product wording needs review against the current Gate 1 price. */
+            price_review_required: boolean;
             /**
              * Format: int32
              * @description The chosen slot (0–2).

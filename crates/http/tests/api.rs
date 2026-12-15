@@ -14556,6 +14556,176 @@ async fn implementation_message_logic(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn implementation_product_message_card_sources(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let root = format!("/api/projects/{project}");
+    let add_product = |name| {
+        let app = &app;
+        let url = format!("{root}/products");
+        async move {
+            let r = call(
+                app,
+                "POST",
+                &url,
+                c,
+                Some(json!({"name": name, "continuum": "pure_product"})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let product = add_product("Символ года").await;
+    let another = add_product("Другой товар").await;
+    let card = format!("{root}/site-audit/product-pages/{product}");
+    let message = format!("{root}/products/{product}/implementation/message");
+    let logic = format!("{message}/logic");
+    let stage = |r: &Value| r["stages"][1].clone();
+    let source = |r: &Value, group: &str, id: &str| {
+        r[group]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["id"] == id)
+            .unwrap()
+            .clone()
+    };
+
+    let response = call(&app, "GET", &logic, c, None, None).await;
+    for id in ["price", "product_card_description", "result", "proof"] {
+        let row = source(&response.body, "missing", id);
+        assert_eq!(row["value"], "");
+        assert_eq!(row["gate"], "analytics");
+        assert_ne!(row["preview"], "Нет данных");
+    }
+    for id in [&product, &another] {
+        let result = call(
+            &app,
+            "POST",
+            &format!("{root}/site-audit/product-pages/{id}"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert!(result.status.is_success(), "{:?}", result.body);
+    }
+    let field = |key, value| {
+        let app = &app;
+        let url = format!("{card}/fields");
+        async move {
+            let r = call(
+                app,
+                "PATCH",
+                &url,
+                c,
+                Some(json!({"key": key, "value": value})),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        }
+    };
+    let description = "Цветная коза и Пушинка — по 5 000 ₽. Снежная королева, 90 см — 30 000 ₽. Снежное семейство — 40 000 ₽ за три фигуры. Каждый вариант можно заказать отдельно. Состав комплекта согласуйте перед заказом.";
+    field("price", "5 000 ₽").await;
+    field("short_description", description).await;
+    field("meaning_text", "Украшение для зимнего интерьера").await;
+    field("delivery_description", "Самовывоз по согласованию").await;
+    let response = call(&app, "GET", &logic, c, None, None).await;
+    let price = source(&response.body, "sources", "price");
+    assert_eq!(price["value"], "5 000 ₽");
+    assert_eq!(price["status"], "confirmed");
+    let context = source(&response.body, "sources", "product_card_description");
+    assert_eq!(context["value"], description);
+    assert_eq!(context["full_text"], true);
+    for (id, value) in [
+        ("result", "Украшение для зимнего интерьера"),
+        ("proof", "Самовывоз по согласованию"),
+    ] {
+        let row = source(&response.body, "sources", id);
+        assert_eq!(row["value"], value);
+        assert_eq!(row["status"], "hypothesis");
+        assert!(
+            row["status_label"]
+                .as_str()
+                .unwrap()
+                .contains("Требует пересмотра")
+        );
+    }
+    let other = call(
+        &app,
+        "GET",
+        &format!("{root}/products/{another}/implementation/message/logic"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    for id in ["price", "product_card_description", "result", "proof"] {
+        assert_eq!(source(&other.body, "missing", id)["value"], "");
+    }
+
+    let put = |suffix, input| {
+        let app = &app;
+        let url = format!("{message}/{suffix}");
+        async move {
+            let r = call(app, "PUT", &url, c, Some(input), None).await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            r.body
+        }
+    };
+    let choice = json!({"stage": "consider", "variant": 1});
+    let manual = "Мой текст: цветная коза за 5 000 ₽";
+    put(
+        "variant",
+        json!({"stage": "consider", "variant": 1, "text": manual}),
+    )
+    .await;
+    assert_eq!(
+        stage(&put("choice", choice.clone()).await)["price_review_required"],
+        false
+    );
+    field("short_description", "Текст изменён, цена прежняя").await;
+    let current = call(&app, "GET", &message, c, None, None).await;
+    assert_eq!(stage(&current.body)["price_review_required"], false);
+
+    field("price", "6 000 ₽").await;
+    let response = call(&app, "GET", &logic, c, None, None).await;
+    assert_eq!(
+        source(&response.body, "sources", "price")["value"],
+        "6 000 ₽"
+    );
+    let current = stage(
+        &put(
+            "variant",
+            json!({"stage": "consider", "variant": 0, "text": "Другой текст"}),
+        )
+        .await,
+    );
+    assert_eq!(current["price_review_required"], true);
+    assert_eq!(current["selected"], 1);
+    assert_eq!(current["variants"][1]["text"], manual);
+    assert_eq!(
+        stage(&put("choice", choice.clone()).await)["price_review_required"],
+        false
+    );
+
+    field("price", " ").await;
+    let response = call(&app, "GET", &logic, c, None, None).await;
+    assert_eq!(source(&response.body, "missing", "price")["value"], "");
+    let current = call(&app, "GET", &message, c, None, None).await;
+    assert_eq!(stage(&current.body)["price_review_required"], true);
+    assert_eq!(
+        stage(&put("choice", choice).await)["price_review_required"],
+        false
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn product_demand_import_and_card_candidates(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

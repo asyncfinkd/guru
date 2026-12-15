@@ -11,6 +11,7 @@ pub struct Row {
     pub stage: String,
     pub variants: Vec<String>,
     pub selected: Option<i16>,
+    pub reviewed_price: Option<String>,
 }
 
 pub async fn list(
@@ -20,7 +21,7 @@ pub async fn list(
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select m.stage, m.variants, m.selected from implementation_messages m
+        "select m.stage, m.variants, m.selected, m.reviewed_price from implementation_messages m
           where m.project_id = $1 and m.scope = $3 and {} order by m.stage",
         project_access("m.project_id", "$2")
     )))
@@ -38,16 +39,18 @@ pub async fn save(
     row: &Row,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into implementation_messages (project_id, scope, stage, variants, selected)
-         values ($1, $2, $3, $4, $5)
+        "insert into implementation_messages (project_id, scope, stage, variants, selected, reviewed_price)
+         values ($1, $2, $3, $4, $5, $6)
          on conflict (project_id, scope, stage) do update set variants = excluded.variants,
-           selected = excluded.selected, updated_at = now()",
+           selected = excluded.selected, updated_at = now(),
+           reviewed_price = coalesce(excluded.reviewed_price, implementation_messages.reviewed_price)",
     )
     .bind(project_id)
     .bind(scope)
     .bind(&row.stage)
     .bind(&row.variants)
     .bind(row.selected)
+    .bind(&row.reviewed_price)
     .execute(pool)
     .await?;
     Ok(())
