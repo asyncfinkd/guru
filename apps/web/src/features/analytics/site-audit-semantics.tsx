@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
+import { Alert } from '../../components/ui';
 import { api, isSpreadsheet, spreadsheetRows } from '../../lib/api';
 import { csvRows } from '../starting-point/keyword-csv';
 import { demandCsv } from './demand-view';
@@ -42,6 +43,10 @@ function download(name: string, text: string) {
 }
 
 type Row = { id: number; value: string };
+
+function newRows(values: string[], nextId: { current: number }): Row[] {
+  return values.map((value) => ({ id: nextId.current++, value }));
+}
 
 /** «Выбрать из «Семантики и спроса»»: the page's product phrases and how its picked queries stand today. */
 const pageSemanticSourcesQuery = (projectId: string, page: string) => ({
@@ -87,7 +92,10 @@ export function PageSemanticsSection({
   );
   const nextId = useRef(rows.length);
   const editing = useRef(false);
-  const last = useRef(savedKey);
+  const confirmed = useRef(savedKey);
+  const draftKey = useRef<string | null>(null);
+  const latestWrite = useRef<{ key: string } | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -98,25 +106,47 @@ export function PageSemanticsSection({
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    last.current = savedKey;
-    if (editing.current) return;
-    setRows(
-      (JSON.parse(savedKey) as string[]).map((value) => {
-        nextId.current += 1;
-        return { id: nextId.current, value };
-      }),
-    );
+    confirmed.current = savedKey;
+    if (editing.current || draftKey.current !== null) return;
+    setRows(newRows(JSON.parse(savedKey) as string[], nextId));
   }, [savedKey]);
 
   const commit = (next: Row[]) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    if (draftKey.current === null) return;
     const values = next.map((r) => r.value);
-    if (JSON.stringify(values) === last.current) return;
-    last.current = JSON.stringify(values);
-    void ctx.save(page, values);
+    const key = JSON.stringify(values);
+    if (latestWrite.current?.key === key) return;
+    if (!latestWrite.current && key === confirmed.current) {
+      draftKey.current = null;
+      setSaveFailed(false);
+      return;
+    }
+
+    draftKey.current = key;
+    const write = { key };
+    latestWrite.current = write;
+    setSaveFailed(false);
+    void ctx.save(page, values).then((result) => {
+      if (latestWrite.current !== write) return;
+      latestWrite.current = null;
+      if (!result) {
+        setSaveFailed(true);
+        return;
+      }
+      const saved =
+        result.semantics.find((entry) => entry.page === page)?.keywords ?? [];
+      const savedValues = saved.map((keyword) => keyword.value);
+      confirmed.current = JSON.stringify(savedValues);
+      if (draftKey.current === key) {
+        draftKey.current = null;
+        if (!editing.current) setRows(newRows(savedValues, nextId));
+      }
+    });
   };
   const change = (next: Row[], now = false) => {
+    draftKey.current = JSON.stringify(next.map((row) => row.value));
     setRows(next);
     if (now) commit(next);
     else {
@@ -171,6 +201,14 @@ export function PageSemanticsSection({
         {status && <AuditPill status={status} />}
       </summary>
       <div className='flex flex-col gap-3 border-t border-line p-3'>
+        {saveFailed && (
+          <Alert>
+            <p>{t(`${s}.saveFailed`)}</p>
+            <ToolButton onClick={() => commit(rows)}>
+              {t(`${s}.retrySave`)}
+            </ToolButton>
+          </Alert>
+        )}
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
             <ToolButton onClick={() => void ctx.analyze(page)}>
