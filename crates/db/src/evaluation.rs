@@ -148,8 +148,21 @@ pub async fn imports(
     .await
 }
 
-/// Everything the views read.
-pub async fn load(
+/// The evaluation facts needed for Sidebar and Navigator progress. Detailed records share the
+/// same typed import writers as the evaluation page. Only their distinct scope keys are read here.
+pub struct EvaluationProgress {
+    pub header: EvaluationData,
+    /// (import, campaign)
+    pub report_scopes: Vec<(Uuid, Uuid)>,
+    /// (import, external campaign)
+    pub structure_scopes: Vec<(Uuid, String)>,
+    /// (optional import, external campaign)
+    pub journal_scopes: Vec<(Option<Uuid>, String)>,
+    /// (optional product, level, status)
+    pub iteration_scopes: Vec<(Option<Uuid>, String, String)>,
+}
+
+async fn load_header(
     pool: &PgPool,
     user_id: Uuid,
     project_id: Uuid,
@@ -182,6 +195,74 @@ pub async fn load(
     .bind(user_id)
     .fetch_all(pool)
     .await?;
+    Ok(EvaluationData {
+        imports,
+        campaigns,
+        snapshots,
+        links,
+        ..EvaluationData::default()
+    })
+}
+
+pub async fn load_progress(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<EvaluationProgress, sqlx::Error> {
+    let access = project_access("$1", "$2");
+    let header = load_header(pool, user_id, project_id).await?;
+    let report_scopes = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select distinct r.import_id, r.campaign_id from evaluation_rows r
+           join evaluation_imports i on i.id = r.import_id and i.status <> 'superseded'
+          where r.project_id = $1 and {access}"
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let structure_scopes = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select distinct r.import_id, r.campaign_external from evaluation_structure_rows r
+           join evaluation_imports i on i.id = r.import_id and i.status <> 'superseded'
+          where r.project_id = $1 and {access}"
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let journal_scopes = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select distinct import_id, campaign_external from evaluation_journal
+          where project_id = $1 and {access}"
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let iteration_scopes = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select distinct product_id, level, status from evaluation_iterations
+          where project_id = $1 and {access}"
+    )))
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(EvaluationProgress {
+        header,
+        report_scopes,
+        structure_scopes,
+        journal_scopes,
+        iteration_scopes,
+    })
+}
+
+/// Everything the views read.
+pub async fn load(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+) -> Result<EvaluationData, sqlx::Error> {
+    let header = load_header(pool, user_id, project_id).await?;
+    let access = project_access("$1", "$2");
+    let active = "join evaluation_imports i on i.id = t.import_id and i.status <> 'superseded'";
     let records = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select t.import_id, t.campaign_id, t.record
            from evaluation_rows t {active} where t.project_id = $1 and {access} order by t.id"
@@ -207,20 +288,14 @@ pub async fn load(
     .bind(user_id)
     .fetch_all(pool)
     .await?;
-    let iterations = crate::evaluation_plans::iterations(pool, user_id, project_id).await?;
-    let plan_links = crate::evaluation_plans::plan_links(pool, user_id, project_id).await?;
-    let plan_cards = crate::evaluation_plans::plan_cards(pool, user_id, project_id).await?;
     Ok(EvaluationData {
-        imports,
-        campaigns,
-        snapshots,
-        links,
         records,
         structure_rows,
         journal,
-        iterations,
-        plan_links,
-        plan_cards,
+        iterations: crate::evaluation_plans::iterations(pool, user_id, project_id).await?,
+        plan_links: crate::evaluation_plans::plan_links(pool, user_id, project_id).await?,
+        plan_cards: crate::evaluation_plans::plan_cards(pool, user_id, project_id).await?,
+        ..header
     })
 }
 

@@ -301,11 +301,11 @@ pub(crate) async fn collect(
         product,
     });
 
-    // Gate 2. The Gate 4 evaluation data is the largest read; load it alongside.
+    // Load Gate 4 progress alongside Gate 2 readiness.
     let (traffic, evaluation) = tokio::try_join!(
         crate::routes::traffic_readiness::build(state, user, project_id),
         async {
-            guru_db::evaluation::load(&state.pool, user.id, project_id)
+            guru_db::evaluation::load_progress(&state.pool, user.id, project_id)
                 .await
                 .map_err(ApiError::from)
         },
@@ -324,10 +324,10 @@ pub(crate) async fn collect(
     let tools = crate::routes::implementation_tools::view(state, user, project_id).await?;
     let gate3_units = implementation_units(state, user, project_id, selected, &tools).await?;
 
-    // Gate 4: the six counted blocks read the evaluation data, as the Gate 4 page does.
+    // Gate 4: use the same readiness rules as the evaluation page.
     let disabled = super::marketing::disabled_for_project(state, user, project_id).await?;
     let evaluation_statuses = |product: Option<Uuid>| {
-        let facts = super::evaluation_data::Scoped::active(&evaluation, product, &disabled).facts();
+        let facts = super::evaluation_data::progress_facts(&evaluation, product, &disabled);
         evaluation_counted(&facts)
     };
     let gate4 = evaluation_statuses(None);
