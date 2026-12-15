@@ -11,8 +11,8 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::content_plan::{
-    self as plan, ARTICLE_WEEKLY, Base, BaseAd, CHOICE_WEEKLY, FORMATS, Kind, Period, Platform,
-    Priority, Row, Topic, VIDEO_WEEKLY, VolumeLine,
+    self as plan, ARTICLE_WEEKLY, Base, BaseAd, CHOICE_WEEKLY, FORMATS, Kind, Period, PlanScope,
+    Platform, Priority, Row, Topic, VIDEO_WEEKLY, VolumeLine,
 };
 
 /// The order of «Формат / активность» rows (legacy `G4_COMPANY_PROMOTION_ORDER`).
@@ -192,10 +192,17 @@ pub struct SummaryRow {
 
 /// docs «Формат / активность»: the rows shown for the priority, in [`SUMMARY_ORDER`] (none for «Масштабирование»).
 /// «Факт» needs published materials and the marketing calendar, which are not ported («Нет данных»).
-pub fn summary(items: &[Item], base: Base, priority: Priority, period: &Period) -> Vec<SummaryRow> {
+pub fn summary(
+    items: &[Item],
+    base: Base,
+    priority: Priority,
+    period: &Period,
+    scope: PlanScope,
+    disabled: &BTreeSet<String>,
+) -> Vec<SummaryRow> {
     SUMMARY_ORDER
         .into_iter()
-        .filter(|row| plan::visible(*row, base, priority))
+        .filter(|row| !plan::excluded(*row, scope, disabled) && plan::visible(*row, base, priority))
         .map(|row| {
             let records: Vec<&Item> = items.iter().filter(|i| i.row == row).collect();
             let scheduled: Vec<&Item> = records
@@ -397,7 +404,14 @@ mod tests {
             item(Row::Stories, Some("2026-12-02")),
             item(Row::Stories, Some("2026-12-02")),
         ];
-        let rows = summary(&items, DEFAULT, Priority::Base, &p);
+        let rows = summary(
+            &items,
+            DEFAULT,
+            Priority::Base,
+            &p,
+            PlanScope::Company,
+            &BTreeSet::new(),
+        );
         // Live «Обязательный минимум»: video, «Охватная реклама», case, blog, «Перфоманс-реклама».
         assert_eq!(
             rows.iter().map(|r| r.row).collect::<Vec<_>>(),
@@ -416,8 +430,25 @@ mod tests {
         assert_eq!(rows[3].plan.text, VolumeText::ArticlesPerWeek);
         assert_eq!((rows[3].bank, rows[3].planned), (0, 1));
         assert_eq!((rows[4].bank, rows[4].planned), (1, 1));
-        assert!(summary(&items, DEFAULT, Priority::Scale, &p).is_empty());
-        let all = summary(&items, DEFAULT, Priority::All, &p);
+        assert!(
+            summary(
+                &items,
+                DEFAULT,
+                Priority::Scale,
+                &p,
+                PlanScope::Company,
+                &BTreeSet::new()
+            )
+            .is_empty()
+        );
+        let all = summary(
+            &items,
+            DEFAULT,
+            Priority::All,
+            &p,
+            PlanScope::Company,
+            &BTreeSet::new(),
+        );
         assert_eq!(all.len(), 13);
         let stories = all.iter().find(|r| r.row == Row::Stories).unwrap();
         assert_eq!((stories.planned, stories.days), (1, true));

@@ -12486,6 +12486,133 @@ async fn implementation_product_content_plan(pool: PgPool) {
         .collect();
     assert_eq!(sources, ["activity", "article"]);
 
+    // The visualization summary uses the same rows and visibility flags as either product's plan.
+    for scope in [&base, &pasta_plan, &company] {
+        for priority in ["base", "improve", "scale", "all"] {
+            let plan = call(
+                &app,
+                "GET",
+                &format!("{scope}?priority={priority}"),
+                c,
+                None,
+                None,
+            )
+            .await;
+            let viz = call(
+                &app,
+                "GET",
+                &format!("{scope}/visualization?priority={priority}"),
+                c,
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(viz.status, StatusCode::OK);
+            let visible: std::collections::BTreeSet<_> = plan.body["directions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|direction| direction["rows"].as_array().unwrap())
+                .filter(|row| row["visible"] == true)
+                .map(|row| row["row"].as_str().unwrap())
+                .collect();
+            let summary: std::collections::BTreeSet<_> = viz.body["summary"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["row"].as_str().unwrap())
+                .collect();
+            assert_eq!(summary, visible, "{scope} {priority}");
+            if priority == "all" {
+                assert_eq!(summary.len(), if scope == &company { 13 } else { 9 });
+            }
+        }
+    }
+
+    let message = format!("{p}/products/{pizza}/implementation/message");
+    for (action, body) in [
+        (
+            "variant",
+            json!({"stage": "consider", "variant": 0, "text": "Реклама пиццы"}),
+        ),
+        ("choice", json!({"stage": "consider", "variant": 0})),
+    ] {
+        let saved = call(
+            &app,
+            "PUT",
+            &format!("{message}/{action}"),
+            c,
+            Some(body),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    }
+    let monday = chrono::Utc::now()
+        .date_naive()
+        .week(chrono::Weekday::Mon)
+        .first_day();
+    let mut ids = Vec::new();
+    for topic in ["search_ad", "network_ad"] {
+        let r = plan("paid_search", topic).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        let id = r.body["id"].as_str().unwrap().to_owned();
+        let scheduled = call(
+            &app,
+            "PATCH",
+            &format!("{activities}/{id}"),
+            c,
+            Some(json!({"scheduled_date": monday})),
+            None,
+        )
+        .await;
+        assert_eq!(
+            scheduled.status,
+            StatusCode::NO_CONTENT,
+            "{:?}",
+            scheduled.body
+        );
+        ids.push(id);
+    }
+    for (version, status, count) in [("0", "not_needed", 1), ("1", "works", 2)] {
+        let r = call(&app, "PUT", &format!("{p}/marketing-system"), c,
+            Some(json!({"platform": {}, "infra": [], "channels": [{"key":"direct-rsya","status":status}]})),
+            Some(version)).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        for priority in ["base", "improve", "scale", "all"] {
+            let r = call(
+                &app,
+                "GET",
+                &format!("{base}/visualization?priority={priority}&week={monday}"),
+                c,
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            let ids_in_week = r.body["days"][0]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| item["id"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                ids_in_week,
+                ids[..count].iter().map(String::as_str).collect::<Vec<_>>(),
+                "{priority} {status}"
+            );
+            if priority == "all" {
+                let row = r.body["summary"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["row"] == "paid_search")
+                    .unwrap();
+                assert_eq!(row["planned"], count);
+            }
+        }
+    }
+
     let r = call(
         &app,
         "DELETE",

@@ -895,6 +895,16 @@ pub enum PlanError {
     NoTool,
 }
 
+/// An existing activity belongs to the active plan only while its row and topic are available.
+pub fn activity_available(
+    activity: &Activity,
+    scope: PlanScope,
+    disabled: &BTreeSet<String>,
+) -> bool {
+    !excluded(activity.row, scope, disabled)
+        && topics(activity.row, disabled).contains(&activity.topic)
+}
+
 /// The activities of a row that the plan counts: «Перфоманс-реклама» only with its available topics.
 pub fn row_activities<'a>(
     row: Row,

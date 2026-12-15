@@ -11,7 +11,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{Duration, NaiveDate};
-use guru_domain::content_plan::{Kind, Platform, Priority, Row, Topic, VolumeLine};
+use guru_domain::content_plan::{
+    Kind, Platform, Priority, Row, Topic, VolumeLine, activity_available,
+};
 use guru_domain::content_plan_calendar::{
     self as domain, Coverage, DateOption, Item, MAIN_WEEKLY, STRATEGY_TOPICS, Source,
 };
@@ -24,7 +26,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
-use crate::routes::content_plan::{context, period_and_base};
+use crate::routes::content_plan::{context, period_and_base, plan_scope};
 use crate::routes::implementation::require_scope;
 use crate::routes::implementation_blog::articles;
 use crate::routes::starting_point::require_project;
@@ -192,6 +194,7 @@ async fn visualization(
     let priority = query.priority.unwrap_or_default();
     let ctx = context(state, user, id, scope).await?;
     let (period, base) = period_and_base(ctx.settings.as_ref(), &ctx.disabled);
+    let level = plan_scope(scope);
     let today = chrono::Utc::now().date_naive();
     let start = query
         .week
@@ -201,7 +204,12 @@ async fn visualization(
     // Activities keep their planning number; articles follow in creation order.
     let mut numbers = HashMap::new();
     let mut items: Vec<Item> = Vec::new();
-    for (index, a) in ctx.activities.iter().enumerate() {
+    for (index, a) in ctx
+        .activities
+        .iter()
+        .enumerate()
+        .filter(|(_, activity)| activity_available(activity, level, &ctx.disabled))
+    {
         numbers.insert(a.id, index as u32 + 1);
         items.push(Item {
             source: Source::Activity,
@@ -293,7 +301,7 @@ async fn visualization(
         priority,
         ideas: 0,
         coverage: domain::coverage(&items, base, &period),
-        summary: domain::summary(&items, base, priority, &period)
+        summary: domain::summary(&items, base, priority, &period, level, &ctx.disabled)
             .into_iter()
             .map(|r| PlanSummaryRowView {
                 row: r.row,
