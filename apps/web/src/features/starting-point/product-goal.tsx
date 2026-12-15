@@ -4,7 +4,11 @@ import {
   type ProductGoalMode,
   unwrap,
 } from '@guru/api-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryFilters,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -173,12 +177,38 @@ function useProductGoalDraft(
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const remember = (saved: ProductGoal) => {
+    const changed = saved.version > latest.current.version;
     latest.current = saved;
     setGoal(saved);
     queryClient.setQueryData<ProductGoal>(
       productGoalQuery(projectId, productId).queryKey,
       (cached) => (!cached || cached.version <= saved.version ? saved : cached),
     );
+    if (!changed) return;
+
+    // Company forecasts also use individual product budgets.
+    const dependents: QueryFilters = {
+      queryKey: ['project', projectId],
+      predicate: ({ queryKey: [, , feature, scope, id] }) => {
+        switch (feature) {
+          case 'forecast':
+            return (
+              scope === 'company' || (scope === 'product' && id === productId)
+            );
+          case 'unit-economics':
+            return scope === undefined || scope === productId;
+          case 'report':
+            return (
+              (scope === 'baseline' || scope === 'sections') && id === productId
+            );
+          default:
+            return false;
+        }
+      },
+    };
+    void queryClient
+      .cancelQueries(dependents)
+      .then(() => queryClient.invalidateQueries(dependents));
   };
 
   const run = () =>

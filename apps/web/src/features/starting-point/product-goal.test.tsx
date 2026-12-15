@@ -1,5 +1,9 @@
 import type { ProductGoal } from '@guru/api-client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  isCancelledError,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 
 import { ProductGoalSection } from './product-goal';
@@ -61,7 +65,9 @@ function setup() {
 
   function openTab() {
     // Separate query caches behave like separate browser tabs.
-    const client = new QueryClient();
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: 30_000 } },
+    });
     const view = render(
       <QueryClientProvider client={client}>
         <ProductGoalSection projectId={projectId} productId={productId} />
@@ -71,6 +77,7 @@ function setup() {
     const description = () =>
       tab.getByRole('textbox', { name: 'Условия цели' });
     return {
+      client,
       tab,
       description,
       edit: (value: string) => {
@@ -182,4 +189,77 @@ it('keeps the draft again when another save wins, then lets the user discard it'
     version: '3',
     description: 'Continued edit',
   });
+});
+
+it('refreshes warm goal-dependent queries and keeps unrelated caches fresh', async () => {
+  const { openTab, lastSaved } = setup();
+  const { client, tab, edit } = openTab();
+  await tab.findByRole('textbox', { name: 'Условия цели' });
+
+  const impacted = [
+    ['forecast', 'company'],
+    ['forecast', 'company', 'aladdin'],
+    ['forecast', 'product', productId],
+    ['forecast', 'product', productId, 'learning'],
+    ['unit-economics'],
+    ['unit-economics', productId],
+    ['report', 'sections', productId],
+    ['report', 'baseline', productId],
+  ].map((key) => ['project', projectId, ...key]);
+  const unrelated = [
+    ['project', projectId, 'forecast', 'product', 'other-product'],
+    ['project', projectId, 'unit-economics', 'other-product'],
+    ['project', projectId, 'report', 'sections', 'company'],
+    ['project', 'other-project', 'forecast', 'company'],
+  ];
+  const read = vi.fn(async () => lastSaved().version);
+  for (const queryKey of [...impacted, ...unrelated])
+    client.setQueryData(queryKey, 1);
+
+  edit('Revised goal');
+  await waitFor(() => {
+    for (const key of impacted) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+  });
+  for (const key of unrelated) {
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  }
+
+  for (const queryKey of impacted) {
+    expect(await client.fetchQuery({ queryKey, queryFn: read })).toBe(2);
+  }
+  expect(read).toHaveBeenCalledTimes(impacted.length);
+});
+
+it('cancels a dependent read already in flight when the goal changes', async () => {
+  const { openTab, lastSaved } = setup();
+  const { client, tab, edit } = openTab();
+  await tab.findByRole('textbox', { name: 'Условия цели' });
+
+  const queryKey = ['project', projectId, 'forecast', 'product', productId];
+  let finishOldRead!: (version: number) => void;
+  const old = client
+    .fetchQuery({
+      queryKey,
+      queryFn: () =>
+        new Promise<number>((resolve) => {
+          finishOldRead = resolve;
+        }),
+    })
+    .catch((error: unknown) => error);
+
+  edit('Revised goal');
+  await waitFor(() => {
+    expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
+  finishOldRead(1);
+  expect(isCancelledError(await old)).toBe(true);
+  expect(client.getQueryData(queryKey)).toBeUndefined();
+  expect(
+    await client.fetchQuery({
+      queryKey,
+      queryFn: async () => lastSaved().version,
+    }),
+  ).toBe(2);
 });
