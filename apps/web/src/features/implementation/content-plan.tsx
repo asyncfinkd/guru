@@ -216,7 +216,6 @@ function Priorities({
               onChange={(e) =>
                 base.mutate({
                   format: e.target.value as PlanBaseFormat,
-                  ad: plan.base_ad,
                 })
               }
             >
@@ -234,7 +233,6 @@ function Priorities({
               value={plan.base_ad}
               onChange={(e) =>
                 base.mutate({
-                  format: plan.base_format,
                   ad: e.target.value as PlanBaseAd,
                 })
               }

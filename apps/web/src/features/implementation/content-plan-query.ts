@@ -81,7 +81,8 @@ export function usePlanMutations(scope: PlanScope) {
     onSuccess,
   });
   const base = useMutation({
-    mutationFn: (body: { format: PlanBaseFormat; ad: PlanBaseAd }) =>
+    scope: { id: JSON.stringify([...planKey(scope), 'base']) },
+    mutationFn: (body: { format: PlanBaseFormat } | { ad: PlanBaseAd }) =>
       unwrap(
         productId
           ? api.PUT(

@@ -11684,8 +11684,8 @@ export interface components {
          */
         PlanBaseFormat: "case" | "carousel";
         PlanBaseInput: {
-            ad: components["schemas"]["PlanBaseAd"];
-            format: components["schemas"]["PlanBaseFormat"];
+            ad?: components["schemas"]["PlanBaseAd"] | null;
+            format?: components["schemas"]["PlanBaseFormat"] | null;
         };
         /** @description A day the card select («День активности») offers. */
         PlanCalendarDateOption: {
@@ -21200,6 +21200,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     set_plan_period: {
@@ -24640,6 +24648,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
