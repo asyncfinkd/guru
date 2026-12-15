@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   Alert,
+  Button,
   SelectField,
   Skeleton,
   TextAreaField,
@@ -19,7 +20,6 @@ import { api, errorMessage, productGoalQuery } from '../../lib/api';
 import {
   conflictDetails,
   decimalOrNull,
-  isConflict,
   orNull,
   useSerial,
 } from '../../lib/autosave';
@@ -56,6 +56,11 @@ type Draft = {
   details: Record<string, Detail>;
 };
 type Note = 'idle' | 'saving' | 'saved' | 'draft' | 'error';
+
+function savedNote(goal: ProductGoal): Note {
+  if (goal.version === 0) return 'idle';
+  return goal.plan.valid ? 'saved' : 'draft';
+}
 
 const s = (v?: string | null) => v ?? '';
 const EMPTY: Detail = {
@@ -139,6 +144,7 @@ export function ProductGoalSection({
         <Alert>{errorMessage(query.error, t('errors.generic'))}</Alert>
       ) : query.data ? (
         <Editor
+          key={JSON.stringify([projectId, productId])}
           projectId={projectId}
           productId={productId}
           initial={query.data}
@@ -159,16 +165,26 @@ function useProductGoalDraft(
   const serial = useSerial();
   const [goal, setGoal] = useState(initial);
   const [draft, setDraftState] = useState<Draft>(() => toDraft(initial));
-  const [note, setNote] = useState<Note>(
-    initial.version === 0 ? 'idle' : initial.plan.valid ? 'saved' : 'draft',
-  );
+  const [note, setNote] = useState<Note>(() => savedNote(initial));
   const [error, setError] = useState<unknown>(null);
   const latest = useRef(initial);
+  const conflicted = useRef(false);
   const draftRef = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const remember = (saved: ProductGoal) => {
+    latest.current = saved;
+    setGoal(saved);
+    queryClient.setQueryData<ProductGoal>(
+      productGoalQuery(projectId, productId).queryKey,
+      (cached) => (!cached || cached.version <= saved.version ? saved : cached),
+    );
+  };
+
   const run = () =>
     void serial(async () => {
+      if (conflicted.current) return;
+      const submitted = draftRef.current;
       setError(null);
       try {
         const result = await unwrap(
@@ -177,30 +193,25 @@ function useProductGoalDraft(
               path: { id: projectId, product_id: productId },
               header: { 'If-Match': String(latest.current.version) },
             },
-            body: bodyOf(draftRef.current),
+            body: bodyOf(submitted),
           }),
         );
-        latest.current = result;
-        setGoal(result);
-        setNote(result.plan.valid ? 'saved' : 'draft');
-        queryClient.setQueryData(
-          productGoalQuery(projectId, productId).queryKey,
-          result,
-        );
+        remember(result);
+        if (draftRef.current === submitted) setNote(savedNote(result));
       } catch (err) {
         const current = conflictDetails<ProductGoal>(err)?.current;
         if (current) {
-          latest.current = current;
-          setGoal(current);
-          draftRef.current = toDraft(current);
-          setDraftState(draftRef.current);
+          conflicted.current = true;
+          clearTimeout(timer.current);
+          timer.current = undefined;
+          remember(current);
         }
         setError(err);
         setNote('error');
       }
     });
 
-  // A pending save still goes out when the product changes or the page closes.
+  // Send a pending edit when leaving the form within the app.
   useEffect(
     () => () => {
       if (timer.current !== undefined) {
@@ -215,6 +226,7 @@ function useProductGoalDraft(
   const update = (next: Draft, now = false) => {
     draftRef.current = next;
     setDraftState(next);
+    if (conflicted.current) return;
     setNote('saving');
     clearTimeout(timer.current);
     if (now) {
@@ -254,7 +266,26 @@ function useProductGoalDraft(
   const setTarget = (value: string) =>
     setDetail({ [slotOf(draftRef.current)]: value });
 
+  const conflict = conflictDetails<ProductGoal>(error)?.current;
+  const acceptSavedVersion = () => {
+    if (!conflicted.current) return;
+    conflicted.current = false;
+    draftRef.current = toDraft(latest.current);
+    setDraftState(draftRef.current);
+    setError(null);
+    setNote(savedNote(latest.current));
+  };
+  const saveDraftVersion = () => {
+    if (!conflicted.current) return;
+    conflicted.current = false;
+    setNote('saving');
+    run();
+  };
+
   return {
+    conflict,
+    acceptSavedVersion,
+    saveDraftVersion,
     goal,
     draft,
     note,
@@ -303,19 +334,26 @@ function Editor({
   const k = 'startingPoint.productGoal';
   const {
     goal,
-    draft,
+    draft: localDraft,
     note,
     error,
+    conflict,
+    acceptSavedVersion,
+    saveDraftVersion,
     flush,
     set,
     setDetail,
     chooseMetric,
     setTarget,
   } = useProductGoalDraft(projectId, productId, initial);
+  const [showSaved, setShowSaved] = useState(false);
+  const previewSaved = !!conflict && showSaved;
+  const draft = previewSaved ? toDraft(conflict) : localDraft;
   const { metric, kind, targetLabel } = describeGoalTarget(draft, t);
   const detail = detailOf(draft);
   const weekly = draft.mode === 'weekly';
   const problem = (field: string) => {
+    if (conflict && !previewSaved) return undefined;
     const p = goal.plan.errors.find((e) => e.field === field);
     return (
       fieldError(error, field) ??
@@ -331,127 +369,157 @@ function Editor({
           {t(`${k}.state.${note === 'saving' ? 'saving' : note}`)}
         </span>
       </header>
-      {isConflict(error) && <Alert>{t(`${k}.conflict`)}</Alert>}
+      {conflict && (
+        <Alert>
+          <p>{t(`${k}.conflict.message`)}</p>
+          <div className='mt-2 flex flex-wrap gap-2'>
+            <Button
+              variant='secondary'
+              onClick={() => setShowSaved(!showSaved)}
+            >
+              {t(`${k}.conflict.${previewSaved ? 'showDraft' : 'showSaved'}`)}
+            </Button>
+            <Button
+              variant='secondary'
+              onClick={() => {
+                setShowSaved(false);
+                acceptSavedVersion();
+              }}
+            >
+              {t(`${k}.conflict.useSaved`)}
+            </Button>
+            <Button
+              onClick={() => {
+                setShowSaved(false);
+                saveDraftVersion();
+              }}
+            >
+              {t(`${k}.conflict.saveDraft`)}
+            </Button>
+          </div>
+        </Alert>
+      )}
       <form
         noValidate
-        className='flex flex-col gap-4'
         onSubmit={(e) => {
           e.preventDefault();
           flush();
         }}
       >
-        <SelectField
-          label={t(`${k}.fields.metric`)}
-          value={metric}
-          onChange={(e) =>
-            chooseMetric(e.target.value as ProductGoalMetric | '')
-          }
-        >
-          <option value=''>{t(`${k}.chooseMetric`)}</option>
-          {METRICS.map((m) => (
-            <option key={m} value={m}>
-              {t(`${k}.metrics.${m}`)}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={t(`${k}.fields.mode`)}
-          value={draft.mode}
-          onChange={(e) =>
-            set({ mode: e.target.value as ProductGoalMode }, true)
-          }
-        >
-          <option value='weekly'>{t(`${k}.modes.weekly`)}</option>
-          <option value='range'>{t(`${k}.modes.range`)}</option>
-        </SelectField>
-        <TextField
-          label={targetLabel}
-          type='number'
-          inputMode={kind === 'count' ? 'numeric' : 'decimal'}
-          step={kind === 'count' ? 1 : 0.01}
-          min={kind === 'rate' ? undefined : kind === 'count' ? 1 : 0}
-          value={detail[slotOf(draft)]}
-          error={problem('target')}
-          onChange={(e) => setTarget(e.target.value)}
-          onBlur={flush}
-        />
-        {metric && metric !== 'sales' && (
+        <fieldset className='flex min-w-0 flex-col gap-4' disabled={!!conflict}>
+          <SelectField
+            label={t(`${k}.fields.metric`)}
+            value={metric}
+            onChange={(e) =>
+              chooseMetric(e.target.value as ProductGoalMetric | '')
+            }
+          >
+            <option value=''>{t(`${k}.chooseMetric`)}</option>
+            {METRICS.map((m) => (
+              <option key={m} value={m}>
+                {t(`${k}.metrics.${m}`)}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label={t(`${k}.fields.mode`)}
+            value={draft.mode}
+            onChange={(e) =>
+              set({ mode: e.target.value as ProductGoalMode }, true)
+            }
+          >
+            <option value='weekly'>{t(`${k}.modes.weekly`)}</option>
+            <option value='range'>{t(`${k}.modes.range`)}</option>
+          </SelectField>
           <TextField
-            label={t(`${k}.fields.plannedSales`)}
-            hint={t(`${k}.plannedSalesHint`)}
+            label={targetLabel}
             type='number'
-            inputMode='numeric'
-            min={1}
-            step={1}
-            value={draft.planned_sales}
-            error={problem('planned_sales')}
-            onChange={(e) => set({ planned_sales: e.target.value })}
+            inputMode={kind === 'count' ? 'numeric' : 'decimal'}
+            step={kind === 'count' ? 1 : 0.01}
+            min={kind === 'rate' ? undefined : kind === 'count' ? 1 : 0}
+            value={detail[slotOf(draft)]}
+            error={problem('target')}
+            onChange={(e) => setTarget(e.target.value)}
             onBlur={flush}
           />
-        )}
-        <TextAreaField
-          label={t(`${k}.fields.description`)}
-          placeholder={t(`${k}.descriptionPlaceholder`)}
-          value={detail.description}
-          error={fieldError(error, 'description')}
-          onChange={(e) => setDetail({ description: e.target.value })}
-          onBlur={flush}
-        />
-        <TextField
-          label={t(`${k}.fields.start`)}
-          type='date'
-          min='0001-01-01'
-          max='9999-12-31'
-          value={draft.start}
-          onChange={(e) => set({ start: e.target.value }, true)}
-        />
-        {weekly ? (
-          <TextField
-            label={t(`${k}.fields.weeks`)}
-            type='number'
-            inputMode='numeric'
-            min={1}
-            step={1}
-            value={draft.weeks}
-            error={problem('weeks')}
-            onChange={(e) => set({ weeks: e.target.value })}
+          {metric && metric !== 'sales' && (
+            <TextField
+              label={t(`${k}.fields.plannedSales`)}
+              hint={t(`${k}.plannedSalesHint`)}
+              type='number'
+              inputMode='numeric'
+              min={1}
+              step={1}
+              value={draft.planned_sales}
+              error={problem('planned_sales')}
+              onChange={(e) => set({ planned_sales: e.target.value })}
+              onBlur={flush}
+            />
+          )}
+          <TextAreaField
+            label={t(`${k}.fields.description`)}
+            placeholder={t(`${k}.descriptionPlaceholder`)}
+            value={detail.description}
+            error={fieldError(error, 'description')}
+            onChange={(e) => setDetail({ description: e.target.value })}
             onBlur={flush}
           />
-        ) : (
           <TextField
-            label={t(`${k}.fields.end`)}
+            label={t(`${k}.fields.start`)}
             type='date'
             min='0001-01-01'
             max='9999-12-31'
-            value={draft.end}
-            error={problem('end')}
-            onChange={(e) => set({ end: e.target.value }, true)}
+            value={draft.start}
+            onChange={(e) => set({ start: e.target.value }, true)}
           />
-        )}
-        <TextField
-          label={t(`${k}.fields.budget`)}
-          type='number'
-          inputMode='decimal'
-          min={0}
-          step={0.01}
-          placeholder={t(`${k}.budgetPlaceholder`)}
-          value={draft.budget}
-          error={problem('budget')}
-          onChange={(e) => set({ budget: e.target.value })}
-          onBlur={flush}
-        />
-        <TextField
-          label={t(`${k}.fields.allowedCost`)}
-          type='number'
-          inputMode='decimal'
-          min={0}
-          step={0.01}
-          placeholder={t(`${k}.allowedCostPlaceholder`)}
-          value={detail.allowed_cost}
-          error={problem('allowed_cost')}
-          onChange={(e) => setDetail({ allowed_cost: e.target.value })}
-          onBlur={flush}
-        />
+          {weekly ? (
+            <TextField
+              label={t(`${k}.fields.weeks`)}
+              type='number'
+              inputMode='numeric'
+              min={1}
+              step={1}
+              value={draft.weeks}
+              error={problem('weeks')}
+              onChange={(e) => set({ weeks: e.target.value })}
+              onBlur={flush}
+            />
+          ) : (
+            <TextField
+              label={t(`${k}.fields.end`)}
+              type='date'
+              min='0001-01-01'
+              max='9999-12-31'
+              value={draft.end}
+              error={problem('end')}
+              onChange={(e) => set({ end: e.target.value }, true)}
+            />
+          )}
+          <TextField
+            label={t(`${k}.fields.budget`)}
+            type='number'
+            inputMode='decimal'
+            min={0}
+            step={0.01}
+            placeholder={t(`${k}.budgetPlaceholder`)}
+            value={draft.budget}
+            error={problem('budget')}
+            onChange={(e) => set({ budget: e.target.value })}
+            onBlur={flush}
+          />
+          <TextField
+            label={t(`${k}.fields.allowedCost`)}
+            type='number'
+            inputMode='decimal'
+            min={0}
+            step={0.01}
+            placeholder={t(`${k}.allowedCostPlaceholder`)}
+            value={detail.allowed_cost}
+            error={problem('allowed_cost')}
+            onChange={(e) => setDetail({ allowed_cost: e.target.value })}
+            onBlur={flush}
+          />
+        </fieldset>
       </form>
       <PlanSummary goal={goal} />
     </>

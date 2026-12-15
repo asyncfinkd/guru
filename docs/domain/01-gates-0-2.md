@@ -234,6 +234,10 @@ with a save note: «Автосохранение» (nothing saved), «Сохра
 сохранить». Every edit is saved, valid or not
 (`crates/domain/src/product_goal.rs`,
 `GET/PUT /projects/{id}/products/{product_id}/goal`, `If-Match`, 0 = none yet).
+If another tab saves first, the editor keeps the local draft and pauses
+autosave. The user can preview the saved goal, discard the draft, or explicitly
+replace the saved version. Replacement uses the version shown in the preview and
+asks again if the goal has since changed.
 
 - **Fields:** «Показатель» («Выберите показатель», «Заявки», «Продажи»,
   «Выручка», «Прибыль», «Окупаемость»); «Период оценки» («По 7 дней» = `weekly`,
