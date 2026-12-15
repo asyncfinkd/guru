@@ -9,7 +9,11 @@ import {
   type EvaluationDataView,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  type QueryFilters,
+  queryOptions,
+} from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 
 import { api, spreadsheetSheets } from '../../lib/api';
@@ -67,16 +71,34 @@ export const previewImport = (
     }),
   );
 
-export const commitImport = (
+export async function commitImport(
+  client: QueryClient,
   projectId: string,
   body: EvalImportInput,
-): Promise<EvalImportResult> =>
-  unwrap(
+): Promise<EvalImportResult> {
+  const result = await unwrap(
     api.POST('/api/projects/{id}/evaluation/imports', {
       params: { path: { id: projectId } },
       body,
     }),
   );
+
+  // A refused file changes the Evaluation history without changing progress.
+  const filters: QueryFilters =
+    result.import_id && !result.failure
+      ? {
+          queryKey: ['project', projectId],
+          predicate: ({ queryKey: [, , feature] }) =>
+            feature === 'evaluation' ||
+            feature === 'sidebar' ||
+            feature === 'navigator' ||
+            feature === 'forecast',
+        }
+      : { queryKey: evaluationKey(projectId) };
+  await client.cancelQueries(filters);
+  await client.invalidateQueries(filters);
+  return result;
+}
 
 export const deleteImport = async (
   projectId: string,

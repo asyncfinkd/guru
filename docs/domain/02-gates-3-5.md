@@ -1815,7 +1815,9 @@ Legacy `G5_EVAL_TOOLS`, `g5EvalCatalog`, `g5EvalPlatforms`, `g5EvalToolHtml`,
 ### Import pipeline (the most valuable logic to re-implement)
 
 **File reading:** CSV or XLSX (single sheet with metrics, else fail). All cells
-pass UTF-8 integrity check.
+pass UTF-8 integrity check. A successfully recorded import refreshes Evaluation,
+Sidebar, Navigator and Forecasting for the same project. Refused files refresh
+the Evaluation import history.
 
 **Header detection:** within first 40 rows via alias table RU/EN
 (`G5_EVAL_ALIASES`). **Direct preamble** detection requires «Отчёт:» and
