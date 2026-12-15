@@ -72,7 +72,7 @@ pub async fn set_period(
     Ok(())
 }
 
-/// «Состав базового плана»: both values are saved as given (`None` = the default rule).
+/// «Состав базового плана»: only supplied values are updated.
 pub async fn set_base(
     pool: &PgPool,
     project_id: Uuid,
@@ -82,8 +82,10 @@ pub async fn set_base(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "insert into content_plans (project_id, product_id, base_format, base_ad) values ($1, $2, $3, $4)
-         on conflict (project_id, product_id) do update set base_format = excluded.base_format,
-           base_ad = excluded.base_ad, updated_at = now()",
+         on conflict (project_id, product_id) do update
+           set base_format = coalesce(excluded.base_format, content_plans.base_format),
+               base_ad = coalesce(excluded.base_ad, content_plans.base_ad),
+               updated_at = now()",
     )
     .bind(project_id)
     .bind(product)

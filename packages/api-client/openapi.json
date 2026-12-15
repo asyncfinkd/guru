@@ -6591,6 +6591,15 @@
                 }
               }
             }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -11803,6 +11812,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -46554,16 +46572,28 @@
       },
       "PlanBaseInput": {
         "type": "object",
-        "required": [
-          "format",
-          "ad"
-        ],
         "properties": {
           "ad": {
-            "$ref": "#/components/schemas/PlanBaseAd"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanBaseAd",
+                "description": "Omit to keep the current advertising choice."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "format": {
-            "$ref": "#/components/schemas/PlanBaseFormat"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanBaseFormat",
+                "description": "Omit to keep the current format."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

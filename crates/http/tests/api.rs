@@ -12296,16 +12296,29 @@ async fn implementation_product_content_plan(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-    let r = call(
-        &app,
-        "PUT",
-        &format!("{base}/base"),
-        c,
-        Some(json!({"format": "carousel", "ad": "paid_reach"})),
-        None,
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let base_settings = format!("{base}/base");
+    let (format, ad) = tokio::join!(
+        call(
+            &app,
+            "PUT",
+            &base_settings,
+            c,
+            Some(json!({"format": "carousel"})),
+            None
+        ),
+        call(
+            &app,
+            "PUT",
+            &base_settings,
+            c,
+            Some(json!({"ad": "paid_reach"})),
+            None
+        ),
+    );
+    assert_eq!(format.status, StatusCode::NO_CONTENT, "{:?}", format.body);
+    assert_eq!(ad.status, StatusCode::NO_CONTENT, "{:?}", ad.body);
+    let empty = call(&app, "PUT", &base_settings, c, Some(json!({})), None).await;
+    assert_eq!(empty.status, StatusCode::UNPROCESSABLE_ENTITY);
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(r.body["period"]["count"], 2);
     assert_eq!(r.body["progress"]["product"]["plan"], 12);

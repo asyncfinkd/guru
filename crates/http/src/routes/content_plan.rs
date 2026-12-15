@@ -204,8 +204,10 @@ pub struct PlanPeriodInput {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PlanBaseInput {
-    pub format: BaseFormat,
-    pub ad: BaseAd,
+    /// Omit to keep the current format.
+    pub format: Option<BaseFormat>,
+    /// Omit to keep the current advertising choice.
+    pub ad: Option<BaseAd>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -492,12 +494,18 @@ async fn set_base(
     input: PlanBaseInput,
 ) -> ApiResult<StatusCode> {
     require_scope(state, user, pid, scope).await?;
+    if input.format.is_none() && input.ad.is_none() {
+        return Err(ApiError::validation(
+            "format",
+            "Укажите формат или основную рекламу.",
+        ));
+    }
     guru_db::content_plan::set_base(
         &state.pool,
         pid,
         product_of(scope),
-        Some(input.format.key()),
-        Some(input.ad.key()),
+        input.format.map(|format| format.key()),
+        input.ad.map(|ad| ad.key()),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -612,7 +620,7 @@ pub async fn set_plan_period(
 /// «Состав базового плана»: «Формат для этапа «Выбор»» and «Основная реклама».
 #[utoipa::path(put, path = "/api/projects/{id}/implementation/plan/base", tag = "implementation",
     request_body = PlanBaseInput, params(("id" = Uuid, Path)),
-    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn set_plan_base(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -690,7 +698,7 @@ pub async fn set_product_plan_period(
 /// «Состав базового плана» of the product's plan.
 #[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/implementation/plan/base", tag = "implementation",
     request_body = PlanBaseInput, params(("id" = Uuid, Path), ("product_id" = Uuid, Path)),
-    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn set_product_plan_base(
     State(state): State<AppState>,
     user: CurrentUser,
