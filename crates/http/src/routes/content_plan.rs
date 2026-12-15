@@ -385,8 +385,7 @@ async fn view(
                 .enumerate()
                 .filter(|(_, a)| {
                     a.row.direction() == direction
-                        && !domain::excluded(a.row, level, &disabled)
-                        && domain::topics(a.row, &disabled).contains(&a.topic)
+                        && domain::activity_available(a, level, &disabled)
                 })
                 .map(|(index, a)| PlanActivityView {
                     id: a.id,

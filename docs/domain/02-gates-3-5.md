@@ -738,9 +738,10 @@ same tables with `product_id` (`content_plans`, `content_plan_activities`; null
   реализации», no «Рекомендации по работе с инструментами».
 - **Visualization:** as the company's over the product's activities only — no
   blog articles (legacy `g4CompanyPromotionBlogCalendar` is empty in a product
-  plan). «Формат / активность» lists the same rows as the company's for the
-  priority (live «Все форматы» also lists PR, cart, email and loyalty, which a
-  product cannot plan). Quarter goal 50, the unused lists full, «0 идей».
+  plan). «Формат / активность» lists the rows available in the selected product
+  plan and priority. The weekly calendar includes available activities from all
+  priorities. Switching a tool off hides its activities while keeping their
+  saved dates and history. Quarter goal 50, the unused lists full, «0 идей».
 - Not ported: nothing of «Платные инструменты продукта» besides the static
   «Ретаргетинг · VK Реклама» (Поиск, РСЯ, Мастер кампаний and Таргет · VK
   Реклама are ported — sections below), the marketing calendar's product
