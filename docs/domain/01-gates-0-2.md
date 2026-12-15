@@ -1780,8 +1780,10 @@ pill. «✎» opens «Блоки Tilda · <section>»: one row per code (drag ha
 ↓ to reorder, ×), «+ Добавить код», «Закрыть»; first rows come from the saved
 draft, else the saved codes, else the codes parsed from the label («Tilda:
 ST305N / ST340» → ST305N, ST340; «требует уточнения» → one empty row). Changes
-save by themselves (800 ms after typing, on blur, remove, reorder, close) with
-«Изменения записаны». Saving (`PUT /projects/{id}/site-audit/tilda`, block
+save by themselves (800 ms after typing, on blur, remove, reorder, close).
+«Изменения записаны» appears after the server confirms the codes. Closing waits
+for the pending save, and a failed save keeps the dialog and its draft open with
+«Повторить сохранение». Saving (`PUT /projects/{id}/site-audit/tilda`, block
 `<card>:<section>`, stored in `site_tilda_blocks`): each row is upper-cased and
 split on spaces , ; / +; blanks dropped, repeats once; a code is a letter or
 digit then up to 31 letters, digits, `_` or `-`. A bad code keeps the rows as a

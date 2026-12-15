@@ -20,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
+import { Alert } from '../../components/ui';
 import { apiUrl } from '../../lib/api';
 import { jump } from '../starting-point/company-foundation-model';
 import { StatusPill } from '../starting-point/status-pill';
@@ -291,26 +292,62 @@ function TildaDialog({
     (initial.length ? initial : ['']).map((value, i) => ({ id: i, value })),
   );
   const nextId = useRef(rows.length);
-  const [written, setWritten] = useState(false);
+  const initialInvalid = blocks.find((entry) => entry.block === block)?.invalid;
+  const [feedback, setFeedback] = useState<{
+    status: 'idle' | 'saving' | 'saved' | 'failed';
+    invalid?: string | null;
+  }>(() => ({ status: 'idle', invalid: initialInvalid }));
   const [drag, setDrag] = useState<number | null>(null);
-  const [initialSnapshot] = useState(() => JSON.stringify(initial));
-  const last = useRef(initialSnapshot);
+  const latestRows = useRef(rows);
+  const confirmed = useRef({
+    key: JSON.stringify(rows.map((row) => row.value)),
+    invalid: initialInvalid,
+  });
+  const pending = useRef<{ key: string; done: Promise<boolean> } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const invalid = blocks.find((b) => b.block === block)?.invalid;
 
-  const commit = (next = rows) => {
+  const commit = (next = latestRows.current): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    const values = next.map((r) => r.value);
+    const values = next.map((row) => row.value);
     const key = JSON.stringify(values);
-    if (key === last.current) return;
-    last.current = key;
-    void save(block, values).then(() => setWritten(true));
+    if (pending.current?.key === key) return pending.current.done;
+    if (!pending.current && key === confirmed.current.key) {
+      const invalid = confirmed.current.invalid;
+      setFeedback((current) =>
+        current.status === 'saved' ? current : { status: 'idle', invalid },
+      );
+      return Promise.resolve(true);
+    }
+
+    setFeedback({ status: 'saving' });
+    const done = save(block, values).then((result) => {
+      const invalid = result?.tilda.find(
+        (entry) => entry.block === block,
+      )?.invalid;
+      if (result) confirmed.current = { key, invalid };
+      if (pending.current?.done === done) {
+        pending.current = null;
+        if (
+          key === JSON.stringify(latestRows.current.map((row) => row.value))
+        ) {
+          setFeedback({ status: result ? 'saved' : 'failed', invalid });
+        }
+      }
+      return result !== null;
+    });
+    pending.current = { key, done };
+    return done;
+  };
+
+  const updateRows = (next: typeof rows) => {
+    latestRows.current = next;
+    setRows(next);
+    setFeedback({ status: 'idle' });
   };
   const change = (next: typeof rows, now = false) => {
-    setRows(next);
-    setWritten(false);
-    if (now) commit(next);
+    updateRows(next);
+    if (now) void commit(next);
     else {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => commit(next), 800);
@@ -324,8 +361,10 @@ function TildaDialog({
     change(next, true);
   };
   const close = () => {
-    commit();
-    onClose();
+    const next = latestRows.current;
+    void commit(next).then((saved) => {
+      if (saved && latestRows.current === next) onClose();
+    });
   };
 
   return (
@@ -373,7 +412,7 @@ function TildaDialog({
               const next = [...rows];
               const [moved] = next.splice(drag, 1);
               if (moved) next.splice(i, 0, moved);
-              setRows(next);
+              updateRows(next);
               setDrag(i);
             }}
             onDrop={(e) => e.preventDefault()}
@@ -389,7 +428,7 @@ function TildaDialog({
               onDragStart={() => setDrag(i)}
               onDragEnd={() => {
                 setDrag(null);
-                commit();
+                void commit();
               }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -429,7 +468,7 @@ function TildaDialog({
                   ),
                 )
               }
-              onBlur={() => commit()}
+              onBlur={() => void commit()}
             />
             <button
               type='button'
@@ -454,21 +493,38 @@ function TildaDialog({
         aria-live='polite'
         className='mt-2 block text-xs text-ink-muted'
       >
-        {written && !invalid ? t(`${k}.tildaEditor.written`) : ''}
+        {feedback.status === 'saving' && t(`${k}.tildaEditor.saving`)}
+        {feedback.status === 'saved' &&
+          !feedback.invalid &&
+          t(`${k}.tildaEditor.written`)}
       </span>
       <button
         type='button'
         className='mt-2 rounded border border-line px-2 py-1 text-xs'
         onClick={() => {
-          setRows([...rows, { id: nextId.current++, value: '' }]);
+          updateRows([...rows, { id: nextId.current++, value: '' }]);
         }}
       >
         {t(`${k}.tildaEditor.add`)}
       </button>
-      {invalid && (
+      {feedback.invalid && (
         <p role='alert' className='mt-2 text-xs text-danger'>
-          {t(`${k}.tildaEditor.invalid`, { code: invalid })}
+          {t(`${k}.tildaEditor.invalid`, { code: feedback.invalid })}
         </p>
+      )}
+      {feedback.status === 'failed' && (
+        <div className='mt-2'>
+          <Alert>
+            <p>{t(`${k}.tildaEditor.saveFailed`)}</p>
+            <button
+              type='button'
+              className='mt-2 rounded border border-line px-2 py-1 text-xs'
+              onClick={() => void commit()}
+            >
+              {t(`${k}.tildaEditor.retrySave`)}
+            </button>
+          </Alert>
+        </div>
       )}
       <footer className='mt-4 flex justify-end'>
         <button
