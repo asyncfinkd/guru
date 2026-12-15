@@ -216,10 +216,11 @@ A conflict keeps the local draft available for JSON export.
   `last_error` (a code, never a secret), `note`, `result` jsonb. Not exported
   (`NOT_EXPORTED`).
 - `enqueue`: a `dedupe_key` is unique among unfinished jobs; a repeat returns
-  the existing job. `claim`:
-  `update … where id = (select … where kind = any($1) and (queued and run_at <= now() or running and locked_until < now()) order by run_at limit 1 for update skip locked)`,
-  attempts + 1, lease `locked_until`. An expired lease is reclaimed; `finish` /
-  `again` / `fail` are guarded by `attempts`, so a lost claim writes nothing.
+  the existing job. `claim` processes the worker's registered job kinds with
+  `FOR UPDATE SKIP LOCKED`. It marks expired final attempts as `failed` with
+  `timeout`, then claims the oldest due job with attempts remaining. A claim
+  increments `attempts` and sets `locked_until`. `finish`, `again`, and `fail`
+  check the running status and attempt number before updating the row.
 - A handler returns `Outcome::Done(result)`, `Outcome::Again { after, note }`
   (poll again; attempts reset) or `JobError::Retry { code, after }` (backoff 30
   s · 2ⁿ capped at 1 h, or `after`) / `JobError::Fatal(code)`. A panic is a
