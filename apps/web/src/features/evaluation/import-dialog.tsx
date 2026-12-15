@@ -15,7 +15,6 @@ import { Alert } from '../../components/ui';
 import { catalogQuery, errorMessage } from '../../lib/api';
 import {
   commitImport,
-  evaluationKey,
   evaluationToolsQuery,
   failureMessages,
   issueMessage,
@@ -112,13 +111,10 @@ export function ImportFlow({
     mode,
     ...extra,
   });
-  const refresh = () =>
-    qc.invalidateQueries({ queryKey: evaluationKey(projectId) });
-
   const commit = async (p: Pending, extra: Partial<EvalImportInput> = {}) => {
     setBusy(t(`${k}.saving`));
     try {
-      const r = await commitImport(projectId, body(p, extra));
+      const r = await commitImport(qc, projectId, body(p, extra));
       if (r.failure) {
         setMessage({
           tone: 'error',
@@ -143,7 +139,6 @@ export function ImportFlow({
       }
       setPending(null);
       setMeta(null);
-      await refresh();
     } catch (e) {
       setMessage({
         tone: 'error',

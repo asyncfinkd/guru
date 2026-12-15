@@ -21,7 +21,6 @@ import { SearchDirectGoals } from './direct-goal-facts';
 import {
   commitImport,
   evaluationDataQuery,
-  evaluationKey,
   failureMessages,
   fmt,
   fmtDate,
@@ -312,7 +311,7 @@ function SearchReportImport({
   const save = async (p: Pending) => {
     setBusy(t(`${s}.saving`));
     try {
-      const r = await commitImport(projectId, {
+      const r = await commitImport(qc, projectId, {
         file_name: p.fileName,
         sheets: p.sheets,
         search_kind: kind,
@@ -330,7 +329,6 @@ function SearchReportImport({
         });
       }
       setPending(null);
-      await qc.invalidateQueries({ queryKey: evaluationKey(projectId) });
     } catch (e) {
       fail(p.fileName, [errorMessage(e, t('errors.generic'))]);
     } finally {
