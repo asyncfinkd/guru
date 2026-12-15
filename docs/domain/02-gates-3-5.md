@@ -1686,7 +1686,10 @@ previous facts, and the file import remains available to supplement the history.
 `sidebar::evaluation(product)` counts the six navigator blocks of the **selected
 product** from its imported data (the same statuses as the product scope of the
 page); without a selected product all six are «Не начато» (live reads the
-product projection only). The step list uses the same statuses.
+product projection only). The step list uses the same statuses. The sidebar and
+Navigator compute these statuses from distinct report, setup and journal keys
+plus the shared campaign, snapshot and business data. The Evaluation page loads
+the detailed rows for its tables and analysis.
 
 ### Navigator block statuses (counted in the sidebar: the first six)
 

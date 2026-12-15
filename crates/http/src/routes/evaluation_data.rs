@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use guru_db::evaluation::{CampaignRow, EvaluationData, ImportRow};
+use guru_db::evaluation::{CampaignRow, EvaluationData, EvaluationProgress, ImportRow};
 use guru_db::evaluation_plans::IterationRow;
 use guru_domain::direct_goal_report::{ATTRIBUTION, DirectGoalResult, cpa as goal_cpa};
 use guru_domain::evaluation_card::Facts;
@@ -598,6 +598,77 @@ pub(crate) struct Scoped<'a> {
     pub product: Option<Uuid>,
 }
 
+fn report_visible(row: &ImportRow, disabled: &BTreeSet<String>) -> bool {
+    row.tool
+        .as_deref()
+        .and_then(tool_of)
+        .is_none_or(|tool| evaluation_tools::visible(tool, disabled))
+}
+
+fn campaign_ids(data: &EvaluationData, product: Option<Uuid>) -> BTreeSet<Uuid> {
+    data.campaigns
+        .iter()
+        .filter(|campaign| product.is_none() || campaign.product_id == product)
+        .map(|campaign| campaign.id)
+        .collect()
+}
+
+fn journal_in_scope(
+    import: Option<Uuid>,
+    external: &str,
+    imports: &BTreeSet<Uuid>,
+    externals: &BTreeSet<&str>,
+) -> bool {
+    import.is_none_or(|id| imports.contains(&id)) || externals.contains(external)
+}
+
+/// The six counted blocks use only presence checks for detailed report, setup and journal rows.
+pub(super) fn progress_facts(
+    progress: &EvaluationProgress,
+    product: Option<Uuid>,
+    disabled: &BTreeSet<String>,
+) -> Facts {
+    let scoped = Scoped::active(&progress.header, product, disabled);
+    let campaigns = campaign_ids(&progress.header, product);
+    let by_id: BTreeMap<_, _> = progress.header.imports.iter().map(|i| (i.id, i)).collect();
+    let reports = progress.report_scopes.iter().any(|(import, campaign)| {
+        campaigns.contains(campaign)
+            && by_id.get(import).is_none_or(|row| {
+                report_visible(row, disabled) && Scoped::report_in_scope(row, product)
+            })
+    });
+    let structure_imports: BTreeSet<_> = scoped
+        .imports
+        .iter()
+        .filter(|row| row.kind == "structure")
+        .map(|row| row.id)
+        .collect();
+    let externals: BTreeSet<_> = progress
+        .structure_scopes
+        .iter()
+        .filter(|(import, _)| structure_imports.contains(import))
+        .map(|(_, external)| external.as_str())
+        .collect();
+    let imports = scoped.imports.iter().map(|row| row.id).collect();
+    let iterations = progress.iteration_scopes.iter().any(|(id, level, status)| {
+        (product.is_none() || product == *id) && iteration_state(level, status).is_some()
+    });
+    let journal = iterations
+        || progress
+            .journal_scopes
+            .iter()
+            .any(|(import, external)| journal_in_scope(*import, external, &imports, &externals));
+    scoped.counted_facts(
+        usize::from(!externals.is_empty()),
+        usize::from(reports),
+        usize::from(journal),
+    )
+}
+
+fn iteration_state(level: &str, status: &str) -> Option<(IterationLevel, IterationStatus)> {
+    Some((parse(level)?, parse(status)?))
+}
+
 impl<'a> Scoped<'a> {
     pub fn new(data: &'a EvaluationData, product: Option<Uuid>) -> Self {
         Self::active(data, product, &BTreeSet::new())
@@ -608,18 +679,9 @@ impl<'a> Scoped<'a> {
         product: Option<Uuid>,
         disabled: &BTreeSet<String>,
     ) -> Self {
-        let visible = |tool: Option<&str>| {
-            tool.and_then(tool_of)
-                .is_none_or(|tool| evaluation_tools::visible(tool, disabled))
-        };
-        let report_visible = |row: &ImportRow| visible(row.tool.as_deref());
+        let report_visible = |row: &ImportRow| report_visible(row, disabled);
         let in_scope = |p: Option<Uuid>| product.is_none() || p == product;
-        let campaigns: BTreeSet<Uuid> = data
-            .campaigns
-            .iter()
-            .filter(|c| in_scope(c.product_id))
-            .map(|c| c.id)
-            .collect();
+        let campaigns = campaign_ids(data, product);
         let names = data
             .campaigns
             .iter()
@@ -810,13 +872,25 @@ impl<'a> Scoped<'a> {
 
     /// The card facts of the scope (02 «Navigator block statuses»).
     pub fn facts(&self) -> Facts {
-        let canonical = self.canonical();
-        let fin = self.finance();
         let per = self.campaign_snapshots();
         Facts {
             campaigns: self.registry().len(),
-            setup_records: self.structure.len(),
-            report_rows: self.records.len(),
+            comparable_campaign: per.values().any(|s| view::compare(s).is_some()),
+            decided_campaign: per.values().any(|s| view::decide(s, &[], &[]).is_some()),
+            ..self.counted_facts(
+                self.structure.len(),
+                self.records.len(),
+                self.journal().len(),
+            )
+        }
+    }
+
+    fn counted_facts(&self, setup_records: usize, report_rows: usize, iterations: usize) -> Facts {
+        let canonical = self.canonical();
+        let fin = self.finance();
+        Facts {
+            setup_records,
+            report_rows,
             campaign_snapshots: self
                 .snapshots
                 .iter()
@@ -826,9 +900,8 @@ impl<'a> Scoped<'a> {
             leads_known: canonical.iter().any(|s| view::leads(s).is_some()),
             spend_known: fin.spend > Decimal::ZERO,
             financial_complete: fin.ready,
-            iterations: self.journal().len(),
-            comparable_campaign: per.values().any(|s| view::compare(s).is_some()),
-            decided_campaign: per.values().any(|s| view::decide(s, &[], &[]).is_some()),
+            iterations,
+            ..Facts::default()
         }
     }
 
@@ -868,8 +941,12 @@ impl<'a> Scoped<'a> {
             .journal
             .iter()
             .filter(|j| {
-                j.import_id.is_none_or(|i| scoped_imports.contains(&i))
-                    || externals.contains(j.campaign_external.as_str())
+                journal_in_scope(
+                    j.import_id,
+                    &j.campaign_external,
+                    &scoped_imports,
+                    &externals,
+                )
             })
             .map(|j| EvalJournalRow {
                 created_at: j.created_at,
@@ -901,6 +978,7 @@ impl<'a> Scoped<'a> {
         self.iterations
             .iter()
             .filter_map(|i| {
+                let (level, status) = iteration_state(&i.level, &i.status)?;
                 let campaign = i.campaign_id.and_then(|c| campaigns.get(&c));
                 Some(EvalJournalRow {
                     created_at: i.created_at,
@@ -922,12 +1000,12 @@ impl<'a> Scoped<'a> {
                         product_id: i.product_id,
                         campaign_id: i.campaign_id,
                         change_date: i.change_date,
-                        level: parse(&i.level)?,
+                        level,
                         reason: i.reason.clone(),
                         hypothesis: i.hypothesis.clone(),
                         target_metric: i.target_metric.as_deref().and_then(parse),
                         check_date: i.check_date,
-                        status: parse(&i.status)?,
+                        status,
                         outcome: i.outcome.clone(),
                     }),
                 })
@@ -2427,6 +2505,192 @@ mod tests {
     use super::*;
     use guru_db::evaluation::{CampaignRow, RecordRow};
     use sqlx::types::Json as DbJson;
+
+    #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+    async fn progress_matches_full_evaluation_statuses(pool: sqlx::PgPool) {
+        use guru_domain::evaluation_card::{BLOCKS, Block, counted, status};
+        use guru_domain::gate0::BlockStatus;
+        use serde_json::json;
+
+        let user = guru_db::users::create_with_personal_org(
+            &pool,
+            "progress@example.com",
+            "Progress",
+            "unused",
+        )
+        .await
+        .unwrap();
+        let org: Uuid =
+            sqlx::query_scalar("select organization_id from memberships where user_id = $1")
+                .bind(user.id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let project = guru_db::projects::create(&pool, org, user.id, "Progress")
+            .await
+            .unwrap()
+            .id;
+        let products = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        for (index, product) in products.into_iter().enumerate() {
+            sqlx::query("insert into products (id, project_id, name) values ($1, $2, $3)")
+                .bind(product)
+                .bind(project)
+                .bind(format!("Product {index}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        let [first, second, empty] = products;
+        let campaign = Uuid::new_v4();
+        let other_campaign = Uuid::new_v4();
+        let report = Uuid::new_v4();
+        let old_report = Uuid::new_v4();
+        let moved_report = Uuid::new_v4();
+        let setup = Uuid::new_v4();
+        let old_setup = Uuid::new_v4();
+        sqlx::query(
+            "insert into evaluation_campaigns (id, project_id, tool, family, account_id, external_id, name, product_id)
+             values ($1, $3, 'yandex_rsya', 'yandex_direct', 'ads', '321', 'Campaign', $4),
+                    ($2, $3, 'yandex_rsya', 'yandex_direct', 'ads', '654', 'Other campaign', $5)",
+        )
+        .bind(campaign).bind(other_campaign).bind(project).bind(first).bind(empty)
+        .execute(&pool).await.unwrap();
+        let meta = guru_domain::evaluation_import::Meta {
+            tool: Some(Tool::YandexRsya),
+            currency: "RUB".into(),
+            ..Default::default()
+        };
+        sqlx::query(
+            "insert into evaluation_imports (id, project_id, product_id, kind, tool, search_kind, file_name, status, meta)
+             values ($1, $6, $7, 'report', 'yandex_rsya', null, 'active.csv', 'imported', $9),
+                    ($2, $6, $8, 'report', 'yandex_rsya', null, 'old.csv', 'superseded', $9),
+                    ($3, $6, $7, 'report', 'yandex_rsya', null, 'moved.csv', 'imported', $10),
+                    ($4, $6, null, 'structure', 'yandex_search', 'search', 'setup.xlsx', 'imported', '{}'),
+                    ($5, $6, $8, 'structure', 'yandex_rsya', null, 'old.xlsx', 'superseded', '{}')",
+        )
+        .bind(report).bind(old_report).bind(moved_report).bind(setup).bind(old_setup)
+        .bind(project).bind(first).bind(empty)
+        .bind(json!({ "meta": meta, "evidence": guru_domain::evaluation_import::Evidence::default() }))
+        .bind(json!({ "meta": meta, "evidence": { "direct_original_account": "original" } }))
+        .execute(&pool).await.unwrap();
+        let record = json!({
+            "source_row": 1, "campaign_id": "321", "campaign_name": "Campaign", "group_id": "",
+            "ad_id": "", "query": "", "condition_name": "", "product_id": "", "metrics": {},
+            "cells": ["synthetic data ".repeat(64)], "dimensions": {}
+        });
+        let report_rows = 10_000_i32;
+        sqlx::query(
+            "insert into evaluation_rows (project_id, import_id, campaign_id, record)
+             select $1::uuid, $2::uuid, $3::uuid, $4::jsonb from generate_series(1, $5)
+             union all select $1, $6::uuid, $8::uuid, $4
+             union all select $1, $7::uuid, $8, $4",
+        )
+        .bind(project)
+        .bind(report)
+        .bind(campaign)
+        .bind(record)
+        .bind(report_rows)
+        .bind(old_report)
+        .bind(moved_report)
+        .bind(other_campaign)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "insert into evaluation_structure_rows (import_id, project_id, campaign_external, campaign_name, row)
+             values ($1, $3, '321', 'Campaign', $4), ($2, $3, '654', 'Other campaign', $4)",
+        )
+        .bind(setup).bind(old_setup).bind(project)
+        .bind(json!({
+            "group_id": "1", "group_name": "", "ad_id": "", "ad_type": "", "title": "", "title2": "",
+            "text": "", "phrase_id": "", "phrase": "", "landing": "", "region": "", "ad_status": "",
+            "phrase_status": "", "group_negatives": ""
+        }))
+        .execute(&pool).await.unwrap();
+        sqlx::query(
+            "insert into evaluation_journal (id, project_id, import_id, campaign_external, campaign_name, level, change_type)
+             values ($1, $2, $3, '321', 'Campaign', 'campaign', 'updated')",
+        )
+        .bind(Uuid::new_v4()).bind(project).bind(old_setup).execute(&pool).await.unwrap();
+        sqlx::query(
+            "insert into evaluation_iterations (id, project_id, product_id, change_date, level, after, status)
+             values ($1, $2, $3, current_date, 'campaign', 'Changed', 'planned')",
+        )
+        .bind(Uuid::new_v4()).bind(project).bind(second).execute(&pool).await.unwrap();
+        sqlx::query(
+            "insert into evaluation_snapshots (id, import_id, project_id, campaign_id, period_start, period_end, report_type, metrics)
+             values ($1, $2, $3, $4, current_date, current_date, 'perf', $5)",
+        )
+        .bind(Uuid::new_v4()).bind(report).bind(project).bind(campaign).bind(json!({"spend": "1"}))
+        .execute(&pool).await.unwrap();
+
+        sqlx::query(
+            "insert into evaluation_links (id, import_id, project_id, campaign_id, period_start, period_end, orders, revenue)
+             values ($1, $2, $3, $4, current_date, current_date, 1, 25)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(report)
+        .bind(project)
+        .bind(campaign)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let start = std::time::Instant::now();
+        let full = guru_db::evaluation::load(&pool, user.id, project)
+            .await
+            .unwrap();
+        let full_elapsed = start.elapsed();
+        let start = std::time::Instant::now();
+        let progress = guru_db::evaluation::load_progress(&pool, user.id, project)
+            .await
+            .unwrap();
+        eprintln!(
+            "Synthetic PostgreSQL load: {} report rows in {full_elapsed:?}, {} report keys in {:?}",
+            full.records.len(),
+            progress.report_scopes.len(),
+            start.elapsed()
+        );
+        assert_eq!(full.records.len(), report_rows as usize + 1);
+        assert_eq!(progress.report_scopes.len(), 2);
+        assert_eq!(progress.structure_scopes, [(setup, "321".into())]);
+        assert!(progress.header.records.is_empty());
+        assert!(progress.header.structure_rows.is_empty());
+        assert!(progress.header.journal.is_empty());
+        assert!(progress.header.iterations.is_empty());
+
+        for disabled in [
+            BTreeSet::new(),
+            BTreeSet::from(["yandex_rsya".into(), "yandex_search".into()]),
+        ] {
+            for product in [None, Some(first), Some(second), Some(empty)] {
+                let expected = Scoped::active(&full, product, &disabled).facts();
+                let actual = progress_facts(&progress, product, &disabled);
+                for block in BLOCKS.into_iter().filter(|block| counted(*block)) {
+                    assert_eq!(
+                        status(block, &actual),
+                        status(block, &expected),
+                        "{block:?}, {product:?}, {disabled:?}"
+                    );
+                }
+            }
+        }
+
+        let enabled = BTreeSet::new();
+        let first = progress_facts(&progress, Some(first), &enabled);
+        let empty = progress_facts(&progress, Some(empty), &enabled);
+        assert_eq!(status(Block::Input, &first), BlockStatus::Ready);
+        assert_eq!(status(Block::Bridge, &first), BlockStatus::Ready);
+        assert_eq!(status(Block::Finance, &first), BlockStatus::Ready);
+        assert_eq!(status(Block::Input, &empty), BlockStatus::NotStarted);
+        assert_eq!(status(Block::Setup, &empty), BlockStatus::Ready);
+        assert_eq!(status(Block::Journal, &empty), BlockStatus::Ready);
+        let disabled = BTreeSet::from(["yandex_search".into()]);
+        let second = progress_facts(&progress, Some(second), &disabled);
+        assert_eq!(status(Block::Setup, &second), BlockStatus::NotStarted);
+        assert_eq!(status(Block::Journal, &second), BlockStatus::Ready);
+    }
 
     #[test]
     fn forecast_registry_counts_campaigns_once_for_the_selected_scope() {
