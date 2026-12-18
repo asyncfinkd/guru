@@ -77,6 +77,7 @@ pub mod report_page_facts;
 pub mod rsya_build;
 pub mod search_build;
 pub mod segment;
+pub mod service_page_media;
 pub mod sidebar;
 pub mod site_audit;
 pub mod site_audit_blog;

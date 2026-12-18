@@ -66,6 +66,30 @@ pub async fn set_field(
         == 1)
 }
 
+/// Updates related fields in a single row write.
+pub async fn set_fields(
+    pool: &PgPool,
+    project_id: Uuid,
+    product_id: Uuid,
+    fields: &std::collections::BTreeMap<String, String>,
+    expected: &std::collections::BTreeMap<String, String>,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "update site_service_pages set fields = fields || $3::jsonb, updated_at = now()
+          where product_id = $2 and project_id = $1
+            and not exists (select 1 from jsonb_each_text($4::jsonb) as e(key, value)
+                            where coalesce(site_service_pages.fields ->> e.key, '') <> e.value)",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .bind(sqlx::types::Json(fields))
+    .bind(sqlx::types::Json(expected))
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
 /// «Использование страницы». False when the product has no page.
 pub async fn set_needed(
     pool: &PgPool,

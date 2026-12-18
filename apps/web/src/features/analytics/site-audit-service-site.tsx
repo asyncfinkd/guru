@@ -10,9 +10,13 @@ import {
   siteField,
   SiteFrame,
   SiteInput,
-  SitePhoto,
   siteSmallButton,
 } from './site-audit-site';
+import {
+  ServiceMedia,
+  ServiceMediaCards,
+  type SaveMedia,
+} from './site-audit-service-media';
 import { siteHeading } from './site-audit-site-model';
 import { joinSiteCards, phoneMask, siteCards } from './site-audit-view';
 
@@ -35,12 +39,14 @@ export function ServiceSectionPage({
   name,
   fields,
   setField,
+  saveMedia,
 }: {
   section: string;
   /** The catalog name: the H1 placeholder. */
   name: string;
   fields: Record<string, string>;
   setField: SetField;
+  saveMedia: SaveMedia;
 }) {
   const { t } = useTranslation();
   const label = (key: string) => t(`${sk}.fields.${key}.label`);
@@ -113,15 +119,37 @@ export function ServiceSectionPage({
     key: string,
     opts: Omit<CardsProps, 'label' | 'value' | 'placeholder' | 'onSave'>,
   ) =>
-    at(key, ({ value, save }) => (
-      <Cards
-        label={label(key)}
-        value={value}
-        placeholder={hint(key)}
-        onSave={save}
-        {...opts}
-      />
-    ));
+    at(key, ({ value, save }) =>
+      key === 'service_cases' || key === 'service_other_services' ? (
+        <ServiceMediaCards
+          source={value}
+          field={
+            key === 'service_cases'
+              ? 'service_cases_media'
+              : 'service_related_media'
+          }
+          fields={fields}
+          save={saveMedia}
+          label={label(key)}
+          title={t(
+            `${s}.${key === 'service_cases' ? 'caseImage' : 'serviceImage'}`,
+          )}
+          placeholder={hint(key)}
+          min={opts.min}
+          grid={opts.grid}
+          pair={key === 'service_cases'}
+          head={opts.head}
+        />
+      ) : (
+        <Cards
+          label={label(key)}
+          value={value}
+          placeholder={hint(key)}
+          onSave={save}
+          {...opts}
+        />
+      ),
+    );
   const numbered = (n: number) => (
     <span className='grid size-8 flex-none place-items-center rounded-full bg-brand text-[13px] font-bold text-on-brand'>
       {n}
@@ -140,6 +168,15 @@ export function ServiceSectionPage({
           name={name}
           lead={lead}
           button={button}
+          photo={
+            <ServiceMedia
+              field='service_hero_media'
+              title={t(`${s}.heroPhoto`)}
+              fields={fields}
+              save={saveMedia}
+              pair
+            />
+          }
         />
       );
       break;
@@ -201,6 +238,12 @@ export function ServiceSectionPage({
               />
             </div>
           ))}
+          <ServiceMedia
+            field='service_process_media'
+            title={t(`${s}.processPhoto`)}
+            fields={fields}
+            save={saveMedia}
+          />
           {button('service_process_buttons')}
         </>
       );
@@ -327,11 +370,6 @@ function ServiceCaseCards({
         grid: '@xl:grid-cols-2',
         head: (i) => (
           <>
-            <SitePhoto
-              title={t(`${s}.caseImage`)}
-              hint={t(`${s}.beforeAfter`)}
-              className='aspect-[16/9]!'
-            />
             <span className={eyebrow}>{t(`${s}.case`, { n: i + 1 })}</span>
           </>
         ),
@@ -414,6 +452,7 @@ function ServicePageHero({
   name,
   lead,
   button,
+  photo,
 }: {
   at: (
     key: string,
@@ -428,6 +467,7 @@ function ServicePageHero({
     opts?: { multiline?: boolean; placeholder?: string },
   ) => import('react').JSX.Element;
   name: string;
+  photo: ReactNode;
   lead: (key: string, center?: boolean) => import('react').JSX.Element;
   button: (
     key: string,
@@ -435,7 +475,6 @@ function ServicePageHero({
     opts?: { center?: boolean },
   ) => import('react').JSX.Element;
 }) {
-  const { t } = useTranslation();
   return (
     <div className='grid min-w-0 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-center gap-[clamp(18px,3vw,40px)] max-[860px]:grid-cols-1'>
       <div className='flex min-w-0 flex-col gap-[18px] text-left'>
@@ -471,11 +510,7 @@ function ServicePageHero({
           </span>
         ))}
       </div>
-      <SitePhoto
-        title={t(`${s}.heroPhoto`)}
-        hint={t(`${s}.heroPhotoHint`)}
-        className='aspect-[4/5]! max-[860px]:aspect-[16/9]! max-[860px]:order-first'
-      />
+      {photo}
     </div>
   );
 }
@@ -545,12 +580,7 @@ function ServiceRelatedCards({
       {cards('service_other_services', {
         min: 3,
         grid: '@xl:grid-cols-2 @3xl:grid-cols-3',
-        head: () => (
-          <SitePhoto
-            title={t(`${s}.serviceImage`)}
-            className='aspect-[16/9]!'
-          />
-        ),
+        head: () => null,
       })}
     </>
   );

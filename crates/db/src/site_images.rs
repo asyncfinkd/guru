@@ -33,6 +33,22 @@ pub async fn add(
     Ok(id)
 }
 
+/// Check attachment ownership without reading image bytes.
+pub async fn contains_all(
+    pool: &PgPool,
+    project_id: Uuid,
+    ids: &[Uuid],
+) -> Result<bool, sqlx::Error> {
+    let count: i64 = sqlx::query_scalar(
+        "select count(*) from site_images where project_id = $1 and id = any($2)",
+    )
+    .bind(project_id)
+    .bind(ids)
+    .fetch_one(pool)
+    .await?;
+    Ok(count == ids.len() as i64)
+}
+
 pub async fn get(
     pool: &PgPool,
     user_id: Uuid,
