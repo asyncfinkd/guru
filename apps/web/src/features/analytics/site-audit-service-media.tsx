@@ -2,6 +2,7 @@ import { type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { apiUrl } from '../../lib/api';
+import { useSerial } from '../../lib/autosave';
 import { k } from './site-audit-parts';
 import { ImageUpload } from './site-audit-parts-model';
 import {
@@ -38,7 +39,7 @@ function useMediaDraft<T extends object>(
   const latest = useRef(saved);
   const confirmed = useRef({ value: saved, wire: savedWire });
   const pending = useRef<T | null>(null);
-  const queue = useRef(Promise.resolve());
+  const serial = useSerial();
   useEffect(() => {
     if (!pending.current) {
       latest.current = saved;
@@ -54,7 +55,7 @@ function useMediaDraft<T extends object>(
     pending.current = next;
     setDraft(next);
     setFailed(false);
-    queue.current = queue.current.then(async () => {
+    void serial(async () => {
       const previous = confirmed.current;
       const ok = await persist(next, previous.value, previous.wire);
       if (ok) confirmed.current = { value: next, wire: JSON.stringify(next) };
