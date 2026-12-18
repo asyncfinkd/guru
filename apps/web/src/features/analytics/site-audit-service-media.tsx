@@ -31,16 +31,22 @@ function parse<T>(value: string | undefined, fallback: T): T {
 // Keep later edits visible until their own save succeeds, including while an upload finishes.
 function useMediaDraft<T extends object>(
   saved: T,
-  persist: (next: T, previous: T) => Promise<boolean>,
+  savedWire: string,
+  persist: (next: T, previous: T, previousWire: string) => Promise<boolean>,
 ) {
   const [draft, setDraft] = useState<T | null>(null);
   const latest = useRef(saved);
+  const confirmed = useRef({ value: saved, wire: savedWire });
   const pending = useRef<T | null>(null);
+  const queue = useRef(Promise.resolve());
   useEffect(() => {
-    if (!pending.current) latest.current = saved;
-  }, [saved]);
+    if (!pending.current) {
+      latest.current = saved;
+      confirmed.current = { value: saved, wire: savedWire };
+    }
+  }, [saved, savedWire]);
   const [failed, setFailed] = useState(false);
-  const update = (transform: (current: T) => T, retry = false) => {
+  const update = (transform: (current: T) => T) => {
     const current = latest.current;
     const next = transform(current);
     if (next === current) return;
@@ -48,7 +54,10 @@ function useMediaDraft<T extends object>(
     pending.current = next;
     setDraft(next);
     setFailed(false);
-    void persist(next, retry ? saved : current).then((ok) => {
+    queue.current = queue.current.then(async () => {
+      const previous = confirmed.current;
+      const ok = await persist(next, previous.value, previous.wire);
+      if (ok) confirmed.current = { value: next, wire: JSON.stringify(next) };
       if (pending.current !== next) return;
       if (ok) {
         pending.current = null;
@@ -60,7 +69,7 @@ function useMediaDraft<T extends object>(
     value: draft ?? saved,
     update,
     failed,
-    retry: () => update((value) => ({ ...value }), true),
+    retry: () => update((value) => ({ ...value })),
   };
 }
 
@@ -277,8 +286,17 @@ export function ServiceMedia({
   fields: Record<string, string>;
   save: SaveMedia;
 }) {
-  const draft = useMediaDraft(parse(fields[field], emptyPhotos()), (next) =>
-    save(field, JSON.stringify(next)),
+  const draft = useMediaDraft(
+    parse(fields[field], emptyPhotos()),
+    fields[field] ?? '',
+    (next, _previous, previousWire) =>
+      save(
+        field,
+        JSON.stringify({
+          previous_media: previousWire,
+          value: JSON.stringify(next),
+        }),
+      ),
   );
   return (
     <div className='min-w-0'>
@@ -346,11 +364,18 @@ export function ServiceMediaCards({
 }) {
   const { t } = useTranslation();
   const saved = savedCards(source, fields[field], min);
-  const draft = useMediaDraft(saved, (next, previous) =>
-    save(
-      field,
-      JSON.stringify({ previous_source: previous.source, list: next }),
-    ),
+  const draft = useMediaDraft(
+    saved,
+    fields[field] ?? '',
+    (next, previous, previousWire) =>
+      save(
+        field,
+        JSON.stringify({
+          previous_source: previous.source,
+          previous_media: previousWire,
+          value: JSON.stringify(next),
+        }),
+      ),
   );
   const updateCard = (
     id: string,

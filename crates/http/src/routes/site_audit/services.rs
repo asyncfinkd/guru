@@ -196,8 +196,7 @@ pub async fn set_service_page_field(
     require_project(&state, &user, id).await?;
     if media::single(&input.key) || media::text_key(&input.key).is_some() {
         let (edits, expected) = media_edits(&state, id, &input.key, &input.value).await?;
-        let expected = expected.as_ref().map(|(key, value)| (*key, value.as_str()));
-        if !guru_db::site_service_pages::set_fields(&state.pool, id, product, &edits, expected)
+        if !guru_db::site_service_pages::set_fields(&state.pool, id, product, &edits, &expected)
             .await?
         {
             stored(&state, &user, id, product).await?;
@@ -254,17 +253,20 @@ async fn media_edits(
     project: Uuid,
     key: &str,
     value: &str,
-) -> ApiResult<(BTreeMap<String, String>, Option<(&'static str, String)>)> {
+) -> ApiResult<(BTreeMap<String, String>, BTreeMap<String, String>)> {
     let invalid = |_| ApiError::validation("value", "Некорректные данные изображений.");
     let mut edits = BTreeMap::new();
     let mut uploads = std::collections::BTreeSet::new();
-    let mut expected = None;
+    let update: media::MediaUpdate = serde_json::from_str(value).map_err(invalid)?;
+    let mut expected = BTreeMap::from([(key.to_owned(), update.previous_media)]);
     if let Some(text_key) = media::text_key(key) {
-        let update: media::CardsUpdate = serde_json::from_str(value).map_err(invalid)?;
-        let list = update.list;
+        let list: media::Cards = serde_json::from_str(&update.value).map_err(invalid)?;
         field_too_long(text_key, &list.source)?;
-        field_too_long(text_key, &update.previous_source)?;
-        expected = Some((text_key, update.previous_source));
+        let previous = update
+            .previous_source
+            .ok_or_else(|| ApiError::validation("value", "Не указан исходный текст карточек."))?;
+        field_too_long(text_key, &previous)?;
+        expected.insert(text_key.to_owned(), previous);
         let mut ids = std::collections::HashSet::new();
         if list.cards.len() > 50
             || list.cards.iter().any(|card| {
@@ -284,13 +286,9 @@ async fn media_edits(
                 validate_photo(project, photo, &mut uploads)?;
             }
         }
-        edits.insert(
-            key.to_owned(),
-            serde_json::to_string(&list).map_err(|e| ApiError::Internal(e.to_string()))?,
-        );
         edits.insert(text_key.to_owned(), list.source);
     } else {
-        let photos: media::Photos = serde_json::from_str(value).map_err(invalid)?;
+        let photos: media::Photos = serde_json::from_str(&update.value).map_err(invalid)?;
         for photo in photos.iter() {
             validate_photo(project, photo, &mut uploads)?;
         }
@@ -304,9 +302,7 @@ async fn media_edits(
             "Изображение не найдено в проекте.",
         ));
     }
-    edits
-        .entry(key.to_owned())
-        .or_insert_with(|| value.to_owned());
+    edits.insert(key.to_owned(), update.value);
     Ok((edits, expected))
 }
 

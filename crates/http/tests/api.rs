@@ -7526,7 +7526,8 @@ async fn site_audit_service_page(pool: PgPool) {
 
     let image = json!({"url": "https://example.test/after.webp", "alt": "Результат"});
     let media = json!({"after": image, "before": null});
-    let r = patch(field("service_hero_media", &media.to_string())).await;
+    let hero_update = json!({"previous_media":"","value":media.to_string()});
+    let r = patch(field("service_hero_media", &hero_update.to_string())).await;
     assert_eq!(r.status, StatusCode::OK);
     let r = patch(field("service_cases", "Первый кейс\nВторой кейс")).await;
     assert_eq!(r.status, StatusCode::OK);
@@ -7537,7 +7538,8 @@ async fn site_audit_service_page(pool: PgPool) {
             {"id":"second", "text":"Второй кейс", "photos":{"after":null,"before":null}}
         ]
     });
-    let update = json!({"previous_source":list["source"],"list":list});
+    let update =
+        json!({"previous_source":list["source"],"previous_media":"","value":list.to_string()});
     let r = patch(field("service_cases_media", &update.to_string())).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(
@@ -7553,14 +7555,23 @@ async fn site_audit_service_page(pool: PgPool) {
         .unwrap(),
         list
     );
-    let stale = json!({"previous_source":"Устаревший текст","list":list});
+    let stale = json!({"previous_source":"Устаревший текст","previous_media":list.to_string(),"value":list.to_string()});
     assert_eq!(
         patch(field("service_cases_media", &stale.to_string()))
             .await
             .status,
         StatusCode::CONFLICT
     );
+    let stale_media =
+        json!({"previous_source":list["source"],"previous_media":"","value":list.to_string()});
+    assert_eq!(
+        patch(field("service_cases_media", &stale_media.to_string()))
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
     let invalid = json!({"after":{"url":"http://example.test/photo.png","alt":""},"before":null});
+    let invalid = json!({"previous_media":media.to_string(),"value":invalid.to_string()});
     assert_eq!(
         patch(field("service_hero_media", &invalid.to_string()))
             .await

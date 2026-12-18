@@ -72,18 +72,18 @@ pub async fn set_fields(
     project_id: Uuid,
     product_id: Uuid,
     fields: &std::collections::BTreeMap<String, String>,
-    expected: Option<(&str, &str)>,
+    expected: &std::collections::BTreeMap<String, String>,
 ) -> Result<bool, sqlx::Error> {
     Ok(sqlx::query(
         "update site_service_pages set fields = fields || $3::jsonb, updated_at = now()
           where product_id = $2 and project_id = $1
-            and ($4::text is null or coalesce(site_service_pages.fields ->> $4, '') = $5)",
+            and not exists (select 1 from jsonb_each_text($4::jsonb) as e(key, value)
+                            where coalesce(site_service_pages.fields ->> e.key, '') <> e.value)",
     )
     .bind(project_id)
     .bind(product_id)
     .bind(sqlx::types::Json(fields))
-    .bind(expected.map(|(key, _)| key))
-    .bind(expected.map(|(_, value)| value))
+    .bind(sqlx::types::Json(expected))
     .execute(pool)
     .await?
     .rows_affected()

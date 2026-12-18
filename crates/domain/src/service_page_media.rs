@@ -43,9 +43,10 @@ pub struct Cards {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CardsUpdate {
-    pub previous_source: String,
-    pub list: Cards,
+pub struct MediaUpdate {
+    pub previous_source: Option<String>,
+    pub previous_media: String,
+    pub value: String,
 }
 
 pub fn text_key(key: &str) -> Option<&'static str> {
