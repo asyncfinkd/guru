@@ -69,7 +69,12 @@ export function ServicePageBlock({
               save={save}
               setError={setError}
             >
-              <ServicePage projectId={projectId} page={page} save={save} />
+              <ServicePage
+                key={productId}
+                projectId={projectId}
+                page={page}
+                save={save}
+              />
             </SiteAuditContext>
           ) : (
             <>
@@ -202,6 +207,19 @@ function ServicePage({
                     name={page.name}
                     fields={page.fields}
                     setField={setField}
+                    saveMedia={async (key, value) =>
+                      !!(await save(() =>
+                        unwrap(
+                          api.PATCH(
+                            '/api/projects/{id}/site-audit/service-pages/{product}/fields',
+                            {
+                              ...path,
+                              body: { key, value },
+                            },
+                          ),
+                        ),
+                      ))
+                    }
                   />
                 </SectionFrame>
               ))}

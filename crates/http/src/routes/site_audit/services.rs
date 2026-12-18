@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use axum::extract::{Path, State};
 use axum::routing::{patch, post, put};
 use axum::{Json, Router};
+use guru_domain::service_page_media as media;
 use guru_domain::site_audit::PageNeeded;
 use guru_domain::site_audit_generic as generic;
 use guru_domain::site_product_page::{self as page, CardKind};
@@ -100,7 +101,16 @@ impl Loaded {
                     .map(|s| GenericSectionState {
                         key: s.key.to_owned(),
                         fields: s.fields.iter().map(|f| (*f).to_owned()).collect(),
-                        status: generic::section_status(s, &fields).into(),
+                        status: {
+                            let status = generic::section_status(s, &fields);
+                            if status == guru_domain::gate0::BlockStatus::Ready
+                                && !media::ready(s.key, &fields)
+                            {
+                                BlockStatus::InProgress
+                            } else {
+                                status.into()
+                            }
+                        },
                         off: false,
                     })
                     .collect();
@@ -176,7 +186,7 @@ pub async fn set_service_page_needed(
 #[utoipa::path(patch, path = "/api/projects/{id}/site-audit/service-pages/{product}/fields", tag = "analytics",
     params(("id" = Uuid, Path), ("product" = Uuid, Path)), request_body = SiteAuditFieldInput,
     responses((status = 200, body = SiteAudit), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
-        (status = 422, body = ErrorBody)))]
+        (status = 409, body = ErrorBody), (status = 422, body = ErrorBody)))]
 pub async fn set_service_page_field(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -184,6 +194,17 @@ pub async fn set_service_page_field(
     Json(input): Json<SiteAuditFieldInput>,
 ) -> ApiResult<Json<SiteAudit>> {
     require_project(&state, &user, id).await?;
+    if media::single(&input.key) || media::text_key(&input.key).is_some() {
+        let (edits, expected) = media_edits(&state, id, &input.key, &input.value).await?;
+        let expected = expected.as_ref().map(|(key, value)| (*key, value.as_str()));
+        if !guru_db::site_service_pages::set_fields(&state.pool, id, product, &edits, expected)
+            .await?
+        {
+            stored(&state, &user, id, product).await?;
+            return Err(ApiError::Conflict(serde_json::json!({})));
+        }
+        return Ok(Json(build(&state, &user, id).await?));
+    }
     if !generic::valid_service_key(&input.key) {
         return Err(ApiError::validation("key", "Неизвестное поле страницы."));
     }
@@ -198,6 +219,95 @@ pub async fn set_service_page_field(
         guru_db::site_service_pages::set_field(&state.pool, id, product, &key, &value).await?;
     }
     Ok(Json(build(&state, &user, id).await?))
+}
+
+fn validate_photo(
+    project: Uuid,
+    photo: &media::Photo,
+    uploads: &mut std::collections::BTreeSet<Uuid>,
+) -> ApiResult<()> {
+    if photo.alt.chars().count() > 2000 || photo.url.chars().count() > 4000 {
+        return Err(ApiError::validation(
+            "value",
+            "Слишком длинная ссылка или альтернативный текст.",
+        ));
+    }
+    if let Some((id, _)) = guru_domain::site_image::parse_value(&project.to_string(), &photo.url) {
+        uploads.insert(id);
+        return Ok(());
+    } else if url::Url::parse(&photo.url).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+    }) {
+        return Ok(());
+    }
+    Err(ApiError::validation(
+        "value",
+        "Загрузите изображение или укажите прямую HTTPS-ссылку.",
+    ))
+}
+
+async fn media_edits(
+    state: &AppState,
+    project: Uuid,
+    key: &str,
+    value: &str,
+) -> ApiResult<(BTreeMap<String, String>, Option<(&'static str, String)>)> {
+    let invalid = |_| ApiError::validation("value", "Некорректные данные изображений.");
+    let mut edits = BTreeMap::new();
+    let mut uploads = std::collections::BTreeSet::new();
+    let mut expected = None;
+    if let Some(text_key) = media::text_key(key) {
+        let update: media::CardsUpdate = serde_json::from_str(value).map_err(invalid)?;
+        let list = update.list;
+        field_too_long(text_key, &list.source)?;
+        field_too_long(text_key, &update.previous_source)?;
+        expected = Some((text_key, update.previous_source));
+        let mut ids = std::collections::HashSet::new();
+        if list.cards.len() > 50
+            || list.cards.iter().any(|card| {
+                card.id.is_empty()
+                    || card.id.len() > 100
+                    || !ids.insert(&card.id)
+                    || card.text.chars().count() > 2000
+            })
+        {
+            return Err(ApiError::validation(
+                "value",
+                "Некорректные карточки изображений (не более 50).",
+            ));
+        }
+        for card in &list.cards {
+            for photo in card.photos.iter() {
+                validate_photo(project, photo, &mut uploads)?;
+            }
+        }
+        edits.insert(
+            key.to_owned(),
+            serde_json::to_string(&list).map_err(|e| ApiError::Internal(e.to_string()))?,
+        );
+        edits.insert(text_key.to_owned(), list.source);
+    } else {
+        let photos: media::Photos = serde_json::from_str(value).map_err(invalid)?;
+        for photo in photos.iter() {
+            validate_photo(project, photo, &mut uploads)?;
+        }
+    }
+    let uploads: Vec<_> = uploads.into_iter().collect();
+    if !uploads.is_empty()
+        && !guru_db::site_images::contains_all(&state.pool, project, &uploads).await?
+    {
+        return Err(ApiError::validation(
+            "value",
+            "Изображение не найдено в проекте.",
+        ));
+    }
+    edits
+        .entry(key.to_owned())
+        .or_insert_with(|| value.to_owned());
+    Ok((edits, expected))
 }
 
 /// «Реализовано» / «Не учитывать» at the end of «Карточка товара» or «Страница услуги»: one per card.
