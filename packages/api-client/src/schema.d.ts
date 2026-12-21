@@ -3473,7 +3473,7 @@ export interface paths {
         };
         get: operations["get_item"];
         put: operations["confirm_item"];
-        post?: never;
+        post: operations["verify_items"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8046,16 +8046,61 @@ export interface components {
             latest?: components["schemas"]["SiteCheckObservation"] | null;
             status: components["schemas"]["ServiceStatus"];
         };
+        EcommerceItemCandidate: {
+            item_id: string;
+            names: string[];
+            observed: boolean;
+        };
         EcommerceItemInput: {
+            confirm_items?: components["schemas"]["EcommerceItemSelection"] | null;
             counter_id: string;
-            /** @description The observed Ecommerce product ID. Null clears the existing association. */
+            expected_host?: string | null;
+            /**
+             * @description Single-ID clients verify against the most recent 90-day period. Null clears the current counter's associations
+             *     when neither confirm_items nor remove_item_id is supplied.
+             */
             item_id?: string | null;
+            remove_item_id?: string | null;
+        };
+        EcommerceItemSelection: {
+            /** Format: date */
+            end: string;
+            item_ids: string[];
+            /** Format: date */
+            start: string;
         };
         EcommerceItemStatus: {
             /** Format: date-time */
             confirmed_at?: string | null;
             counter_id?: string | null;
+            /** @description Kept for single-ID clients. Multiple IDs are represented only in items. */
             item_id?: string | null;
+            items: components["schemas"]["EcommerceItemView"][];
+        };
+        EcommerceItemVerification: {
+            candidates: components["schemas"]["EcommerceItemCandidate"][];
+            counter_id: string;
+            /** Format: date */
+            end: string;
+            host: string;
+            /** Format: date */
+            start: string;
+        };
+        EcommerceItemVerifyInput: {
+            counter_id: string;
+            selection: components["schemas"]["EcommerceItemSelection"];
+        };
+        EcommerceItemView: {
+            /** Format: date-time */
+            confirmed_at: string;
+            current: boolean;
+            item_id: string;
+            observed_names: string[];
+            /** Format: date */
+            source_end?: string | null;
+            source_host?: string | null;
+            /** Format: date */
+            source_start?: string | null;
         };
         /** @enum {string} */
         EcommerceTraffic: "all" | "search" | "network" | "organic";
@@ -8068,7 +8113,8 @@ export interface components {
             /** Format: date */
             end: string;
             incomplete: boolean;
-            item_id: string;
+            item_id?: string | null;
+            item_ids: string[];
             /** Format: int64 */
             purchase_visits?: number | null;
             sampled: boolean;
@@ -27631,6 +27677,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EcommerceItemStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    verify_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcommerceItemVerifyInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcommerceItemVerification"];
                 };
             };
             401: {

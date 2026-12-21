@@ -15506,6 +15506,89 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "verify_items",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcommerceItemVerifyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcommerceItemVerification"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/projects/{id}/products/{product_id}/metrika/ecommerce-visits": {
@@ -34005,26 +34088,97 @@
           }
         }
       },
+      "EcommerceItemCandidate": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "observed",
+          "names"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observed": {
+            "type": "boolean"
+          }
+        }
+      },
       "EcommerceItemInput": {
         "type": "object",
         "required": [
           "counter_id"
         ],
         "properties": {
+          "confirm_items": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EcommerceItemSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "counter_id": {
             "type": "string"
+          },
+          "expected_host": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "item_id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The observed Ecommerce product ID. Null clears the existing association."
+            "description": "Single-ID clients verify against the most recent 90-day period. Null clears the current counter's associations\nwhen neither confirm_items nor remove_item_id is supplied."
+          },
+          "remove_item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EcommerceItemSelection": {
+        "type": "object",
+        "required": [
+          "item_ids",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
       "EcommerceItemStatus": {
         "type": "object",
+        "required": [
+          "items"
+        ],
         "properties": {
           "confirmed_at": {
             "type": [
@@ -34043,7 +34197,108 @@
             "type": [
               "string",
               "null"
+            ],
+            "description": "Kept for single-ID clients. Multiple IDs are represented only in items."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcommerceItemView"
+            }
+          }
+        }
+      },
+      "EcommerceItemVerification": {
+        "type": "object",
+        "required": [
+          "counter_id",
+          "start",
+          "end",
+          "host",
+          "candidates"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcommerceItemCandidate"
+            }
+          },
+          "counter_id": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "host": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "EcommerceItemVerifyInput": {
+        "type": "object",
+        "required": [
+          "counter_id",
+          "selection"
+        ],
+        "properties": {
+          "counter_id": {
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/EcommerceItemSelection"
+          }
+        }
+      },
+      "EcommerceItemView": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "confirmed_at",
+          "observed_names",
+          "current"
+        ],
+        "properties": {
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "observed_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "source_host": {
+            "type": [
+              "string",
+              "null"
             ]
+          },
+          "source_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -34062,7 +34317,7 @@
           "start",
           "end",
           "counter_id",
-          "item_id",
+          "item_ids",
           "time_zone",
           "sampled",
           "incomplete"
@@ -34095,7 +34350,16 @@
             "type": "boolean"
           },
           "item_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "purchase_visits": {
             "type": [
