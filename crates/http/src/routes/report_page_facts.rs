@@ -481,10 +481,14 @@ async fn business_samples(
                     (
                         ReportFactMetric::PaidOrders,
                         if product.is_some() {
-                            period
-                                .scope_sales
-                                .as_ref()
-                                .and_then(|sales| sales.exact_paid_orders())
+                            // A canceled-only cohort now has a known current sale
+                            // count, but its historical cancellation date is absent.
+                            period.metrics.paid_orders.and_then(|_| {
+                                period
+                                    .scope_sales
+                                    .as_ref()
+                                    .and_then(|sales| sales.exact_paid_orders())
+                            })
                         } else {
                             period.metrics.paid_orders
                         }
