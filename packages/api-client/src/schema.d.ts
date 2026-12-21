@@ -12450,6 +12450,11 @@ export interface components {
             goals: components["schemas"]["MetrikaGoalOption"][];
             read: boolean;
             target: string;
+            /**
+             * Format: int64
+             * @description The visit timeout reported by the currently bound counter, in seconds.
+             */
+            visit_timeout_seconds?: number | null;
             write_permission: boolean;
             write_scope: boolean;
         };
