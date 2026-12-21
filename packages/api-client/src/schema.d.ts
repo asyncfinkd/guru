@@ -16738,6 +16738,8 @@ export interface components {
             /** @description The owner login (Metrika) or the advertiser login (Direct). */
             owner: string;
             site: string;
+            /** @description Campaigns inspected but without a confirmed ad link to the current project domain. */
+            unverified_campaign_count?: number | null;
         };
         /**
          * @description A data source of the passport, in the order of the cards.

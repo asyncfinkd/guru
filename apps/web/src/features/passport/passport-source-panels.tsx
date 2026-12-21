@@ -339,6 +339,13 @@ export function Details({
           </div>
         ))}
       </dl>
+      {s === 'direct' && !!view.resource?.unverified_campaign_count && (
+        <p className='text-ink-muted'>
+          {t(`${k}.advertiser.unverifiedCampaigns`, {
+            count: view.resource.unverified_campaign_count,
+          })}
+        </p>
+      )}
       {s === 'metrika' && authorized && (
         <p className='text-ink-muted'>
           {t(`${k}.feedback.chooseMetrikaAccount`)}

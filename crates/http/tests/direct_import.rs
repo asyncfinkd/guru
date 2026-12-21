@@ -562,7 +562,7 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
     assert_eq!(worker.run_due().await.unwrap(), 1);
     let before = imports(&pool).await;
     assert_eq!(before.len(), 3);
-    let campaigns = Mock::given(method("POST")).and(path("/json/v501/campaigns")).with_priority(1)
+    let campaigns = Mock::given(method("POST")).and(path("/json/v501/campaigns"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "result": {"Campaigns": [
                 {"Id":72057594037927937u64,"Name":"Пицца · Поиск","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"},
@@ -570,8 +570,8 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
                 {"Id":717673822,"Name":"Новые сети","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
                 {"Id":717673999,"Name":"Другой сайт","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}
             ]}
-        }))).mount_as_scoped(&stub).await;
-    let ads = Mock::given(method("POST")).and(path("/json/v501/ads")).with_priority(1)
+        }))).with_priority(1).mount_as_scoped(&stub).await;
+    let ads = Mock::given(method("POST")).and(path("/json/v501/ads"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "result":{"Ads":[
                 {"Id":1,"CampaignId":72057594037927937u64,"AdGroupId":5,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/"}},
@@ -579,7 +579,7 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
                 {"Id":3,"CampaignId":717673822,"AdGroupId":7,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/season"}},
                 {"Id":4,"CampaignId":717673999,"AdGroupId":8,"Type":"TEXT_AD","TextAd":{"Href":"https://other.ru/"}}
             ]}
-        }))).mount_as_scoped(&stub).await;
+        }))).with_priority(1).mount_as_scoped(&stub).await;
     let r = call(&app, "POST", &format!("{root}/discover"), c, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
@@ -587,6 +587,7 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
         json!(["717673264", "717673822", "72057594037927937"])
     );
     assert_eq!(r.body["view"]["state"], "connected");
+    assert_eq!(r.body["view"]["resource"]["unverified_campaign_count"], 1);
     let r = call(&app, "POST", &format!("{root}/discover"), c, None).await;
     assert_eq!(
         r.body["view"]["resource"]["campaigns"],
@@ -996,7 +997,7 @@ async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(poo
     Mock::given(method("POST"))
         .and(wiremock::matchers::path("/json/v501/campaigns"))
         .and(body_partial_json(json!({
-            "params":{"SelectionCriteria":{"Ids":[7200,72057594037927937_u64,7300]}}
+            "params":{"SelectionCriteria":{},"Page":{"Limit":500,"Offset":0}}
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Campaigns":[
             {"Id":7200,"Name":"РСЯ","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
@@ -1227,6 +1228,16 @@ async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: P
 
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .and(body_partial_json(json!({"params":{"FieldNames":[
+            "CampaignId","AdNetworkType","Slot","Impressions","Clicks","Cost"
+        ]}})))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+        )
+        .mount(&stub)
+        .await;
     let state = state(pool.clone(), &stub.uri());
     let app = guru_http::router(state.clone());
     let worker = guru_jobs::Worker::new(

@@ -63385,6 +63385,14 @@
           },
           "site": {
             "type": "string"
+          },
+          "unverified_campaign_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Campaigns inspected but without a confirmed ad link to the current project domain.",
+            "minimum": 0
           }
         }
       },
