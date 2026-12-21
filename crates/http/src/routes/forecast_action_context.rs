@@ -45,6 +45,7 @@ fn evidence(
         certainty: certainty.into(),
         items,
         checked_on: None,
+        scheduled_on: None,
         field: None,
         section: None,
         group_id: None,
@@ -86,7 +87,7 @@ pub(super) async fn load(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
         if let Some(product) = input.product {
             out.extend(resources(input, product).await?);
         }
-        out.push(video_resource(input).await?);
+        out.extend(creative_resources(input).await?);
     }
     if let Some(advice) = &input.current.lifecycle_advice {
         use guru_domain::customer_lifecycle::LifecycleAdviceKind;
@@ -658,25 +659,30 @@ async fn resources(input: &Input<'_>, product: Uuid) -> ApiResult<Vec<ActionEvid
     Ok(out)
 }
 
-/// The explicit approved creative is a saved resource only while its scope, landing and source are current.
-async fn video_resource(input: &Input<'_>) -> ApiResult<ActionEvidence> {
+/// Current approved creative and existing calendar plans. A scheduled publication is not a resource deadline.
+async fn creative_resources(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
     use super::implementation_creative::{self, CreativeContent, CreativeMediaKind};
     use guru_domain::implementation_message::Scope;
     let scope = input.product.map_or(Scope::Company, Scope::Product);
-    if !content_plan::platforms(Row::ShortVideo, input.disabled).is_empty()
-        && let Some(saved) = guru_db::implementation_creative::latest(
-            &input.state.pool,
-            input.user.id,
-            input.project,
-            &scope.key(),
-        )
-        .await?
+    let mut out = Vec::new();
+    let mut video = evidence(
+        Kind::VideoUnknown,
+        Source::Creative,
+        Certainty::Hypothesis,
+        Vec::new(),
+    );
+    video.certainty = ActionCertainty::Unknown;
+    if let Some(saved) = guru_db::implementation_creative::latest(
+        &input.state.pool,
+        input.user.id,
+        input.project,
+        &scope.key(),
+    )
+    .await?
     {
         let content: CreativeContent = serde_json::from_value(saved.content.0)
             .map_err(|error| ApiError::Internal(error.to_string()))?;
-        if matches!(content.media_kind, CreativeMediaKind::Video)
-            && published_content::same_page(&content.landing_url, &input.current.page_url)
-            && implementation_creative::valid_link(&content.media_url)
+        if published_content::same_page(&content.landing_url, &input.current.page_url)
             && saved.source_revision
                 == implementation_creative::source_revision(
                     input.state,
@@ -686,32 +692,163 @@ async fn video_resource(input: &Input<'_>) -> ApiResult<ActionEvidence> {
                 )
                 .await?
         {
-            let mut item = evidence(
-                Kind::VideoAvailable,
-                Source::Creative,
-                Certainty::Confirmed,
-                vec![content.headline],
-            );
-            item.field = Some(saved.id.to_string());
-            item.checked_on = Some(guru_domain::passport_metrics::control_day(
-                saved.approved_at,
-            ));
-            return Ok(item);
+            if matches!(content.media_kind, CreativeMediaKind::Video)
+                && implementation_creative::valid_link(&content.media_url)
+                && !content_plan::platforms(Row::ShortVideo, input.disabled).is_empty()
+            {
+                video = evidence(
+                    Kind::VideoAvailable,
+                    Source::Creative,
+                    Certainty::Confirmed,
+                    vec![content.headline],
+                );
+                video.field = Some(saved.id.to_string());
+                video.checked_on = Some(guru_domain::passport_metrics::control_day(
+                    saved.approved_at,
+                ));
+            }
+            let options = super::creative_materials::options(input.disabled, scope);
+            let today = super::forecasting::today();
+            let mut plans = BTreeMap::new();
+            for row in guru_db::implementation_creative::materials(
+                &input.state.pool,
+                input.user.id,
+                input.project,
+                &scope.key(),
+            )
+            .await?
+            {
+                let rank = (row.date < today, row.date, row.id);
+                let Some((format, item)) = scheduled_format(
+                    row,
+                    saved.id,
+                    &saved.source_revision,
+                    &input.current.page_url,
+                    &options,
+                )?
+                else {
+                    continue;
+                };
+                let entry = plans
+                    .entry(format.key())
+                    .or_insert_with(|| (rank, item.clone()));
+                if rank < entry.0 {
+                    *entry = (rank, item);
+                }
+            }
+            out.extend(plans.into_values().map(|(_, item)| item));
         }
     }
-    let mut unknown = evidence(
-        Kind::VideoUnknown,
-        Source::Creative,
-        Certainty::Hypothesis,
-        Vec::new(),
+    out.push(video);
+    Ok(out)
+}
+
+fn scheduled_format(
+    row: guru_db::implementation_creative::MaterialRow,
+    creative_id: Uuid,
+    revision: &str,
+    page: &str,
+    options: &[super::creative_materials::MaterialOption],
+) -> ApiResult<Option<(Row, ActionEvidence)>> {
+    if row.creative_id != creative_id
+        || row.source_revision != revision
+        || !matches!(row.status.as_str(), "planned" | "working")
+    {
+        return Ok(None);
+    }
+    let content: super::creative_materials::MaterialContent =
+        serde_json::from_value(row.material.0)
+            .map_err(|error| ApiError::Internal(error.to_string()))?;
+    if !matches!(content.row, Row::Carousel | Row::Article | Row::ShortVideo)
+        || !published_content::same_page(&content.landing_url, page)
+        || !options
+            .iter()
+            .any(|option| option.row == content.row && option.platform == content.platform)
+    {
+        return Ok(None);
+    }
+    let mut item = evidence(
+        Kind::FormatScheduled,
+        Source::Material,
+        Certainty::Confirmed,
+        vec![content.headline],
     );
-    unknown.certainty = ActionCertainty::Unknown;
-    Ok(unknown)
+    item.field = Some(row.id.to_string());
+    item.section = Some(content.row.key().to_owned());
+    item.scheduled_on = Some(row.date);
+    Ok(Some((content.row, item)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn format_calendar_comparison_uses_only_current_matching_active_material() {
+        use guru_domain::implementation_message::Scope;
+        let creative = Uuid::from_u128(1);
+        let options = super::super::creative_materials::options(&BTreeSet::new(), Scope::Company);
+        let platform = options
+            .iter()
+            .find(|option| option.row == Row::Carousel)
+            .unwrap()
+            .platform
+            .clone();
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
+        let material = guru_db::implementation_creative::MaterialRow {
+            id: Uuid::from_u128(2),
+            creative_id: creative,
+            source_revision: "current".into(),
+            material: sqlx::types::Json(
+                serde_json::json!({"row":"carousel","platform":platform,"headline":"Saved","description":"Description","call_to_action":"CTA","media_kind":"photo","media_url":"https://example.com/image.jpg","landing_url":"https://example.com/item"}),
+            ),
+            date,
+            status: "planned".into(),
+            revision: chrono::Utc::now(),
+        };
+        let read = |row| {
+            scheduled_format(
+                row,
+                creative,
+                "current",
+                "https://example.com/item",
+                &options,
+            )
+            .unwrap()
+        };
+        let (format, evidence) = read(material.clone()).unwrap();
+        assert_eq!(format, Row::Carousel);
+        assert_eq!(evidence.scheduled_on, Some(date));
+        assert_eq!(evidence.field, Some(material.id.to_string()));
+        let mut stale = material.clone();
+        stale.source_revision = "old".into();
+        assert!(read(stale).is_none());
+        let mut done = material.clone();
+        done.status = "done".into();
+        assert!(read(done).is_none());
+        assert!(
+            scheduled_format(
+                material.clone(),
+                creative,
+                "current",
+                "https://example.com/other",
+                &options
+            )
+            .unwrap()
+            .is_none()
+        );
+        assert!(
+            scheduled_format(
+                material,
+                creative,
+                "current",
+                "https://example.com/item",
+                &[]
+            )
+            .unwrap()
+            .is_none()
+        );
+    }
 
     #[test]
     fn moving_the_last_company_phrase_requires_review_of_the_existing_group() {

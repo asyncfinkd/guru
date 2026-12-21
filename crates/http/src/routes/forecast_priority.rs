@@ -131,6 +131,7 @@ pub(super) fn decide(
             lifecycle_followup_on,
             bottleneck: current.map(|row| row.estimate.bottleneck),
             days_left: current.map(|row| row.estimate.days_left),
+            period_end: current.map(|row| row.schedule.period.end),
             economics_over_limit: current
                 .and_then(|row| row.economics.as_ref())
                 .is_some_and(|economics| economics.over_limit),

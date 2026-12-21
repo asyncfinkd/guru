@@ -29,6 +29,7 @@ pub enum ActionKind {
     ReviewOffer,
     ReviewJtbd,
     ReviewTool,
+    CompareFormats,
     PrepareCarousel,
     PrepareArticle,
     PrepareVideo,
@@ -49,6 +50,7 @@ impl ActionKind {
             Self::CheckAd
             | Self::ReviewOffer
             | Self::ReviewJtbd
+            | Self::CompareFormats
             | Self::PrepareCarousel
             | Self::PrepareVideo => Stage::Appeal,
             Self::CheckLanding
@@ -71,6 +73,7 @@ impl ActionKind {
             Self::CheckAd
             | Self::ReviewOffer
             | Self::ReviewJtbd
+            | Self::CompareFormats
             | Self::PrepareCarousel
             | Self::PrepareVideo => Some(Metric::Ctr),
             Self::CheckLanding
@@ -113,6 +116,13 @@ pub enum ActionReason {
     ConfirmedContext,
     ToolUnavailable,
     MissingResource,
+    OnlyReadyFormat,
+    EarlierPlannedPublication,
+    LaterPlannedPublication,
+    NoPlannedPublication,
+    PublicationOutsidePeriod,
+    CompareFormatEvidence,
+    HigherPriorityAction,
 }
 
 /// A contextual fact lives in an existing source. A missing or hypothetical fact is explicit.
@@ -142,6 +152,7 @@ pub enum EvidenceKind {
     VideoAvailable,
     VideoUnknown,
     FormatUnavailable,
+    FormatScheduled,
     LifecycleDecisionWindow,
     LifecycleFollowup,
 }
@@ -159,6 +170,7 @@ pub enum EvidenceSource {
     Media,
     Article,
     Creative,
+    Material,
     Lifecycle,
 }
 
@@ -188,6 +200,8 @@ pub struct ActionEvidence {
     pub certainty: ActionCertainty,
     pub items: Vec<String>,
     pub checked_on: Option<NaiveDate>,
+    /// Existing calendar publication date, not a measured preparation deadline.
+    pub scheduled_on: Option<NaiveDate>,
     /// Existing reference identifiers, used to open the corresponding stored record.
     pub field: Option<String>,
     pub section: Option<String>,
@@ -199,6 +213,9 @@ pub struct ActionEvidence {
 pub struct FormatAssessment {
     pub row: crate::content_plan::Row,
     pub available_resource: Option<bool>,
+    pub scheduled_on: Option<NaiveDate>,
+    pub evidence: Option<usize>,
+    pub certainty: ActionCertainty,
     pub reason: ActionReason,
     pub selected: bool,
 }
@@ -243,6 +260,7 @@ pub struct ActionSignals {
     pub lifecycle_followup_on: Option<NaiveDate>,
     pub bottleneck: Option<ForecastBottleneck>,
     pub days_left: Option<u64>,
+    pub period_end: Option<NaiveDate>,
     pub economics_over_limit: bool,
     pub market_conflict: bool,
     pub sales_goal: bool,
@@ -260,7 +278,133 @@ fn format_disabled(row: crate::content_plan::Row, evidence: &[ActionEvidence]) -
     })
 }
 
-fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(ActionKind, usize)> {
+const FORMATS: [(crate::content_plan::Row, EvidenceKind, ActionKind); 3] = [
+    (
+        crate::content_plan::Row::Carousel,
+        EvidenceKind::PhotosAvailable,
+        ActionKind::PrepareCarousel,
+    ),
+    (
+        crate::content_plan::Row::Article,
+        EvidenceKind::ArticleAvailable,
+        ActionKind::PrepareArticle,
+    ),
+    (
+        crate::content_plan::Row::ShortVideo,
+        EvidenceKind::VideoAvailable,
+        ActionKind::PrepareVideo,
+    ),
+];
+
+fn assess_formats(
+    evidence: &[ActionEvidence],
+    today: NaiveDate,
+    end: Option<NaiveDate>,
+) -> Vec<FormatAssessment> {
+    if !evidence
+        .iter()
+        .any(|row| row.kind == EvidenceKind::InformationalDemand)
+    {
+        return Vec::new();
+    }
+    let mut formats = FORMATS
+        .into_iter()
+        .map(|(row, resource, _)| {
+            let disabled = format_disabled(row, evidence);
+            let ready = evidence
+                .iter()
+                .any(|item| item.kind == resource && item.certainty == ActionCertainty::Confirmed);
+            let date = evidence
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| {
+                    item.kind == EvidenceKind::FormatScheduled
+                        && item.certainty == ActionCertainty::Confirmed
+                        && item.section.as_deref() == Some(row.key())
+                })
+                .filter_map(|(index, item)| item.scheduled_on.map(|day| (day, index)))
+                .min_by_key(|(day, index)| (*day < today, *day, *index));
+            let in_period =
+                date.is_some_and(|(day, _)| day >= today && end.is_some_and(|end| day <= end));
+            FormatAssessment {
+                row,
+                available_resource: if disabled {
+                    Some(false)
+                } else {
+                    ready.then_some(true)
+                },
+                scheduled_on: date.map(|(day, _)| day),
+                evidence: date.map(|(_, index)| index),
+                certainty: if disabled || (ready && date.is_some()) {
+                    ActionCertainty::Confirmed
+                } else {
+                    ActionCertainty::Unknown
+                },
+                reason: if disabled {
+                    ActionReason::ToolUnavailable
+                } else if !ready {
+                    ActionReason::MissingResource
+                } else if date.is_some() && !in_period {
+                    ActionReason::PublicationOutsidePeriod
+                } else {
+                    ActionReason::CompareFormatEvidence
+                },
+                selected: false,
+            }
+        })
+        .collect::<Vec<_>>();
+    let ready = formats
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.available_resource == Some(true))
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    let earliest = ready
+        .iter()
+        .filter_map(|&index| {
+            formats[index]
+                .scheduled_on
+                .filter(|day| *day >= today && end.is_some_and(|end| *day <= end))
+                .map(|day| (day, index))
+        })
+        .min();
+    let winner = if let Some((date, index)) = earliest {
+        (ready
+            .iter()
+            .filter(|&&other| formats[other].scheduled_on == Some(date))
+            .count()
+            == 1)
+            .then_some((index, ActionReason::EarlierPlannedPublication))
+    } else if ready.len() == 1 && formats[ready[0]].scheduled_on.is_none() {
+        Some((ready[0], ActionReason::OnlyReadyFormat))
+    } else {
+        None
+    };
+    if let Some((chosen, reason)) = winner {
+        for &index in &ready {
+            let item = &mut formats[index];
+            if index == chosen {
+                item.selected = true;
+                item.reason = reason;
+                // The date or sole resource is confirmed; format suitability remains a test hypothesis.
+                item.certainty = ActionCertainty::Hypothesis;
+            } else if item.reason != ActionReason::PublicationOutsidePeriod {
+                item.reason = if item.scheduled_on.is_some() {
+                    ActionReason::LaterPlannedPublication
+                } else {
+                    ActionReason::NoPlannedPublication
+                };
+            }
+        }
+    }
+    formats
+}
+
+fn contextual(
+    signals: &ActionSignals,
+    evidence: &[ActionEvidence],
+    formats: &[FormatAssessment],
+) -> Option<(ActionKind, usize)> {
     use EvidenceKind::*;
     let find = |kind| {
         evidence
@@ -304,21 +448,19 @@ fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(A
             return Some((ActionKind::ReviewOffer, index));
         }
         if let Some(index) = find(InformationalDemand) {
-            // A confirmed resource and available format are required before preparing a specific experiment.
-            if find(PhotosAvailable).is_some()
-                && !format_disabled(crate::content_plan::Row::Carousel, evidence)
-            {
-                return Some((ActionKind::PrepareCarousel, index));
+            if let Some(format) = formats.iter().find(|row| row.selected) {
+                let action = FORMATS
+                    .iter()
+                    .find(|(row, _, _)| *row == format.row)
+                    .map(|(_, _, action)| *action)
+                    .unwrap_or(ActionKind::CompareFormats);
+                return Some((action, format.evidence.unwrap_or(index)));
             }
-            if find(ArticleAvailable).is_some()
-                && !format_disabled(crate::content_plan::Row::Article, evidence)
+            if formats
+                .iter()
+                .any(|row| row.available_resource == Some(true))
             {
-                return Some((ActionKind::PrepareArticle, index));
-            }
-            if find(VideoAvailable).is_some()
-                && !format_disabled(crate::content_plan::Row::ShortVideo, evidence)
-            {
-                return Some((ActionKind::PrepareVideo, index));
+                return Some((ActionKind::CompareFormats, index));
             }
             return Some((ActionKind::ReviewSearchDemand, index));
         }
@@ -333,6 +475,7 @@ pub fn choose(
 ) -> ActionChoice {
     let zero = |value: Option<Decimal>| value.is_some_and(|value| value.is_zero());
     let positive = |value: Option<Decimal>| value.is_some_and(|value| value > Decimal::ZERO);
+    let mut formats = assess_formats(&evidence, today, signals.period_end);
     let mut decisive = None;
     let disabled_selection = (!signals.selected)
         .then(|| {
@@ -378,7 +521,7 @@ pub fn choose(
         } else {
             ActionKind::Observe
         }
-    } else if let Some((action, index)) = contextual(signals, &evidence) {
+    } else if let Some((action, index)) = contextual(signals, &evidence, &formats) {
         decisive = Some(index);
         action
     } else if zero(signals.impressions) {
@@ -423,6 +566,13 @@ pub fn choose(
     let review_on = match kind {
         ActionKind::ReviewLifecycle => signals.lifecycle_followup_on,
         ActionKind::CheckSales => signals.lifecycle_decision_on,
+        ActionKind::PrepareCarousel | ActionKind::PrepareArticle | ActionKind::PrepareVideo => {
+            formats
+                .iter()
+                .find(|row| row.selected)
+                .and_then(|row| row.scheduled_on)
+                .map(|day| day.min(today.checked_add_days(Days::new(1)).unwrap_or(today)))
+        }
         _ => None,
     }
     .unwrap_or_else(|| {
@@ -436,6 +586,7 @@ pub fn choose(
         ActionKind::Observe => ActionAlternative::Observe,
         ActionKind::ReviewOutcome
         | ActionKind::VerifyFact
+        | ActionKind::CompareFormats
         | ActionKind::SelectPlan
         | ActionKind::SetGoal
         | ActionKind::SetPeriod => ActionAlternative::Observe,
@@ -465,7 +616,16 @@ pub fn choose(
         ),
         (
             ActionAlternative::Adjust,
-            if decisive.is_some() {
+            if kind == ActionKind::CompareFormats {
+                ActionReason::CompareFormatEvidence
+            } else if let Some(format) = formats.iter().find(|row| {
+                row.selected
+                    && FORMATS
+                        .iter()
+                        .any(|(format, _, action)| *format == row.row && *action == kind)
+            }) {
+                format.reason
+            } else if decisive.is_some() {
                 ActionReason::ConfirmedContext
             } else if matches!(
                 kind,
@@ -485,6 +645,8 @@ pub fn choose(
             ActionAlternative::Observe,
             if kind == ActionKind::Observe {
                 ActionReason::NoGap
+            } else if kind == ActionKind::CompareFormats {
+                ActionReason::CompareFormatEvidence
             } else {
                 ActionReason::VerifySource
             },
@@ -508,56 +670,14 @@ pub fn choose(
             }
         })
         .collect();
-    let formats = if evidence
-        .iter()
-        .any(|row| row.kind == EvidenceKind::InformationalDemand)
-    {
-        use crate::content_plan::Row;
-        [
-            (
-                Row::Carousel,
-                EvidenceKind::PhotosAvailable,
-                ActionKind::PrepareCarousel,
-            ),
-            (
-                Row::Article,
-                EvidenceKind::ArticleAvailable,
-                ActionKind::PrepareArticle,
-            ),
-            (
-                Row::ShortVideo,
-                EvidenceKind::VideoAvailable,
-                ActionKind::PrepareVideo,
-            ),
-        ]
-        .into_iter()
-        .map(|(row, resource, action)| {
-            let disabled = format_disabled(row, &evidence);
-            let available = if disabled {
-                Some(false)
-            } else {
-                evidence
-                    .iter()
-                    .find(|e| e.kind == resource)
-                    .and_then(|e| (e.certainty == ActionCertainty::Confirmed).then_some(true))
-            };
-            FormatAssessment {
-                row,
-                available_resource: available,
-                reason: if disabled {
-                    ActionReason::ToolUnavailable
-                } else if available == Some(true) {
-                    ActionReason::UnprovenEffect
-                } else {
-                    ActionReason::MissingResource
-                },
-                selected: kind == action,
+    if kind != ActionKind::CompareFormats && !FORMATS.iter().any(|(_, _, action)| *action == kind) {
+        for format in &mut formats {
+            if format.available_resource == Some(true) {
+                format.selected = false;
+                format.reason = ActionReason::HigherPriorityAction;
             }
-        })
-        .collect()
-    } else {
-        Vec::new()
-    };
+        }
+    }
     ActionChoice {
         kind,
         stage: kind.stage(),
@@ -784,6 +904,7 @@ mod tests {
             source: EvidenceSource::PublishedPage,
             items: vec!["Expected".into(), "Observed".into()],
             checked_on: Some(today),
+            scheduled_on: None,
             field: Some("condition:delivery".into()),
             section: Some("delivery".into()),
             group_id: None,
@@ -945,6 +1066,107 @@ mod tests {
             )
             .kind,
             ActionKind::CheckCause
+        );
+    }
+
+    #[test]
+    fn ready_formats_follow_confirmed_calendar_difference_or_request_comparison() {
+        use crate::content_plan::Row;
+        let day = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let signals = ActionSignals {
+            goal: true,
+            period: true,
+            selected: true,
+            actual: Some(5.into()),
+            gap: Some(10.into()),
+            projected: Some(14.into()),
+            impressions: Some(100.into()),
+            clicks: Some(20.into()),
+            leads: Some(5.into()),
+            days_left: Some(7),
+            period_end: Some(day(15)),
+            ..ActionSignals::default()
+        };
+        let row = |kind| ActionEvidence {
+            kind,
+            source: EvidenceSource::Media,
+            certainty: ActionCertainty::Confirmed,
+            items: Vec::new(),
+            checked_on: None,
+            scheduled_on: None,
+            field: None,
+            section: None,
+            group_id: None,
+            observation: None,
+        };
+        let base = vec![
+            row(EvidenceKind::InformationalDemand),
+            row(EvidenceKind::PhotosAvailable),
+            row(EvidenceKind::ArticleAvailable),
+            row(EvidenceKind::VideoAvailable),
+        ];
+        let schedule = |format: Row, date| {
+            let mut item = row(EvidenceKind::FormatScheduled);
+            item.source = EvidenceSource::Material;
+            item.section = Some(format.key().to_owned());
+            item.scheduled_on = Some(day(date));
+            item
+        };
+        for (first, action) in [
+            (Row::Article, ActionKind::PrepareArticle),
+            (Row::ShortVideo, ActionKind::PrepareVideo),
+            (Row::Carousel, ActionKind::PrepareCarousel),
+        ] {
+            let mut evidence = base.clone();
+            for format in [Row::Carousel, Row::Article, Row::ShortVideo] {
+                evidence.push(schedule(format, if format == first { 9 } else { 12 }));
+            }
+            let choice = choose(&signals, evidence, day(8));
+            assert_eq!(choice.kind, action);
+            let selected = choice.formats.iter().find(|row| row.selected).unwrap();
+            assert_eq!(selected.row, first);
+            assert_eq!(selected.reason, ActionReason::EarlierPlannedPublication);
+            assert_eq!(selected.certainty, ActionCertainty::Hypothesis);
+            assert_eq!(choice.decisive, selected.evidence);
+            assert!(
+                choice
+                    .formats
+                    .iter()
+                    .filter(|row| !row.selected)
+                    .all(|row| row.reason == ActionReason::LaterPlannedPublication)
+            );
+        }
+        let unknown = choose(&signals, base.clone(), day(8));
+        assert_eq!(unknown.kind, ActionKind::CompareFormats);
+        assert!(
+            unknown
+                .formats
+                .iter()
+                .all(|row| !row.selected && row.reason == ActionReason::CompareFormatEvidence)
+        );
+        let mut tied = base.clone();
+        tied.extend([
+            schedule(Row::Carousel, 9),
+            schedule(Row::Article, 9),
+            schedule(Row::ShortVideo, 9),
+        ]);
+        assert_eq!(
+            choose(&signals, tied, day(8)).kind,
+            ActionKind::CompareFormats
+        );
+        let mut outside = base;
+        outside.extend([
+            schedule(Row::Carousel, 17),
+            schedule(Row::Article, 18),
+            schedule(Row::ShortVideo, 19),
+        ]);
+        let choice = choose(&signals, outside, day(8));
+        assert_eq!(choice.kind, ActionKind::CompareFormats);
+        assert!(
+            choice
+                .formats
+                .iter()
+                .all(|row| row.reason == ActionReason::PublicationOutsidePeriod)
         );
     }
 

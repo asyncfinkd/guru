@@ -105,7 +105,10 @@ fn platform_key(platform: Platform) -> String {
         .to_owned()
 }
 
-fn options(disabled: &std::collections::BTreeSet<String>, scope: Scope) -> Vec<MaterialOption> {
+pub(super) fn options(
+    disabled: &std::collections::BTreeSet<String>,
+    scope: Scope,
+) -> Vec<MaterialOption> {
     let mut out = Vec::new();
     for row in FORMATS.into_iter().chain(ACTIVITIES) {
         if content_plan::excluded(row, super::content_plan::plan_scope(scope), disabled) {
