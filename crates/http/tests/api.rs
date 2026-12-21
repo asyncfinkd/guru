@@ -4067,6 +4067,12 @@ async fn company_search_groups(pool: PgPool) {
         .find(|g| g["id"] == source["id"])
         .unwrap();
     assert_eq!(source_now["phrases"], json!([]));
+    let empty_launch = format!(
+        "{root}/implementation/company-launch/search/{}",
+        source["id"].as_str().unwrap()
+    );
+    assert_eq!(get(&empty_launch).await.status, StatusCode::NOT_FOUND);
+
     let dest_now = moved["groups"]
         .as_array()
         .unwrap()

@@ -34,18 +34,20 @@ pub async fn group(
     project: Uuid,
     key: GroupKey,
 ) -> Result<Option<Group>, sqlx::Error> {
-    let (id, from) = match key {
+    let (id, from, active) = match key {
         GroupKey::Search(id) => (
             id,
             "null::uuid as segment_id, null::text as page_key, null::jsonb as audience from company_search_groups g",
+            "exists (select 1 from company_search_group_phrases p where p.project_id = g.project_id and p.group_id = g.id)",
         ),
         GroupKey::Rsya(id) => (
             id,
             "g.segment_id, g.page_key, g.audience from company_rsya_groups g",
+            "true",
         ),
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select {from} where g.project_id = $1 and g.id = $3 and {}",
+        "select {from} where g.project_id = $1 and g.id = $3 and {active} and {}",
         project_access("g.project_id", "$2")
     )))
     .bind(project)
