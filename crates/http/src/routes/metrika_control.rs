@@ -109,6 +109,9 @@ async fn configuration(
         return Ok(Err(CounterMissing));
     };
     let source = yandex::reload_view(state, user, project, Source::Metrika).await?;
+    if source.error.as_deref() == Some("binding_mismatch") {
+        return Ok(Err(CounterMismatch));
+    }
     let Some(bound) = source
         .resource
         .filter(|_| source.state == ConnectionState::Connected)

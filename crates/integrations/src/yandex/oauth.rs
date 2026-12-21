@@ -153,6 +153,10 @@ impl Yandex {
             .append_pair("state", state)
             .append_pair("code_challenge", &pkce.challenge)
             .append_pair("code_challenge_method", "S256");
+        if source == Source::Metrika {
+            // Let the user choose the Yandex account even when a session already exists.
+            url.query_pairs_mut().append_pair("force_confirm", "yes");
+        }
         Ok(url.into())
     }
 
@@ -311,6 +315,7 @@ mod tests {
         assert_eq!(q["response_type"], "code");
         assert_eq!(q["client_id"], "cid");
         assert_eq!(q["scope"], "metrika:read");
+        assert_eq!(q["force_confirm"], "yes");
         assert_eq!(q["state"], "st4te");
         assert_eq!(q["code_challenge"], p.challenge);
         assert_eq!(q["code_challenge_method"], "S256");

@@ -195,7 +195,11 @@ function noteText(
       v.error ?? (v.state === 'reauthorize' ? 'authorization_revoked' : '');
     return (
       t(`${k}.deniedPrefix`) +
-      t(`${k}.actions.${code}`, { defaultValue: t(`${k}.deniedFallback`) })
+      (v.source === 'metrika' &&
+      code === 'permission_missing' &&
+      v.metrika_read_scope === true
+        ? t(`${k}.feedback.metrikaResourceDenied`)
+        : t(`${k}.actions.${code}`, { defaultValue: t(`${k}.deniedFallback`) }))
     );
   }
   if (!target) return t(`${k}.noSite`);
@@ -204,6 +208,8 @@ function noteText(
 
 type DetailsProps = {
   view: YandexSourceView;
+  target: string;
+  counter: string;
   /** Direct: the API import, for «Последнее обновление». */
   updated?: DirectImportStatus;
   pending: Pending | undefined;
@@ -220,6 +226,8 @@ type DetailsProps = {
 function sourceFacts(
   view: YandexSourceView,
   updated: DetailsProps['updated'],
+  target: string,
+  counter: string,
   authorized: boolean,
   t: ReturnType<typeof useTranslation>['t'],
   language: string,
@@ -237,7 +245,10 @@ function sourceFacts(
   const api =
     view.state === 'connected'
       ? t(`${k}.facts.apiConfirmed`)
-      : view.access === 'forbidden'
+      : view.access === 'forbidden' ||
+          (s === 'metrika' &&
+            view.error === 'permission_missing' &&
+            view.metrika_read_scope === true)
         ? t(`${k}.facts.apiDenied`)
         : t(`${k}.facts.apiValue`);
   const checked = view.checked_at
@@ -261,6 +272,20 @@ function sourceFacts(
       updatedText(updated, t, language) ?? t(`${k}.facts.updatedValue`),
     ],
   ];
+  if (s === 'metrika') {
+    facts.splice(
+      1,
+      0,
+      ['counter', counter || t(`${k}.facts.counterUnknown`)],
+      ['target', target || t(`${k}.facts.resourceValue`)],
+      [
+        'oauthScope',
+        t(
+          `${k}.facts.scope.${view.metrika_read_scope == null ? 'unknown' : view.metrika_read_scope ? 'granted' : 'missing'}`,
+        ),
+      ],
+    );
+  }
   if (s === 'direct' && view.resource?.campaigns?.length)
     facts.splice(2, 0, ['campaigns', view.resource.campaigns.join(', ')]);
   if (view.error) facts.push(['diagnostics', view.error]);
@@ -270,6 +295,8 @@ function sourceFacts(
 /** «Подробности» (legacy `guruPassportSourceDetails`) with «Отключить». */
 export function Details({
   view,
+  target,
+  counter,
   updated,
   pending,
   busy,
@@ -284,7 +311,15 @@ export function Details({
   const s = view.source;
   const wordstat = s === 'wordstat';
   const authorized = view.state === 'authorized' || view.state === 'connected';
-  const facts = sourceFacts(view, updated, authorized, t, i18n.language);
+  const facts = sourceFacts(
+    view,
+    updated,
+    target,
+    counter,
+    authorized,
+    t,
+    i18n.language,
+  );
   const button =
     'rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-50';
   return (
@@ -304,6 +339,11 @@ export function Details({
           </div>
         ))}
       </dl>
+      {s === 'metrika' && authorized && (
+        <p className='text-ink-muted'>
+          {t(`${k}.feedback.chooseMetrikaAccount`)}
+        </p>
+      )}
       <SourceAccountActions
         pending={pending}
         s={s}

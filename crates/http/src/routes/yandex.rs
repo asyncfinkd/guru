@@ -126,6 +126,9 @@ pub struct SourceView {
     pub source: Source,
     pub state: ConnectionState,
     pub account: Option<AccountView>,
+    /// Whether the stored Metrika OAuth grant includes the requested read scope.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metrika_read_scope: Option<bool>,
     pub resource: Option<ResourceView>,
     /// `available` / `forbidden` from the last check of the bound resource.
     pub access: Option<String>,
@@ -218,6 +221,7 @@ mod direct_passport_tests {
                 role: "AGENCY".into(),
                 representative: "READONLY".into(),
             }),
+            metrika_read_scope: None,
             resource: Some(ResourceView::plain(
                 "12".into(),
                 String::new(),
@@ -387,18 +391,29 @@ async fn target_of(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult
     Ok(domain::target(&company_site(&state.pool, user, pid).await?))
 }
 
+fn counter_matches(account: &Account, expected_counter: Option<&str>) -> bool {
+    account.source != Source::Metrika.key()
+        || expected_counter
+            .filter(|id| !id.is_empty())
+            .is_none_or(|id| account.resource_id.as_deref() == Some(id))
+}
+
 fn view(
     state: &AppState,
     source: Source,
     acc: Option<&Account>,
     target: Option<&str>,
+    expected_counter: Option<&str>,
 ) -> SourceView {
     let configured = configured(state, source);
     let mut cs = domain::connection_state(
         configured,
         acc.map(|a| AccountFacts {
             reauthorize: a.status == "reauthorize",
-            resource_target: a.resource_target.as_deref(),
+            resource_target: a
+                .resource_target
+                .as_deref()
+                .filter(|_| counter_matches(a, expected_counter)),
             access_available: a.access.as_deref() == Some("available"),
         }),
         target,
@@ -407,8 +422,17 @@ fn view(
         // A server key is an authorization, never a proof of access (legacy `guruPassportSourceModel`).
         cs = ConnectionState::Authorized;
     }
-    let bound = acc.filter(|a| a.resource_target.as_deref() == target && a.resource_id.is_some());
-    let error = acc.and_then(|a| a.last_error.clone());
+    let bound = acc.filter(|a| {
+        a.resource_target.as_deref() == target
+            && a.resource_id.is_some()
+            && counter_matches(a, expected_counter)
+    });
+    let error = acc.and_then(|a| {
+        a.last_error.clone().or_else(|| {
+            (a.resource_id.is_some() && !counter_matches(a, expected_counter))
+                .then(|| "binding_mismatch".to_owned())
+        })
+    });
     SourceView {
         source,
         state: cs,
@@ -417,6 +441,11 @@ fn view(
             id: a.account_id.clone(),
             role: a.role.clone(),
             representative: a.representative.clone(),
+        }),
+        metrika_read_scope: acc.filter(|_| source == Source::Metrika).map(|a| {
+            a.scopes
+                .split_whitespace()
+                .any(|scope| scope == "metrika:read")
         }),
         resource: bound.map(|a| ResourceView {
             id: a.resource_id.clone().unwrap_or_default(),
@@ -454,7 +483,18 @@ pub(crate) async fn reload_view(
 ) -> ApiResult<SourceView> {
     let target = target_of(state, user, pid).await?;
     let acc = db::get(&state.pool, user.id, pid, source.key()).await?;
-    Ok(view(state, source, acc.as_ref(), target.as_deref()))
+    let counter = if source == Source::Metrika {
+        metrika_fields(&state.pool, user, pid).await?.counter_id
+    } else {
+        None
+    };
+    Ok(view(
+        state,
+        source,
+        acc.as_ref(),
+        target.as_deref(),
+        counter.as_deref(),
+    ))
 }
 
 pub(crate) async fn direct_passport(
@@ -466,7 +506,7 @@ pub(crate) async fn direct_passport(
     let target = domain::target(website);
     let acc = db::get(&state.pool, user.id, pid, Source::Direct.key()).await?;
     let own_grant = acc.as_ref().and_then(|a| a.connected_by) == Some(user.id);
-    let source = view(state, Source::Direct, acc.as_ref(), target.as_deref());
+    let source = view(state, Source::Direct, acc.as_ref(), target.as_deref(), None);
     Ok(DirectPassport::from_source(source, own_grant))
 }
 
@@ -806,7 +846,7 @@ pub async fn get_yandex_sources(
         .into_iter()
         .map(|s| {
             let acc = accounts.iter().find(|a| a.source == s.key());
-            view(&state, s, acc, target.as_deref())
+            view(&state, s, acc, target.as_deref(), Some(&counter))
         })
         .collect();
     // Webmaster gives only the Yandex uid; its login is known when the Metrika grant has the same uid (legacy).
@@ -834,13 +874,22 @@ pub(crate) async fn connected_sources(
     user: &CurrentUser,
     pid: Uuid,
 ) -> ApiResult<Vec<(Source, Option<String>)>> {
-    let target = target_of(state, user, pid).await?;
-    let accounts = db::list(&state.pool, user.id, pid).await?;
+    let (target, accounts, metrika) = tokio::try_join!(
+        target_of(state, user, pid),
+        async { Ok::<_, ApiError>(db::list(&state.pool, user.id, pid).await?) },
+        metrika_fields(&state.pool, user, pid)
+    )?;
     Ok([Source::Webmaster, Source::Metrika, Source::Direct]
         .into_iter()
         .map(|s| {
             let acc = accounts.iter().find(|a| a.source == s.key());
-            let v = view(state, s, acc, target.as_deref());
+            let v = view(
+                state,
+                s,
+                acc,
+                target.as_deref(),
+                metrika.counter_id.as_deref(),
+            );
             let bound = (v.state == ConnectionState::Connected)
                 .then(|| v.resource.map(|r| r.id))
                 .flatten();
@@ -1119,7 +1168,12 @@ pub async fn discover_yandex_resource(
         Ok(v) => v,
         Err(e) => {
             if let ApiError::Yandex { code, .. } = &e {
-                db::note_check(&state.pool, acc.id, None, Some(*code)).await?;
+                let access = (source == Source::Metrika
+                    && acc.resource_id.is_some()
+                    && acc.resource_target.as_deref() == Some(target.as_str())
+                    && domain::DENIALS.contains(code))
+                .then_some("forbidden");
+                db::note_check(&state.pool, acc.id, access, Some(*code)).await?;
             }
             return Err(e);
         }
@@ -1127,7 +1181,11 @@ pub async fn discover_yandex_resource(
     let mut error = None;
     match options.len() {
         0 => {
-            db::note_check(&state.pool, acc.id, None, Some(reason)).await?;
+            let access = (source == Source::Metrika
+                && acc.resource_id.is_some()
+                && acc.resource_target.as_deref() == Some(target.as_str()))
+            .then_some("forbidden");
+            db::note_check(&state.pool, acc.id, access, Some(reason)).await?;
             error = Some(reason.to_owned());
         }
         1 => {
@@ -1183,10 +1241,15 @@ pub async fn check_yandex_access(
     require_project(&state, &user, id).await?;
     let target = target_of(&state, &user, id).await?.ok_or_else(no_target)?;
     let acc = account(&state, &user, id, source).await?;
-    let bound = acc
-        .resource_id
-        .clone()
-        .filter(|_| acc.resource_target.as_deref() == Some(target.as_str()));
+    let counter = if source == Source::Metrika {
+        metrika_fields(&state.pool, &user, id).await?.counter_id
+    } else {
+        None
+    };
+    let bound = acc.resource_id.clone().filter(|_| {
+        acc.resource_target.as_deref() == Some(target.as_str())
+            && counter_matches(&acc, counter.as_deref())
+    });
     let result = match &bound {
         None => find_resources(&state, &user, id, &acc, &target)
             .await

@@ -17013,6 +17013,234 @@ async fn yandex_sources_not_configured(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn metrika_account_choice_and_counter_binding_are_project_scoped(pool: PgPool) {
+    use wiremock::matchers::{body_string_contains, header as h, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let stub = MockServer::start().await;
+    for (code, token, login, account) in [
+        ("first-code", "first-token", "pizza-owner", "101"),
+        ("second-code", "second-token", "cleaning-owner", "202"),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/token"))
+            .and(body_string_contains(format!("code={code}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": token, "refresh_token": format!("{token}-refresh"),
+                "expires_in": 3600, "token_type": "bearer", "scope": "metrika:read"
+            })))
+            .mount(&stub)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/info"))
+            .and(h("Authorization", format!("OAuth {token}")))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"id": account, "login": login})),
+            )
+            .mount(&stub)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/22222222"))
+        .and(h("Authorization", "OAuth first-token"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({
+            "errors": [{"error_type": "access_denied"}]
+        })))
+        .mount(&stub)
+        .await;
+    for (token, id, site, goal, name) in [
+        ("first-token", 11111111, "pizza.ru", 111, "Заказать пиццу"),
+        (
+            "second-token",
+            22222222,
+            "cleaning.ru",
+            222,
+            "Заказать уборку",
+        ),
+        (
+            "second-token",
+            33333333,
+            "cleaning.ru",
+            333,
+            "Заказать химчистку",
+        ),
+        ("second-token", 44444444, "other.ru", 444, "Другой сайт"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/management/v1/counter/{id}")))
+            .and(h("Authorization", format!("OAuth {token}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "counter": {"id": id, "name": site, "site": site,
+                "time_zone_name": "Europe/Moscow"}
+            })))
+            .mount(&stub)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!("/management/v1/counter/{id}/goals")))
+            .and(h("Authorization", format!("OAuth {token}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "goals": [{"id": goal, "name": name, "type": "url"}]
+            })))
+            .mount(&stub)
+            .await;
+    }
+    let app = yandex_app(pool, &stub.uri());
+    let (cookie, first) =
+        yandex_project(&app, "metrika-isolation@example.com", "https://pizza.ru/").await;
+    let second = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let profile = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{second}/profile"),
+        c,
+        Some(json!({"niche": "уборка", "website": "https://cleaning.ru/", "geography": "Москва"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(profile.status, StatusCode::OK, "{:?}", profile.body);
+    let set_counter = async |project: &str, counter: &str| {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("/api/projects/{project}/traffic-readiness/metrika"),
+            c,
+            Some(json!({"counter_id": counter})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    set_counter(&first, "11111111").await;
+    set_counter(&second, "22222222").await;
+    let authorize = async |project: &str, code: &str| {
+        let (url, binding) = yandex_connect(&app, &cookie, project, "metrika").await;
+        let query = yandex_query(&url);
+        assert_eq!(query["force_confirm"], "yes");
+        assert_eq!(query["scope"], "metrika:read");
+        let (status, location) = yandex_callback(
+            &app,
+            &format!("state={}&code={code}", query["state"]),
+            &[&cookie, &binding],
+        )
+        .await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(location.ends_with("result=authorized"), "{location}");
+    };
+    let check = async |project: &str| {
+        let r = call(
+            &app,
+            "POST",
+            &format!("/api/projects/{project}/yandex/metrika/check"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    let sources = async |project: &str| {
+        let r = call(
+            &app,
+            "GET",
+            &format!("/api/projects/{project}/yandex"),
+            c,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    let goals = async |project: &str| {
+        call(
+            &app,
+            "GET",
+            &format!("/api/projects/{project}/traffic-readiness/metrika/goals"),
+            c,
+            None,
+            None,
+        )
+        .await
+    };
+
+    authorize(&first, "first-code").await;
+    let first_bound = check(&first).await;
+    assert_eq!(first_bound["state"], "connected");
+    assert_eq!(first_bound["resource"]["id"], "11111111");
+    assert_eq!(first_bound["metrika_read_scope"], true);
+    let first_goals = goals(&first).await;
+    assert_eq!(first_goals.status, StatusCode::OK);
+    assert_eq!(first_goals.body["goals"][0]["id"], "111");
+    let r = call(
+        &app,
+        "PUT",
+        &format!("/api/projects/{first}/traffic-readiness/metrika/primary-goal"),
+        c,
+        Some(json!({"goal_id": "111"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    // The browser initially authorized the first account for the second project.
+    authorize(&second, "first-code").await;
+    let denied = check(&second).await;
+    assert_eq!(denied["state"], "authorized");
+    assert_eq!(denied["account"]["login"], "pizza-owner");
+    assert_eq!(denied["metrika_read_scope"], true);
+    assert_eq!(denied["error"], "permission_missing");
+    assert!(denied["resource"].is_null());
+    let r = sources(&second).await;
+    assert_eq!(r["counter"], "22222222");
+    assert_eq!(r["target"], "https://cleaning.ru/");
+    assert_eq!(goals(&second).await.status, StatusCode::CONFLICT);
+
+    // A separate authorization selects the correct account and verifies only its own counter.
+    authorize(&second, "second-code").await;
+    let connected = check(&second).await;
+    assert_eq!(connected["state"], "connected");
+    assert_eq!(connected["account"]["login"], "cleaning-owner");
+    assert_eq!(connected["resource"]["id"], "22222222");
+    assert_eq!(connected["resource"]["site"], "https://cleaning.ru/");
+    let r = goals(&second).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["counter"], "22222222");
+    assert_eq!(r.body["goals"][0]["id"], "222");
+
+    // Another counter for the same domain must be verified before exposing its goals.
+    set_counter(&second, "33333333").await;
+    let r = sources(&second).await;
+    assert_eq!(r["sources"][1]["state"], "authorized");
+    assert_eq!(r["sources"][1]["error"], "binding_mismatch");
+    assert!(r["sources"][1]["resource"].is_null());
+    assert_eq!(goals(&second).await.status, StatusCode::CONFLICT);
+    assert_eq!(check(&second).await["resource"]["id"], "33333333");
+    assert_eq!(goals(&second).await.body["goals"][0]["id"], "333");
+
+    // A successful API response for a different domain cannot bind that counter.
+    set_counter(&second, "44444444").await;
+    let r = check(&second).await;
+    assert_eq!(r["state"], "authorized");
+    assert_eq!(r["error"], "resource_mismatch");
+    assert!(r["resource"].is_null());
+    assert_eq!(goals(&second).await.status, StatusCode::CONFLICT);
+    let first_after = sources(&first).await;
+    assert_eq!(first_after["sources"][1], first_bound);
+    assert_eq!(goals(&first).await.body, first_goals.body);
+    let first_tr = call(
+        &app,
+        "GET",
+        &format!("/api/projects/{first}/traffic-readiness"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(first_tr.body["metrika"]["primary_goal"]["id"], "111");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) {
     use wiremock::matchers::{body_string_contains, header as h, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};

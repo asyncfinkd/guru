@@ -63442,6 +63442,13 @@
             ],
             "description": "The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика»."
           },
+          "metrika_read_scope": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the stored Metrika OAuth grant includes the requested read scope."
+          },
           "note": {
             "$ref": "#/components/schemas/YandexGuideNote"
           },

@@ -27,7 +27,12 @@ import {
 } from './passport-source-panels';
 import { k } from './passport-source-panels-model';
 import { WebmasterSummary } from './passport-webmaster-summary';
-import { cardLine, actionText, type Feedback } from './passport-sources-model';
+import {
+  cardLine,
+  actionText,
+  needsMetrikaAccountChoice,
+  type Feedback,
+} from './passport-sources-model';
 
 const yandexSourcesQuery = (projectId: string) =>
   queryOptions({
@@ -327,7 +332,11 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
         : s === 'metrika' || s === 'webmaster'
           ? updateWithFetch(s)
           : check(s));
-    if (v.state === 'not_connected' || v.state === 'reauthorize')
+    if (
+      v.state === 'not_connected' ||
+      v.state === 'reauthorize' ||
+      needsMetrikaAccountChoice(v)
+    )
       return void connect(s);
     const p = pending[s];
     if (p?.options.length) {
@@ -399,7 +408,13 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                     ? t(`${k}.${busy.label}`)
                     : importing
                       ? t(`${k}.updating`)
-                      : t(connected ? `${k}.update` : `${k}.connect`)}
+                      : t(
+                          connected
+                            ? `${k}.update`
+                            : needsMetrikaAccountChoice(v)
+                              ? `${k}.reauthorize`
+                              : `${k}.connect`,
+                        )}
                 </button>
               </div>
               <div className='mt-2 flex gap-4 text-sm'>
@@ -429,6 +444,8 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
               {open[s] === 'details' && (
                 <Details
                   view={v}
+                  target={target}
+                  counter={data.counter}
                   updated={s === 'direct' ? directImport.data : undefined}
                   pending={pending[s]}
                   busy={!!busy || !target}
@@ -474,7 +491,7 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                 >
                   {'key' in line.f
                     ? t(`${k}.${line.f.key}`)
-                    : actionText(t, line.f.code, s)}
+                    : actionText(t, line.f.code, s, v.metrika_read_scope)}
                 </p>
               )}
             </article>

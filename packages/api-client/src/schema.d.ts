@@ -16754,6 +16754,8 @@ export interface components {
             checked_at?: string | null;
             /** @description The last failure code (legacy `GURU_PASSPORT_SOURCE_ACTIONS` key), shown as «Диагностика». */
             error?: string | null;
+            /** @description Whether the stored Metrika OAuth grant includes the requested read scope. */
+            metrika_read_scope?: boolean | null;
             note: components["schemas"]["YandexGuideNote"];
             resource?: components["schemas"]["YandexResource"] | null;
             source: components["schemas"]["YandexSource"];
