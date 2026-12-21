@@ -49,6 +49,7 @@ pub enum ReportFactMetric {
     TargetVisits,
     QualifiedLeads,
     PaidOrders,
+    BusinessPaidOrders,
     BusinessRevenue,
     BusinessProfit,
     BusinessRoi,
@@ -68,6 +69,7 @@ impl ReportFactMetric {
             Self::TargetVisits => "Целевые визиты",
             Self::QualifiedLeads => "Подтверждённые заявки",
             Self::PaidOrders => "Оплаченные заказы",
+            Self::BusinessPaidOrders => "Оплаченные заказы на конец периода",
             Self::BusinessRevenue => "Получено за вычетом возвратов",
             Self::BusinessProfit => "Подтверждённая чистая прибыль",
             Self::BusinessRoi => "Окупаемость рекламы",
@@ -84,7 +86,7 @@ impl ReportFactMetric {
             Self::EntryVisitors => "посетители".into(),
             Self::DirectConversions => "конверсии".into(),
             Self::QualifiedLeads => "заявки".into(),
-            Self::PaidOrders => "заказы".into(),
+            Self::PaidOrders | Self::BusinessPaidOrders => "заказы".into(),
         }
     }
 }

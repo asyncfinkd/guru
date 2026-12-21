@@ -2926,15 +2926,45 @@ towards confirmed orders and finance without inventing a qualified application.
 Gate 5 displays the same business outcomes in its inputs, alongside the current
 forecast assumptions.
 
+### Monetary current goal forecasts (Gate 5, #210)
+
+The selected approved campaign, landing, placement, report basis and complete
+reporting period identify the source of the existing current forecast. Revenue
+is confirmed receipts less confirmed refunds dated through the last complete
+day, with sold-product allocation from the business ledger. Profit uses the
+closed business financial result with verified costs and advertising spend. A
+closure that includes later activity cannot establish earlier profit. For a
+product, the entire financial cohort must belong to that sold product before its
+profit is used. Monetary goals use RUB evidence on the matching approved report
+basis. ROI is confirmed net profit divided by corresponding positive advertising
+spend, multiplied by 100. It is a rate, so the unchanged-efficiency scenario
+retains the measured ratio instead of adding daily percentages.
+
+For additive monetary goals, the same observed daily pace extends to the end of
+the goal period, limited by the measured monetary result per unit of advertising
+spend and the approved budget when those facts are available. Negative profit
+continues as a loss under the same efficiency assumption. A budget ceiling
+limits additional loss as well as positive results. Secondary order, revenue and
+profit outcomes use the same canonical projection and corresponding confirmed
+observed ratios. Missing or incompatible evidence remains unknown. The cohort
+ledger and historical forecast snapshots remain unchanged.
+
 ### Attainable market share (Gate 5, #244)
 
 The current business forecast owns expected sales. The market calculation
-accepts that result, with the same unit and inclusive dates, only when the user
-has confirmed the forecast covers the defined market population. The upper bound
-of confirmed capacity, serviceable market and total market boundaries caps the
-projection. The smallest binding boundary is reported. A confirmed nonzero
-market range yields a share range `sales / high × 100` through
+accepts orders or RUB revenue, with matching inclusive dates and units, only
+when the user has confirmed the forecast covers the defined market population.
+The upper bound of confirmed capacity, serviceable market and total market
+boundaries caps the projection. The smallest binding boundary is reported. A
+confirmed nonzero market range yields a share range `sales / high × 100` through
 `sales / low × 100` when sales are within that range. Unknown, hypothetical or
 incomparable denominators yield no share. The current assessment never mutates
 prior locked forecasts. For TAM 10,000, SAM 2,000, projected sales 40 and
 capacity 30, the constrained result is 30 orders, 1.5% of SAM and 0.3% of TAM.
+If the selected goal uses the other unit (orders or revenue), a confirmed
+nonzero observed order-to-revenue ratio allows an equivalent comparison in the
+assessment's unit. The binding market cap then changes the same canonical
+forecast and its derived monetary outcomes. It never replaces a confirmed
+actual. The amount and profit corresponding to the constrained order forecast
+are shown only when the observed economics support them. A customer-count market
+assessment cannot be compared to orders or revenue without customer evidence.

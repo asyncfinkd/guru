@@ -7741,11 +7741,13 @@ export interface components {
             company_goal_id?: string | null;
             economics?: components["schemas"]["BusinessEconomics"] | null;
             estimate: components["schemas"]["CurrentForecastEstimate"];
+            financial?: components["schemas"]["ForecastFinancialOutcome"] | null;
             funnel_measurements: components["schemas"]["FunnelMeasurement"][];
             historical_errors: components["schemas"]["HistoricalForecastError"][];
             lifecycle_advice?: components["schemas"]["LifecycleAdvice"] | null;
             market?: components["schemas"]["MarketResult"] | null;
             market_conflict: boolean;
+            market_unit?: components["schemas"]["MarketUnit"] | null;
             missed_intervals: number;
             page_key: string;
             page_url: string;
@@ -9911,6 +9913,21 @@ export interface components {
         };
         /** @enum {string} */
         ForecastComparisonReason: "no_forecast" | "several_forecasts" | "no_metric" | "no_fact" | "basis_mismatch" | "goal_mismatch";
+        /**
+         * @description Other outcomes of the same selected goal continuation, derived only from
+         *     the matching observed economics. No independent estimate or budget is created.
+         */
+        ForecastFinancialOutcome: {
+            actual_orders?: string | null;
+            actual_profit?: string | null;
+            actual_revenue?: string | null;
+            actual_roi?: string | null;
+            currency: string;
+            projected_orders?: string | null;
+            projected_profit?: string | null;
+            projected_revenue?: string | null;
+            projected_roi?: string | null;
+        };
         /** @description «Цель»: the primary company goal of Gate 0 as the forecast reads it. */
         ForecastGoal: {
             /** @description The deadline is the last day of the forecast period and not past. */
@@ -14398,7 +14415,7 @@ export interface components {
             value: string;
         };
         /** @enum {string} */
-        ReportFactMetric: "ad_impressions" | "paid_clicks" | "ad_spend" | "direct_conversions" | "organic_impressions" | "organic_clicks" | "entry_visits" | "entry_visitors" | "target_visits" | "qualified_leads" | "paid_orders";
+        ReportFactMetric: "ad_impressions" | "paid_clicks" | "ad_spend" | "direct_conversions" | "organic_impressions" | "organic_clicks" | "entry_visits" | "entry_visitors" | "target_visits" | "qualified_leads" | "paid_orders" | "business_paid_orders" | "business_revenue" | "business_profit" | "business_roi";
         ReportFactPeriod: {
             /** Format: date */
             end: string;

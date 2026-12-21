@@ -167,6 +167,8 @@ pub(super) fn decide(
                             &current.report_ids,
                             &current.funnel_measurements,
                             &current.market,
+                            &current.market_unit,
+                            &current.financial,
                             &current.economics,
                             advice,
                         ))?
@@ -175,6 +177,8 @@ pub(super) fn decide(
                             &current.report_ids,
                             &current.funnel_measurements,
                             &current.market,
+                            &current.market_unit,
+                            &current.financial,
                             &current.economics,
                         ))?
                     })

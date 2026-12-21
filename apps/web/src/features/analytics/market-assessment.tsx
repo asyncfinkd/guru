@@ -10,6 +10,8 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fmt } from '../evaluation/import-api';
+import { forecastQuery } from '../forecasting/scope';
 
 type Assessment = Schemas['MarketAssessment'];
 type Estimate = Schemas['MarketEstimate'];
@@ -270,6 +272,12 @@ export function MarketForecastBoundary(scope: Scope) {
   const { t } = useTranslation();
   const query = useQuery(marketQuery(scope));
   const a = query.data?.assessment;
+  const forecast = useQuery(
+    forecastQuery({
+      projectId: scope.projectId,
+      product: scope.productId ? { id: scope.productId, name: '' } : null,
+    }),
+  );
   return (
     <section className='rounded-xl border border-line bg-surface p-4 text-sm'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
@@ -319,8 +327,73 @@ export function MarketForecastBoundary(scope: Scope) {
               </div>
             ))}
           </dl>
-          <p>{t(`${k}.awaitForecast`)}</p>
+          <MarketOutcome
+            current={
+              forecast.isFetching
+                ? undefined
+                : forecast.data?.plan_context?.current
+            }
+            assessment={a}
+          />
         </div>
+      )}
+    </section>
+  );
+}
+
+function MarketOutcome({
+  current,
+  assessment,
+}: {
+  current?: Schemas['CurrentForecast'] | null;
+  assessment?: Assessment | null;
+}) {
+  const { t } = useTranslation();
+  if (!current) return <p>{t(k + '.awaitForecast')}</p>;
+  const financial = current.financial;
+  const market =
+    current.market_unit === assessment?.unit ? current.market : null;
+  const share = (value: Schemas['MarketShare'] | null | undefined) =>
+    value ? fmt(value.low) + '–' + fmt(value.high) + '%' : t(k + '.unknown');
+  return (
+    <section className='space-y-2 border-t border-line pt-3'>
+      <h4 className='font-medium'>{t(k + '.currentOutcome')}</h4>
+      <dl className='grid gap-2 sm:grid-cols-3'>
+        {(
+          [
+            ['orders', financial?.projected_orders, ''],
+            ['revenue', financial?.projected_revenue, ' ₽'],
+            ['profit', financial?.projected_profit, ' ₽'],
+          ] as const
+        ).map(([label, amount, unit]) => (
+          <div key={label}>
+            <dt className='text-xs text-ink-muted'>{t(k + '.' + label)}</dt>
+            <dd>{amount == null ? t(k + '.unknown') : fmt(amount) + unit}</dd>
+          </div>
+        ))}
+        <div>
+          <dt className='text-xs text-ink-muted'>
+            SOM ·{' '}
+            {assessment ? t(k + '.' + assessment.unit) : t(k + '.unknown')}
+          </dt>
+          <dd>
+            {market?.expected == null
+              ? t(k + '.unknown')
+              : fmt(market.expected)}
+          </dd>
+        </div>
+        <div>
+          <dt className='text-xs text-ink-muted'>SOM / SAM</dt>
+          <dd>{share(market?.sam_share)}</dd>
+        </div>
+        <div>
+          <dt className='text-xs text-ink-muted'>SOM / TAM</dt>
+          <dd>{share(market?.tam_share)}</dd>
+        </div>
+      </dl>
+      <p className='text-xs text-ink-muted'>{t(k + '.outcomeMethod')}</p>
+      {!market && (
+        <p className='text-xs text-ink-muted'>{t(k + '.incompatible')}</p>
       )}
     </section>
   );
