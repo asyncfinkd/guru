@@ -10,17 +10,19 @@ export function TargetLink({
   projectId,
   target,
   label,
+  className = linkCls,
 }: {
   projectId: string;
   target: Target;
   label: string;
+  className?: string;
 }) {
   if (target === 'passport')
     return (
       <Link
         to='/projects/$projectId/passport'
         params={{ projectId }}
-        className={linkCls}
+        className={className}
       >
         {label}
       </Link>
@@ -30,7 +32,7 @@ export function TargetLink({
       to='/projects/$projectId/gates/$gateSlug'
       params={{ projectId, gateSlug: target.gateSlug }}
       hash={target.hash}
-      className={linkCls}
+      className={className}
     >
       {label}
     </Link>

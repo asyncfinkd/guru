@@ -34,10 +34,12 @@ export function PriorityActionCard({
   scope,
   priority,
   current,
+  detailsOnly = false,
 }: {
   scope: ForecastScope;
   priority: Schemas['PriorityAction'];
   current?: Schemas['CurrentForecast'] | null;
+  detailsOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -60,7 +62,9 @@ export function PriorityActionCard({
   return (
     <section className='flex flex-col gap-3 rounded-lg border border-line p-4 text-sm'>
       <h3 className='font-semibold'>{t(`${k}.title`)}</h3>
-      <p className='font-medium'>{t(`${k}.kind.${choice.kind}`)}</p>
+      {!detailsOnly && (
+        <p className='font-medium'>{t(`${k}.kind.${choice.kind}`)}</p>
+      )}
       <p className='text-ink-muted'>{t(`${k}.why.${choice.kind}`)}</p>
       <p className='text-xs text-ink-muted'>
         {t(
@@ -82,11 +86,13 @@ export function PriorityActionCard({
         })}
       </p>
       <div className='flex flex-wrap items-center gap-3'>
-        <TargetLink
-          projectId={scope.projectId}
-          target={priorityTarget(choice.kind, scope, current)}
-          label={t(`${k}.open`)}
-        />
+        {!detailsOnly && (
+          <TargetLink
+            projectId={scope.projectId}
+            target={priorityTarget(choice.kind, scope, current)}
+            label={t(`${k}.open`)}
+          />
+        )}
         {priority.can_confirm && (
           <button
             type='button'
