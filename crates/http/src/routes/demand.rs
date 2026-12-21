@@ -9,8 +9,14 @@ use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use guru_db::demand::{ImportedRow, UnmatchedRow};
 use guru_db::keywords::NewKeyword;
+use guru_domain::comparison::Relevance;
 use guru_domain::demand::{self as domain, Metric, SkipReason};
+use guru_domain::implementation_message_logic::query_intent;
+use guru_domain::intent::Intent;
 use guru_domain::keyword::{self, Source, normalize};
+use guru_domain::wordstat_semantics::{
+    self as semantics, FrequencyClassification, FrequencyObservation,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -23,6 +29,10 @@ use crate::routes::starting_point::{BlockStatus, require_project, text_error};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/projects/{id}/company-demand", get(get_company_demand))
+        .route(
+            "/projects/{id}/company-demand/wordstat",
+            put(set_company_wordstat),
+        )
         .route(
             "/projects/{id}/company-demand/metric",
             put(set_company_demand_metric),
@@ -48,6 +58,12 @@ pub struct DemandRow {
     pub phrase: String,
     /// Metric values in [`Metric`] order: vol, query_count, forecast_clicks, click_price, bid, forecast_budget.
     pub values: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<FrequencyClassification>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<Intent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance: Option<Relevance>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -106,6 +122,69 @@ pub(super) async fn company_lines(
     Ok((lines, duplicates, all))
 }
 
+pub(super) fn frequency_by_key<'a>(
+    rows: impl IntoIterator<Item = (&'a str, &'a Option<sqlx::types::Json<serde_json::Value>>)>,
+) -> std::collections::BTreeMap<String, FrequencyClassification> {
+    let observations: Vec<_> = rows
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let observation: FrequencyObservation =
+                serde_json::from_value(value.as_ref()?.0.clone()).ok()?;
+            Some((key, observation))
+        })
+        .collect();
+    semantics::classify(
+        observations
+            .iter()
+            .map(|(key, observation)| (*key, observation)),
+        super::forecasting::today(),
+    )
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct WordstatInput {
+    pub key: String,
+    pub observation: Option<FrequencyObservation>,
+}
+
+pub(super) fn validated_observation(
+    input: WordstatInput,
+    key: &str,
+) -> ApiResult<Option<serde_json::Value>> {
+    input
+        .observation
+        .map(|observation| {
+            if !observation.valid(key, super::forecasting::today()) {
+                return Err(ApiError::validation(
+                    "observation",
+                    "Проверьте фразу, частоту, регион, период, тип запроса и дату получения.",
+                ));
+            }
+            serde_json::to_value(observation).map_err(|error| ApiError::Internal(error.to_string()))
+        })
+        .transpose()
+}
+
+#[utoipa::path(put, path = "/api/projects/{id}/company-demand/wordstat", tag = "analytics", params(("id" = Uuid, Path)), request_body = WordstatInput, responses((status = 200, body = CompanyDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_company_wordstat(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(project): Path<Uuid>,
+    Json(input): Json<WordstatInput>,
+) -> ApiResult<Json<CompanyDemand>> {
+    require_project(&state, &user, project).await?;
+    let (lines, _, _) = company_lines(&state, &user, project).await?;
+    let key = input.key.clone();
+    if !lines.iter().any(|line| line.key == key) {
+        return Err(ApiError::validation("key", "Этого слова нет в списке."));
+    }
+    let observation = validated_observation(input, &key)?;
+    if !guru_db::demand::set_wordstat(&state.pool, user.id, project, &key, observation).await? {
+        return Err(ApiError::NotFound);
+    }
+    Ok(Json(build(&state, &user, project).await?))
+}
+
 /// The current company demand phrases with their metric values (used by «Сравнение проектов · Компания»).
 pub(crate) async fn lines_with_values(
     state: &AppState,
@@ -134,15 +213,29 @@ pub(crate) async fn build(
     project_id: Uuid,
 ) -> ApiResult<CompanyDemand> {
     let (lines, duplicates, _) = company_lines(state, user, project_id).await?;
-    let stored: HashMap<String, [String; 6]> =
-        guru_db::demand::list(&state.pool, user.id, project_id)
-            .await?
-            .into_iter()
-            .map(|r| (r.key.clone(), r.values()))
-            .collect();
+    let stored: HashMap<_, _> = guru_db::demand::list(&state.pool, user.id, project_id)
+        .await?
+        .into_iter()
+        .map(|row| (row.key.clone(), row))
+        .collect();
+    let frequencies = frequency_by_key(lines.iter().filter_map(|line| {
+        stored
+            .get(&line.key)
+            .map(|row| (line.key.as_str(), &row.wordstat))
+    }));
+    let marks: HashMap<_, _> = guru_db::comparison::phrases(&state.pool, user.id, project_id)
+        .await?
+        .into_iter()
+        .filter_map(|mark| Some((mark.key, Relevance::parse(mark.relevance.as_deref()?)?)))
+        .collect();
     let values: Vec<[String; 6]> = lines
         .iter()
-        .map(|l| stored.get(&l.key).cloned().unwrap_or_default())
+        .map(|line| {
+            stored
+                .get(&line.key)
+                .map(|row| row.values())
+                .unwrap_or_default()
+        })
         .collect();
     let totals = domain::totals(&values);
     let last_import = guru_db::demand::last_import(&state.pool, user.id, project_id)
@@ -181,6 +274,9 @@ pub(crate) async fn build(
             .into_iter()
             .zip(values)
             .map(|(l, v)| DemandRow {
+                frequency: frequencies.get(&l.key).cloned(),
+                intent: query_intent(&l.phrase),
+                relevance: marks.get(&l.key).copied(),
                 key: l.key,
                 phrase: l.phrase,
                 values: v.to_vec(),

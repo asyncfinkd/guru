@@ -10,6 +10,7 @@ use guru_domain::comparison::Relevance;
 use guru_domain::demand::Line;
 use guru_domain::implementation_message_logic::query_intent;
 use guru_domain::intent::Intent;
+use guru_domain::{demand::Metric, search_build};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -40,6 +41,8 @@ pub struct CompanySearchPhrase {
     pub key: String,
     pub text: String,
     pub relevance: Option<Relevance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<guru_domain::wordstat_semantics::FrequencyClassification>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -47,6 +50,8 @@ pub struct CompanySearchGroup {
     pub id: Uuid,
     pub version: i64,
     pub phrases: Vec<CompanySearchPhrase>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forecast: Option<search_build::Assessment>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -87,6 +92,8 @@ struct Phrase {
     line: Line,
     intent: Option<Intent>,
     relevance: Option<Relevance>,
+    frequency: Option<guru_domain::wordstat_semantics::FrequencyClassification>,
+    forecast: search_build::Phrase,
 }
 
 impl Phrase {
@@ -99,6 +106,7 @@ impl Phrase {
             key: self.line.key.clone(),
             text: self.line.phrase.clone(),
             relevance: self.relevance,
+            frequency: self.frequency.clone(),
         }
     }
 }
@@ -132,12 +140,37 @@ impl Workspace {
             .into_iter()
             .filter_map(|mark| Some((mark.key, Relevance::parse(mark.relevance.as_deref()?)?)))
             .collect();
+        let stored: HashMap<_, _> = guru_db::demand::list(&state.pool, user.id, project)
+            .await?
+            .into_iter()
+            .map(|row| (row.key.clone(), row))
+            .collect();
+        let frequencies = demand::frequency_by_key(lines.iter().filter_map(|line| {
+            stored
+                .get(&line.key)
+                .map(|row| (line.key.as_str(), &row.wordstat))
+        }));
         let phrases = lines
             .into_iter()
-            .map(|line| Phrase {
-                intent: query_intent(&line.phrase),
-                relevance: marks.get(&line.key).copied(),
-                line,
+            .map(|line| {
+                let values = stored
+                    .get(&line.key)
+                    .map(|row| row.values())
+                    .unwrap_or_default();
+                let forecast = search_build::Phrase {
+                    key: line.key.clone(),
+                    text: line.phrase.clone(),
+                    impressions: search_build::metric(&values[Metric::Vol.index()]),
+                    clicks: search_build::metric(&values[Metric::ForecastClicks.index()]),
+                    budget: search_build::metric(&values[Metric::ForecastBudget.index()]),
+                };
+                Phrase {
+                    frequency: frequencies.get(&line.key).cloned(),
+                    forecast,
+                    intent: query_intent(&line.phrase),
+                    relevance: marks.get(&line.key).copied(),
+                    line,
+                }
             })
             .collect();
         Ok(Self { groups, phrases })
@@ -172,6 +205,18 @@ impl Workspace {
                     .map(|group| CompanySearchGroup {
                         id: group.id,
                         version: group.version,
+                        forecast: Some(search_build::assess(
+                            &group
+                                .phrase_keys
+                                .iter()
+                                .filter_map(|key| {
+                                    phrases
+                                        .get(key.as_str())
+                                        .map(|phrase| phrase.forecast.clone())
+                                })
+                                .collect::<Vec<_>>(),
+                            search_build::AssessInput::default(),
+                        )),
                         phrases: group
                             .phrase_keys
                             .iter()
@@ -181,6 +226,7 @@ impl Workspace {
                                         key: key.clone(),
                                         text: key.clone(),
                                         relevance: None,
+                                        frequency: None,
                                     },
                                     |phrase| phrase.view(),
                                 )

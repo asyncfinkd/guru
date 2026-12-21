@@ -114,6 +114,12 @@ pub enum SearchPhraseSlot {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchPhraseRow {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<guru_domain::wordstat_semantics::FrequencyClassification>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<guru_domain::intent::Intent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance: Option<guru_domain::comparison::Relevance>,
     pub key: String,
     pub text: String,
     /// «Спрос (показы/мес.)».
@@ -308,6 +314,11 @@ pub(crate) struct Loaded {
     pub(super) not_relevant: HashSet<String>,
     /// Phrase text and metrics by key.
     pub(crate) phrases: HashMap<String, domain::Phrase>,
+    pub(crate) frequencies: std::collections::BTreeMap<
+        String,
+        guru_domain::wordstat_semantics::FrequencyClassification,
+    >,
+    pub(crate) relevance: HashMap<String, guru_domain::comparison::Relevance>,
     pub(crate) build: BuildRow,
     pub(crate) groups: Vec<GroupRow>,
     pub(crate) search_goal: Option<SearchPlanGoal>,
@@ -426,8 +437,10 @@ impl Loaded {
                 })
                 .collect(),
             jtbd,
-            not_relevant: demand.not_relevant,
+            not_relevant: demand.not_relevant.clone(),
             phrases,
+            frequencies: demand.frequencies(),
+            relevance: demand.relevance_by_key(),
             build: guru_db::product_search::build(pool, user.id, pid, product)
                 .await?
                 .unwrap_or_default(),
@@ -558,6 +571,11 @@ impl Loaded {
                     let row = |p: domain::Phrase, slot: SearchPhraseSlot, other: Option<u32>| {
                         SearchPhraseRow {
                             cost: domain::phrase_cost(&p, cpc),
+                            frequency: self.frequencies.get(&p.key).cloned(),
+                            intent: guru_domain::implementation_message_logic::query_intent(
+                                &p.text,
+                            ),
+                            relevance: self.relevance.get(&p.key).copied(),
                             key: p.key,
                             text: p.text,
                             impressions: p.impressions,

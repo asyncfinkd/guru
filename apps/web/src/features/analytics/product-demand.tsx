@@ -1,3 +1,5 @@
+import { FrequencyReadout, WordstatEditor } from './wordstat-frequency';
+import type { Schemas } from '@guru/api-client';
 import {
   type DemandMetric,
   type ProductDemand,
@@ -677,6 +679,7 @@ function DemandPhraseTable({
                 ),
               )
             }
+            onWordstat={(observation) => run(() => unwrap(api.PUT(`${demandEndpoint}/wordstat`, { ...path, body: { key: p.key, observation } })))}
             onMetric={(metric, value) =>
               void run(() =>
                 unwrap(
@@ -861,6 +864,7 @@ function PhraseRow({
   pageBlocked,
   onPage,
   onMetric,
+  onWordstat,
   onRename,
   onRemove,
   onRelevance,
@@ -874,6 +878,7 @@ function PhraseRow({
   pageBlocked: string | null;
   onPage: (on: boolean) => void;
   onMetric: (metric: DemandMetric, value: string) => void;
+  onWordstat: (observation: Schemas['FrequencyObservation'] | null) => Promise<unknown> | void;
   onRename: (value: string) => void;
   onRemove: () => void;
   onRelevance: (value: Rating | null, notRelevant: boolean) => void;
@@ -886,6 +891,7 @@ function PhraseRow({
       data-phrase={phrase.key}
       data-not-relevant={phrase.not_relevant || undefined}
     >
+      <div className='min-w-0 space-y-1'>
       {phrase.stored ? (
         <input
           key={phrase.phrase}
@@ -904,6 +910,9 @@ function PhraseRow({
           {phrase.phrase}
         </span>
       )}
+        <FrequencyReadout frequency={phrase.frequency} intent={phrase.intent} relevance={phrase.relevance} />
+        <WordstatEditor phraseKey={phrase.key} frequency={phrase.frequency} save={onWordstat} />
+      </div>
       <MetricInputs
         values={phrase.values}
         anomaly={phrase.anomaly}
