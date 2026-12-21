@@ -22611,4 +22611,66 @@ async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
         );
     }
     assert_eq!(read().await.body["write_scope"], true);
+    let evidence = json!([{
+        "draft":{"name":"Shoes","path":"/category"},
+        "expression":r"^https?://shop\.example/category(?:\?.*)?$",
+        "counter":"123","target":"https://shop.example/","grant_id":grant,
+        "checked_at":chrono::Utc::now(),"status":"error","error":"goal_conflict"
+    }]);
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        metrika_company::lock_page_goals(&mut tx, "123")
+            .await
+            .unwrap()
+    );
+    let mut second_tx = pool.begin().await.unwrap();
+    assert!(
+        !metrika_company::lock_page_goals(&mut second_tx, "123")
+            .await
+            .unwrap()
+    );
+    second_tx.rollback().await.unwrap();
+    assert!(
+        metrika_company::lock_page_goal_grant(&mut tx, user, grant, "123", "https://shop.example/")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !metrika_company::lock_page_goal_grant(
+            &mut tx,
+            user,
+            grant,
+            "123",
+            "https://other.example/"
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        metrika_company::save_page_goal_evidence(&mut tx, user, project_id, &evidence)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !metrika_company::save_page_goal_evidence(
+            &mut tx,
+            user,
+            uuid::Uuid::parse_str(&other).unwrap(),
+            &evidence
+        )
+        .await
+        .unwrap()
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(read().await.body["evidence"][0]["error"], "goal_conflict");
+    assert_eq!(read().await.body["evidence"][0]["draft"]["name"], "Shoes");
+    assert_eq!(
+        metrika_company::get(&pool, user, project_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .counter_id
+            .as_deref(),
+        Some("123")
+    );
 }
