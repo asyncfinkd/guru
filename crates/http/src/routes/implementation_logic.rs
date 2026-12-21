@@ -382,6 +382,7 @@ async fn company(state: &AppState, user: &CurrentUser, pid: Uuid) -> ApiResult<F
         metric: unit(guru_domain::metrika_company::GOAL_UNIT)
             .and_then(service_check)
             .map(|c| (String::new(), c)),
+        metric_evidence: None,
     };
 
     let active_segments: Vec<_> = foundation
@@ -536,6 +537,7 @@ async fn product(
         },
         lead,
         metric,
+        metric_evidence: traffic.conversion_evidence(product_id),
     };
 
     let card = guru_db::site_product_pages::get(pool, user.id, pid, product_id).await?;

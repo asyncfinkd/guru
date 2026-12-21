@@ -732,6 +732,7 @@ pub(crate) async fn product_funnel(
         landing_ready,
         delivery_ready,
         metrika_ready,
+        metrika_evidence: traffic.conversion_evidence(product).as_deref(),
         segment: segment.as_deref(),
         jtbd: jtbd.as_deref(),
         positioning: positioning.as_deref(),

@@ -9363,6 +9363,81 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
             .unwrap();
     assert_eq!(saved_reviews, 0);
 
+    // An explicit separate manual conversion review is valid for exactly its sources,
+    // even when the general lead outcome has no goal-attainment observation.
+    let other_base = format!("{root}/products/{other}/traffic-readiness");
+    let other_lead = call(
+        &app,
+        "PUT",
+        &format!("{other_base}/services/product-lead/outcome"),
+        c,
+        Some(json!({"outcome":"passed"})),
+        None,
+    )
+    .await;
+    assert_ne!(step(&other_lead.body, "conversion")["status"], "ready");
+    for id in ["counter", "goal", "conversion"] {
+        let r = call(
+            &app,
+            "PUT",
+            &format!("{other_base}/yandex/product-yandex-metrika/steps/{id}"),
+            c,
+            Some(json!({"result":"passed"})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let manual = call(&app, "GET", &other_base, c, None, None).await;
+    assert_eq!(step(&manual.body, "conversion")["status"], "ready");
+    assert_eq!(manual.body["yandex"]["lead_metrika"]["goal_reached"], false);
+    assert!(step(&manual.body, "conversion")["review"]["from_lead_test"].is_null());
+    let message_path = format!("{root}/products/{other}/implementation/message/logic");
+    let funnel_path = format!("{root}/forecast/products/{other}/funnel");
+    let message = call(&app, "GET", &message_path, c, None, None).await;
+    assert_eq!(message.status, StatusCode::OK, "{:?}", message.body);
+    let fact = message.body["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "metric_check")
+        .unwrap();
+    assert_eq!(fact["status"], "confirmed");
+    assert!(
+        fact["value"]
+            .as_str()
+            .unwrap()
+            .contains("отдельной ручной сверкой")
+    );
+    let funnel = call(&app, "GET", &funnel_path, c, None, None).await;
+    assert_eq!(funnel.status, StatusCode::OK, "{:?}", funnel.body);
+    let metrika = |body: &Value| {
+        body["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|stage| stage["entries"].as_array().unwrap())
+            .find(|entry| entry["source"] == "product_metrika")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(metrika(&funnel.body)["ready"], true);
+    assert!(
+        metrika(&funnel.body)["fact"]["items"][0]
+            .as_str()
+            .unwrap()
+            .contains("отдельной ручной сверкой")
+    );
+    guru_db::product_yandex::save_goal(&pool, project_id, other_id, Some(&goal("43")))
+        .await
+        .unwrap();
+    let changed = call(&app, "GET", &other_base, c, None, None).await;
+    assert_ne!(step(&changed.body, "conversion")["status"], "ready");
+    let funnel = call(&app, "GET", &funnel_path, c, None, None).await;
+    assert_eq!(metrika(&funnel.body)["ready"], false);
+    assert!(metrika(&funnel.body)["fact"].is_null());
+    assert_eq!(step(&read().await.body, "conversion")["status"], "ready");
+
     guru_db::product_yandex::save_goal(&pool, project_id, product_id, Some(&goal("43")))
         .await
         .unwrap();
