@@ -2940,6 +2940,13 @@ basis. ROI is confirmed net profit divided by corresponding positive advertising
 spend, multiplied by 100. It is a rate, so the unchanged-efficiency scenario
 retains the measured ratio instead of adding daily percentages.
 
+Monetary actuals require the complete elapsed acquisition cohort. Earlier weekly
+cash cutoffs are used for their own minimums, not added to stand in for the
+whole period: later payments may belong to earlier acquisition cohorts. An
+undated cancellation with retained payments cannot establish sold-product
+revenue at a prior cutoff; dated company receipts are preserved. A verified
+fully refunded product position can establish zero.
+
 For additive monetary goals, the same observed daily pace extends to the end of
 the goal period, limited by the measured monetary result per unit of advertising
 spend and the approved budget when those facts are available. Negative profit

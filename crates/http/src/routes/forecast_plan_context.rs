@@ -934,7 +934,10 @@ fn add_progress(
             let full = through
                 .filter(|period| comparable(*period))
                 .and_then(|period| business(period, metric));
-            if metric == FactMetric::BusinessRoi {
+            // Monetary facts are dated cash/outcomes of the entire elapsed
+            // acquisition cohort. Earlier independently cut-off weekly cohorts
+            // can omit cash received later in the same elapsed period.
+            if financial_fact(metric) {
                 return full;
             }
             let parts = intervals
@@ -952,29 +955,11 @@ fn add_progress(
         };
         let actual = actual_for(metric);
         let limit = plan_budget.map(|budget| goal.budget.map_or(budget, |goal| goal.min(budget)));
-        let period_spend = |period| {
-            direct(period)
-                .filter(|sample| comparable_spend(plan, sample))
-                .and_then(|sample| sample.metrics.get(&FactMetric::AdSpend).copied())
-                .filter(|value| *value >= Decimal::ZERO)
-        };
-        let full_spend = through.and_then(period_spend);
-        let spend = if financial_fact(metric) && through.is_some() {
-            let parts = intervals
-                .iter()
-                .filter(|row| row.completed_days > 0)
-                .try_fold(Decimal::ZERO, |sum, row| {
-                    let elapsed =
-                        complete_period(row.period, today).filter(|period| comparable(*period))?;
-                    sum.checked_add(period_spend(elapsed)?)
-                });
-            match (full_spend, parts) {
-                (Some(full), Some(parts)) if full != parts => None,
-                (full, parts) => full.or(parts),
-            }
-        } else {
-            full_spend
-        };
+        let spend = through
+            .and_then(direct)
+            .filter(|sample| comparable_spend(plan, sample))
+            .and_then(|sample| sample.metrics.get(&FactMetric::AdSpend).copied())
+            .filter(|value| *value >= Decimal::ZERO);
         let budget_projection =
             limit
                 .zip(spend)
@@ -997,6 +982,7 @@ fn add_progress(
         for period in through.into_iter().chain(
             intervals
                 .iter()
+                .filter(|_| !financial_fact(metric))
                 .filter_map(|row| complete_period(row.period, today)),
         ) {
             if comparable(period)
@@ -1536,6 +1522,63 @@ mod tests {
         unknown_market.tam = None;
         apply_market(&mut current, &unknown_market);
         assert!(current.market.as_ref().unwrap().sam_share.is_none());
+
+        // The first week's acquisition cohort may pay during the second week.
+        // Individual weekly cutoffs are meaningful for their own required minimum,
+        // but a full elapsed revenue fact is not the sum of those cash cutoffs.
+        let mut context = run(Metric::Revenue, 5000, &samples);
+        let schedule = context.goal_schedule.as_mut().unwrap();
+        schedule.mode = product_goal::Mode::Weekly;
+        schedule.interval_days = Some(7);
+        schedule.intervals = 2;
+        schedule.minimum = 2500.into();
+        let week2 = ReportFactPeriod {
+            start: day(8),
+            end: day(14),
+        };
+        let mut weekly = samples.clone();
+        weekly[1]
+            .metrics
+            .insert(FactMetric::BusinessRevenue, 1000.into());
+        let mut another_week = weekly.clone();
+        for row in &mut another_week {
+            row.period = week2;
+            row.complete_through = week2.end;
+            row.report_id = Some(Uuid::from_u128(4));
+        }
+        let mut whole = weekly.clone();
+        for row in &mut whole {
+            row.period = period;
+            row.complete_through = period.end;
+            row.report_id = Some(Uuid::from_u128(5));
+        }
+        whole[1]
+            .metrics
+            .insert(FactMetric::BusinessRevenue, 2500.into());
+        weekly.extend(another_week);
+        let mut prepared = Prepared {
+            timing: dated_timing(period, day(15)),
+            budget: plan.budget,
+            context,
+        };
+        let mut all = weekly.clone();
+        all.extend(whole);
+        prepared.measure(&all, true, day(15));
+        assert_eq!(prepared.context.progress[0].actual, Some(1000.into()));
+        assert_eq!(prepared.context.progress[1].actual, Some(1000.into()));
+        assert_eq!(
+            prepared.context.current.as_ref().unwrap().estimate.actual,
+            Some(2500.into())
+        );
+        assert_eq!(
+            prepared.context.current.as_ref().unwrap().report_ids,
+            vec![Uuid::from_u128(5)]
+        );
+        prepared.measure(&weekly, true, day(15));
+        assert_eq!(
+            prepared.context.current.as_ref().unwrap().estimate.actual,
+            None
+        );
     }
 
     #[test]

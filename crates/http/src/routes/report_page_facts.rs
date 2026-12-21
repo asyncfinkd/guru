@@ -512,33 +512,35 @@ fn business_finance(
     period: &super::evaluation_business::BusinessPeriod,
     product: Option<Uuid>,
 ) -> BusinessFinance {
-    use guru_domain::evaluation_business::{self, BusinessRecordKind, Qualification};
+    use guru_domain::evaluation_business::{
+        self, BusinessLead, BusinessRecordKind, OrderStatus, Qualification,
+    };
     if period.context.currency != "RUB" {
         return BusinessFinance::default();
     }
-    let orders = || {
-        period
-            .records
-            .iter()
-            .filter(|row| {
-                row.lead.qualification == Qualification::Qualified
-                    || row.lead.record_kind == BusinessRecordKind::DirectOrder
-            })
-            .flat_map(|row| &row.lead.orders)
+    let confirmed = |lead: &&BusinessLead| {
+        lead.qualification == Qualification::Qualified
+            || lead.record_kind == BusinessRecordKind::DirectOrder
     };
     let cutoff = period.context.period_end;
-    let later_events = orders().any(|order| {
-        order.date > cutoff
-            || order.payments.iter().any(|payment| {
-                payment.date > cutoff || payment.refunds.iter().any(|refund| refund.date > cutoff)
-            })
-    });
-    let (count, revenue) = if later_events {
-        let leads: Vec<_> = period
-            .records
+    let original: Vec<_> = period.records.iter().map(|record| &record.lead).collect();
+    let later_events = original
+        .iter()
+        .copied()
+        .filter(confirmed)
+        .flat_map(|lead| &lead.orders)
+        .any(|order| {
+            order.date > cutoff
+                || order.payments.iter().any(|payment| {
+                    payment.date > cutoff
+                        || payment.refunds.iter().any(|refund| refund.date > cutoff)
+                })
+        });
+    let trimmed = later_events.then(|| {
+        original
             .iter()
-            .map(|record| {
-                let mut lead = record.lead.clone();
+            .map(|lead| {
+                let mut lead = (*lead).clone();
                 lead.orders.retain(|order| order.date <= cutoff);
                 for order in &mut lead.orders {
                     order.payments.retain(|payment| payment.date <= cutoff);
@@ -548,28 +550,61 @@ fn business_finance(
                 }
                 lead
             })
-            .collect();
-        if let Some(product) = product {
-            let sales = evaluation_business::product_sales(leads.iter(), product, period.spend);
-            (sales.exact_paid_orders(), sales.received)
+            .collect::<Vec<_>>()
+    });
+    let leads: Vec<&BusinessLead> = trimmed
+        .as_ref()
+        .map_or_else(|| original.clone(), |rows| rows.iter().collect());
+    let orders = || {
+        leads
+            .iter()
+            .copied()
+            .filter(confirmed)
+            .flat_map(|lead| &lead.orders)
+    };
+    // Cancellation has no effective date. Dated retained receipts are a company
+    // fact, but the prior paid-order/sold-product classification is unproved.
+    let ambiguous_cancellation = orders().any(|order| {
+        order.status == OrderStatus::Cancelled
+            && order.net_received() > Decimal::ZERO
+            && product.is_none_or(|product| {
+                !order.items_complete || order.items.iter().any(|item| item.product_id == product)
+            })
+    });
+    let (count, revenue) = if let Some(product_id) = product {
+        if ambiguous_cancellation {
+            (None, None)
         } else {
-            let metrics = evaluation_business::metrics(leads.iter(), period.spend);
-            (metrics.paid_orders, metrics.received)
+            let sales =
+                evaluation_business::product_sales(leads.iter().copied(), product_id, period.spend);
+            let proved_zero = sales.unknown_composition_orders == 0
+                && sales.unallocated_paid_orders == 0
+                && orders().any(|order| {
+                    order.items_complete
+                        && order.items.iter().any(|item| item.product_id == product_id)
+                        && !order.payments.is_empty()
+                        && order.net_received().is_zero()
+                });
+            let zero = proved_zero.then_some(0);
+            (
+                sales.exact_paid_orders().or(zero),
+                sales.received.or(zero.map(Decimal::from)),
+            )
         }
     } else {
-        match product {
-            Some(_) => period.scope_sales.as_ref().map_or((None, None), |sales| {
-                (sales.exact_paid_orders(), sales.received)
-            }),
-            None => (period.metrics.paid_orders, period.metrics.received),
-        }
+        let metrics = evaluation_business::metrics(leads.iter().copied(), period.spend);
+        (
+            metrics.paid_orders.filter(|_| !ambiguous_cancellation),
+            metrics.received,
+        )
     };
     // Order costs and period closure are not dated individual events. Do not
     // reconstruct earlier profit from a closure that includes later activity.
     let profit = period.net_profit.filter(|_| {
         !later_events
             && product.is_none_or(|product| {
-                period.context.product_id == Some(product)
+                !ambiguous_cancellation
+                    && period.context.product_id == Some(product)
                     && orders().all(|order| {
                         order.items_complete
                             && order.items.iter().all(|item| item.product_id == product)
@@ -656,5 +691,18 @@ mod financial_tests {
         let unrelated = business_finance(&period, Some(other));
         assert_eq!(unrelated.revenue, Some(Decimal::ZERO));
         assert_eq!(unrelated.profit, None);
+        period.net_profit = None;
+        period.records[0].lead.orders[0].status = evaluation_business::OrderStatus::Cancelled;
+        let cancelled = business_finance(&period, Some(product));
+        assert_eq!(cancelled.orders, None);
+        assert_eq!(cancelled.revenue, None);
+        let company = business_finance(&period, None);
+        assert_eq!(company.orders, None);
+        assert_eq!(company.revenue, Some(1700.into()));
+        period.records[0].lead.orders[0].payments[0].refunds[0].amount = 2000.into();
+        let zero = business_finance(&period, Some(product));
+        assert_eq!(zero.orders, Some(Decimal::ZERO));
+        assert_eq!(zero.revenue, Some(Decimal::ZERO));
+        assert_eq!(business_finance(&period, None).revenue, Some(Decimal::ZERO));
     }
 }

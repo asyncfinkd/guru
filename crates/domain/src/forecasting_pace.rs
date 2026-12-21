@@ -377,6 +377,7 @@ pub fn current_estimate(
     let projected = time_projection.map(bound);
     let complete: Vec<_> = intervals
         .iter()
+        .filter(|_| schedule.metric.kind() == product_goal::Kind::Count)
         .filter(|interval| interval.days_left == 0 && interval.completed_days > 0)
         .filter_map(|interval| {
             interval
