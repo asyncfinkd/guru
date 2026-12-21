@@ -22846,6 +22846,26 @@ async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
     );
     let authorize_path = format!("{root}/yandex/metrika/connect?metrika_write=true");
     let authorize = || call(&app, "POST", &authorize_path, Some(&cookie), None, None);
+    let r = authorize().await;
+    assert_eq!(r.status, StatusCode::OK);
+    let url = url::Url::parse(r.body["url"].as_str().unwrap()).unwrap();
+    let pairs: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
+    let query = format!("state={}&error=invalid_scope", pairs["state"]);
+    let (_, location) = yandex_callback(&app, &query, &[&cookie, &r.cookie.unwrap()]).await;
+    assert!(
+        location.ends_with("result=metrika_write_scope_unavailable"),
+        "{location}"
+    );
+    let unchanged = oauth_accounts::get(&pool, user, project_id, "metrika")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(unchanged.id, grant);
+    assert_eq!(unchanged.account_id, "555");
+    assert_eq!(unchanged.resource_id.as_deref(), Some("123"));
+    assert_eq!(unchanged.scopes, "metrika:read");
+    assert_eq!(read().await.body["write_scope"], false);
+
     for (account_id, result) in [("999", "binding_mismatch"), ("555", "authorized")] {
         let identity = Mock::given(method("GET"))
             .and(path("/info"))

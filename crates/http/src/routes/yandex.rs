@@ -1096,7 +1096,11 @@ pub async fn yandex_callback(
         Ok(()) => "authorized",
         Err(code) => {
             tracing::info!(source = %taken.source, code, "yandex authorization not completed");
-            code
+            match (taken.upgrade_grant_id.is_some(), code) {
+                (true, "invalid_scope") => "metrika_write_scope_unavailable",
+                (true, "permission_missing") => "metrika_write_permission_missing",
+                _ => code,
+            }
         }
     };
     let location = format!(

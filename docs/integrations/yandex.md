@@ -27,7 +27,7 @@ API logs only whether each part is configured.
 
 | Variable                                                 | Meaning                                                                                                                                                                                                                                                     |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET`               | The Yandex OAuth application. It needs the scopes `webmaster:hostinfo`, `webmaster:verify`, `metrika:read` and `direct:api`.                                                                                                                                |
+| `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET`               | The Yandex OAuth application. It needs the scopes `webmaster:hostinfo`, `webmaster:verify`, `metrika:read` and `direct:api`. Enable `metrika:write` for the optional Gate 2 page-goal management flow. Ordinary Metrika sign-in requests read access only.  |
 | `YANDEX_DIRECT_CLIENT_ID`, `YANDEX_DIRECT_CLIENT_SECRET` | Optional separate application for Direct (legacy used one). If unset, Direct uses the main application.                                                                                                                                                     |
 | `YANDEX_REDIRECT_URI`                                    | Defaults to `https://guru-api.shamiladze.com/api/integrations/yandex/callback`. It must be registered in the application(s).                                                                                                                                |
 | `GURU_TOKEN_KEY`                                         | Base64 of 32 random bytes (`openssl rand -base64 32`). Required to store tokens: without it «Подключить» is refused (`not_configured`). An invalid value stops the API at start. Changing it makes stored grants unreadable, so they must be re-authorized. |
@@ -87,6 +87,23 @@ API logs only whether each part is configured.
    One match is bound at once. Several matches are returned for «Выберите ресурс
    проекта» and bound with `PUT …/{source}/resource`. No match leaves the reason
    code.
+
+### Metrika page-goal write authorization
+
+The Gate 2 page-goal panel explicitly requests `metrika:read metrika:write`. The
+**owner of the existing GURU OAuth application** must first enable
+`metrika:write` in its [Yandex OAuth cabinet](https://oauth.yandex.ru/), keeping
+all existing scopes, Client ID and redirect URI. See
+[Yandex Metrika API authorization](https://yandex.ru/dev/metrika/ru/intro/quick-start)
+for the scope requirements. An application lacking that permission returns
+`invalid_scope` even before the user can grant consent.
+
+The application then asks the user to consent under the already connected Yandex
+account. The OAuth upgrade verifies the same account, grant, counter and target
+before storing the new tokens. Rejection preserves the existing read grant. The
+passport shows a dedicated recovery explanation for rejected write scope or
+missing counter edit access. Return to Gate 2 and repeat «Разрешить запись в
+Яндекс Метрике» after correcting the provider settings.
 
 ### Direct advertiser
 
