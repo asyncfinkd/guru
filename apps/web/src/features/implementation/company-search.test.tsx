@@ -118,3 +118,106 @@ it('offers the relevance source and saves only the phrases checked in the compan
     screen.getByRole('checkbox', { name: phrases[2]!.text }),
   ).not.toBeChecked();
 });
+
+it('filters confirmed frequency and transfers selected phrases from an existing draft', async () => {
+  post.mockClear();
+  get.mockImplementation(async (endpoint: string) => ({
+    data: endpoint.includes('/company-launch/')
+      ? { issues: ['headline_missing'], final_url: null }
+      : {
+          groups: [],
+          segments: [],
+          pages: [],
+          offers: [],
+          competitor_domains: [],
+        },
+    response: new Response(),
+  }));
+  const projectId = 'wordstat-project';
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  const phrase = (
+    key: string,
+    count: number,
+    band: 'low' | 'high',
+  ): Schemas['CompanySearchPhrase'] => ({
+    key,
+    text: key,
+    relevance: 'high',
+    frequency: {
+      observation: {
+        source: 'wordstat',
+        phrase_key: key,
+        count,
+        region: 'Москва',
+        period_start: '2026-11-01',
+        period_end: '2026-11-30',
+        query_type: 'точный',
+        received_on: '2026-12-01',
+      },
+      band,
+      low_threshold: 10,
+      high_threshold: 100,
+      comparable_phrases: 2,
+    },
+  });
+  const intent: Schemas['CompanySearchIntent'] = {
+    intent: 'transactional',
+    candidates: [],
+    unavailable: 'already_assigned',
+    groups: [
+      {
+        id: 'old',
+        version: 3,
+        phrases: [
+          phrase('купить козу', 10, 'low'),
+          phrase('купить подарок', 100, 'high'),
+        ],
+      },
+    ],
+  };
+  client.setQueryData(companySearchQuery(projectId).queryKey, {
+    intents: [intent],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <CompanyPaidTools projectId={projectId} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByText('Яндекс Директ / Поиск · Компания'));
+  fireEvent.click(screen.getByText('Транзакционное'));
+  fireEvent.click(
+    screen.getByRole('button', { name: /Создать группу объявлений/ }),
+  );
+  fireEvent.change(screen.getByLabelText('Частота'), {
+    target: { value: 'high' },
+  });
+  expect(screen.queryByRole('checkbox', { name: 'купить козу' })).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Выбрать только показанные фразы' }),
+  );
+  expect(
+    screen.getByRole('checkbox', { name: 'купить подарок' }),
+  ).toBeChecked();
+  post.mockResolvedValue({
+    data: { intents: [intent] },
+    response: new Response(),
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить группу' }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      '/api/projects/{id}/implementation/company-search/groups',
+      {
+        params: { path: { id: projectId } },
+        body: {
+          intent: 'transactional',
+          phrase_keys: ['купить подарок'],
+          moves: [
+            { group: 'old', version: 3, phrase_keys: ['купить подарок'] },
+          ],
+        },
+      },
+    ),
+  );
+});

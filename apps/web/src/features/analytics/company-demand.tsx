@@ -270,7 +270,16 @@ export function CompanyDemandBlock({ projectId }: { projectId: string }) {
         headers={headers}
         visible={visible}
         saveMetric={saveMetric}
-        saveWordstat={(key, observation) => run(() => unwrap(api.PUT('/api/projects/{id}/company-demand/wordstat', { params: { path: { id: projectId } }, body: { key, observation } })))}
+        saveWordstat={(key, observation) =>
+          run(() =>
+            unwrap(
+              api.PUT('/api/projects/{id}/company-demand/wordstat', {
+                params: { path: { id: projectId } },
+                body: { key, observation },
+              }),
+            ),
+          )
+        }
         remove={remove}
       />
 
@@ -331,7 +340,10 @@ function CompanyDemandRows({
   headers: string[];
   visible: CompanyDemand['rows'];
   saveMetric: (id: string, metric: DemandMetric, value: string) => void;
-  saveWordstat: (key: string, observation: Schemas['FrequencyObservation'] | null) => Promise<unknown> | void;
+  saveWordstat: (
+    key: string,
+    observation: Schemas['FrequencyObservation'] | null,
+  ) => Promise<unknown> | void;
   remove: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -370,7 +382,19 @@ function CompanyDemandRows({
                   key={row.key}
                   className={`${grid} border-t border-line py-2`}
                 >
-                  <div className='py-2 break-words'><span>{row.phrase}</span><FrequencyReadout frequency={row.frequency} intent={row.intent} relevance={row.relevance} /><WordstatEditor phraseKey={row.key} frequency={row.frequency} save={(observation) => saveWordstat(row.key, observation)} /></div>
+                  <div className='py-2 break-words'>
+                    <span>{row.phrase}</span>
+                    <FrequencyReadout
+                      frequency={row.frequency}
+                      intent={row.intent}
+                      relevance={row.relevance}
+                    />
+                    <WordstatEditor
+                      phraseKey={row.key}
+                      frequency={row.frequency}
+                      save={(observation) => saveWordstat(row.key, observation)}
+                    />
+                  </div>
                   {METRICS.map((m, i) => (
                     <MetricCell
                       key={m}

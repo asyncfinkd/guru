@@ -74,18 +74,31 @@ pub struct CompanySearchIntent {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CompanySearch {
     pub intents: Vec<CompanySearchIntent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forecast: Option<search_build::Assessment>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CompanySearchMove {
+    pub group: Uuid,
+    pub version: i64,
+    pub phrase_keys: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CompanySearchCreate {
     pub intent: Intent,
     pub phrase_keys: Vec<String>,
+    #[serde(default)]
+    pub moves: Vec<CompanySearchMove>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CompanySearchUpdate {
     pub version: i64,
     pub phrase_keys: Vec<String>,
+    #[serde(default)]
+    pub moves: Vec<CompanySearchMove>,
 }
 
 struct Phrase {
@@ -123,6 +136,19 @@ fn intent_key(intent: Intent) -> &'static str {
         Intent::Transactional => "transactional",
         Intent::Navigational => "navigational",
     }
+}
+
+fn forecast_phrase(phrases: &HashMap<&str, &Phrase>, key: &str) -> search_build::Phrase {
+    phrases
+        .get(key)
+        .map(|phrase| phrase.forecast.clone())
+        .unwrap_or_else(|| search_build::Phrase {
+            key: key.to_owned(),
+            text: key.to_owned(),
+            impressions: None,
+            clicks: None,
+            budget: None,
+        })
 }
 
 impl Workspace {
@@ -209,11 +235,7 @@ impl Workspace {
                             &group
                                 .phrase_keys
                                 .iter()
-                                .filter_map(|key| {
-                                    phrases
-                                        .get(key.as_str())
-                                        .map(|phrase| phrase.forecast.clone())
-                                })
+                                .map(|key| forecast_phrase(&phrases, key))
                                 .collect::<Vec<_>>(),
                             search_build::AssessInput::default(),
                         )),
@@ -263,10 +285,27 @@ impl Workspace {
                 })
             })
             .collect();
-        CompanySearch { intents }
+        let forecast = (!assigned.is_empty()).then(|| {
+            search_build::assess(
+                &self
+                    .groups
+                    .iter()
+                    .flat_map(|group| &group.phrase_keys)
+                    .map(|key| forecast_phrase(&phrases, key))
+                    .collect::<Vec<_>>(),
+                search_build::AssessInput::default(),
+            )
+        });
+        CompanySearch { intents, forecast }
     }
 
-    fn validate(&self, intent: &str, keys: &[String], current: Option<&Group>) -> ApiResult<()> {
+    fn validate(
+        &self,
+        intent: &str,
+        keys: &[String],
+        current: Option<&Group>,
+        moves: &[CompanySearchMove],
+    ) -> ApiResult<()> {
         let requested: HashSet<_> = keys.iter().map(String::as_str).collect();
         if requested.is_empty() || requested.len() != keys.len() {
             return Err(ApiError::validation(
@@ -290,8 +329,35 @@ impl Workspace {
             .into_iter()
             .flat_map(|group| group.phrase_keys.iter().map(String::as_str))
             .collect();
+        let mut moved = HashSet::new();
+        let mut sources = HashSet::new();
+        for movement in moves {
+            let source = self
+                .groups
+                .iter()
+                .find(|group| {
+                    group.id == movement.group
+                        && group.intent == intent
+                        && group.version == movement.version
+                        && current.is_none_or(|current| current.id != group.id)
+                })
+                .ok_or(ApiError::Conflict(serde_json::Value::Null))?;
+            if !sources.insert(source.id)
+                || movement.phrase_keys.is_empty()
+                || movement.phrase_keys.iter().any(|key| {
+                    !source.phrase_keys.contains(key)
+                        || !requested.contains(key.as_str())
+                        || !moved.insert(key.as_str())
+                })
+            {
+                return Err(ApiError::validation(
+                    "moves",
+                    "Проверьте фразы и группы переноса.",
+                ));
+            }
+        }
         for key in requested.difference(&retained) {
-            if assigned.contains(key) {
+            if assigned.contains(key) && !moved.contains(key) {
                 return Err(ApiError::Conflict(serde_json::Value::Null));
             }
             if !eligible.contains(key) {
@@ -330,8 +396,17 @@ pub async fn create_company_search_group(
     require_project(&state, &user, project).await?;
     let workspace = Workspace::load(&state, &user, project).await?;
     let intent = intent_key(input.intent);
-    workspace.validate(intent, &input.phrase_keys, None)?;
-    save(&state, &user, project, intent, &input.phrase_keys, None).await
+    workspace.validate(intent, &input.phrase_keys, None, &input.moves)?;
+    save(
+        &state,
+        &user,
+        project,
+        intent,
+        &input.phrase_keys,
+        None,
+        input.moves,
+    )
+    .await
 }
 
 #[utoipa::path(put, path = "/api/projects/{id}/implementation/company-search/groups/{group}", tag = "implementation",
@@ -354,7 +429,12 @@ pub async fn update_company_search_group(
     if current.version != input.version {
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
-    workspace.validate(&current.intent, &input.phrase_keys, Some(current))?;
+    workspace.validate(
+        &current.intent,
+        &input.phrase_keys,
+        Some(current),
+        &input.moves,
+    )?;
     save(
         &state,
         &user,
@@ -362,6 +442,7 @@ pub async fn update_company_search_group(
         &current.intent,
         &input.phrase_keys,
         Some((group, input.version)),
+        input.moves,
     )
     .await
 }
@@ -373,8 +454,17 @@ async fn save(
     intent: &str,
     phrases: &[String],
     current: Option<(Uuid, i64)>,
+    moves: Vec<CompanySearchMove>,
 ) -> ApiResult<Json<CompanySearch>> {
-    match db::save(&state.pool, project, intent, phrases, current).await {
+    let moves: Vec<_> = moves
+        .into_iter()
+        .map(|movement| db::PhraseMove {
+            group: movement.group,
+            version: movement.version,
+            phrase_keys: movement.phrase_keys,
+        })
+        .collect();
+    match db::save(&state.pool, project, intent, phrases, current, &moves).await {
         Ok(true) => Ok(Json(Workspace::load(state, user, project).await?.view())),
         Ok(false) => Err(ApiError::Conflict(serde_json::Value::Null)),
         Err(error) if guru_db::is_unique_violation(&error, "company_search_group_phrases_pkey") => {

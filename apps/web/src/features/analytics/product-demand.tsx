@@ -679,7 +679,16 @@ function DemandPhraseTable({
                 ),
               )
             }
-            onWordstat={(observation) => run(() => unwrap(api.PUT(`${demandEndpoint}/wordstat`, { ...path, body: { key: p.key, observation } })))}
+            onWordstat={(observation) =>
+              run(() =>
+                unwrap(
+                  api.PUT(`${demandEndpoint}/wordstat`, {
+                    ...path,
+                    body: { key: p.key, observation },
+                  }),
+                ),
+              )
+            }
             onMetric={(metric, value) =>
               void run(() =>
                 unwrap(
@@ -878,7 +887,9 @@ function PhraseRow({
   pageBlocked: string | null;
   onPage: (on: boolean) => void;
   onMetric: (metric: DemandMetric, value: string) => void;
-  onWordstat: (observation: Schemas['FrequencyObservation'] | null) => Promise<unknown> | void;
+  onWordstat: (
+    observation: Schemas['FrequencyObservation'] | null,
+  ) => Promise<unknown> | void;
   onRename: (value: string) => void;
   onRemove: () => void;
   onRelevance: (value: Rating | null, notRelevant: boolean) => void;
@@ -892,26 +903,34 @@ function PhraseRow({
       data-not-relevant={phrase.not_relevant || undefined}
     >
       <div className='min-w-0 space-y-1'>
-      {phrase.stored ? (
-        <input
-          key={phrase.phrase}
-          aria-label={t(`${pk}.keyword`)}
-          className={`rounded-lg border border-line bg-surface px-2 py-1 ${phrase.not_relevant ? 'text-ink-muted line-through' : ''}`}
-          defaultValue={phrase.phrase}
-          onBlur={(e) => {
-            const value = e.target.value.trim();
-            if (value && value !== phrase.phrase) onRename(value);
-          }}
+        {phrase.stored ? (
+          <input
+            key={phrase.phrase}
+            aria-label={t(`${pk}.keyword`)}
+            className={`rounded-lg border border-line bg-surface px-2 py-1 ${phrase.not_relevant ? 'text-ink-muted line-through' : ''}`}
+            defaultValue={phrase.phrase}
+            onBlur={(e) => {
+              const value = e.target.value.trim();
+              if (value && value !== phrase.phrase) onRename(value);
+            }}
+          />
+        ) : (
+          <span
+            className={`rounded-lg border border-line bg-canvas px-2 py-1 ${phrase.not_relevant ? 'text-ink-muted line-through' : ''}`}
+          >
+            {phrase.phrase}
+          </span>
+        )}
+        <FrequencyReadout
+          frequency={phrase.frequency}
+          intent={phrase.intent}
+          relevance={phrase.relevance}
         />
-      ) : (
-        <span
-          className={`rounded-lg border border-line bg-canvas px-2 py-1 ${phrase.not_relevant ? 'text-ink-muted line-through' : ''}`}
-        >
-          {phrase.phrase}
-        </span>
-      )}
-        <FrequencyReadout frequency={phrase.frequency} intent={phrase.intent} relevance={phrase.relevance} />
-        <WordstatEditor phraseKey={phrase.key} frequency={phrase.frequency} save={onWordstat} />
+        <WordstatEditor
+          phraseKey={phrase.key}
+          frequency={phrase.frequency}
+          save={onWordstat}
+        />
       </div>
       <MetricInputs
         values={phrase.values}

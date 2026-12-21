@@ -380,7 +380,13 @@ pub fn query_intent(raw: &str) -> Option<Intent> {
     ]) {
         return Some(Intent::Transactional);
     }
+    if word(&["своими руками", "самостоятельно"]) {
+        return Some(Intent::Informational);
+    }
     if word(&[
+        "дёшево",
+        "дешево",
+        "недорого",
         "цены",
         "цена",
         "стоимость",
@@ -1732,6 +1738,15 @@ mod tests {
             Some(Intent::Transactional)
         );
         assert_eq!(query_intent("пицца цена"), Some(Intent::Commercial));
+        assert_eq!(query_intent("химчистка недорого"), Some(Intent::Commercial));
+        assert_eq!(
+            query_intent("чистка пальто своими руками"),
+            Some(Intent::Informational)
+        );
+        assert_eq!(
+            query_intent("купить набор для чистки своими руками"),
+            Some(Intent::Transactional)
+        );
         assert_eq!(
             query_intent("сколько стоит пицца"),
             Some(Intent::Commercial)

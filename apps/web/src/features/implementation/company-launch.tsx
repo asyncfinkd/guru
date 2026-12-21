@@ -18,6 +18,7 @@ import { StatusPill } from '../starting-point/status-pill';
 import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
 import { CompanyPaidPlan } from './company-paid-plan';
+import { SearchGroupBudget } from './search-group-budget';
 import { CompanyLaunchPageTraffic } from '../traffic/company-page-traffic';
 import { DirectAdLinks } from './direct-ad-links';
 import { DirectLaunchStatus } from './direct-launch-status';
@@ -40,6 +41,7 @@ type LaunchGroup = {
   phrases?: readonly string[];
   segment?: string;
   interests?: string;
+  forecast?: Schemas['SearchAssessment'] | null;
 };
 const path = ({ projectId, placement, group }: Scope) => ({
   path: { id: projectId, placement, group },
@@ -180,6 +182,9 @@ export function CompanyLaunchPanel({
                     </div>
                   )}
                 </dl>
+              )}
+              {group.forecast && (
+                <SearchGroupBudget assessment={group.forecast} />
               )}
               <LaunchSettings
                 key={group.id}

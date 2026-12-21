@@ -170,22 +170,132 @@ pub async fn save_checks(
     Ok(())
 }
 
-pub async fn save_excluded(
-    pool: &PgPool,
-    project_id: Uuid,
-    product_id: Uuid,
-    excluded: &[String],
+async fn lock_assignments(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    product: Uuid,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "insert into product_search_builds (product_id, project_id, excluded_phrases) values ($1, $2, $3)
-         on conflict (product_id) do update set excluded_phrases = excluded.excluded_phrases, updated_at = now()",
-    )
-    .bind(product_id)
-    .bind(project_id)
-    .bind(excluded)
-    .execute(pool)
-    .await?;
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("product-search:{product}"))
+        .execute(&mut **tx)
+        .await?;
     Ok(())
+}
+
+pub async fn set_excluded(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+    key: &str,
+    excluded: bool,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    lock_assignments(&mut tx, product).await?;
+    sqlx::query(
+        "insert into product_search_builds (product_id, project_id, excluded_phrases)
+        values ($1,$2,case when $4 then array[$3::text] else '{}'::text[] end)
+        on conflict (product_id) do update set excluded_phrases =
+        case when $4 and not ($3 = any(product_search_builds.excluded_phrases))
+            then array_append(product_search_builds.excluded_phrases,$3)
+            when not $4 then array_remove(product_search_builds.excluded_phrases,$3)
+            else product_search_builds.excluded_phrases end, updated_at = now()",
+    )
+    .bind(product)
+    .bind(project)
+    .bind(key)
+    .bind(excluded)
+    .execute(&mut *tx)
+    .await?;
+    if excluded {
+        sqlx::query(
+            "update product_search_groups set phrases = array_remove(phrases,$3)
+            where project_id = $1 and product_id = $2 and $3 = any(phrases)",
+        )
+        .bind(project)
+        .bind(product)
+        .bind(key)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
+/// Atomically add, remove or move one existing phrase. All assignment changes share a product lock.
+pub async fn assign_phrase(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+    destination: Uuid,
+    key: &str,
+    included: bool,
+    move_from: Option<Uuid>,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    lock_assignments(&mut tx, product).await?;
+    let groups: Vec<(Uuid, bool, String, Vec<String>)> = sqlx::query_as(
+        "select id,fixed,jtbd_key,phrases from product_search_groups
+         where project_id=$1 and product_id=$2 order by id for update",
+    )
+    .bind(project)
+    .bind(product)
+    .fetch_all(&mut *tx)
+    .await?;
+    let Some(target) = groups.iter().find(|row| row.0 == destination && !row.1) else {
+        return Ok(false);
+    };
+    if included {
+        let excluded: Option<Vec<String>> = sqlx::query_scalar(
+            "select excluded_phrases from product_search_builds where project_id=$1 and product_id=$2"
+        ).bind(project).bind(product).fetch_optional(&mut *tx).await?;
+        if excluded.is_some_and(|keys| keys.iter().any(|phrase| phrase == key)) {
+            return Ok(false);
+        }
+        let holders: Vec<_> = groups
+            .iter()
+            .filter(|row| row.3.iter().any(|phrase| phrase == key))
+            .collect();
+        if holders.len() == 1 && holders[0].0 == destination {
+            return Ok(true);
+        }
+        if target.3.len() >= 200 {
+            return Ok(false);
+        }
+        match (move_from, holders.as_slice()) {
+            (None, []) => {}
+            (Some(source), [holder]) if holder.0 == source && !holder.1 && holder.2 == target.2 => {
+                sqlx::query(
+                    "update product_search_groups set phrases = array_remove(phrases,$3)
+                    where id=$1 and product_id=$2",
+                )
+                .bind(source)
+                .bind(product)
+                .bind(key)
+                .execute(&mut *tx)
+                .await?;
+            }
+            _ => return Ok(false),
+        }
+        sqlx::query(
+            "update product_search_groups set phrases = array_append(phrases,$3)
+            where id=$1 and product_id=$2",
+        )
+        .bind(destination)
+        .bind(product)
+        .bind(key)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        sqlx::query(
+            "update product_search_groups set phrases = array_remove(phrases,$3)
+            where id=$1 and product_id=$2",
+        )
+        .bind(destination)
+        .bind(product)
+        .bind(key)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// The product's groups in creation order.
@@ -217,6 +327,29 @@ pub async fn insert_group(
     product_id: Uuid,
     g: &GroupRow,
 ) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    lock_assignments(&mut tx, product_id).await?;
+    let held: Vec<String> = sqlx::query_scalar(
+        "select unnest(phrases) from product_search_groups where project_id=$1 and product_id=$2",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let excluded: Option<Vec<String>> = sqlx::query_scalar(
+        "select excluded_phrases from product_search_builds where project_id=$1 and product_id=$2",
+    )
+    .bind(project_id)
+    .bind(product_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let excluded = excluded.unwrap_or_default();
+    let phrases: Vec<_> = g
+        .phrases
+        .iter()
+        .filter(|key| !held.contains(key) && !excluded.contains(key))
+        .cloned()
+        .collect();
     sqlx::query(
         "insert into product_search_groups (id, project_id, product_id, jtbd_key, fixed, fixed_at, phrases, minus,
                 desired_leads, desired_scenario, ads, callouts, sitelinks)
@@ -228,16 +361,16 @@ pub async fn insert_group(
     .bind(&g.jtbd_key)
     .bind(g.fixed)
     .bind(g.fixed_at)
-    .bind(&g.phrases)
+    .bind(&phrases)
     .bind(&g.minus)
     .bind(&g.desired_leads)
     .bind(&g.desired_scenario)
     .bind(&g.ads)
     .bind(&g.callouts)
     .bind(&g.sitelinks)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    tx.commit().await
 }
 
 /// Writes a group only when it is still as `previous` (the state the edit was computed from): `false` when another
