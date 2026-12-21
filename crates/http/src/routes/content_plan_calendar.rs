@@ -12,7 +12,7 @@ use axum::routing::{get, put};
 use axum::{Json, Router};
 use chrono::{Duration, NaiveDate};
 use guru_domain::content_plan::{
-    Kind, Platform, Priority, Row, Topic, VolumeLine, activity_available,
+    Kind, PeriodUnit, Platform, Priority, Row, Topic, VolumeLine, activity_available,
 };
 use guru_domain::content_plan_calendar::{
     self as domain, Campaign, Coverage, DateOption, Item, MAIN_WEEKLY, STRATEGY_TOPICS, Source,
@@ -139,6 +139,9 @@ pub struct PlanWeekView {
     pub end: NaiveDate,
     pub previous: NaiveDate,
     pub next: NaiveDate,
+    /// Base publication coverage specifically for the selected week.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Coverage>,
     /// «Неделя» choices; `null` = a date field (more than 52 weeks).
     pub options: Option<Vec<PlanWeekOption>>,
 }
@@ -327,11 +330,8 @@ async fn visualization(
                 })
         })
         .collect();
-    let mut counted = items.clone();
-    counted.extend(publications.iter().filter_map(|publication| {
-        if publication.status == CalendarStatus::Cancelled
-            || !domain::in_period(Some(publication.date), &period)
-        {
+    let publication_items = publications.iter().filter_map(|publication| {
+        if publication.status == CalendarStatus::Cancelled {
             return None;
         }
         let row = publication.row?;
@@ -342,7 +342,21 @@ async fn visualization(
             kind: Kind::Owned,
             date: Some(publication.date),
         })
-    }));
+    });
+    let mut counted = items.clone();
+    counted.extend(
+        publication_items
+            .clone()
+            .filter(|item| domain::in_period(item.date, &period)),
+    );
+    let week_coverage = if period.start == start && period.end == week[6] {
+        None
+    } else {
+        let week_period = guru_domain::content_plan::period(1, PeriodUnit::Week, start);
+        let mut weekly_items = items.clone();
+        weekly_items.extend(publication_items);
+        Some(domain::coverage(&weekly_items, base, &week_period))
+    };
 
     let view = |item: &Item| PlanCalendarItem {
         source: item.source,
@@ -418,6 +432,7 @@ async fn visualization(
             end: week[6],
             previous: start - Duration::weeks(1),
             next: start + Duration::weeks(1),
+            coverage: week_coverage,
             options: domain::week_options(&period, start).map(|weeks| {
                 weeks
                     .into_iter()

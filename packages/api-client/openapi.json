@@ -47678,6 +47678,17 @@
           "next"
         ],
         "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanCoverage",
+                "description": "Base publication coverage specifically for the selected week."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "end": {
             "type": "string",
             "format": "date"

@@ -12059,6 +12059,7 @@ export interface components {
             start: string;
         };
         PlanWeekView: {
+            coverage?: components["schemas"]["PlanCoverage"] | null;
             /** Format: date */
             end: string;
             /** Format: date */

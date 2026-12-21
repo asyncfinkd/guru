@@ -12004,6 +12004,8 @@ async fn content_plan_calendar_shared_publications(pool: PgPool) {
     let body = read(&next).await;
     assert_eq!(body["days"][1]["publications"].as_array().unwrap().len(), 1);
     assert_eq!(body["days"][1]["publications"][0]["id"], ids[0]);
+    assert_eq!(body["week"]["coverage"]["covered"], 1);
+    assert_eq!(body["week"]["coverage"]["total"], 6);
     let card = read(&format!("{calendar}?range=day&date={}", date(2))).await;
     let event = card["view"]["day"]
         .as_array()

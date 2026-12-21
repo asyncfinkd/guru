@@ -97,6 +97,14 @@ export function WeekCalendar({
           <p className='text-ink-muted'>
             {t(`${kv}.weeklyPublications`, { count: publicationCount })}
           </p>
+          {week.coverage && (
+            <p className='text-ink-muted'>
+              {t(`${kv}.coverage`, {
+                covered: week.coverage.covered,
+                total: week.coverage.total,
+              })}
+            </p>
+          )}
         </div>
         <div className='flex flex-wrap items-center gap-2'>
           <label className='flex items-center gap-2'>
