@@ -480,4 +480,3 @@ async fn business_samples(
         })
         .collect())
 }
-

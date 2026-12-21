@@ -6175,19 +6175,26 @@ export interface components {
             lead_id: string;
             orders: components["schemas"]["BusinessOrder"][];
             qualification: components["schemas"]["Qualification"];
+            record_kind?: components["schemas"]["BusinessRecordKind"];
             source: components["schemas"]["BusinessSource"];
         };
         BusinessMetrics: {
             /** Format: int64 */
             excluded_leads: number;
+            /** Format: int64 */
+            orders?: number | null;
             paid_order_cost?: string | null;
             /** Format: int64 */
             paid_orders?: number | null;
+            /** Format: int64 */
+            payment_events?: number | null;
             payments?: string | null;
             qualified_cpl?: string | null;
             /** Format: int64 */
             qualified_leads?: number | null;
             received?: string | null;
+            /** Format: int64 */
+            refund_events?: number | null;
             refunds?: string | null;
             /** Format: int64 */
             unverified_leads: number;
@@ -6198,8 +6205,18 @@ export interface components {
             /** Format: date */
             date: string;
             id: string;
+            items?: components["schemas"]["BusinessOrderItem"][];
+            items_complete?: boolean;
             payments: components["schemas"]["BusinessPayment"][];
             status: components["schemas"]["OrderStatus"];
+        };
+        BusinessOrderItem: {
+            amount?: string | null;
+            id: string;
+            /** Format: uuid */
+            product_id: string;
+            quantity: string;
+            received?: string | null;
         };
         BusinessPayment: {
             amount: string;
@@ -6218,8 +6235,14 @@ export interface components {
             period_costs?: string | null;
             profit_basis?: string | null;
             records: components["schemas"]["BusinessRevision"][];
+            scope_sales?: components["schemas"]["ProductSalesMetrics"] | null;
+            sold_products: {
+                [key: string]: components["schemas"]["ProductSalesMetrics"];
+            };
             spend?: string | null;
         };
+        /** @enum {string} */
+        BusinessRecordKind: "lead" | "direct_order";
         BusinessRefund: {
             amount: string;
             /** Format: date */
@@ -13532,6 +13555,16 @@ export interface components {
         ProductReviewResult: "passed" | "failed";
         ProductRouteInput: {
             route: components["schemas"]["Route"];
+        };
+        /** @description Sold products are independent of the product that attracted the original visit. */
+        ProductSalesMetrics: {
+            paid_order_cost?: string | null;
+            /** Format: int64 */
+            paid_orders?: number | null;
+            quantity?: string | null;
+            received?: string | null;
+            /** Format: int64 */
+            unallocated_paid_orders: number;
         };
         ProductSection: {
             steps: components["schemas"]["ProductStep"][];

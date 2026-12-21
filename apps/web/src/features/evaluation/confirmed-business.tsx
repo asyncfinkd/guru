@@ -218,6 +218,13 @@ function PeriodBusinessContent({
         productId={productId}
         products={products}
       />
+      {(!editable || !acquisitionScope) && (
+        <ReadOnlyEvents
+          period={current}
+          products={products}
+          productId={productId}
+        />
+      )}
       {editable && acquisitionScope && current.profit_basis && (
         <ProfitConfirmation
           key={current.profit_basis}
@@ -684,6 +691,52 @@ function BusinessEditor({
           </p>
         )}
       </div>
+    </details>
+  );
+}
+
+function ReadOnlyEvents({
+  period,
+  products,
+  productId,
+}: {
+  period: Period;
+  products: ProductChoice[];
+  productId: string | null;
+}) {
+  const { t } = useTranslation();
+  const records = period.records.filter(
+    ({ lead }) =>
+      !productId ||
+      period.context.product_id === productId ||
+      lead.orders.some((order) =>
+        order.items?.some((item) => item.product_id === productId),
+      ),
+  );
+  if (!records.length) return null;
+  return (
+    <details className='border-t border-line pt-3'>
+      <summary className='cursor-pointer font-medium'>
+        {t(k + '.eventHistory')}
+      </summary>
+      <ul className='mt-3 space-y-3'>
+        {records.map((record) => (
+          <li key={recordKey(record)}>
+            <p className='font-medium'>
+              {t(k + '.sources.' + record.lead.source)} · {record.lead.lead_id}{' '}
+              · {record.lead.date} ·{' '}
+              {record.lead.record_kind === 'direct_order'
+                ? t(k + '.directOrder')
+                : t(k + '.qualifications.' + record.lead.qualification)}
+            </p>
+            <RecordHistory
+              lead={record.lead}
+              currency={period.context.currency}
+              products={products}
+            />
+          </li>
+        ))}
+      </ul>
     </details>
   );
 }

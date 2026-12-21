@@ -109,29 +109,32 @@ impl BusinessOrder {
         if self.items.iter().all(|item| item.product_id == product_id) {
             return Some(net);
         }
-        for allocations in [
+        let allocations = if self.items.iter().any(|item| item.received.is_some()) {
             self.items
                 .iter()
                 .map(|item| item.received)
-                .collect::<Option<Vec<_>>>(),
+                .collect::<Option<Vec<_>>>()
+        } else if self
+            .payments
+            .iter()
+            .all(|payment| payment.refunds.is_empty())
+        {
             self.items
                 .iter()
                 .map(|item| item.amount)
-                .collect::<Option<Vec<_>>>(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if allocations.iter().sum::<Decimal>() == net {
-                return Some(
-                    self.items
-                        .iter()
-                        .zip(allocations)
-                        .filter(|(item, _)| item.product_id == product_id)
-                        .map(|(_, amount)| amount)
-                        .sum(),
-                );
-            }
+                .collect::<Option<Vec<_>>>()
+        } else {
+            None
+        }?;
+        if allocations.iter().sum::<Decimal>() == net {
+            return Some(
+                self.items
+                    .iter()
+                    .zip(allocations)
+                    .filter(|(item, _)| item.product_id == product_id)
+                    .map(|(_, amount)| amount)
+                    .sum(),
+            );
         }
         None
     }
@@ -261,6 +264,10 @@ impl BusinessLead {
                 self.orders.iter().any(|order| {
                     order.id == before.id
                         && order.date == before.date
+                        && before
+                            .items
+                            .iter()
+                            .all(|item| order.items.iter().any(|current| current.id == item.id))
                         && before.payments.iter().all(|paid| {
                             order.payments.iter().any(|payment| {
                                 payment.id == paid.id

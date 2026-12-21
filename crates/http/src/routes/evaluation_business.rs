@@ -762,13 +762,24 @@ pub async fn save_business(
             "Операция с таким ID уже связана с другой заявкой.",
         ));
     }
-    for product in lead
-        .orders
-        .iter()
-        .flat_map(|order| &order.items)
-        .map(|item| item.product_id)
-        .collect::<std::collections::BTreeSet<_>>()
-    {
+    let mut new_products = std::collections::BTreeSet::new();
+    for order in &lead.orders {
+        for item in &order.items {
+            let already_saved = previous.is_some_and(|(_, row)| {
+                row.lead.orders.iter().any(|before| {
+                    before.id == order.id
+                        && before
+                            .items
+                            .iter()
+                            .any(|saved| saved.id == item.id && saved.product_id == item.product_id)
+                })
+            });
+            if !already_saved {
+                new_products.insert(item.product_id);
+            }
+        }
+    }
+    for product in new_products {
         if !guru_db::product_strategy::product_exists(&state.pool, user.id, id, product).await? {
             return Err(ApiError::validation(
                 "lead",
