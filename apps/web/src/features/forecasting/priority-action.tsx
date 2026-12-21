@@ -3,10 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { errorMessage } from '../../lib/api';
-import {
-  recommendationIterationHash,
-  reportFactHash,
-} from '../evaluation/active-tool';
+import { recommendationIterationHash } from '../evaluation/active-tool';
 import { fmt, fmtDate, fmtDateTime } from '../evaluation/import-api';
 import {
   aladdinQuery,
@@ -15,52 +12,23 @@ import {
   type ForecastScope,
 } from './scope';
 import { TargetLink } from './target-link';
-import { goalTarget, SOURCE_TARGET, type Target } from './targets';
+import { SOURCE_TARGET } from './targets';
+import { priorityTarget } from './priority-target';
 
 const k = 'forecasting.priority';
 
-export function priorityTarget(
-  kind: Schemas['ActionKind'],
-  scope: ForecastScope,
-  current?: Schemas['CurrentForecast'] | null,
-): Target {
-  const product = !!scope.product;
-  const facts = current
-    ? reportFactHash(current.tool, scope.product?.id, current.page_key)
-    : undefined;
-  switch (kind) {
-    case 'set_goal':
-      return goalTarget(product);
-    case 'set_period':
-    case 'select_plan':
-      return { gateSlug: 'forecasting', hash: 'command-goal' };
-    case 'verify_budget':
-      return {
-        gateSlug: 'implementation',
-        hash: product
-          ? current?.tool === 'yandex_rsya'
-            ? 'g4-product-direct-rsya'
-            : 'g4-product-direct-search'
-          : 'g4-company-tools',
-      };
-    case 'check_landing':
-      return {
-        gateSlug: 'traffic-readiness',
-        hash: product ? 'g2-product-landing' : 'g2-group-company-site',
-      };
-    case 'observe':
-      return { gateSlug: 'forecasting', hash: 'summary' };
-    case 'review_outcome':
-    case 'verify_fact':
-    case 'review_cost':
-    case 'check_exposure':
-    case 'check_ad':
-    case 'check_sales':
-    case 'check_cause':
-      return { gateSlug: 'evaluation', hash: facts };
-  }
-}
-
+const contextSources = new Set([
+  'segmentation',
+  'offer',
+  'positioning',
+  'product_segment',
+  'product_jtbd',
+  'product_offer',
+  'product_usp',
+  'product_demand',
+  'product_comparison',
+  'product_landing',
+]);
 export function PriorityActionCard({
   scope,
   priority,
@@ -80,24 +48,14 @@ export function PriorityActionCard({
   });
   const { choice } = priority;
   const funnel = useQuery(funnelQuery(scope));
-  const context = (funnel.data?.stages ?? [])
-    .flatMap((stage) => stage.entries)
-    .filter(
-      (entry) =>
-        entry.fact &&
-        [
-          'segmentation',
-          'offer',
-          'positioning',
-          'product_segment',
-          'product_jtbd',
-          'product_offer',
-          'product_usp',
-          'product_demand',
-          'product_comparison',
-          'product_landing',
-        ].includes(entry.source),
-    );
+  const context = [
+    ...new Map(
+      (funnel.data?.stages ?? [])
+        .flatMap((stage) => stage.entries)
+        .filter((entry) => entry.fact && contextSources.has(entry.source))
+        .map((entry) => [entry.source, entry]),
+    ).values(),
+  ];
   return (
     <section className='flex flex-col gap-3 rounded-lg border border-line p-4 text-sm'>
       <h3 className='font-semibold'>{t(`${k}.title`)}</h3>
@@ -249,6 +207,7 @@ export function PriorityActionCard({
                         ))}
                       </select>
                       <button
+                        type='submit'
                         disabled={action.isPending}
                         className='rounded border border-line px-2 py-1'
                       >

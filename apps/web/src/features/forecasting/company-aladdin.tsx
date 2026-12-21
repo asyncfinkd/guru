@@ -607,7 +607,11 @@ export function CompanyAladdinParts({
           current?.schedule.period.start ===
             data.forecast.current?.schedule.period.start &&
           current?.schedule.period.end ===
-            data.forecast.current?.schedule.period.end && (
+            data.forecast.current?.schedule.period.end &&
+          current?.estimate.actual === data.forecast.current?.estimate.actual &&
+          current?.estimate.gap === data.forecast.current?.estimate.gap &&
+          current?.estimate.bottleneck ===
+            data.forecast.current?.estimate.bottleneck && (
             <PriorityActionCard
               scope={scope}
               priority={data.forecast.priority}

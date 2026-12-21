@@ -23,6 +23,14 @@ export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
   const query = useQuery(funnelQuery(scope));
   const forecast = useQuery(forecastQuery(scope));
+  const current = forecast.data?.plan_context.current;
+  const evidencePeriod = current?.estimate.complete_through
+    ? {
+        start: current.schedule.period.start,
+        end: current.estimate.complete_through,
+      }
+    : forecast.data?.inputs.baseline?.period;
+
   return (
     <section
       aria-labelledby='forecast-funnel-title'
@@ -35,7 +43,7 @@ export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
       {scope.product && (
         <EcommerceEvidence
           scope={{ projectId: scope.projectId, productId: scope.product.id }}
-          period={forecast.data?.inputs.baseline?.period}
+          period={evidencePeriod}
         />
       )}
       {query.isPending ? (
@@ -49,7 +57,7 @@ export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
             scope={scope}
             stage={stage}
             index={index}
-            current={forecast.data?.plan_context.current}
+            current={current}
           />
         ))
       )}

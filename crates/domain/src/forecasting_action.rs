@@ -16,6 +16,7 @@ pub enum ActionKind {
     VerifyFact,
     VerifyBudget,
     ReviewCost,
+    ReviewMarket,
     CheckExposure,
     CheckAd,
     CheckLanding,
@@ -42,6 +43,7 @@ impl ActionKind {
             Self::CheckLanding => Some(Metric::Leads),
             Self::CheckSales => Some(Metric::Sales),
             Self::ReviewCost => Some(Metric::Cpa),
+            Self::ReviewMarket => Some(Metric::Sales),
             Self::VerifyBudget => Some(Metric::Spend),
             _ => None,
         }
@@ -95,6 +97,7 @@ pub struct ActionSignals {
     pub bottleneck: Option<ForecastBottleneck>,
     pub days_left: Option<u64>,
     pub economics_over_limit: bool,
+    pub market_conflict: bool,
     pub sales_goal: bool,
     pub impressions: Option<Decimal>,
     pub clicks: Option<Decimal>,
@@ -115,6 +118,8 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
         ActionKind::VerifyFact
     } else if signals.days_left == Some(0) {
         ActionKind::ReviewOutcome
+    } else if signals.market_conflict || signals.bottleneck == Some(ForecastBottleneck::Market) {
+        ActionKind::ReviewMarket
     } else if signals.economics_over_limit || signals.bottleneck == Some(ForecastBottleneck::Budget)
     {
         ActionKind::ReviewCost
@@ -195,7 +200,11 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
     ActionChoice {
         kind,
         stage: kind.stage(),
-        metric: kind.metric(),
+        metric: if kind == ActionKind::ReviewCost && !signals.sales_goal {
+            Some(Metric::Cpl)
+        } else {
+            kind.metric()
+        },
         review_on: if finished {
             today
         } else {
@@ -264,6 +273,19 @@ pub fn funnel_measurements(
         .max_by_key(|row| (row.period.end, row.checked_at, row.report_id));
     let current = values(direct);
     let previous = before.map(values);
+    let business_checked_at = samples
+        .iter()
+        .copied()
+        .filter(|row| {
+            row.scope.source == ReportFactSource::Business
+                && row.period == direct.period
+                && row.report_id.is_some()
+                && row.report_id == direct.report_id
+        })
+        .map(|row| row.checked_at)
+        .max()
+        .unwrap_or(direct.checked_at);
+
     Stage::ALL
         .into_iter()
         .flat_map(|stage| stage.metrics())
@@ -276,7 +298,14 @@ pub fn funnel_measurements(
                     .normalize(),
                 unit: funnel_unit(metric),
                 period,
-                checked_at: direct.checked_at,
+                checked_at: if matches!(
+                    metric,
+                    Metric::Leads | Metric::Sales | Metric::Cpa | Metric::Cpl | Metric::ClickToLead
+                ) {
+                    direct.checked_at.max(business_checked_at)
+                } else {
+                    direct.checked_at
+                },
                 previous_period: before.map(|row| row.period),
                 previous: previous
                     .and_then(|values| Decimal::try_from(values.funnel(metric)?).ok())
@@ -293,6 +322,84 @@ pub fn funnel_measurements(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn funnel_observations_reuse_complete_scoped_reports_and_preserve_unknowns() {
+        use crate::{
+            evaluation_tools::Tool,
+            report_page_facts::{
+                FactBasis, FactSample, ReportFactMetric as FactMetric, ReportFactPeriod,
+                ReportFactScope, ReportFactSource,
+            },
+        };
+        use std::collections::BTreeMap;
+        use uuid::Uuid;
+        let day = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let range = |start, end| ReportFactPeriod {
+            start: day(start),
+            end: day(end),
+        };
+        let report = |id, source, period: ReportFactPeriod, metrics| FactSample {
+            scope: ReportFactScope {
+                product_id: Some(Uuid::from_u128(1)),
+                page_key: "product:goat".into(),
+                page_name: "Коза".into(),
+                page_url: "https://shop.example/koza".into(),
+                source,
+                tool: Tool::YandexSearch,
+                source_id: "campaign".into(),
+                campaign_id: Some("45".into()),
+                account: Some("shop".into()),
+            },
+            report_id: Some(Uuid::from_u128(id)),
+            period,
+            complete_through: period.end,
+            checked_at: chrono::DateTime::from_timestamp(0, 0).unwrap(),
+            source_detail: "Gate 4".into(),
+            currency: "RUB".into(),
+            basis: Some(FactBasis::default()),
+            metrics,
+        };
+        let paid = |id, period, spend: i64| {
+            report(
+                id,
+                ReportFactSource::Direct,
+                period,
+                BTreeMap::from([
+                    (FactMetric::AdImpressions, 100.into()),
+                    (FactMetric::PaidClicks, 10.into()),
+                    (FactMetric::AdSpend, spend.into()),
+                ]),
+            )
+        };
+        let business = |id, period, leads: i64, orders: i64| {
+            report(
+                id,
+                ReportFactSource::Business,
+                period,
+                BTreeMap::from([
+                    (FactMetric::QualifiedLeads, leads.into()),
+                    (FactMetric::PaidOrders, orders.into()),
+                ]),
+            )
+        };
+        let samples = [
+            paid(1, range(1, 7), 100),
+            business(1, range(1, 7), 4, 1),
+            paid(2, range(8, 14), 100),
+            business(2, range(8, 14), 5, 2),
+            business(999, range(8, 14), 500, 400),
+        ];
+        let measured = funnel_measurements(&samples.iter().collect::<Vec<_>>(), range(8, 14));
+        let row = |metric| measured.iter().find(|row| row.metric == metric).unwrap();
+        assert_eq!(row(Metric::Leads).value, 5.into());
+        assert_eq!(row(Metric::Leads).previous, Some(4.into()));
+        assert_eq!(row(Metric::Cpl).value, 20.into());
+        assert_eq!(row(Metric::Sales).value, 2.into());
+        assert_eq!(row(Metric::Cpa).value, 50.into());
+        assert!(row(Metric::Clicks).indirect);
+        assert!(measured.iter().all(|row| row.metric != Metric::RepeatSales));
+    }
+
     #[test]
     fn one_gap_selects_distinct_confirmed_checks_and_never_treats_unknown_as_zero() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
