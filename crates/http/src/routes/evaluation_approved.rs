@@ -112,6 +112,7 @@ pub(super) struct Version {
     pub(super) vat: String,
     pub(super) attribution: String,
     pub(super) strategy: Option<guru_domain::rsya_build::Strategy>,
+    pub(super) strategy_text: Option<String>,
 }
 
 fn placement(tool: Tool) -> ApiResult<(&'static str, Placement)> {
@@ -136,6 +137,7 @@ fn forecast(values: [(Metric, Option<f64>); 4]) -> Metrics {
 pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
     if row.product_id.is_none() {
         let snapshot: CompanyPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
+        let vat = snapshot.vat_label().to_owned();
         let comparison = snapshot.comparison.as_ref();
         let source = snapshot.source;
         let mut metrics = forecast([
@@ -157,16 +159,17 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
                 tool: Some(source.placement),
                 period_start: source.period.start,
                 period_end: source.period.end,
-                currency: "RUB".into(),
+                currency: snapshot.currency.unwrap_or_else(|| "RUB".into()),
                 time_zone: comparison
                     .map_or_else(|| "Europe/Moscow".into(), |basis| basis.time_zone.clone()),
                 conversion_definition: String::new(),
                 metrics,
             },
             coverage: comparison.map_or_else(String::new, |basis| basis.coverage.clone()),
-            vat: comparison.map_or_else(String::new, |basis| basis.vat_mode.clone()),
+            vat,
             attribution: String::new(),
             strategy: None,
+            strategy_text: source.strategy,
         });
     }
     let (landing, plan, coverage, vat, attribution, strategy) = match tool {
@@ -241,6 +244,7 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
         vat,
         attribution,
         strategy,
+        strategy_text: None,
     })
 }
 

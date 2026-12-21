@@ -6827,6 +6827,7 @@ export interface components {
             expected_latest?: string | null;
             revision: string;
             shared_budget?: components["schemas"]["CompanySharedBudgetInput"] | null;
+            vat_mode?: components["schemas"]["CompanyPlanVatMode"] | null;
         };
         /** @enum {string} */
         CompanyPlanMissing: "page" | "period" | "goal";
@@ -6838,11 +6839,13 @@ export interface components {
             comparison?: components["schemas"]["RsyaPlanComparison"] | null;
             /** Format: double */
             conversions?: number | null;
+            currency?: string | null;
             /**
              * Format: uuid
              * @description The separate campaign-level budget version, if the user linked one.
              */
             shared_budget_id?: string | null;
+            vat_mode?: components["schemas"]["CompanyPlanVatMode"] | null;
         };
         CompanyPlanSource: {
             goal: components["schemas"]["MetrikaPrimaryGoal"];
@@ -6853,7 +6856,11 @@ export interface components {
             page: components["schemas"]["CompanyRsyaPage"];
             period: components["schemas"]["RsyaPlanDates"];
             placement: components["schemas"]["EvaluationTool"];
+            /** @description The exact strategy saved in the launch draft. Old approvals may have no strategy. */
+            strategy?: string | null;
         };
+        /** @enum {string} */
+        CompanyPlanVatMode: "without_vat" | "with_vat";
         CompanyPlanVersion: {
             /** Format: date-time */
             approved_at: string;
@@ -7470,6 +7477,7 @@ export interface components {
             currency: string;
             period: components["schemas"]["DirectImpressionPeriod"];
             strategy?: components["schemas"]["RsyaStrategy"] | null;
+            strategy_text?: string | null;
             vat_mode?: string | null;
             /** Format: uuid */
             version: string;

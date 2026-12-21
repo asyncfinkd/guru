@@ -3459,6 +3459,7 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
     assert_eq!(draft.body["missing"], json!([]));
     assert_eq!(draft.body["source"]["page"]["key"], page);
     assert_eq!(draft.body["source"]["goal"]["id"], "117");
+    assert_eq!(draft.body["source"]["strategy"], "Ручная");
     let first = post_plan(
         &search_plan,
         json!({
@@ -3488,6 +3489,9 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
         shared["id"]
     );
     assert_eq!(first.body["versions"][0]["snapshot"]["clicks"], 100);
+    assert_eq!(first.body["versions"][0]["snapshot"]["strategy"], "Ручная");
+    assert_eq!(first.body["versions"][0]["snapshot"]["currency"], "RUB");
+    assert!(first.body["versions"][0]["snapshot"]["vat_mode"].is_null());
     assert!(
         first.body["versions"][0]["snapshot"]
             .get("product_id")
@@ -3498,6 +3502,7 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
     let mut rsya_settings = rsya_draft.body["settings"].clone();
     rsya_settings["period_start"] = setup["period_start"].clone();
     rsya_settings["period_end"] = setup["period_end"].clone();
+    rsya_settings["strategy"] = json!("Максимум конверсий");
     let prepared = call(
         &app,
         "PUT",
@@ -3513,6 +3518,7 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
         &rsya_plan,
         json!({
             "revision":rsya_source.body["revision"],
+            "vat_mode":"with_vat",
             "shared_budget":{"kind":"existing","version_id":shared["id"]}
         }),
     )
@@ -3528,18 +3534,48 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
     assert_eq!(rsya_snapshot["page"]["key"], "fixed:catalog");
     assert_eq!(rsya_snapshot["budget"], Value::Null);
     assert_eq!(rsya_snapshot["shared_budget_id"], shared["id"]);
+    assert_eq!(rsya_snapshot["strategy"], "Максимум конверсий");
+    assert_eq!(rsya_snapshot["vat_mode"], "with_vat");
+    assert_eq!(rsya_snapshot["currency"], "RUB");
 
     let old = &first.body["versions"][0]["id"];
     let allocation = json!({
         "revision":draft.body["revision"],
         "expected_latest":old,
         "budget":"3000",
+        "vat_mode":"without_vat",
+        "comparison_confirmed":true,
         "clicks":100,
         "shared_budget":{"kind":"existing","version_id":shared["id"]}
     });
     let allocated = post_plan(&search_plan, allocation.clone()).await;
     assert_eq!(allocated.status, StatusCode::OK, "{:?}", allocated.body);
     assert_eq!(allocated.body["versions"][0]["snapshot"]["budget"], "3000");
+    assert_eq!(
+        allocated.body["versions"][0]["snapshot"]["vat_mode"],
+        "without_vat"
+    );
+    assert_eq!(
+        allocated.body["versions"][0]["snapshot"]["comparison"]["vat_mode"],
+        "без НДС"
+    );
+    let search_status = read(&format!("{search_url}/direct-status")).await;
+    assert_eq!(
+        search_status.status,
+        StatusCode::OK,
+        "{:?}",
+        search_status.body
+    );
+    assert_eq!(search_status.body["approved"]["strategy_text"], "Ручная");
+    assert_eq!(search_status.body["approved"]["vat_mode"], "без НДС");
+    assert_eq!(search_status.body["approved"]["currency"], "RUB");
+    let rsya_status = read(&format!("{rsya_url}/direct-status")).await;
+    assert_eq!(rsya_status.status, StatusCode::OK, "{:?}", rsya_status.body);
+    assert_eq!(
+        rsya_status.body["approved"]["strategy_text"],
+        "Максимум конверсий"
+    );
+    assert_eq!(rsya_status.body["approved"]["vat_mode"], "с НДС");
     assert_eq!(allocated.body["versions"][1]["id"], *old);
     assert_eq!(
         allocated.body["versions"][1]["snapshot"]["budget"],
@@ -3567,12 +3603,50 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
     );
     let mut new_page = setup.clone();
     new_page["page_key"] = json!("fixed:catalog");
+    new_page["strategy"] = json!("");
     assert_eq!(save_search(1, new_page).await.status, StatusCode::OK);
     let changed = read(&search_plan).await;
     assert_eq!(changed.body["source"]["page"]["key"], "fixed:catalog");
     assert_eq!(changed.body["source"]["goal"]["id"], "118");
     assert_eq!(changed.body["versions"][0]["snapshot"]["page"]["key"], page);
     assert_eq!(changed.body["versions"][0]["snapshot"]["goal"]["id"], "117");
+    assert!(changed.body["source"]["strategy"].is_null());
+    assert_eq!(
+        changed.body["versions"][0]["snapshot"]["strategy"],
+        "Ручная"
+    );
+    let new_version = post_plan(
+        &search_plan,
+        json!({
+            "revision":changed.body["revision"],
+            "expected_latest":changed.body["versions"][0]["id"],
+            "budget":"4800",
+            "vat_mode":"with_vat"
+        }),
+    )
+    .await;
+    assert_eq!(new_version.status, StatusCode::OK, "{:?}", new_version.body);
+    assert_eq!(
+        new_version.body["versions"][0]["snapshot"]["vat_mode"],
+        "with_vat"
+    );
+    assert!(new_version.body["versions"][0]["snapshot"]["strategy"].is_null());
+    assert_eq!(
+        new_version.body["versions"][1]["snapshot"]["strategy"],
+        "Ручная"
+    );
+    assert_eq!(
+        new_version.body["versions"][1]["snapshot"]["vat_mode"],
+        "without_vat"
+    );
+    assert_eq!(
+        read(&search_plan).await.body["versions"],
+        new_version.body["versions"]
+    );
+    assert_eq!(
+        read(&rsya_plan).await.body["versions"],
+        rsya_approved.body["versions"]
+    );
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

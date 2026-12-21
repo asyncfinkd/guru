@@ -111,6 +111,8 @@ pub struct DirectApprovedBudgetView {
     pub vat_mode: Option<String>,
     pub period: DirectImpressionPeriod,
     pub strategy: Option<Strategy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strategy_text: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -254,6 +256,7 @@ async fn view(
             to: version.plan.period_end,
         },
         strategy: version.strategy,
+        strategy_text: version.strategy_text.clone(),
     });
     if !guru_domain::evaluation_tools::visible(tool, &disabled) {
         return Ok(empty(

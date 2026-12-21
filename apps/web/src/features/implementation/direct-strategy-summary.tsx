@@ -88,9 +88,10 @@ function ApprovedBudget({
             {t(`${k}.approvedAt`, { date: fmtDateTime(plan.approved_at) })}
           </p>
           <p>
-            {plan.strategy
-              ? t(`${k}.approvedStrategy.${plan.strategy}`)
-              : t(`${k}.noApprovedStrategy`)}
+            {plan.strategy_text ||
+              (plan.strategy
+                ? t(`${k}.approvedStrategy.${plan.strategy}`)
+                : t(`${k}.noApprovedStrategy`))}
           </p>
         </>
       ) : (

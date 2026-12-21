@@ -43,6 +43,25 @@ pub struct CompanyPlanSource {
     pub period: RsyaPlanDates,
     pub goal: PrimaryGoal,
     pub launch_version: i64,
+    /// The exact strategy saved in the launch draft. Old approvals may have no strategy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CompanyPlanVatMode {
+    WithoutVat,
+    WithVat,
+}
+
+impl CompanyPlanVatMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::WithoutVat => DIRECT_REPORT_VAT,
+            Self::WithVat => "с НДС",
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -51,12 +70,30 @@ pub struct CompanyPlanSnapshot {
     pub source: CompanyPlanSource,
     /// The budget explicitly approved for this placement, in rubles.
     pub budget: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vat_mode: Option<CompanyPlanVatMode>,
     pub clicks: Option<u32>,
     pub conversions: Option<f64>,
     /// The separate campaign-level budget version, if the user linked one.
     pub shared_budget_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comparison: Option<PlanReportBasis>,
+}
+
+impl CompanyPlanSnapshot {
+    /// Historical approvals explicitly confirmed VAT through the comparison basis.
+    pub fn vat_label(&self) -> &str {
+        self.vat_mode
+            .map(CompanyPlanVatMode::label)
+            .or_else(|| {
+                self.comparison
+                    .as_ref()
+                    .map(|basis| basis.vat_mode.as_str())
+            })
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -123,6 +160,7 @@ pub struct CompanyPlanApproval {
     pub shared_budget: Option<CompanySharedBudgetInput>,
     #[serde(default)]
     pub comparison_confirmed: bool,
+    pub vat_mode: Option<CompanyPlanVatMode>,
 }
 
 fn placement_of(placement: CompanyLaunchPlacement) -> (Placement, Tool) {
@@ -187,6 +225,8 @@ async fn load(
             period,
             goal,
             launch_version: launch.version,
+            strategy: (!launch.settings.strategy.trim().is_empty())
+                .then(|| launch.settings.strategy.clone()),
         });
     let versions = versions
         .into_iter()
@@ -319,19 +359,27 @@ pub async fn approve_company_plan(
             .map(|(key, snapshot)| CompanySharedBudget::Approve { key, snapshot }),
     };
     let launch_version = source.launch_version;
-    let comparison = input.comparison_confirmed.then(|| PlanReportBasis {
-        coverage: match placement {
-            CompanyLaunchPlacement::Search => DirectApiSlice::SearchPerf,
-            CompanyLaunchPlacement::Rsya => DirectApiSlice::RsyaPerf,
-        }
-        .coverage()
-        .to_owned(),
-        time_zone: DIRECT_TIME_ZONE.to_owned(),
-        vat_mode: DIRECT_REPORT_VAT.to_owned(),
-    });
+    // Older clients had a single checkbox explicitly confirming a budget without VAT.
+    let vat_mode = input.vat_mode.or(input
+        .comparison_confirmed
+        .then_some(CompanyPlanVatMode::WithoutVat));
+    let comparison = vat_mode
+        .filter(|_| input.comparison_confirmed)
+        .map(|mode| PlanReportBasis {
+            coverage: match placement {
+                CompanyLaunchPlacement::Search => DirectApiSlice::SearchPerf,
+                CompanyLaunchPlacement::Rsya => DirectApiSlice::RsyaPerf,
+            }
+            .coverage()
+            .to_owned(),
+            time_zone: DIRECT_TIME_ZONE.to_owned(),
+            vat_mode: mode.label().to_owned(),
+        });
     let snapshot = serde_json::to_value(CompanyPlanSnapshot {
         source,
         budget: input.budget.as_deref().map(amount).transpose()?,
+        currency: Some("RUB".to_owned()),
+        vat_mode,
         clicks: input.clicks,
         conversions: input.conversions,
         shared_budget_id: None,
