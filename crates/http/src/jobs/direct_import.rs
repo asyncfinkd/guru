@@ -22,8 +22,8 @@ use guru_db::oauth_accounts::Account;
 use guru_domain::direct_gallery::{REPORT_FIELDS as GALLERY_FIELDS, parse_report as parse_gallery};
 use guru_domain::direct_goal_report::{ATTRIBUTION, DirectGoalResult};
 use guru_domain::evaluation_api::{
-    DirectApiReport, DirectApiSource, DirectImportWindow, attribute_registered, direct_reports,
-    direct_tsv,
+    DirectApiError, DirectApiReport, DirectApiSource, DirectImportWindow, DirectRow,
+    attribute_registered, direct_reports, direct_tsv,
 };
 use guru_domain::evaluation_import::{MetaScope, ReportType};
 use guru_domain::evaluation_ledger::{self as ledger, Entry, Mode};
@@ -114,6 +114,166 @@ async fn grant(state: &AppState, user: Uuid, project: Uuid) -> Result<Account, J
         .await
         .map_err(db)?
         .ok_or_else(|| JobError::fatal("authorization_required"))
+}
+
+/// Keep the provider's 1 MiB per-response budget. Oversized reports are retrieved in
+/// ordered pages; a complete report has at most 60,000 rows and 24 MiB of checkpoint data.
+const PAGE_ROWS: usize = 4_000;
+const MIN_PAGE_ROWS: usize = 125;
+const MAX_REPORT_ROWS: usize = 60_000;
+const MAX_CHECKPOINT_BYTES: usize = 24 * 1024 * 1024;
+
+enum ReportRead {
+    Ready(Vec<DirectRow>),
+    Pending(u64),
+}
+
+async fn save_progress(
+    state: &AppState,
+    job: &Job,
+    acc: &Account,
+    progress: &BTreeMap<String, String>,
+) -> Result<(), JobError> {
+    if progress.values().map(String::len).sum::<usize>() > MAX_CHECKPOINT_BYTES {
+        return Err(JobError::fatal("response_too_large"));
+    }
+    let saved = guru_jobs::checkpoint(
+        &state.pool,
+        job,
+        &json!({"grant_id": acc.id, "ready_reports": progress}),
+    )
+    .await
+    .map_err(db)?;
+    if !saved {
+        return Err(JobError::fatal("stale_job"));
+    }
+    Ok(())
+}
+
+fn too_large(error: &ApiError) -> bool {
+    matches!(
+        error,
+        ApiError::Yandex {
+            code: "response_too_large",
+            ..
+        }
+    )
+}
+
+async fn current_grant(state: &AppState, job: &Job, acc: &Account) -> Result<Account, JobError> {
+    let user = job
+        .requested_by
+        .ok_or_else(|| JobError::fatal("authorization_required"))?;
+    let current = grant(state, user, acc.project_id).await?;
+    if current.id != acc.id
+        || current.resource_id != acc.resource_id
+        || current.resource_client_login != acc.resource_client_login
+        || current.resource_target != acc.resource_target
+    {
+        return Err(JobError::fatal("binding_mismatch"));
+    }
+    Ok(current)
+}
+
+async fn read_main_report(
+    state: &AppState,
+    job: &Job,
+    acc: &Account,
+    request: &ReportRequest,
+    kind: DirectApiReport,
+    progress: &mut BTreeMap<String, String>,
+) -> Result<ReportRead, JobError> {
+    let y = &state.integrations.yandex;
+    let mode_key = format!("{}:paged", request.name);
+    if !progress.contains_key(&mode_key) {
+        let current = current_grant(state, job, acc).await?;
+        if let Some(text) = progress.get(&request.name)
+            && let Ok(rows) = direct_tsv(text, kind)
+        {
+            return Ok(ReportRead::Ready(rows));
+        }
+        let outcome = with_token(state, &current, |token| async move {
+            y.direct_report(&token, request).await
+        })
+        .await;
+        match outcome {
+            Ok(ReportOutcome::Ready(text)) => match direct_tsv(&text, kind) {
+                Ok(rows) => {
+                    progress.insert(request.name.clone(), text);
+                    save_progress(state, job, acc, progress).await?;
+                    return Ok(ReportRead::Ready(rows));
+                }
+                Err(DirectApiError::TooManyRows) => {}
+                Err(error) => return Err(JobError::retry(error.code())),
+            },
+            Ok(ReportOutcome::Pending { retry_after }) => {
+                return Ok(ReportRead::Pending(retry_after));
+            }
+            Err(ref error) if too_large(error) => {}
+            Err(error) => return Err(job_error(error)),
+        }
+        progress.remove(&request.name);
+        progress.insert(mode_key.clone(), PAGE_ROWS.to_string());
+        save_progress(state, job, acc, progress).await?;
+    }
+    let mut limit = progress[&mode_key]
+        .parse::<usize>()
+        .map_err(|_| JobError::fatal("api_schema"))?;
+    if !(MIN_PAGE_ROWS..=PAGE_ROWS).contains(&limit) {
+        return Err(JobError::fatal("api_schema"));
+    }
+    let mut rows = Vec::new();
+    loop {
+        let offset = rows.len();
+        let mut page = request.clone();
+        page.name = format!("{}_{}_{}", request.name, offset, limit);
+        let text = if let Some(text) = progress.get(&page.name) {
+            text.clone()
+        } else {
+            let current = current_grant(state, job, acc).await?;
+            let outcome = with_token(state, &current, |token| {
+                let page = &page;
+                async move {
+                    y.direct_report_page(&token, page, kind, offset, limit)
+                        .await
+                }
+            })
+            .await;
+            match outcome {
+                Ok(ReportOutcome::Ready(text)) => text,
+                Ok(ReportOutcome::Pending { retry_after }) => {
+                    return Ok(ReportRead::Pending(retry_after));
+                }
+                Err(ref error) if too_large(error) && limit > MIN_PAGE_ROWS => {
+                    // Restart with smaller pages; offsets must refer to the same ordered report.
+                    let prefix = format!("{}_", request.name);
+                    progress.retain(|name, _| !name.starts_with(&prefix));
+                    limit /= 2;
+                    progress.insert(mode_key.clone(), limit.to_string());
+                    save_progress(state, job, acc, progress).await?;
+                    rows.clear();
+                    continue;
+                }
+                Err(error) => return Err(job_error(error)),
+            }
+        };
+        let page_rows = direct_tsv(&text, kind).map_err(|error| JobError::retry(error.code()))?;
+        if page_rows.len() > limit {
+            return Err(JobError::fatal("api_schema"));
+        }
+        if offset + page_rows.len() > MAX_REPORT_ROWS {
+            return Err(JobError::fatal("response_too_large"));
+        }
+        let complete = page_rows.len() < limit;
+        rows.extend(page_rows);
+        if let std::collections::btree_map::Entry::Vacant(entry) = progress.entry(page.name) {
+            entry.insert(text);
+            save_progress(state, job, acc, progress).await?;
+        }
+        if complete {
+            return Ok(ReportRead::Ready(rows));
+        }
+    }
 }
 
 async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
@@ -237,7 +397,8 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         .filter(|result| result.0["grant_id"] == json!(acc.id))
         .and_then(|result| serde_json::from_value(result.0["ready_reports"].clone()).ok())
         .unwrap_or_default();
-    let mut ready = Vec::new();
+    let mut perf = Vec::new();
+    let mut queries = Vec::new();
     let mut pending = 0u64;
     for kind in DirectApiReport::ALL {
         let request = ReportRequest {
@@ -249,47 +410,12 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             client_login: client_login.clone(),
             campaigns: Vec::new(),
         };
-        let current = grant(state, user_id, project).await?;
-        if current.id != acc.id
-            || current.resource_id != acc.resource_id
-            || current.resource_client_login != client_login
-            || current.resource_target != acc.resource_target
-        {
-            return Err(JobError::fatal("binding_mismatch"));
-        }
-        if let Some(text) = progress
-            .get(&request.name)
-            .filter(|text| direct_tsv(text, kind).is_ok())
-        {
-            ready.push((kind, text.clone()));
-            continue;
-        }
-        let outcome = with_token(state, &current, |t| {
-            let (y, r) = (y.clone(), request.clone());
-            async move { y.direct_report(&t, &r).await }
-        })
-        .await
-        .map_err(job_error)?;
-        match outcome {
-            ReportOutcome::Ready(text) => {
-                direct_tsv(&text, kind).map_err(|error| JobError::retry(error.code()))?;
-                progress.insert(request.name, text.clone());
-                let saved = guru_jobs::checkpoint(
-                    &state.pool,
-                    job,
-                    &json!({
-                        "grant_id": acc.id,
-                        "ready_reports": progress
-                    }),
-                )
-                .await
-                .map_err(db)?;
-                if !saved {
-                    return Err(JobError::fatal("stale_job"));
-                }
-                ready.push((kind, text));
-            }
-            ReportOutcome::Pending { retry_after } => pending = pending.max(retry_after),
+        match read_main_report(state, job, &acc, &request, kind, &mut progress).await? {
+            ReportRead::Ready(rows) => match kind {
+                DirectApiReport::Perf => perf = rows,
+                DirectApiReport::Queries => queries = rows,
+            },
+            ReportRead::Pending(delay) => pending = pending.max(delay),
         }
     }
     if pending > 0 {
@@ -302,18 +428,6 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         });
     }
 
-    let rows = |k: DirectApiReport| -> Result<_, JobError> {
-        let text = ready
-            .iter()
-            .find(|(kind, _)| *kind == k)
-            .map(|(_, t)| t.as_str())
-            .unwrap_or_default();
-        direct_tsv(text, k).map_err(|e| JobError::retry(e.code()))
-    };
-    let (perf, queries) = (
-        rows(DirectApiReport::Perf)?,
-        rows(DirectApiReport::Queries)?,
-    );
     let expected_goals = selections
         .into_iter()
         .filter(|((campaign, tool), _)| {
