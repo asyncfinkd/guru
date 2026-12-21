@@ -34,11 +34,22 @@ export function priorityTarget(
         gateSlug: 'analytics',
         hash: `market-assessment-${scope.product?.id ?? 'company'}`,
       };
-    case 'check_landing':
-      return {
-        gateSlug: 'traffic-readiness',
-        hash: product ? 'g2-product-landing' : 'g2-group-company-site',
-      };
+    case 'check_landing': {
+      if (product)
+        return { gateSlug: 'traffic-readiness', hash: 'g2-product-landing' };
+      const page = current?.page_key;
+      const hash =
+        page === 'fixed:home'
+          ? 'site-audit-home'
+          : page === 'fixed:catalog'
+            ? 'site-audit-catalog-hub'
+            : page === 'fixed:contacts'
+              ? 'site-audit-contacts'
+              : page?.startsWith('category:')
+                ? 'site-audit-categories'
+                : 'site-audit';
+      return { gateSlug: 'analytics', hash };
+    }
     case 'observe':
       return { gateSlug: 'forecasting', hash: 'summary' };
     case 'check_exposure':

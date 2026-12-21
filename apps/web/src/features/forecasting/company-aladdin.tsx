@@ -611,7 +611,11 @@ export function CompanyAladdinParts({
           current?.estimate.actual === data.forecast.current?.estimate.actual &&
           current?.estimate.gap === data.forecast.current?.estimate.gap &&
           current?.estimate.bottleneck ===
-            data.forecast.current?.estimate.bottleneck && (
+            data.forecast.current?.estimate.bottleneck &&
+          current?.company_goal_id === data.forecast.current?.company_goal_id &&
+          current?.checked_at === data.forecast.current?.checked_at &&
+          current?.report_ids.join() ===
+            data.forecast.current?.report_ids.join() && (
             <PriorityActionCard
               scope={scope}
               priority={data.forecast.priority}

@@ -112,7 +112,9 @@ pub(super) fn decide(
             gap: current.and_then(|row| row.estimate.gap),
             bottleneck: current.map(|row| row.estimate.bottleneck),
             days_left: current.map(|row| row.estimate.days_left),
-            economics_over_limit: false,
+            economics_over_limit: current
+                .and_then(|row| row.economics.as_ref())
+                .is_some_and(|economics| economics.over_limit),
             market_conflict: current.is_some_and(|row| row.market_conflict),
             sales_goal: goal.metric == Some(guru_domain::goal::Metric::Sales),
             impressions: metric(Metric::Impressions),
@@ -140,7 +142,9 @@ pub(super) fn decide(
                     "{:x}",
                     Sha256::digest(serde_json::to_vec(&(
                         &current.report_ids,
-                        &current.funnel_measurements
+                        &current.funnel_measurements,
+                        &current.market,
+                        &current.economics
                     ))?)
                 ),
             })

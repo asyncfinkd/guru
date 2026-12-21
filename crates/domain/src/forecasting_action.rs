@@ -66,6 +66,7 @@ pub enum ActionReason {
     ConditionalForecast,
     VerifySource,
     LimitedEconomics,
+    LimitedMarket,
     LimitedTime,
     UnprovenEffect,
     ConfirmedGap,
@@ -118,11 +119,15 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
         ActionKind::VerifyFact
     } else if signals.days_left == Some(0) {
         ActionKind::ReviewOutcome
-    } else if signals.market_conflict || signals.bottleneck == Some(ForecastBottleneck::Market) {
-        ActionKind::ReviewMarket
-    } else if signals.economics_over_limit || signals.bottleneck == Some(ForecastBottleneck::Budget)
+    } else if signals.economics_over_limit
+        || matches!(
+            signals.bottleneck,
+            Some(ForecastBottleneck::Budget | ForecastBottleneck::Economics)
+        )
     {
         ActionKind::ReviewCost
+    } else if signals.market_conflict || signals.bottleneck == Some(ForecastBottleneck::Market) {
+        ActionKind::ReviewMarket
     } else if signals.bottleneck == Some(ForecastBottleneck::MissingBudget) {
         ActionKind::VerifyBudget
     } else if signals.gap.is_some_and(|gap| gap <= Decimal::ZERO)
@@ -144,7 +149,11 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
     let limit = signals.economics_over_limit
         || matches!(
             signals.bottleneck,
-            Some(ForecastBottleneck::Budget | ForecastBottleneck::MissingBudget)
+            Some(
+                ForecastBottleneck::Budget
+                    | ForecastBottleneck::MissingBudget
+                    | ForecastBottleneck::Economics
+            )
         );
     let finished = signals.days_left == Some(0);
     let reason = if blocked {
@@ -153,6 +162,8 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
         ActionReason::LimitedTime
     } else if limit {
         ActionReason::LimitedEconomics
+    } else if signals.market_conflict || signals.bottleneck == Some(ForecastBottleneck::Market) {
+        ActionReason::LimitedMarket
     } else {
         ActionReason::UnprovenEffect
     };
@@ -448,6 +459,25 @@ mod tests {
             today,
         );
         assert_eq!(expensive.kind, ActionKind::ReviewCost);
+        assert_eq!(expensive.metric, Some(Metric::Cpl));
+        let market = choose(
+            &ActionSignals {
+                bottleneck: Some(ForecastBottleneck::Market),
+                ..base
+            },
+            today,
+        );
+        assert_eq!(market.kind, ActionKind::ReviewMarket);
+        let costly_market = choose(
+            &ActionSignals {
+                bottleneck: Some(ForecastBottleneck::Market),
+                economics_over_limit: true,
+                ..base
+            },
+            today,
+        );
+        assert_eq!(costly_market.kind, ActionKind::ReviewCost);
+
         let missing = choose(
             &ActionSignals {
                 actual: None,
