@@ -551,7 +551,7 @@ pub(crate) async fn fresh_access(
     match state
         .integrations
         .yandex
-        .refresh(source, &acc.client_id, &refresh)
+        .refresh_with_scope(source, &acc.client_id, &refresh, &acc.scopes)
         .await
     {
         Ok(t) => {
@@ -957,10 +957,16 @@ pub(crate) async fn connected_sources(
         .collect())
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ConnectQuery {
+    #[serde(default)]
+    metrika_write: bool,
+}
+
 /// Starts «Подключить»: a 10-minute state bound to an HttpOnly cookie on the callback path, PKCE S256; returns
 /// the Yandex authorize URL. Refused without the OAuth application, the redirect URI or `GURU_TOKEN_KEY`.
 #[utoipa::path(post, path = "/api/projects/{id}/yandex/{source}/connect", tag = "starting-point",
-    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct")),
+    params(("id" = Uuid, Path), ("source" = String, Path, description = "webmaster | metrika | direct"), ("metrika_write" = Option<bool>, Query)),
     responses((status = 200, body = ConnectStart), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody),
         (status = 422, body = ErrorBody), (status = 429, body = ErrorBody), (status = 503, body = ErrorBody)))]
 pub async fn connect_yandex_source(
@@ -968,6 +974,7 @@ pub async fn connect_yandex_source(
     user: CurrentUser,
     jar: CookieJar,
     Path((id, source)): Path<(Uuid, String)>,
+    Query(query): Query<ConnectQuery>,
 ) -> ApiResult<(CookieJar, Json<ConnectStart>)> {
     let source = source_param(&source, true)?;
     require_project(&state, &user, id).await?;
@@ -985,11 +992,26 @@ pub async fn connect_yandex_source(
     let oauth_state = random_token(32);
     let binding = random_token(32);
     let pkce = Pkce::new();
-    let url = state
-        .integrations
-        .yandex
-        .authorize_url(source, &oauth_state, &pkce)
-        .map_err(yerr)?;
+    let upgrade = if query.metrika_write {
+        if source != Source::Metrika {
+            return Err(ApiError::validation("source", "expected metrika"));
+        }
+        let counter = crate::routes::metrika_goal::bound_counter(&state, &user, id).await?;
+        let grant = account(&state, &user, id, source).await?;
+        if grant.resource_id.as_deref() != Some(counter.as_str()) {
+            return Err(ApiError::Conflict(serde_json::Value::Null));
+        }
+        Some(grant.id)
+    } else {
+        None
+    };
+    let yandex = &state.integrations.yandex;
+    let url = if upgrade.is_some() {
+        yandex.authorize_url_with_scope(source, &oauth_state, &pkce, "metrika:read metrika:write")
+    } else {
+        yandex.authorize_url(source, &oauth_state, &pkce)
+    }
+    .map_err(yerr)?;
     let state_hash = digest(&oauth_state);
     db::insert_state(
         &state.pool,
@@ -999,6 +1021,7 @@ pub async fn connect_yandex_source(
         user.id,
         source.key(),
         &pkce.verifier,
+        upgrade,
         Utc::now() + Duration::minutes(STATE_MINUTES),
     )
     .await?;
@@ -1156,10 +1179,18 @@ async fn finish(
         .as_ref()
         .ok_or("not_configured")?;
     let y = &state.integrations.yandex;
-    let (client_id, tokens) = y
-        .exchange_code(source, code, &taken.code_verifier)
+    let (client_id, tokens) = if taken.upgrade_grant_id.is_some() {
+        y.exchange_code_with_scope(
+            source,
+            code,
+            &taken.code_verifier,
+            "metrika:read metrika:write",
+        )
         .await
-        .map_err(|e| e.code())?;
+    } else {
+        y.exchange_code(source, code, &taken.code_verifier).await
+    }
+    .map_err(|e| e.code())?;
     let (account_id, login, role, representative) = match source {
         Source::Webmaster => (
             y.webmaster_user(&tokens.access)
@@ -1182,6 +1213,37 @@ async fn finish(
         }
         Source::Wordstat => return Err("oauth_callback_failed"),
     };
+    if let Some(grant_id) = taken.upgrade_grant_id {
+        let grant = db::get(&state.pool, taken.user_id, taken.project_id, source.key())
+            .await
+            .map_err(|_| "oauth_callback_failed")?
+            .filter(|g| g.id == grant_id && g.account_id == account_id && g.client_id == client_id)
+            .ok_or("binding_mismatch")?;
+        if !domain::scope_covers(&tokens.scope, "metrika:read metrika:write") {
+            return Err("permission_missing");
+        }
+        let counter = grant.resource_id.as_deref().ok_or("binding_mismatch")?;
+        let target = grant.resource_target.as_deref().ok_or("binding_mismatch")?;
+        if !y
+            .metrika_counter_goal_access(&tokens.access, counter, target)
+            .await
+            .map_err(|e| e.code())?
+            .0
+        {
+            return Err("permission_missing");
+        }
+        db::update_tokens(
+            &state.pool,
+            grant_id,
+            &cipher.seal(&tokens.access, &aad(grant_id.as_bytes(), "access")),
+            &cipher.seal(&tokens.refresh, &aad(grant_id.as_bytes(), "refresh")),
+            Utc::now() + Duration::seconds(tokens.expires_in),
+            &tokens.scope,
+        )
+        .await
+        .map_err(|_| "oauth_callback_failed")?;
+        return Ok(());
+    }
     let id = guru_db::new_id();
     db::replace(
         &state.pool,

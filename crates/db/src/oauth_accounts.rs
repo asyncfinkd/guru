@@ -342,6 +342,7 @@ pub struct State {
     pub user_id: Uuid,
     pub source: String,
     pub code_verifier: String,
+    pub upgrade_grant_id: Option<Uuid>,
     pub expires_at: DateTime<Utc>,
 }
 
@@ -354,11 +355,12 @@ pub async fn insert_state(
     user_id: Uuid,
     source: &str,
     code_verifier: &str,
+    upgrade_grant_id: Option<Uuid>,
     expires_at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into oauth_states (state_hash, binding_hash, project_id, user_id, source, code_verifier, expires_at)
-         values ($1, $2, $3, $4, $5, $6, $7)",
+        "insert into oauth_states (state_hash, binding_hash, project_id, user_id, source, code_verifier, upgrade_grant_id, expires_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(state_hash)
     .bind(binding_hash)
@@ -366,6 +368,7 @@ pub async fn insert_state(
     .bind(user_id)
     .bind(source)
     .bind(code_verifier)
+    .bind(upgrade_grant_id)
     .bind(expires_at)
     .execute(pool)
     .await?;
@@ -376,7 +379,7 @@ pub async fn insert_state(
 pub async fn take_state(pool: &PgPool, state_hash: &[u8]) -> Result<Option<State>, sqlx::Error> {
     sqlx::query_as(
         "delete from oauth_states where state_hash = $1
-         returning binding_hash, project_id, user_id, source, code_verifier, expires_at",
+         returning binding_hash, project_id, user_id, source, code_verifier, upgrade_grant_id, expires_at",
     )
     .bind(state_hash)
     .fetch_optional(pool)

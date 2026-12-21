@@ -88,6 +88,14 @@ struct TokenAnswer {
 
 /// The token endpoint answer → tokens, or the legacy code: `invalid_grant` means the grant is gone.
 pub fn parse_tokens(raw: &Raw, required_scope: &str) -> YandexResult<Tokens> {
+    parse_tokens_with_fallback(raw, required_scope, required_scope)
+}
+
+fn parse_tokens_with_fallback(
+    raw: &Raw,
+    required_scope: &str,
+    fallback_scope: &str,
+) -> YandexResult<Tokens> {
     let answer: Option<TokenAnswer> = serde_json::from_slice(&raw.body).ok();
     if raw.status != 200 || answer.as_ref().is_none_or(|a| a.error.is_some()) {
         return Err(match answer.as_ref().and_then(|a| a.error.as_deref()) {
@@ -121,7 +129,7 @@ pub fn parse_tokens(raw: &Raw, required_scope: &str) -> YandexResult<Tokens> {
             }
             s
         }
-        None => required_scope.to_owned(),
+        None => fallback_scope.to_owned(),
     };
     Ok(Tokens {
         access,
@@ -135,11 +143,21 @@ impl Yandex {
     /// `https://oauth.yandex.ru/authorize?response_type=code&client_id&redirect_uri&scope&state&code_challenge&
     /// code_challenge_method=S256`.
     pub fn authorize_url(&self, source: Source, state: &str, pkce: &Pkce) -> YandexResult<String> {
+        let scope = source.oauth_scope().ok_or(YandexError::NotConfigured)?;
+        self.authorize_url_with_scope(source, state, pkce, scope)
+    }
+
+    pub fn authorize_url_with_scope(
+        &self,
+        source: Source,
+        state: &str,
+        pkce: &Pkce,
+        scope: &str,
+    ) -> YandexResult<String> {
         let app = self
             .config
             .app_for(source)
             .ok_or(YandexError::NotConfigured)?;
-        let scope = source.oauth_scope().ok_or(YandexError::NotConfigured)?;
         if self.config.redirect_uri.is_empty() {
             return Err(YandexError::NotConfigured);
         }
@@ -176,11 +194,22 @@ impl Yandex {
         code: &str,
         verifier: &str,
     ) -> YandexResult<(String, Tokens)> {
+        let scope = source.oauth_scope().ok_or(YandexError::NotConfigured)?;
+        self.exchange_code_with_scope(source, code, verifier, scope)
+            .await
+    }
+
+    pub async fn exchange_code_with_scope(
+        &self,
+        source: Source,
+        code: &str,
+        verifier: &str,
+        scope: &str,
+    ) -> YandexResult<(String, Tokens)> {
         let app = self
             .config
             .app_for(source)
             .ok_or(YandexError::NotConfigured)?;
-        let scope = source.oauth_scope().ok_or(YandexError::NotConfigured)?;
         let raw = self
             .token_request(&[
                 ("grant_type", "authorization_code"),
@@ -201,6 +230,18 @@ impl Yandex {
         client_id: &str,
         refresh_token: &str,
     ) -> YandexResult<Tokens> {
+        let scope = source.oauth_scope().ok_or(YandexError::NotConfigured)?;
+        self.refresh_with_scope(source, client_id, refresh_token, scope)
+            .await
+    }
+
+    pub async fn refresh_with_scope(
+        &self,
+        source: Source,
+        client_id: &str,
+        refresh_token: &str,
+        previous_scope: &str,
+    ) -> YandexResult<Tokens> {
         let app = self
             .config
             .app_with_id(client_id)
@@ -214,7 +255,7 @@ impl Yandex {
                 ("client_secret", &app.client_secret),
             ])
             .await?;
-        parse_tokens(&raw, scope)
+        parse_tokens_with_fallback(&raw, scope, previous_scope)
     }
 
     /// Revokes an access token at Yandex (best effort on «Отключить»).

@@ -1,7 +1,7 @@
 //! Yandex Metrika management and reporting API (legacy `metrikaDiscover`, `metrika`): the counters of the
 //! project's site, one counter, its goals and the visits / users totals of a period.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use guru_domain::metrika_landing::EcommerceTraffic;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -298,6 +298,123 @@ impl Yandex {
             offset += 100;
         }
         Ok(out)
+    }
+
+    /// Recheck both the counter's target and its current management permission.
+    pub async fn metrika_counter_goal_access(
+        &self,
+        token: &str,
+        counter: &str,
+        target: &str,
+    ) -> YandexResult<(bool, i64)> {
+        let v = self
+            .metrika_get(token, &format!("/management/v1/counter/{counter}"))
+            .await?;
+        let row: CounterRow =
+            serde_json::from_value(v["counter"].clone()).map_err(|_| YandexError::ApiSchema)?;
+        if !resource(row, target).is_some_and(|c| c.id == counter) {
+            return Err(YandexError::ResourceMismatch);
+        }
+        let can_write = matches!(v["counter"]["permission"].as_str(), Some("own" | "edit"));
+        let timeout = v["counter"]["visit_threshold"]
+            .as_i64()
+            .filter(|n| (1800..=21600).contains(n))
+            .unwrap_or(21600);
+        Ok((can_write, timeout))
+    }
+
+    /// Create a URL goal. An ambiguous response is resolved by a subsequent goals read.
+    pub async fn metrika_create_page_goal(
+        &self,
+        token: &str,
+        counter: &str,
+        name: &str,
+        expression: &str,
+    ) -> YandexResult<String> {
+        let raw = self
+            .send(
+                Provider::Metrika,
+                self.http()
+                    .post(self.url(
+                        Provider::Metrika,
+                        &format!("/management/v1/counter/{counter}/goals"),
+                    ))
+                    .header("Authorization", format!("OAuth {token}"))
+                    .json(&serde_json::json!({"goal": {"name": name, "type": "url",
+                    "conditions": [{"type": "regexp", "url": expression}]}})),
+            )
+            .await?;
+        if !matches!(raw.status, 200 | 201) {
+            return Err(map_error(&raw));
+        }
+        let answer: Value = raw.json()?;
+        let id = answer["goal"]["id"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| answer["goal"]["id"].as_u64().map(|n| n.to_string()))
+            .filter(|id| guru_domain::metrika_company::goal_id_valid(id))
+            .ok_or(YandexError::ApiSchema)?;
+        Ok(id)
+    }
+
+    /// Count visits and the exact goal reaches in visits containing the uniquely marked URL.
+    pub async fn metrika_control_goal(
+        &self,
+        token: &str,
+        counter: &str,
+        goal: &str,
+        test_url: &str,
+        started_at: DateTime<Utc>,
+        zero_confirmation: (DateTime<Utc>, i64),
+    ) -> YandexResult<Option<u64>> {
+        let value = test_url.replace('\\', "\\\\").replace('\'', "\\'");
+        let earliest = started_at
+            .date_naive()
+            .pred_opt()
+            .unwrap_or(started_at.date_naive());
+        let metric = format!("ym:s:goal{goal}reaches");
+        let filter = format!("ym:pv:URL=='{value}'");
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("ids", counter)
+            .append_pair("metrics", &format!("ym:s:visits,{metric}"))
+            .append_pair("filters", &filter)
+            .append_pair("date1", &earliest.to_string())
+            .append_pair("date2", "today")
+            .append_pair("accuracy", "full")
+            .finish();
+        let v = self
+            .metrika_get(token, &format!("/stat/v1/data?{query}"))
+            .await?;
+        let q = &v["query"];
+        let ids = q["ids"].as_array().ok_or(YandexError::ApiSchema)?;
+        if ids.len() != 1
+            || ids[0].to_string().trim_matches('"') != counter
+            || q["metrics"] != serde_json::json!(["ym:s:visits", metric])
+            || q["filters"].as_str() != Some(filter.as_str())
+            || v["sampled"].as_bool() != Some(false)
+        {
+            return Err(YandexError::ApiSchema);
+        }
+        // Zero reaches is conclusive only once the marked visit is present and stats are current.
+        if v["totals"][0].as_f64() != Some(1.0) {
+            return Ok(None);
+        }
+        let count = v["totals"][1]
+            .as_f64()
+            .filter(|n| *n >= 0.0 && n.fract() == 0.0)
+            .ok_or(YandexError::ApiSchema)?;
+        // The negative sample can only settle after the visit timeout plus processing lag.
+        // Never infer failure/success from zero while the visit is still being processed.
+        let (first_seen_at, visit_timeout) = zero_confirmation;
+        let age = (Utc::now() - first_seen_at).num_seconds();
+        if count == 0.0
+            && !v["data_lag"]
+                .as_i64()
+                .is_some_and(|lag| lag >= 0 && age >= lag.saturating_add(visit_timeout))
+        {
+            return Ok(None);
+        }
+        Ok(Some(count as u64))
     }
 
     /// Active goals of a counter.
@@ -1021,6 +1138,38 @@ mod tests {
     use serde_json::json;
     use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn exact_goal_reaches_require_unique_visit_and_settled_zero() {
+        let server = MockServer::start().await;
+        let y = client(&server.uri());
+        let url = "https://shop.example/category?guru_control_view=1&utm_source=guru-test";
+        let filter = format!("ym:pv:URL=='{url}'");
+        let start = Utc::now() - chrono::TimeDelta::hours(2);
+        for (visits, reaches, sampled, lag, seen, expected) in [
+            (1, 1, false, 30, Utc::now(), Ok(Some(1))),
+            (1, 0, false, 30, start, Ok(Some(0))),
+            (1, 0, false, 30, Utc::now(), Ok(None)),
+            (0, 0, false, 0, start, Ok(None)),
+            (2, 1, false, 0, start, Ok(None)),
+            (1, 1, true, 0, start, Err(YandexError::ApiSchema)),
+        ] {
+            let mock = Mock::given(method("GET")).and(path("/stat/v1/data"))
+                .and(query_param("ids", "123"))
+                .and(query_param("metrics", "ym:s:visits,ym:s:goal55reaches"))
+                .and(query_param("filters", filter.as_str()))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "query":{"ids":[123],"metrics":["ym:s:visits","ym:s:goal55reaches"],"filters":filter},
+                    "sampled":sampled, "totals":[visits,reaches], "data_lag":lag
+                }))).mount_as_scoped(&server).await;
+            assert_eq!(
+                y.metrika_control_goal("token", "123", "55", url, start, (seen, 1800))
+                    .await,
+                expected
+            );
+            drop(mock);
+        }
+    }
 
     #[test]
     fn ecommerce_stages_keep_unknown_zero_and_sampled_counts_distinct() {

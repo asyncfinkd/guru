@@ -22468,3 +22468,147 @@ async fn market_assessment_scope_and_evidence(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
+    use guru_db::{metrika_company, oauth_accounts, users};
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use wiremock::matchers::{body_string_contains, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+    let stub = MockServer::start().await;
+    let app = yandex_app(pool.clone(), &stub.uri());
+    let email = "page-goals-upgrade@example.com";
+    let (cookie, project) = yandex_project(&app, email, "https://shop.example").await;
+    let (_, other) = yandex_project(
+        &app,
+        "other-page-goals@example.com",
+        "https://other.example",
+    )
+    .await;
+    let user = users::find_by_email(&pool, email)
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let project_id = uuid::Uuid::parse_str(&project).unwrap();
+    let grant = uuid::Uuid::new_v4();
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    oauth_accounts::replace(
+        &pool,
+        &oauth_accounts::NewGrant {
+            id: grant,
+            project_id,
+            source: "metrika",
+            connected_by: user,
+            client_id: "test-client",
+            account_id: "555",
+            login: "owner",
+            role: "",
+            representative: "",
+            scopes: "metrika:read",
+            access_token: &cipher.seal("read", &aad(grant.as_bytes(), "access")),
+            refresh_token: &cipher.seal("refresh", &aad(grant.as_bytes(), "refresh")),
+            expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    metrika_company::save(
+        &pool,
+        project_id,
+        &metrika_company::Values {
+            counter_id: Some("123".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    oauth_accounts::bind_resource(
+        &pool,
+        grant,
+        &oauth_accounts::Binding {
+            resource_id: "123",
+            target: "https://shop.example/",
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/123"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "counter":{"id":123,"site":"shop.example","permission":"own","visit_threshold":1800}
+        })))
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/123/goals"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"goals":[]})))
+        .mount(&stub)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("code=write-code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token":"write", "refresh_token":"new-refresh", "expires_in":3600,
+            "token_type":"bearer"
+        })))
+        .mount(&stub)
+        .await;
+    let root = format!("/api/projects/{project}");
+    let endpoint = format!("{root}/traffic-readiness/metrika/page-goals");
+    let read = || call(&app, "GET", &endpoint, Some(&cookie), None, None);
+    let initial = read().await;
+    assert_eq!(initial.status, StatusCode::OK, "{:?}", initial.body);
+    assert_eq!(initial.body["write_scope"], false);
+    assert_eq!(initial.body["write_permission"], true);
+    assert_eq!(initial.body["counter"], "123");
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &format!("/api/projects/{other}/traffic-readiness/metrika/page-goals"),
+            Some(&cookie),
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    let authorize_path = format!("{root}/yandex/metrika/connect?metrika_write=true");
+    let authorize = || call(&app, "POST", &authorize_path, Some(&cookie), None, None);
+    for (account_id, result) in [("999", "binding_mismatch"), ("555", "authorized")] {
+        let identity = Mock::given(method("GET"))
+            .and(path("/info"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"id":account_id,"login":"owner"})),
+            )
+            .mount_as_scoped(&stub)
+            .await;
+        let r = authorize().await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let url = url::Url::parse(r.body["url"].as_str().unwrap()).unwrap();
+        let pairs: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
+        assert_eq!(pairs["scope"], "metrika:read metrika:write");
+        let query = format!("state={}&code=write-code", pairs["state"]);
+        let (_, location) = yandex_callback(&app, &query, &[&cookie, &r.cookie.unwrap()]).await;
+        assert!(
+            location.ends_with(&format!("result={result}")),
+            "{location}"
+        );
+        drop(identity);
+        let current = oauth_accounts::get(&pool, user, project_id, "metrika")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.id, grant);
+        assert_eq!(current.resource_id.as_deref(), Some("123"));
+        assert_eq!(current.account_id, "555");
+        assert_eq!(
+            current.scopes.contains("metrika:write"),
+            result == "authorized"
+        );
+    }
+    assert_eq!(read().await.body["write_scope"], true);
+}

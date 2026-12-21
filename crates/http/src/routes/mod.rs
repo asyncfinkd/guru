@@ -48,6 +48,7 @@ pub mod market;
 pub mod marketing;
 pub mod metrika_control;
 pub mod metrika_goal;
+pub mod metrika_page_goal;
 pub mod navigator;
 pub mod offers;
 pub mod passport_metrics;
