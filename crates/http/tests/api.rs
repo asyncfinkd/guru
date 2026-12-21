@@ -17908,6 +17908,7 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
         snapshot["campaigns"],
         json!([{
             "id":"71","name":"Поиск","state":"ON","status":"ACCEPTED","kind":"UNIFIED_CAMPAIGN",
+            "placements":["yandex_search"],
             "strategies":{
                 "search":{
                     "strategy":"HIGHEST_POSITION","payment":"clicks","scope":"placement",
