@@ -559,10 +559,10 @@ async fn add_activity(
 ) -> ApiResult<(StatusCode, Json<PlanActivityCreated>)> {
     require_scope(state, user, pid, scope).await?;
     let ctx = context(state, user, pid, scope).await?;
-    if ctx.creative_id.is_some() && !ctx.creative_current {
+    if !ctx.creative_current {
         return Err(ApiError::validation(
             "creative",
-            "Проверьте изменившиеся источники креатива.",
+            "Утвердите актуальный креатив перед созданием новой активности.",
         ));
     }
     let message = ctx

@@ -11723,6 +11723,30 @@ async fn project_task_journal(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+async fn approve_plan_creative(app: &Router, cookie: Option<&str>, message: &str, headline: &str) {
+    let path = format!("{message}/creative");
+    let draft = call(app, "GET", &path, cookie, None, None).await;
+    assert_eq!(draft.status, StatusCode::OK, "{:?}", draft.body);
+    let response = call(
+        app,
+        "PUT",
+        &path,
+        cookie,
+        Some(json!({
+            "source_revision": draft.body["source_revision"],
+            "content": {
+                "headline": headline, "description": "Сохранённое сообщение",
+                "call_to_action": "Выбрать", "media_kind": "photo",
+                "media_url": "https://shop.example/photo.jpg",
+                "landing_url": "https://shop.example/product"
+            }
+        })),
+        None,
+    )
+    .await;
+    assert_eq!(response.status, StatusCode::OK, "{:?}", response.body);
+}
+
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn implementation_content_plan(pool: PgPool) {
     let app = app(pool, true);
@@ -11840,6 +11864,11 @@ async fn implementation_content_plan(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        plan("pr", "newsbreak").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    approve_plan_creative(&app, c, &message, "Кофе свежей обжарки").await;
     let r = plan("pr", "newsbreak").await;
     assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
     let pr = r.body["id"].as_str().unwrap().to_owned();
@@ -12173,6 +12202,7 @@ async fn implementation_content_plan_visualization(pool: PgPool) {
         None,
     )
     .await;
+    approve_plan_creative(&app, c, &message, "Кофе").await;
     let r = call(
         &app,
         "POST",
@@ -13102,6 +13132,24 @@ async fn implementation_product_content_plan(pool: PgPool) {
     );
     choose(
         format!("{p}/products/{pizza}/implementation/message"),
+        "Горячая пицца за 30 минут",
+    )
+    .await;
+    assert_eq!(
+        plan("paid_reach", "video_banner").await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    approve_plan_creative(
+        &app,
+        c,
+        &format!("{p}/implementation/message"),
+        "Кофейня у дома",
+    )
+    .await;
+    approve_plan_creative(
+        &app,
+        c,
+        &format!("{p}/products/{pizza}/implementation/message"),
         "Горячая пицца за 30 минут",
     )
     .await;
@@ -23323,7 +23371,7 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
     let today = chrono::Utc::now().date_naive();
     let monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
     let date = |days| (monday + Duration::days(days)).to_string();
-    let old = call(&app,"POST",&format!("{root}/calendar/events"),c,Some(json!({"title":"Старая статья","date":date(0),"type":"content","product_ids":[product],"format":"Блог / SEO-статья","details":"Ранее сохранённый текст"})),None).await;
+    let old = call(&app,"POST",&format!("{root}/calendar/events"),c,Some(json!({"title":"Старая статья","date":date(0),"type":"content","product_ids":[product],"format":"Блог / SEO-статья · Tilda Потоки / Дзен / MAX","tool":"articles_cases","details":"Ранее сохранённый текст"})),None).await;
     assert_eq!(old.status, StatusCode::CREATED);
     let old_id = &old.body["id"];
     let draft = read(&creative).await;
@@ -23426,10 +23474,66 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
         8
     );
     let historical = &moved.body["historical"][0];
-    let bind = call(&app,"PUT",&plan,c,Some(json!({"id":old_id,"creative_id":version,"revision": historical["revision"],"bind_existing":true,"date":date(0),"content":{"row":"article","platform":"tilda_blog","headline":"Старая статья","description":"Ранее сохранённый текст","call_to_action":"Выбрать","media_kind":"photo","media_url":"https://shop.example/article.png","landing_url":"https://shop.example/pushinka"}})),None).await;
+    let compatible: std::collections::BTreeSet<_> = historical["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|option| option["platform"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        compatible,
+        ["dzen", "max", "tilda_blog"].into_iter().collect()
+    );
+    let bind_body = json!({"id":old_id,"creative_id":version,"revision": historical["revision"],"bind_existing":true,"date":date(0),"content":{"row":"article","platform":"tilda_blog","headline":"Старая статья","description":"Ранее сохранённый текст","call_to_action":"Выбрать","media_kind":"photo","media_url":"https://shop.example/article.png","landing_url":"https://shop.example/pushinka"}});
+    for (row, platform) in [
+        ("short_video", "rutube_shorts"),
+        ("article", "telegram"),
+        ("paid_search", "yandex_search"),
+    ] {
+        let mut wrong = bind_body.clone();
+        wrong["content"]["row"] = json!(row);
+        wrong["content"]["platform"] = json!(platform);
+        assert_eq!(
+            call(&app, "PUT", &plan, c, Some(wrong), None).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let mut wrong = bind_body.clone();
+    wrong["date"] = json!(date(1));
+    assert_eq!(
+        call(&app, "PUT", &plan, c, Some(wrong), None).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let bind = call(&app, "PUT", &plan, c, Some(bind_body.clone()), None).await;
     assert_eq!(bind.status, StatusCode::OK, "{:?}", bind.body);
     assert_eq!(bind.body["materials"].as_array().unwrap().len(), 9);
     assert_eq!(bind.body["historical"], json!([]));
+    let linked = bind.body["materials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == old_id.clone())
+        .unwrap();
+    let mut unchanged = bind_body.clone();
+    unchanged["bind_existing"] = json!(false);
+    unchanged["revision"] = linked["revision"].clone();
+    assert_eq!(
+        call(&app, "PUT", &plan, c, Some(unchanged), None)
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let updated_viz = read(&format!("{base}/plan/visualization?week={}", date(0))).await;
+    let original = updated_viz["days"][0]["publications"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == old_id.clone())
+        .unwrap();
+    assert_eq!(
+        original["format"],
+        "Блог / SEO-статья · Tilda Потоки / Дзен / MAX"
+    );
     let activity = call(
         &app,
         "POST",

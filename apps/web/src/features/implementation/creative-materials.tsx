@@ -66,6 +66,7 @@ function MaterialList({
       {ready && adding && (
         <MaterialForm
           key={creative.id}
+          scope={scope}
           creative={creative}
           options={data.options}
           historical={data.historical}
@@ -97,6 +98,7 @@ function MaterialList({
               <MaterialForm
                 key={`${material.revision}:${creative.id}`}
                 material={material}
+                scope={scope}
                 creative={creative}
                 options={data.options}
                 historical={[]}
