@@ -536,6 +536,9 @@ fn select_economics(
                 && sample
                     .report_id
                     .is_some_and(|id| current.report_ids.contains(&id))
+                && (!financial_fact(goal_fact(current.schedule.metric))
+                    || sample.metrics.get(&FactMetric::BusinessPaidOrders)
+                        == sample.metrics.get(&FactMetric::PaidOrders))
                 && row
                     .economics
                     .approved_plan
@@ -1036,12 +1039,22 @@ fn add_progress(
         if monetary_goal {
             // The order count beside monetary actuals must describe the same completed dates,
             // not a later payment attributed to the acquisition cohort.
-            funnel_measurements.retain(|row| row.metric != FunnelMetric::Sales);
+            funnel_measurements
+                .retain(|row| !matches!(row.metric, FunnelMetric::Sales | FunnelMetric::Cpa));
         }
         let financial_funnel = [
             (
                 FunnelMetric::Sales,
                 financial.actual_orders.filter(|_| monetary_goal),
+            ),
+            (
+                FunnelMetric::Cpa,
+                financial
+                    .actual_orders
+                    .filter(|orders| monetary_goal && *orders > Decimal::ZERO)
+                    .zip(spend)
+                    .and_then(|(orders, spend)| spend.checked_div(orders))
+                    .map(|cost| cost.round_dp(2).normalize()),
             ),
             (FunnelMetric::Revenue, financial.actual_revenue),
             (FunnelMetric::Profit, financial.actual_profit),
