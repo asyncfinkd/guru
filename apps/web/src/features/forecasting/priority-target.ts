@@ -68,3 +68,24 @@ export function priorityTarget(
       return { gateSlug: 'evaluation', hash: facts };
   }
 }
+
+export function sameCurrentEvidence(
+  current?: Schemas['CurrentForecast'] | null,
+  other?: Schemas['CurrentForecast'] | null,
+) {
+  return (
+    current?.plan_version === other?.plan_version &&
+    current?.company_goal_id === other?.company_goal_id &&
+    current?.schedule.version === other?.schedule.version &&
+    current?.schedule.period.start === other?.schedule.period.start &&
+    current?.schedule.period.end === other?.schedule.period.end &&
+    current?.estimate.actual === other?.estimate.actual &&
+    current?.estimate.gap === other?.estimate.gap &&
+    current?.estimate.bottleneck === other?.estimate.bottleneck &&
+    current?.checked_at === other?.checked_at &&
+    current?.report_ids.join() === other?.report_ids.join() &&
+    current?.economics?.source?.model_version ===
+      other?.economics?.source?.model_version &&
+    current?.market_conflict === other?.market_conflict
+  );
+}

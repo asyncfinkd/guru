@@ -35,6 +35,7 @@ import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
 import { PriorityActionCard } from './priority-action';
+import { sameCurrentEvidence } from './priority-target';
 import { goalTarget, recNameKey, recTarget } from './targets';
 
 const k = 'forecasting.aladdin';
@@ -601,21 +602,7 @@ export function CompanyAladdinParts({
         <h2 className='text-lg font-semibold'>{t(`${k}.forecastTitle`)}</h2>
         <ForecastBody scope={scope} data={data} note={note} current={current} />
         {data.forecast.priority &&
-          current?.plan_version === data.forecast.current?.plan_version &&
-          current?.schedule.version ===
-            data.forecast.current?.schedule.version &&
-          current?.schedule.period.start ===
-            data.forecast.current?.schedule.period.start &&
-          current?.schedule.period.end ===
-            data.forecast.current?.schedule.period.end &&
-          current?.estimate.actual === data.forecast.current?.estimate.actual &&
-          current?.estimate.gap === data.forecast.current?.estimate.gap &&
-          current?.estimate.bottleneck ===
-            data.forecast.current?.estimate.bottleneck &&
-          current?.company_goal_id === data.forecast.current?.company_goal_id &&
-          current?.checked_at === data.forecast.current?.checked_at &&
-          current?.report_ids.join() ===
-            data.forecast.current?.report_ids.join() && (
+          sameCurrentEvidence(current, data.forecast.current) && (
             <PriorityActionCard
               scope={scope}
               priority={data.forecast.priority}

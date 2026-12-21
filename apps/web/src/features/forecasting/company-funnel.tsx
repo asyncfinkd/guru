@@ -6,7 +6,7 @@ import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { fmtDate, fmtDateTime } from '../evaluation/import-api';
 import { businessFactHash, reportFactHash } from '../evaluation/active-tool';
-import { formatValue } from './adjusted-format';
+import { formatChange, formatValue } from './adjusted-format';
 import { StatusPill } from '../starting-point/status-pill';
 import { StageAladdin } from './company-aladdin';
 import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
@@ -152,10 +152,18 @@ function StageCard({
                                 fact.unit,
                                 t(`${k}.missing`),
                               ),
-                              change: formatValue(
-                                Number(fact.value) - Number(fact.previous),
+                              change: formatChange(
+                                {
+                                  kind: 'delta',
+                                  value:
+                                    Number(fact.value) - Number(fact.previous),
+                                },
                                 fact.unit,
-                                t(`${k}.missing`),
+                                {
+                                  unknown: t('forecasting.aladdin.noChange'),
+                                  same: t('forecasting.aladdin.same'),
+                                  points: t('forecasting.aladdin.points'),
+                                },
                               ),
                             })}
                           </p>
