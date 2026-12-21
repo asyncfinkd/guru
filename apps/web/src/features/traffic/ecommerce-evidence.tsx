@@ -177,7 +177,7 @@ export function EcommerceItemConfirmation({
         <button
           type='submit'
           className='self-start underline'
-          disabled={busy || ids.length === 0 || ids.length > 25}
+          disabled={busy || ids.length === 0 || ids.length > 100}
         >
           {t(`${k}.verify`)}
         </button>
@@ -351,6 +351,7 @@ export function EcommerceEvidence({
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-line p-3 text-xs'>
       <p className='font-semibold'>{t(`${k}.title`)}</p>
+      {items.length > 0 && counter && <EcommerceBindingLink scope={scope} />}
       {binding.isError ? (
         <p role='alert'>{errorMessage(binding.error, t('errors.generic'))}</p>
       ) : items.length === 0 || !counter ? (

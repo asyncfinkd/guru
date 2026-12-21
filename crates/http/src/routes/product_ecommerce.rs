@@ -217,14 +217,14 @@ fn validate_selection(selection: &EcommerceItemSelection) -> ApiResult<Vec<Strin
         .map(|id| id.trim().to_owned())
         .collect();
     if ids.is_empty()
-        || ids.len() > 25
+        || ids.len() > 100
         || ids.iter().any(|id| !valid_item(id))
         || ids.len() != selection.item_ids.len()
         || ids.iter().map(String::len).sum::<usize>() > 5000
     {
         return Err(ApiError::validation(
             "item_ids",
-            "Укажите до 25 уникальных ID товара из Ecommerce.",
+            "Укажите до 100 уникальных ID товара из Ecommerce (суммарно до 5000 байт).",
         ));
     }
     Ok(ids.into_iter().collect())
@@ -402,7 +402,7 @@ pub async fn confirm_item(
             Ok(false) => {
                 return Err(ApiError::validation(
                     "item_ids",
-                    "Не более 25 ID на один товар и счётчик.",
+                    "Не более 100 ID на один товар и счётчик (суммарно до 5000 байт).",
                 ));
             }
             Err(error) => Err(error),

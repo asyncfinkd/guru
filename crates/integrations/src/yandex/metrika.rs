@@ -1183,12 +1183,15 @@ fn ecommerce_traffic_filter(traffic: EcommerceTraffic) -> &'static str {
 }
 
 fn item_id_filter(items: &[String]) -> String {
-    let alternatives = items
+    if let [item] = items {
+        return format!("(ym:s:productID=='{}')", filter_value(item));
+    }
+    let members = items
         .iter()
-        .map(|item| format!("ym:s:productID=='{}'", filter_value(item)))
+        .map(|item| format!("'{}'", filter_value(item)))
         .collect::<Vec<_>>()
-        .join(" OR ");
-    format!("({alternatives})")
+        .join(",");
+    format!("(ym:s:productID=.({members}))")
 }
 
 fn validate_ecommerce_report(

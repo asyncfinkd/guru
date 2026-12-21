@@ -111,7 +111,7 @@ pub async fn add_ecommerce_items(
         .map(String::as_str)
         .chain(source.items.iter().map(|(item, _)| item.as_str()))
         .collect();
-    if ids.len() > 25 || ids.iter().map(|id| id.len()).sum::<usize>() > 5000 {
+    if ids.len() > 100 || ids.iter().map(|id| id.len()).sum::<usize>() > 5000 {
         return Ok(false);
     }
     for (item, names) in source.items {

@@ -17913,7 +17913,7 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
     let goat_item = format!("/api/projects/{project}/products/{goat}/metrika/ecommerce-item");
     let hat_item = format!("/api/projects/{project}/products/{hat}/metrika/ecommerce-item");
     let goat_alias = "Коза «тест»";
-    let filter = format!("(ym:s:productID=='SKU-GOAT' OR ym:s:productID=='{goat_alias}')");
+    let filter = format!("(ym:s:productID=.('SKU-GOAT','{goat_alias}'))");
     for (filter, items, times) in [
         (
             format!("{filter} AND ym:s:startURLDomain=='pizza.ru'"),
