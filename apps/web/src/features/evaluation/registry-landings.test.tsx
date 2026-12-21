@@ -12,6 +12,10 @@ const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 
 vi.mock('../../lib/api', () => ({
   api: { GET: get, PUT: put },
+  catalogQuery: () => ({
+    queryKey: ['catalog'],
+    queryFn: async () => ({ products: [] }),
+  }),
   errorMessage: () => 'Ошибка запроса',
 }));
 
