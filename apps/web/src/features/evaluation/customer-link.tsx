@@ -40,17 +40,19 @@ const channels = [
 
 export function CustomerLinkEditor({
   projectId,
+  productId,
   lead,
   pending,
   save,
 }: {
   projectId: string;
+  productId?: string;
   lead: Lead;
   pending: boolean;
   save: (lead: Lead) => void;
 }) {
   const { t } = useTranslation();
-  const query = useQuery(lifecycleQuery({ projectId }));
+  const query = useQuery(lifecycleQuery({ projectId, productId }));
   const link = lead.customer_link;
   const get = (form: FormData, name: string) =>
     String(form.get(name) ?? '').trim();
@@ -72,6 +74,9 @@ export function CustomerLinkEditor({
           const date = get(form, 'first_contact_at');
           const next: Link = {
             anonymous_id: get(form, 'anonymous_id'),
+            jtbd_id: productId
+              ? get(form, 'jtbd_id') || null
+              : (link?.jtbd_id ?? null),
             first_contact_at: new Date(`${date}Z`).toISOString(),
             first_channel: get(form, 'first_channel') as Link['first_channel'],
             segment_id: get(form, 'segment_id'),
@@ -136,6 +141,23 @@ export function CustomerLinkEditor({
             ))}
           </select>
         </label>
+        {productId && (
+          <label className='flex flex-col gap-1'>
+            {t('lifecycle.jtbd')}
+            <select
+              name='jtbd_id'
+              defaultValue={link?.jtbd_id ?? ''}
+              className={field}
+            >
+              <option value=''>{t('lifecycle.any_job')}</option>
+              {query.data.jobs.map((job) => (
+                <option key={job.id} value={job.id}>
+                  {job.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className='flex flex-col gap-1'>
           {t('lifecycle.source')}
           <input

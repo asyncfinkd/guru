@@ -119,7 +119,7 @@ async fn linked_records(
         let context: super::evaluation_business::BusinessContext =
             serde_json::from_value(revision.context.0)
                 .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let Some(mut record) = lead.lifecycle_record(product) else {
+        let Some(mut record) = lead.lifecycle_record(product, &context.currency) else {
             continue;
         };
         if product.is_none() || context.product_id == product || !record.orders.is_empty() {
@@ -137,6 +137,37 @@ async fn linked_records(
         .into_iter()
         .filter(|row| relevant.contains(&row.link.anonymous_id))
         .collect())
+}
+
+pub(super) async fn advice(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    tool: Tool,
+    today: chrono::NaiveDate,
+) -> ApiResult<Option<domain::LifecycleAdvice>> {
+    let entries = entries(state, user, project, product).await?;
+    if entries.len() != 1 {
+        return Ok(None);
+    }
+    let entry = &entries[0];
+    let (segments, jobs) = scope_choices(state, user, project, product).await?;
+    if !segments
+        .iter()
+        .any(|segment| segment.id == entry.research.segment_id)
+        || entry
+            .research
+            .jtbd_id
+            .is_some_and(|id| !jobs.iter().any(|job| job.id == id))
+    {
+        return Ok(None);
+    }
+    let measurement = entry
+        .measurements
+        .iter()
+        .find(|measurement| measurement.channel == tool);
+    Ok(Some(domain::advise(&entry.research, measurement, today)))
 }
 
 pub(super) async fn entries(

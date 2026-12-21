@@ -314,6 +314,7 @@ impl BusinessLead {
     pub fn lifecycle_record(
         &self,
         product: Option<Uuid>,
+        currency: &str,
     ) -> Option<crate::customer_lifecycle::LifecycleRecord> {
         use crate::customer_lifecycle::{LifecycleOrder, LifecycleRecord};
         let link = self.customer_link.clone()?;
@@ -372,11 +373,29 @@ impl BusinessLead {
                         })
                     })
                     .map(|(received, cost)| received - cost);
+                let events: Vec<_> = order
+                    .payments
+                    .iter()
+                    .flat_map(|payment| {
+                        std::iter::once((payment.date, payment.amount)).chain(
+                            payment
+                                .refunds
+                                .iter()
+                                .map(|refund| (refund.date, -refund.amount)),
+                        )
+                    })
+                    .collect();
+                let last_financial_event = events.iter().map(|(date, _)| *date).max();
+                let net_events = product
+                    .is_none_or(|product| order.items.iter().all(|item| item.product_id == product))
+                    .then_some(events);
                 LifecycleOrder {
                     id: order.id.clone(),
                     date: order.date,
                     paid_date,
                     received,
+                    net_events,
+                    last_financial_event,
                     contribution_before_customer_costs,
                 }
             })
@@ -386,10 +405,20 @@ impl BusinessLead {
             !self.closed_without_sale && orders.iter().all(|order| order.paid_date.is_none());
         Some(LifecycleRecord {
             record_id: format!("{:?}:{}", self.source, self.lead_id),
+            currency: currency.to_owned(),
             link,
             lead_date,
             pending,
             scope_complete,
+            customer_cost_scope_complete: product.is_none_or(|product| {
+                self.orders
+                    .iter()
+                    .filter(|order| order.is_paid())
+                    .all(|order| {
+                        order.items_complete
+                            && order.items.iter().all(|item| item.product_id == product)
+                    })
+            }),
             orders,
         })
     }

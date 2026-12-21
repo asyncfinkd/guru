@@ -99,6 +99,7 @@ pub struct CurrentForecast {
     pub market_conflict: bool,
     pub economics: Option<super::evaluation_business::BusinessEconomics>,
     pub funnel_measurements: Vec<guru_domain::forecasting_action::FunnelMeasurement>,
+    pub lifecycle_advice: Option<guru_domain::customer_lifecycle::LifecycleAdvice>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -441,6 +442,9 @@ pub(super) async fn prepare(
             apply_market(current, &assessment);
         }
         apply_economic_bottleneck(current);
+        current.lifecycle_advice =
+            super::customer_lifecycle::advice(state, user, project, product, current.tool, today)
+                .await?;
     }
     Ok(prepared)
 }
@@ -868,6 +872,7 @@ fn add_progress(
             market_conflict: false,
             economics: None,
             funnel_measurements,
+            lifecycle_advice: None,
             missed_intervals: intervals
                 .iter()
                 .filter(|row| {

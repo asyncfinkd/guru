@@ -66,6 +66,15 @@ export function PriorityActionCard({
         <p className='font-medium'>{t(`${k}.kind.${choice.kind}`)}</p>
       )}
       <p className='text-ink-muted'>{t(`${k}.why.${choice.kind}`)}</p>
+      {current?.lifecycle_advice && (
+        <p className='text-xs text-ink-muted'>
+          {t(`lifecycle.advice_${current.lifecycle_advice.kind}`)} · N=
+          {current.lifecycle_advice.sample_size} ·{' '}
+          {current.lifecycle_advice.source}
+          {current.lifecycle_advice.followup &&
+            ` · ${current.lifecycle_advice.followup.offer} · ${current.lifecycle_advice.followup.channel} · ${current.lifecycle_advice.followup.restriction}`}
+        </p>
+      )}
       <p className='text-xs text-ink-muted'>
         {t(
           `forecasting.funnel.${scope.product ? 'productStage' : 'stage'}.${choice.stage}`,

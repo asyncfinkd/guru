@@ -24,6 +24,7 @@ import { AiButton, CompareSection, FactCard, PlanSection } from './plan-fact';
 import { ApprovedComparisons } from './approved-comparison';
 import { DirectGoalHistory } from './direct-goal-facts';
 import { MetrikaLandingFacts } from './metrika-landing-facts';
+import { LifecycleSummary } from '../analytics/customer-lifecycle';
 import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
 import { WebmasterLandingFacts } from './webmaster-landing-facts';
 
@@ -225,6 +226,12 @@ function ToolFacts({
           period={
             entryPages.find(({ key }) => key === `product:${productId}`)?.fact
           }
+        />
+      )}
+      {tool === 'yandex_metrika' && (
+        <LifecycleSummary
+          projectId={projectId}
+          productId={productId ?? undefined}
         />
       )}
       {organicPages.length > 0 && (

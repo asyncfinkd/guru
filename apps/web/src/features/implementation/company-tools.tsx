@@ -16,6 +16,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton, TextField } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { orNull } from '../../lib/autosave';
+import { LifecycleSummary } from '../analytics/customer-lifecycle';
 import { StatusPill } from '../starting-point/status-pill';
 import { revealExecutor } from './executor-reveal';
 import { companyToolsQuery } from './company-tools-model';
@@ -72,6 +73,9 @@ export function ToolGroup({
             tool={tool}
           />
         ))}
+        {group.group === 'loyalty' && (
+          <LifecycleSummary projectId={projectId} stage='advocate' />
+        )}
         {children}
       </div>
     </RememberedDetails>

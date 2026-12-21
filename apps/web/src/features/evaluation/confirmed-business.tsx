@@ -694,6 +694,7 @@ function BusinessEditor({
         )}
         {record && (
           <CustomerLinkEditor
+            productId={productId ?? undefined}
             key={`${recordKey(record)}:${record.version}`}
             projectId={projectId}
             lead={record.lead}

@@ -103,7 +103,7 @@ pub(super) fn decide(
             .find(|row| row.metric == wanted)
             .map(|row| row.value)
     };
-    let choice = domain::choose(
+    let mut choice = domain::choose(
         &ActionSignals {
             goal: goal.valid,
             period: timing.planned,
@@ -124,6 +124,24 @@ pub(super) fn decide(
         },
         today,
     );
+    if let Some(advice) = current.and_then(|current| current.lifecycle_advice.as_ref()) {
+        use guru_domain::customer_lifecycle::LifecycleAdviceKind;
+        let lifecycle_review = match (choice.kind, advice.kind) {
+            (ActionKind::CheckSales, LifecycleAdviceKind::DecisionWindow) => true,
+            (ActionKind::Observe, LifecycleAdviceKind::PrepareFollowup) => {
+                choice.kind = ActionKind::ReviewLifecycle;
+                choice.stage = choice.kind.stage();
+                choice.metric = choice.kind.metric();
+                true
+            }
+            _ => false,
+        };
+        if lifecycle_review {
+            choice.review_on = current.map_or(advice.review_on, |current| {
+                advice.review_on.min(current.schedule.period.end).max(today)
+            });
+        }
+    }
     let signature = current
         .map(|current| {
             serde_json::to_string(&Snapshot {
@@ -144,7 +162,8 @@ pub(super) fn decide(
                         &current.report_ids,
                         &current.funnel_measurements,
                         &current.market,
-                        &current.economics
+                        &current.economics,
+                        &current.lifecycle_advice
                     ))?)
                 ),
             })

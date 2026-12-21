@@ -682,7 +682,16 @@ pub async fn save_business(
     let lead = input.lead;
     if let Some(link) = &lead.customer_link {
         let segments = guru_db::segments::list(&state.pool, user.id, id).await?;
+        let valid_job = if let Some(job) = link.jtbd_id {
+            guru_db::jtbd::list_for_project(&state.pool, user.id, id)
+                .await?
+                .iter()
+                .any(|row| row.id == job)
+        } else {
+            true
+        };
         if link.first_contact_at > Utc::now()
+            || !valid_job
             || !segments.iter().any(|segment| segment.id == link.segment_id)
         {
             return Err(ApiError::validation(

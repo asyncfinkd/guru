@@ -398,7 +398,15 @@ function ResearchForm({
   );
 }
 
-function Measurements({ entry }: { entry: Entry }) {
+type LifecycleStage = 'ask' | 'act' | 'advocate';
+
+function Measurements({
+  entry,
+  stage,
+}: {
+  entry: Entry;
+  stage?: LifecycleStage;
+}) {
   const { t } = useTranslation();
   const missing = t(`${k}.unknown`);
   return (
@@ -408,6 +416,18 @@ function Measurements({ entry }: { entry: Entry }) {
         {t(`${k}.${entry.research.kind}`)} ·{' '}
         {t(`${k}.${entry.research.confidence}`)}
       </p>
+      {(!stage || stage === 'advocate') &&
+        entry.research.actions.map((action, index) => (
+          <p key={`${action.relationship}:${index}`} className='text-xs'>
+            {t(`${k}.${action.relationship}`)} · {action.trigger} ·{' '}
+            {action.offer} · {action.channel} ·{' '}
+            {action.date ??
+              (action.period
+                ? `${action.period.min}–${action.period.max} ${t(`${k}.days`)}`
+                : missing)}{' '}
+            · {action.economic_goal} · {action.restriction}
+          </p>
+        ))}
       {entry.measurements.length === 0 && (
         <p className='text-ink-muted'>{missing}</p>
       )}
@@ -430,22 +450,33 @@ function Measurements({ entry }: { entry: Entry }) {
                 'first_contact_to_payment',
                 'first_to_repeat',
               ] as const
-            ).map((name) => {
-              const d = m[name];
-              return (
-                <div key={name}>
-                  <dt>{t(`${k}.${name}`)}</dt>
-                  <dd>
-                    P50 {d.p50_days ?? missing} · P75 {d.p75_days ?? missing} ·
-                    N={d.sample_size}
-                  </dd>
-                  <dd className='text-xs text-ink-muted'>
-                    0: {d.same_day} · 1–3: {d.days_1_to_3} · 4–7:{' '}
-                    {d.days_4_to_7} · 8–30: {d.days_8_to_30} · 31+: {d.over_30}
-                  </dd>
-                </div>
-              );
-            })}
+            )
+              .filter(
+                (name) =>
+                  !stage ||
+                  (stage === 'ask' && name === 'first_contact_to_lead') ||
+                  (stage === 'act' &&
+                    (name === 'first_contact_to_order' ||
+                      name === 'first_contact_to_payment')) ||
+                  (stage === 'advocate' && name === 'first_to_repeat'),
+              )
+              .map((name) => {
+                const d = m[name];
+                return (
+                  <div key={name}>
+                    <dt>{t(`${k}.${name}`)}</dt>
+                    <dd>
+                      P50 {d.p50_days ?? missing} · P75 {d.p75_days ?? missing}{' '}
+                      · N={d.sample_size}
+                    </dd>
+                    <dd className='text-xs text-ink-muted'>
+                      0: {d.same_day} · 1–3: {d.days_1_to_3} · 4–7:{' '}
+                      {d.days_4_to_7} · 8–30: {d.days_8_to_30} · 31+:{' '}
+                      {d.over_30}
+                    </dd>
+                  </div>
+                );
+              })}
             {(
               [
                 'contacts_per_customer',
@@ -453,12 +484,31 @@ function Measurements({ entry }: { entry: Entry }) {
                 'historical_revenue_ltv',
                 'historical_contribution_ltv',
               ] as const
-            ).map((name) => (
-              <div key={name}>
-                <dt>{t(`${k}.${name}`)}</dt>
-                <dd>{m[name] ?? missing}</dd>
-              </div>
-            ))}
+            )
+              .filter(
+                (name) =>
+                  !stage ||
+                  (stage === 'ask'
+                    ? name === 'contacts_per_customer'
+                    : stage === 'advocate' && name !== 'contacts_per_customer'),
+              )
+              .map((name) => (
+                <div key={name}>
+                  <dt>{t(`${k}.${name}`)}</dt>
+                  <dd>
+                    {m[name] == null
+                      ? missing
+                      : name === 'repeat_rate'
+                        ? new Intl.NumberFormat('ru-RU', {
+                            style: 'percent',
+                            maximumFractionDigits: 2,
+                          }).format(Number(m[name]))
+                        : name.startsWith('historical_') && m.currency
+                          ? `${m[name]} ${m.currency}`
+                          : m[name]}
+                  </dd>
+                </div>
+              ))}
           </dl>
           <p>
             {t(`${k}.observed`)} {m.observed_customers} · {m.horizon_days}{' '}
@@ -469,7 +519,7 @@ function Measurements({ entry }: { entry: Entry }) {
           </p>
         </div>
       ))}
-      {entry.forecast && (
+      {(!stage || stage === 'advocate') && entry.forecast && (
         <p>
           {t(`${k}.forecast`)} ({entry.forecast.horizon_days} {t(`${k}.days`)}):{' '}
           {t(`${k}.historical_revenue_ltv`)} {entry.forecast.expected_revenue} ·{' '}
@@ -529,7 +579,10 @@ export function LifecycleResearchBlock(scope: Scope) {
     </Card>
   );
 }
-export function LifecycleSummary(scope: Scope) {
+export function LifecycleSummary({
+  stage,
+  ...scope
+}: Scope & { stage?: LifecycleStage }) {
   const { t } = useTranslation();
   const query = useQuery(lifecycleQuery(scope));
   if (query.isPending) return <Skeleton className='h-12' />;
@@ -543,6 +596,7 @@ export function LifecycleSummary(scope: Scope) {
           <Measurements
             key={`${entry.research.segment_id}:${entry.research.jtbd_id ?? ''}`}
             entry={entry}
+            stage={stage}
           />
         ))
       ) : (

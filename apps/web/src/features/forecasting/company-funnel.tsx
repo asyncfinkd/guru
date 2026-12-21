@@ -210,8 +210,14 @@ function StageCard({
         </div>
       </div>
       <ActBusinessEvidence scope={scope} stage={stage.stage} />
-      {stage.stage === 'advocate' && (
-        <LifecycleSummary projectId={projectId} productId={scope.product?.id} />
+      {(stage.stage === 'ask' ||
+        stage.stage === 'act' ||
+        stage.stage === 'advocate') && (
+        <LifecycleSummary
+          stage={stage.stage}
+          projectId={projectId}
+          productId={scope.product?.id}
+        />
       )}
       <StageAladdin
         scope={scope}

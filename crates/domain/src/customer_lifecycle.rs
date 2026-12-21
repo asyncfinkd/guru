@@ -172,6 +172,8 @@ impl LifecycleResearch {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct CustomerLink {
     pub anonymous_id: String,
+    #[serde(default)]
+    pub jtbd_id: Option<Uuid>,
     pub first_contact_at: DateTime<Utc>,
     pub first_channel: Tool,
     pub segment_id: Uuid,
@@ -209,16 +211,20 @@ pub struct LifecycleOrder {
     pub date: NaiveDate,
     pub paid_date: Option<NaiveDate>,
     pub received: Option<Decimal>,
+    pub net_events: Option<Vec<(NaiveDate, Decimal)>>,
+    pub last_financial_event: Option<NaiveDate>,
     pub contribution_before_customer_costs: Option<Decimal>,
 }
 
 #[derive(Debug, Clone)]
 pub struct LifecycleRecord {
     pub record_id: String,
+    pub currency: String,
     pub link: CustomerLink,
     pub lead_date: Option<NaiveDate>,
     pub pending: bool,
     pub scope_complete: bool,
+    pub customer_cost_scope_complete: bool,
     pub orders: Vec<LifecycleOrder>,
 }
 
@@ -269,12 +275,15 @@ pub struct LifecycleMeasurement {
     pub linked_customers: usize,
     pub incomplete_customers: usize,
     pub pending_customers: usize,
+    pub oldest_pending_days: Option<u32>,
+    pub latest_first_paid: Option<NaiveDate>,
     pub first_contact_to_lead: Distribution,
     pub first_contact_to_order: Distribution,
     pub first_contact_to_payment: Distribution,
     pub first_to_repeat: Distribution,
     pub contacts_per_customer: Option<Decimal>,
     pub observed_customers: usize,
+    pub currency: Option<String>,
     pub repeat_customers: usize,
     pub repeat_rate: Option<Decimal>,
     pub historical_revenue_ltv: Option<Decimal>,
@@ -314,6 +323,9 @@ pub fn measure(
             group.iter().any(|record| {
                 record.link.first_channel == channel
                     && record.link.segment_id == research.segment_id
+                    && research
+                        .jtbd_id
+                        .is_none_or(|id| record.link.jtbd_id == Some(id))
                     && (research.cohort_start..=research.cohort_end).contains(
                         &crate::passport_metrics::control_day(record.link.first_contact_at),
                     )
@@ -326,12 +338,15 @@ pub fn measure(
     let mut repeat = Vec::new();
     let mut incomplete = 0;
     let mut pending = 0;
+    let mut oldest_pending_days = None;
+    let mut latest_first_paid = None;
     let mut observed = 0;
     let mut repeats = 0;
     let mut revenue = Some(Decimal::ZERO);
     let mut contribution = Some(Decimal::ZERO);
     let mut contacts = Some(Decimal::ZERO);
     let mut sources = BTreeSet::new();
+    let mut currencies = BTreeSet::new();
     for group in groups.values() {
         let first = &group[0].link;
         let start = crate::passport_metrics::control_day(first.first_contact_at);
@@ -339,6 +354,9 @@ pub fn measure(
             !row.scope_complete
                 || row.link.first_contact_at != first.first_contact_at
                 || row.link.segment_id != first.segment_id
+                || research
+                    .jtbd_id
+                    .is_some_and(|id| row.link.jtbd_id != Some(id))
                 || row.link.first_channel != first.first_channel
         }) {
             incomplete += 1;
@@ -386,6 +404,11 @@ pub fn measure(
         }
         if group.iter().any(|record| record.pending) {
             pending += 1;
+            if paid.is_empty() {
+                let age = u32::try_from((today - start).num_days()).unwrap_or_default();
+                oldest_pending_days =
+                    Some(oldest_pending_days.map_or(age, |oldest: u32| oldest.max(age)));
+            }
         }
         let counts: BTreeSet<_> = group
             .iter()
@@ -400,6 +423,9 @@ pub fn measure(
         let Some((first_paid, _)) = paid.first() else {
             continue;
         };
+        latest_first_paid = Some(
+            latest_first_paid.map_or(*first_paid, |latest: NaiveDate| latest.max(*first_paid)),
+        );
         let Some(end) =
             first_paid.checked_add_days(chrono::Days::new(u64::from(research.horizon_days)))
         else {
@@ -416,23 +442,47 @@ pub fn measure(
             continue;
         }
         observed += 1;
+        currencies.extend(group.iter().map(|record| record.currency.clone()));
         let included: Vec<_> = paid.iter().filter(|(date, _)| *date <= end).collect();
         if let Some((next, _)) = included.get(1) {
             repeats += 1;
             repeat.push((*next - *first_paid).num_days());
         }
         for (_, order) in included {
-            revenue = revenue.zip(order.received).map(|(sum, value)| sum + value);
+            let later_event = order.last_financial_event.is_some_and(|date| date > end);
+            let received = if later_event {
+                order.net_events.as_ref().map(|events| {
+                    events
+                        .iter()
+                        .filter(|(date, _)| *date <= end)
+                        .map(|(_, amount)| *amount)
+                        .sum::<Decimal>()
+                })
+            } else {
+                order.received
+            };
+            revenue = revenue.zip(received).map(|(sum, value)| sum + value);
             contribution = contribution
-                .zip(order.contribution_before_customer_costs)
+                .zip(
+                    order
+                        .contribution_before_customer_costs
+                        .filter(|_| !later_event),
+                )
                 .map(|(sum, value)| sum + value);
         }
         let agreed = |get: fn(&CustomerLink) -> Option<Decimal>| {
-            let values: BTreeSet<_> = group.iter().filter_map(|row| get(&row.link)).collect();
+            let values: BTreeSet<_> = group
+                .iter()
+                .filter(|row| row.link.observed_through == Some(end))
+                .filter_map(|row| get(&row.link))
+                .collect();
             (values.len() == 1)
                 .then(|| values.into_iter().next())
                 .flatten()
         };
+        if group.iter().any(|row| !row.customer_cost_scope_complete) {
+            contribution = None;
+        }
         contribution = contribution
             .zip(agreed(|link| link.acquisition_cost))
             .zip(agreed(|link| link.followup_cost))
@@ -442,6 +492,13 @@ pub fn measure(
         sum.filter(|_| count > 0)
             .map(|sum| sum / Decimal::from(count))
     };
+    let currency = (currencies.len() == 1)
+        .then(|| currencies.into_iter().next())
+        .flatten();
+    if currency.is_none() {
+        revenue = None;
+        contribution = None;
+    }
     LifecycleMeasurement {
         channel,
         segment_id: research.segment_id,
@@ -451,18 +508,98 @@ pub fn measure(
         linked_customers: groups.len(),
         incomplete_customers: incomplete,
         pending_customers: pending,
+        oldest_pending_days,
+        latest_first_paid,
         first_contact_to_lead: distribution(first_lead),
         first_contact_to_order: distribution(first_order),
         first_contact_to_payment: distribution(first_payment),
         first_to_repeat: distribution(repeat),
         contacts_per_customer: average(contacts, groups.len()),
         observed_customers: observed,
+        currency,
         repeat_customers: repeats,
         repeat_rate: average(Some(Decimal::from(repeats)), observed),
         historical_revenue_ltv: average(revenue, observed),
         historical_contribution_ltv: average(contribution, observed),
         source_labels: sources.into_iter().collect(),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LifecycleAdviceKind {
+    VerifyEvidence,
+    DecisionWindow,
+    PrepareFollowup,
+}
+
+/// Review timing from one explicitly sourced segment/cohort. No automatic follow-up or sale assumption.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct LifecycleAdvice {
+    pub kind: LifecycleAdviceKind,
+    pub review_on: NaiveDate,
+    pub sample_size: usize,
+    pub source: String,
+    pub segment_id: Uuid,
+    pub followup: Option<FollowUp>,
+}
+
+pub fn advise(
+    research: &LifecycleResearch,
+    measurement: Option<&LifecycleMeasurement>,
+    today: NaiveDate,
+) -> LifecycleAdvice {
+    let mut advice = LifecycleAdvice {
+        kind: LifecycleAdviceKind::VerifyEvidence,
+        review_on: today,
+        sample_size: measurement.map_or(0, |measurement| {
+            measurement.first_contact_to_payment.sample_size
+        }),
+        source: research.source.clone(),
+        segment_id: research.segment_id,
+        followup: None,
+    };
+    if let Some(measurement) = measurement {
+        if let Some(age) = measurement.oldest_pending_days {
+            use rust_decimal::prelude::ToPrimitive;
+            if let Some(days) = measurement
+                .first_contact_to_payment
+                .p50_days
+                .and_then(|days| days.ceil().to_u32())
+            {
+                advice.kind = LifecycleAdviceKind::DecisionWindow;
+                advice.review_on = today
+                    .checked_add_days(chrono::Days::new(u64::from(days.saturating_sub(age))))
+                    .unwrap_or(today);
+                advice.source = measurement.source_labels.join(" · ");
+                return advice;
+            }
+        }
+        if let Some(first_paid) = measurement.latest_first_paid {
+            let candidates: Vec<_> = research
+                .actions
+                .iter()
+                .filter_map(|action| {
+                    if action.relationship == Relationship::OneTime {
+                        return None;
+                    }
+                    let due = action.date.or_else(|| {
+                        action.period.and_then(|period| {
+                            first_paid.checked_add_days(chrono::Days::new(u64::from(period.min)))
+                        })
+                    })?;
+                    Some((due, action))
+                })
+                .collect();
+            if candidates.len() == 1 {
+                let (due, action) = candidates[0];
+                advice.kind = LifecycleAdviceKind::PrepareFollowup;
+                advice.review_on = due.max(today);
+                advice.followup = Some(action.clone());
+            }
+        }
+    }
+    advice
 }
 
 #[cfg(test)]
@@ -491,7 +628,7 @@ mod tests {
     #[test]
     fn cohort_uses_confirmed_customer_and_full_observation_horizon() {
         let day = |day| NaiveDate::from_ymd_opt(2026, 8, day).unwrap();
-        let segment_id = Uuid::new_v4();
+        let segment_id = Uuid::from_u128(1);
         let research = LifecycleResearch {
             segment_id,
             jtbd_id: None,
@@ -513,11 +650,12 @@ mod tests {
         };
         let link = CustomerLink {
             anonymous_id: "anonymous-1".into(),
+            jtbd_id: None,
             first_contact_at: day(1).and_hms_opt(12, 0, 0).unwrap().and_utc(),
             first_channel: Tool::YandexSearch,
             segment_id,
             source: "Confirmed order history".into(),
-            observed_through: Some(day(20)),
+            observed_through: Some(day(13)),
             contact_count: Some(3),
             acquisition_cost: Some(Decimal::from(20)),
             followup_cost: Some(Decimal::from(5)),
@@ -527,14 +665,18 @@ mod tests {
             date,
             paid_date: Some(date),
             received: Some(Decimal::from(100)),
+            net_events: None,
+            last_financial_event: Some(date),
             contribution_before_customer_costs: Some(Decimal::from(40)),
         };
         let record = LifecycleRecord {
             record_id: "first".into(),
+            currency: "RUB".into(),
             link: link.clone(),
             lead_date: Some(day(2)),
             pending: false,
             scope_complete: true,
+            customer_cost_scope_complete: true,
             orders: vec![order("order-1", day(3)), order("order-2", day(7))],
         };
         let result = measure(
@@ -551,6 +693,44 @@ mod tests {
         assert_eq!(result.repeat_rate, Some(Decimal::ONE));
         assert_eq!(result.historical_revenue_ltv, Some(Decimal::from(200)));
         assert_eq!(result.historical_contribution_ltv, Some(Decimal::from(55)));
+        assert_eq!(
+            advise(&research, None, day(24)).kind,
+            LifecycleAdviceKind::VerifyEvidence
+        );
+        let mut followup_research = research.clone();
+        followup_research.actions.push(FollowUp {
+            relationship: Relationship::Maintenance,
+            trigger: "Contract".into(),
+            period: Some(DayRange { min: 30, max: 30 }),
+            date: None,
+            offer: "Maintenance".into(),
+            channel: "Email".into(),
+            economic_goal: "Renewal".into(),
+            restriction: "Consent".into(),
+        });
+        let advice = advise(&followup_research, Some(&result), day(24));
+        assert_eq!(advice.kind, LifecycleAdviceKind::PrepareFollowup);
+        assert_eq!(
+            advice.review_on,
+            day(3).checked_add_days(chrono::Days::new(30)).unwrap()
+        );
+        let mut pending = record.clone();
+        pending.record_id = "pending".into();
+        pending.link.anonymous_id = "anonymous-pending".into();
+        pending.orders.clear();
+        pending.pending = true;
+        let result = measure(
+            &[record.clone(), pending],
+            &research,
+            Tool::YandexSearch,
+            day(24),
+        );
+        assert_eq!(result.pending_customers, 1);
+        assert_eq!(result.first_contact_to_payment.sample_size, 1);
+        assert_eq!(
+            advise(&research, Some(&result), day(24)).kind,
+            LifecycleAdviceKind::DecisionWindow
+        );
         let mut incomplete = record.clone();
         incomplete.link.observed_through = None;
         let result = measure(&[incomplete], &research, Tool::YandexSearch, day(24));
