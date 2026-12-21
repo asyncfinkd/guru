@@ -16,7 +16,10 @@ import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
-import { ConfirmedBusiness } from './confirmed-business';
+import {
+  ConfirmedBusiness,
+  ScopedEconomicDiagnostics,
+} from './confirmed-business';
 import { SearchDirectGoals } from './direct-goal-facts';
 import {
   commitImport,
@@ -759,16 +762,13 @@ function Loaded({
               })}
             </p>
           )}
-          {panel.kind === 'search' &&
-            !partial &&
-            (!imp.from_api || productId === null) && (
-              <ApprovedComparisons
-                projectId={projectId}
-                productId={productId}
-                placement='yandex_search'
-                reportId={imp.id}
-              />
-            )}
+          <SearchReportComparison
+            kind={panel.kind}
+            partial={!!partial}
+            projectId={projectId}
+            productId={productId}
+            report={imp}
+          />
           <button
             type='button'
             className={btn}
@@ -782,6 +782,40 @@ function Loaded({
         </>,
       )}
     </div>
+  );
+}
+
+function SearchReportComparison({
+  kind,
+  partial,
+  projectId,
+  productId,
+  report,
+}: {
+  kind: EvalImportSearchKind;
+  partial: boolean;
+  projectId: string;
+  productId: string | null;
+  report: EvalSearchImport;
+}) {
+  if (kind !== 'search' || partial) return null;
+  return (
+    <>
+      {(!report.from_api || productId === null) && (
+        <ApprovedComparisons
+          projectId={projectId}
+          productId={productId}
+          placement='yandex_search'
+          reportId={report.id}
+        />
+      )}
+      <ScopedEconomicDiagnostics
+        projectId={projectId}
+        productId={productId}
+        placement='yandex_search'
+        reportId={report.id}
+      />
+    </>
   );
 }
 

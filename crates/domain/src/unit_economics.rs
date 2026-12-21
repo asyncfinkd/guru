@@ -232,6 +232,14 @@ pub struct Pricing {
     /// «Ваша плановая цена, ₽».
     #[serde(default, deserialize_with = "text")]
     pub actual: String,
+    #[serde(default, deserialize_with = "text")]
+    pub order_units: String,
+    #[serde(default, deserialize_with = "text")]
+    pub order_revenue: String,
+    #[serde(default, deserialize_with = "text")]
+    pub order_refunds: String,
+    #[serde(default, deserialize_with = "text")]
+    pub target_order_profit: String,
 }
 
 impl Default for Pricing {
@@ -241,6 +249,10 @@ impl Default for Pricing {
             fees: String::new(),
             round: hundred(),
             actual: String::new(),
+            order_units: String::new(),
+            order_revenue: String::new(),
+            order_refunds: String::new(),
+            target_order_profit: String::new(),
         }
     }
 }
@@ -319,7 +331,16 @@ pub fn validate(m: &Model) -> Result<(), InputError> {
     }
     check_text(&[&p.name, &p.quality_loss])?;
     let pr = &m.pricing;
-    check_text(&[&pr.markup, &pr.fees, &pr.round, &pr.actual])?;
+    check_text(&[
+        &pr.markup,
+        &pr.fees,
+        &pr.round,
+        &pr.actual,
+        &pr.order_units,
+        &pr.order_revenue,
+        &pr.order_refunds,
+        &pr.target_order_profit,
+    ])?;
     if p.kind != "product" && p.kind != "service" {
         return Err(InputError::Kind);
     }
@@ -761,6 +782,53 @@ pub struct Calc {
     pub checklist: Vec<Issue>,
     /// The values published to the forecast (none until ready).
     pub published: Option<Published>,
+    /// Advertising cost limits for the explicitly confirmed planned order.
+    pub order_economics: OrderEconomics,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct OrderEconomics {
+    pub units: Option<f64>,
+    pub revenue: Option<f64>,
+    pub costs_before_advertising: Option<f64>,
+    pub break_even_cpa: Option<f64>,
+    pub target_profit: Option<f64>,
+    pub allowed_cpa: Option<f64>,
+}
+
+fn confirmed_nonnegative(raw: &str) -> Option<f64> {
+    fin(n(raw)).filter(|value| *value >= 0.0)
+}
+
+fn order_economics(pricing: &Pricing, unit_cost: f64, fees: f64) -> OrderEconomics {
+    let units = plan_volume(fin(n(&pricing.order_units)));
+    let revenue = units.and_then(|units| {
+        if units == 1.0 {
+            let price = confirmed_nonnegative(&pricing.actual).filter(|price| *price > 0.0)?;
+            let refunds = confirmed_nonnegative(&pricing.order_refunds)?;
+            (refunds <= price).then_some(price - refunds)
+        } else {
+            confirmed_nonnegative(&pricing.order_revenue)
+        }
+    });
+    let costs_before_advertising = units.zip(revenue).and_then(|(units, revenue)| {
+        fin(unit_cost * units + revenue * fees).filter(|cost| *cost >= 0.0)
+    });
+    let break_even_cpa = revenue
+        .zip(costs_before_advertising)
+        .map(|(revenue, costs)| revenue - costs);
+    let target_profit = confirmed_nonnegative(&pricing.target_order_profit);
+    let allowed_cpa = break_even_cpa
+        .zip(target_profit)
+        .map(|(margin, target)| margin - target);
+    OrderEconomics {
+        units,
+        revenue,
+        costs_before_advertising,
+        break_even_cpa,
+        target_profit,
+        allowed_cpa,
+    }
 }
 
 /// «Цена для прогноза» and «Маржинальность для прогноза, %».
@@ -1077,6 +1145,32 @@ pub fn calculate(m: &Model, plan: &Plan) -> Calc {
         cost_gaps.push(Issue::new(IssueCode::BudgetPlan));
     }
     let cost_ready = cost_gaps.is_empty() && full.is_finite();
+    // The economic ceiling does not depend on planned advertising spend. A sales
+    // volume is needed only to allocate non-advertising period expenses.
+    let non_ad_budgets: Vec<_> = m
+        .budgets
+        .iter()
+        .filter(|row| row.category != ADVERTISING)
+        .collect();
+    let non_ad_costs_complete = cost_gaps.iter().all(|gap| match gap.code {
+        IssueCode::Budget => gap
+            .number
+            .and_then(|number| m.budgets.get(number - 1))
+            .is_some_and(|budget| budget.category == ADVERTISING),
+        IssueCode::BudgetPlan => non_ad_budgets.is_empty(),
+        _ => false,
+    });
+    let non_ad_per = if non_ad_budgets.is_empty() {
+        0.0
+    } else {
+        sum(non_ad_budgets.iter().map(|row| n(&row.amount))) / volume
+    };
+    let cost_before_advertising = if non_ad_costs_complete {
+        main_cost + work_cost + extra_cost + individual + quality + non_ad_per
+    } else {
+        f64::NAN
+    };
+
     c.number(
         &pr.fees,
         Issue::new(IssueCode::Fees).at("pricing.fees"),
@@ -1302,6 +1396,15 @@ pub fn calculate(m: &Model, plan: &Plan) -> Calc {
         errors,
         checklist,
         published,
+        order_economics: order_economics(
+            pr,
+            if (0.0..=95.0).contains(&fees) {
+                cost_before_advertising
+            } else {
+                f64::NAN
+            },
+            fee,
+        ),
     }
 }
 
@@ -1373,6 +1476,40 @@ mod tests {
     fn close(a: Option<f64>, b: f64) {
         let a = a.expect("a value");
         assert!((a - b).abs() < 1e-9, "{a} != {b}");
+    }
+
+    #[test]
+    fn confirmed_order_limits_exclude_advertising_and_keep_unknown_target_distinct() {
+        let mut m = Model::default();
+        m.product.individual.push(individual("goods", "600"));
+        m.budgets.push(Budget {
+            id: "ads".into(),
+            name: "ads".into(),
+            category: ADVERTISING.into(),
+            amount: "10000".into(),
+        });
+        m.pricing.actual = "2000".into();
+        m.pricing.fees = "10".into();
+        assert_eq!(calculate(&m, &plan()).order_economics.break_even_cpa, None);
+        m.pricing.order_units = "1".into();
+        m.pricing.order_refunds = "0".into();
+        let limits = calculate(&m, &plan()).order_economics;
+        close(limits.break_even_cpa, 1200.0);
+        assert_eq!(limits.allowed_cpa, None);
+        m.pricing.target_order_profit = "400".into();
+        close(calculate(&m, &plan()).order_economics.allowed_cpa, 800.0);
+        close(
+            calculate(&m, &Plan::default()).order_economics.allowed_cpa,
+            800.0,
+        );
+        m.pricing.actual = "2100".into();
+        close(calculate(&m, &plan()).order_economics.allowed_cpa, 890.0);
+        m.pricing.order_units = "2".into();
+        assert_eq!(calculate(&m, &plan()).order_economics.allowed_cpa, None);
+        m.pricing.order_revenue = "4000".into();
+        close(calculate(&m, &plan()).order_economics.allowed_cpa, 2000.0);
+        m.pricing.target_order_profit = "3000".into();
+        close(calculate(&m, &plan()).order_economics.allowed_cpa, -600.0);
     }
 
     /// docs «Юнит-экономика · Продукт/Услуга · Brown formulas»: cost, break-even, markup price, rounding.

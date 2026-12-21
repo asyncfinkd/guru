@@ -41,7 +41,10 @@ function setup() {
   let releaseConflict: Promise<void> | undefined;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (request) => {
     if (!(request instanceof Request)) throw new Error('Expected a Request');
-    if (request.method === 'GET') return Response.json(saved);
+    if (request.method === 'GET')
+      return Response.json(
+        request.url.includes('/evaluation/business') ? [] : saved,
+      );
     const version = request.headers.get('If-Match');
     const { description } = (await request.json()) as { description: string };
     writes.push({ version, description });

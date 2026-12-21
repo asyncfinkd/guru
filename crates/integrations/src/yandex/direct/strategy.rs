@@ -56,6 +56,10 @@ fn strategy(row: &Value, scope: DirectLimitScope) -> Option<DirectStrategySettin
     };
     Some(DirectStrategySettings {
         strategy: (code != "UNKNOWN").then(|| code.to_owned()),
+        goal_id: row[field]["GoalId"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .map(|id| id.to_string()),
         payment,
         limit: budget(&row[field], scope),
         scope,
@@ -70,6 +74,7 @@ pub(super) fn strategies(settings: &Value) -> DirectCampaignStrategies {
             (placement["BiddingStrategyType"].as_str() != Some("SERVING_OFF")).then_some(
                 DirectStrategySettings {
                     strategy: None,
+                    goal_id: None,
                     payment: None,
                     limit: None,
                     scope: Package,

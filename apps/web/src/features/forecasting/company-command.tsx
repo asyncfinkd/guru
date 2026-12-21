@@ -1,3 +1,4 @@
+import { LeadEconomicLimits } from '../evaluation/lead-economic-limits';
 import {
   type CompanyForecast,
   type ForecastGoal,
@@ -406,6 +407,9 @@ function InputsPart({
   const { t } = useTranslation();
   const { inputs } = data;
   const links = commandLinks(!!scope.product, data.timing.planned);
+  const selected = data.plan_context.plans.find(
+    (plan) => plan.version === data.plan_context.active_plan_version,
+  );
   return (
     <div id='command-inputs' className='flex flex-col gap-4'>
       <h2 className='text-lg font-semibold'>{t(`${k}.inputs.title`)}</h2>
@@ -427,7 +431,30 @@ function InputsPart({
           value={inputs.desired_cpl ?? ''}
           hint={t(`${k}.inputs.cplHint`)}
         />
+        {scope.product && (
+          <Readout
+            id='forecast-economic-cpa'
+            label={t('analytics.unitEconomics.order.allowed_cpa')}
+            value={
+              inputs.order_economics?.limits.allowed_cpa == null
+                ? ''
+                : String(inputs.order_economics.limits.allowed_cpa)
+            }
+            hint={t('analytics.unitEconomics.notSet')}
+          />
+        )}
       </div>
+      {scope.product &&
+        selected?.campaign &&
+        (selected.tool === 'yandex_search' ||
+          selected.tool === 'yandex_rsya') && (
+          <LeadEconomicLimits
+            projectId={scope.projectId}
+            productId={scope.product.id}
+            placement={selected.tool}
+            campaignId={selected.campaign.id}
+          />
+        )}
       <div className='flex flex-col gap-1 text-sm text-ink-muted'>
         {inputs.product_campaigns ? (
           <ProductCampaignRegistry rows={inputs.product_campaigns} />

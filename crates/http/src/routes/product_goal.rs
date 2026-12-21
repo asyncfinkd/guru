@@ -95,6 +95,8 @@ pub struct ProductGoal {
     pub target: Option<Decimal>,
     pub description: Option<String>,
     pub allowed_cost: Option<Decimal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
     pub details: Vec<ProductGoalDetail>,
     pub plan: ProductGoalPlan,
     /// 0 = nothing saved yet. Send it back in `If-Match`.
@@ -159,6 +161,7 @@ fn view(product_id: Uuid, r: Option<&GoalRecord>) -> ProductGoal {
         target: n(target),
         description: g.detail.description.clone(),
         allowed_cost: n(g.detail.allowed_cost),
+        order_economics: None,
         details: r
             .map(|r| {
                 r.details
@@ -226,7 +229,10 @@ pub async fn get_product_goal(
 ) -> ApiResult<Json<ProductGoal>> {
     require_product(&state, &user, project_id, product_id).await?;
     let r = guru_db::product_goal::get(&state.pool, user.id, project_id, product_id).await?;
-    Ok(Json(view(product_id, r.as_ref())))
+    let mut result = view(product_id, r.as_ref());
+    result.order_economics =
+        super::unit_economics::economic_source(&state, &user, project_id, product_id).await?;
+    Ok(Json(result))
 }
 
 /// Save the form, valid or not (the plan says which). Requires `If-Match` (0 creates it). 422 when a number has
@@ -290,7 +296,13 @@ pub async fn save_product_goal(
     )
     .await?
     {
-        SaveOutcome::Saved(r) => Ok(Json(view(product_id, Some(&r)))),
+        SaveOutcome::Saved(r) => {
+            let mut result = view(product_id, Some(&r));
+            result.order_economics =
+                super::unit_economics::economic_source(&state, &user, project_id, product_id)
+                    .await?;
+            Ok(Json(result))
+        }
         SaveOutcome::VersionMismatch(current) => Err(conflict(view(product_id, current.as_ref()))),
     }
 }

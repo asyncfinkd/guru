@@ -40,6 +40,7 @@ pub struct ForecastCampaignPlan {
     pub currency: String,
     pub vat: String,
     pub campaign: Option<ForecastCampaignBinding>,
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
     #[serde(skip)]
     time_zone: String,
     #[serde(skip)]
@@ -239,6 +240,7 @@ pub(super) async fn plans(
                 currency: version.plan.currency,
                 vat: version.vat,
                 campaign,
+                order_economics: version.order_economics,
                 time_zone: version.plan.time_zone,
                 coverage: version.coverage,
                 attribution: version.attribution,
@@ -687,6 +689,7 @@ mod tests {
             budget: Some(3700.into()),
             currency: "RUB".into(),
             vat: "без НДС".into(),
+            order_economics: None,
             campaign: Some(ForecastCampaignBinding {
                 id: campaign_id,
                 name: "Коза".into(),
@@ -826,6 +829,7 @@ mod tests {
             budget: None,
             currency: "RUB".into(),
             vat: "без НДС".into(),
+            order_economics: None,
             campaign: Some(ForecastCampaignBinding {
                 id: campaign_id,
                 name: "Коллекции".into(),

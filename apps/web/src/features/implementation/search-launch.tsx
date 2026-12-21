@@ -1,3 +1,4 @@
+import { OrderLimitPlan } from './order-limit-plan';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { withListKeys } from '../../lib/list-keys';
 import { ApprovedCampaignLink } from '../evaluation/approved-comparison';
@@ -581,6 +582,14 @@ export function SearchPlanStep({
           {reasons.join(', ')}
         </p>
       )}
+      <OrderLimitPlan
+        source={plan.order_economics}
+        approved={approved?.snapshot.order_economics}
+        projectId={projectId}
+        placement='yandex_search'
+        start={plan.period.start}
+        end={plan.period.end}
+      />
       <SearchPlanContext ctx={ctx} pending={pending} save={save} plan={plan} />
       <PlanGoal goal={plan.goal} />
       <ApprovedSearchPlan

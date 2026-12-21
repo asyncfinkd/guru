@@ -91,6 +91,25 @@ export function useUnitEconomicsAutosave(
         queryKey: ['project', projectId, 'unit-economics'],
         exact: true,
       });
+      void qc.invalidateQueries({
+        queryKey: ['project', projectId, 'product-goal', productId],
+      });
+      void qc.invalidateQueries({
+        queryKey: ['project', projectId, 'evaluation'],
+      });
+      void qc.invalidateQueries({
+        queryKey: ['project', projectId, 'forecast'],
+      });
+      void qc.invalidateQueries({
+        queryKey: [
+          'project',
+          projectId,
+          'products',
+          productId,
+          'implementation',
+          'paid-tools',
+        ],
+      });
     },
   });
   useEffect(() => {

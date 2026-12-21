@@ -142,6 +142,7 @@ export function RsyaLaunchStep({
           <RsyaPlanForm
             key={`${plan.source.product_id}:${plan.approved?.id ?? ''}:${l.launch_date}`}
             plan={plan}
+            projectId={projectId}
             startDate={l.launch_date}
             pending={Object.values(mutations).some(
               (mutation) => mutation.isPending,

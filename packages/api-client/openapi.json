@@ -26472,6 +26472,98 @@
           }
         }
       },
+      "BusinessEconomics": {
+        "type": "object",
+        "required": [
+          "conversion",
+          "over_limit",
+          "budget_risk"
+        ],
+        "properties": {
+          "allowed_cpc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "allowed_cpl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "approved_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_risk": {
+            "type": "boolean"
+          },
+          "conversion": {
+            "$ref": "#/components/schemas/ConfirmedConversion"
+          },
+          "cpa_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpl_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_cpl_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "learning": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LearningDiagnostic"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "over_limit": {
+            "type": "boolean"
+          },
+          "remaining_approved_budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "BusinessInput": {
         "type": "object",
         "required": [
@@ -26497,6 +26589,9 @@
           "orders"
         ],
         "properties": {
+          "closed_without_sale": {
+            "type": "boolean"
+          },
           "date": {
             "type": "string",
             "format": "date"
@@ -26659,8 +26754,24 @@
           "accepts_new": {
             "type": "boolean"
           },
+          "clicks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "context": {
             "$ref": "#/components/schemas/BusinessContext"
+          },
+          "economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BusinessEconomics"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "metrics": {
             "$ref": "#/components/schemas/BusinessMetrics"
@@ -27835,6 +27946,16 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ForecastSnapshotGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
               },
               {
                 "type": "null"
@@ -30720,6 +30841,50 @@
           }
         }
       },
+      "ConfirmedConversion": {
+        "type": "object",
+        "description": "All qualified leads in the same finished cohort must have a final outcome.",
+        "required": [
+          "qualified",
+          "paid",
+          "pending",
+          "multiple_orders",
+          "unverified"
+        ],
+        "properties": {
+          "multiple_orders": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "paid": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "qualified": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "ratio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unverified": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "ContentComparison": {
         "type": "object",
         "required": [
@@ -33025,6 +33190,12 @@
           "scope"
         ],
         "properties": {
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "limit": {
             "oneOf": [
               {
@@ -33797,6 +33968,8 @@
         "type": "object",
         "description": "«8. Финальное решение» row.",
         "required": [
+          "campaign_id",
+          "placement",
           "campaign",
           "period_start",
           "period_end",
@@ -33804,6 +33977,9 @@
         ],
         "properties": {
           "campaign": {
+            "type": "string"
+          },
+          "campaign_id": {
             "type": "string"
           },
           "cpa": {
@@ -33820,8 +33996,18 @@
             "type": "string",
             "format": "date"
           },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
           "recommendation": {
             "$ref": "#/components/schemas/EvalRecommendation"
+          },
+          "report_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "spend": {
             "type": [
@@ -39356,6 +39542,16 @@
           "currency": {
             "type": "string"
           },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "page_key": {
             "type": "string"
           },
@@ -39596,6 +39792,16 @@
               "null"
             ],
             "description": "«Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string."
+          },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "product_campaigns": {
             "oneOf": [
@@ -42482,6 +42688,50 @@
             "items": {
               "$ref": "#/components/schemas/LearningStep"
             }
+          }
+        }
+      },
+      "LearningDiagnostic": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "checked_at",
+          "goal_tracking_check"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "conversions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_tracking_check": {
+            "type": "boolean"
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "ten_conversion_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weekly_budget": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -46513,6 +46763,116 @@
           "cta_secondary",
           "cta_alternative"
         ]
+      },
+      "OrderEconomicSource": {
+        "type": "object",
+        "description": "The versioned Gate 1 economic source copied into an approved plan.",
+        "required": [
+          "product_id",
+          "model_version",
+          "limits",
+          "goal_version"
+        ],
+        "properties": {
+          "goal_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_cpa_difference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "goal_metric": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductGoalMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "goal_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/OrderEconomics"
+          },
+          "model_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "OrderEconomics": {
+        "type": "object",
+        "properties": {
+          "allowed_cpa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "break_even_cpa": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "costs_before_advertising": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "revenue": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "target_profit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "units": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
       },
       "OrderStatus": {
         "type": "string",
@@ -50899,6 +51259,16 @@
           },
           "mode": {
             "$ref": "#/components/schemas/ProductGoalMode"
+          },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "plan": {
             "$ref": "#/components/schemas/ProductGoalPlan"
@@ -55750,6 +56120,16 @@
           "landing_url": {
             "type": "string"
           },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "placement": {
             "$ref": "#/components/schemas/EvaluationTool"
           },
@@ -58369,6 +58749,16 @@
           "landing_url": {
             "type": "string"
           },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "placement": {
             "$ref": "#/components/schemas/EvaluationTool"
           },
@@ -58433,6 +58823,16 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/SearchPlanGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "order_economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderEconomicSource"
               },
               {
                 "type": "null"
@@ -61320,7 +61720,8 @@
           "markup_matches_price",
           "ready",
           "errors",
-          "checklist"
+          "checklist",
+          "order_economics"
         ],
         "properties": {
           "annual": {
@@ -61475,6 +61876,10 @@
             "items": {
               "$ref": "#/components/schemas/UnitMaterialResult"
             }
+          },
+          "order_economics": {
+            "$ref": "#/components/schemas/OrderEconomics",
+            "description": "Advertising cost limits for the explicitly confirmed planned order."
           },
           "period_days": {
             "type": "integer",
@@ -62128,9 +62533,21 @@
             "type": "string",
             "description": "«Целевая наценка, %»."
           },
+          "order_refunds": {
+            "type": "string"
+          },
+          "order_revenue": {
+            "type": "string"
+          },
+          "order_units": {
+            "type": "string"
+          },
           "round": {
             "type": "string",
             "description": "«Округление цены, ₽»."
+          },
+          "target_order_profit": {
+            "type": "string"
           }
         }
       },

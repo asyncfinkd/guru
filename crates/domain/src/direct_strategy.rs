@@ -55,6 +55,8 @@ impl DirectLimit {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct DirectStrategySettings {
     pub strategy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_id: Option<String>,
     pub payment: Option<DirectPayment>,
     pub limit: Option<DirectLimit>,
     pub scope: DirectLimitScope,

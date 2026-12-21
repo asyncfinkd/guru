@@ -63,6 +63,8 @@ pub struct RsyaPlanSource {
     pub campaign: RsyaPlanCampaign,
     pub counter_id: String,
     pub goal: Option<SearchPlanGoal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
     /// Direct report settings offered by Gate 3 and frozen when approved with them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comparison: Option<RsyaPlanComparison>,
@@ -198,6 +200,7 @@ pub(super) fn view(
         campaign,
         counter_id: counter.to_owned(),
         goal,
+        order_economics: loaded.order_economics.clone(),
         comparison: Some(RsyaPlanComparison {
             coverage: DirectApiSlice::RsyaPerf.coverage().to_owned(),
             time_zone: DIRECT_TIME_ZONE.to_owned(),

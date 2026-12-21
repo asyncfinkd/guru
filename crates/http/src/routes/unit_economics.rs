@@ -94,6 +94,81 @@ pub struct ProductUnitEconomics {
     pub card_price: String,
 }
 
+/// The versioned Gate 1 economic source copied into an approved plan.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize, ToSchema)]
+pub struct OrderEconomicSource {
+    pub product_id: Uuid,
+    pub model_version: i64,
+    pub limits: domain::OrderEconomics,
+    pub goal_version: i64,
+    pub goal_metric: Option<guru_domain::product_goal::Metric>,
+    pub goal_start: Option<NaiveDate>,
+    pub goal_end: Option<NaiveDate>,
+    pub goal_cost: Option<rust_decimal::Decimal>,
+    pub goal_cpa_difference: Option<rust_decimal::Decimal>,
+}
+
+pub(crate) async fn economic_source(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Uuid,
+) -> ApiResult<Option<OrderEconomicSource>> {
+    let Some(saved) = db::get(&state.pool, user.id, project, product).await? else {
+        return Ok(None);
+    };
+    let Some(model) = model_of(&saved.model) else {
+        return Ok(None);
+    };
+    let record = guru_db::product_goal::get(&state.pool, user.id, project, product).await?;
+    let goal = super::product_goal::domain_of(record.as_ref());
+    let plan = guru_domain::product_goal::plan(&goal);
+    let goal_cost = goal
+        .budget
+        .zip(plan.total)
+        .filter(|(_, total)| *total > rust_decimal::Decimal::ZERO)
+        .and_then(|(budget, total)| budget.checked_div(total))
+        .filter(|_| {
+            plan.has_plan
+                && matches!(
+                    goal.metric,
+                    Some(
+                        guru_domain::product_goal::Metric::Sales
+                            | guru_domain::product_goal::Metric::Leads
+                    )
+                )
+        });
+    let sales = goal.metric == Some(guru_domain::product_goal::Metric::Sales);
+    let volume = if sales {
+        plan.total
+    } else {
+        goal.planned_sales
+    };
+    let unit_plan = Plan {
+        start: goal.start,
+        end: plan.end,
+        volume: domain::plan_volume(volume.and_then(|v| v.to_string().parse().ok())),
+        sales,
+    };
+    let limits = domain::calculate(&model, &unit_plan).order_economics;
+    use rust_decimal::prelude::FromPrimitive;
+    let goal_cpa_difference = goal_cost
+        .zip(limits.allowed_cpa.and_then(rust_decimal::Decimal::from_f64))
+        .filter(|_| sales)
+        .map(|(cost, limit)| cost - limit);
+    Ok(Some(OrderEconomicSource {
+        product_id: product,
+        model_version: saved.version,
+        limits,
+        goal_version: record.as_ref().map_or(0, |row| row.row.version),
+        goal_metric: goal.metric,
+        goal_start: goal.start,
+        goal_end: plan.end,
+        goal_cost,
+        goal_cpa_difference,
+    }))
+}
+
 fn kind(p: &ProductRow) -> &'static str {
     match p.continuum.as_deref().and_then(Continuum::from_key) {
         Some(Continuum::Hybrid | Continuum::ServiceWithProduct | Continuum::PureService) => {

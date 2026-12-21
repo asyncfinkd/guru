@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import { ActiveCard } from './active-card';
+import { reportFactHash } from './active-tool';
 import type { GuideScope } from './export-guide';
 
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }));
@@ -83,3 +84,16 @@ it('keeps the existing analysis label on a Direct card', () => {
     screen.queryByRole('heading', { name: /Общие разделы рекламных кампаний/ }),
   ).toBeNull();
 });
+
+it.each([company, product])(
+  'addresses the RSYA finance panel in the original %j scope',
+  (scope) => {
+    renderCard('yandex_rsya', scope);
+    const productId = scope.kind === 'product' ? scope.id : null;
+    const target = document.getElementById(
+      reportFactHash('yandex_rsya', productId, 'finance'),
+    );
+    expect(target).toHaveAttribute('data-evaluation-block', 'finance');
+    expect(target?.tagName).toBe('DETAILS');
+  },
+);
