@@ -412,6 +412,9 @@ pub struct EvalCompareRow {
 /// «8. Финальное решение» row.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvalDecisionRow {
+    pub campaign_id: String,
+    pub placement: Tool,
+    pub report_id: Option<Uuid>,
     pub campaign: String,
     pub period_start: NaiveDate,
     pub period_end: NaiveDate,
@@ -1895,6 +1898,13 @@ fn data_view(
                 .collect();
             let d = view::decide(snaps, &own_links, &queries)?;
             Some(EvalDecisionRow {
+                campaign_id: campaign.clone(),
+                placement: d.latest.tool,
+                report_id: data
+                    .snapshots
+                    .iter()
+                    .find(|row| row.id.to_string() == d.latest.id)
+                    .map(|row| row.import_id),
                 campaign: s.name(campaign),
                 period_start: d.latest.period_start,
                 period_end: d.latest.period_end,
@@ -2737,6 +2747,47 @@ pub async fn get_evaluation_data(
             webmaster_landings(&state, &user, id, q.product_id, &data, false, None).await?;
     }
     validate_direct_goals(&state, &user, id, q.product_id, &data, &mut view.tools).await?;
+    if view
+        .decisions
+        .iter()
+        .any(|row| row.placement == Tool::YandexRsya && row.recommendation == Recommendation::Scale)
+    {
+        let periods =
+            super::evaluation_business::periods_for_scope(&state, &user, id, q.product_id).await?;
+        for row in &mut view.decisions {
+            if row.placement != Tool::YandexRsya || row.recommendation != Recommendation::Scale {
+                continue;
+            }
+            let matching: Vec<_> = periods
+                .iter()
+                .filter(|period| {
+                    period.accepts_new
+                        && period.context.target.campaign_id.to_string() == row.campaign_id
+                        && period.context.target.placement == row.placement
+                        && Some(period.context.target.report_id) == row.report_id
+                        && period.context.period_start == row.period_start
+                        && period.context.period_end == row.period_end
+                })
+                .collect();
+            // Scaling requires comparable confirmed business economics and a known remaining approved budget.
+            if matching.len() != 1
+                || matching[0].economics.as_ref().is_none_or(|economics| {
+                    economics.over_limit
+                        || economics.cpa_difference.is_none()
+                        || economics.cpl_difference.is_none()
+                        || economics
+                            .remaining_approved_budget
+                            .is_none_or(|remaining| remaining <= Decimal::ZERO)
+                        || economics
+                            .learning
+                            .as_ref()
+                            .is_some_and(|learning| learning.goal_tracking_check)
+                })
+            {
+                row.recommendation = Recommendation::Check;
+            }
+        }
+    }
     Ok(Json(view))
 }
 

@@ -1,3 +1,4 @@
+import { LeadEconomicLimits } from '../evaluation/lead-economic-limits';
 import {
   type ProductGoal,
   type ProductGoalMetric,
@@ -551,13 +552,19 @@ function Editor({
           />
         </fieldset>
       </form>
-      <PlanSummary goal={goal} />
+      <PlanSummary goal={goal} projectId={projectId} />
     </>
   );
 }
 
 /** «План на период» for the saved goal; every number comes from the API. */
-function PlanSummary({ goal }: { goal: ProductGoal }) {
+function PlanSummary({
+  goal,
+  projectId,
+}: {
+  goal: ProductGoal;
+  projectId: string;
+}) {
   const { t } = useTranslation();
   const k = 'startingPoint.productGoal';
   const { plan, metric } = goal;
@@ -599,10 +606,27 @@ function PlanSummary({ goal }: { goal: ProductGoal }) {
             <dt className='text-xs text-ink-muted'>
               {t(`${k}.finance.limit`)}
             </dt>
-            <dd>{t(`${k}.finance.limit${unit}`)}</dd>
+            <dd>
+              {metric === 'sales' &&
+              goal.order_economics?.limits.allowed_cpa != null
+                ? money(String(goal.order_economics.limits.allowed_cpa))
+                : t(`${k}.finance.limit${unit}`)}
+            </dd>
+            <dd className='text-xs text-ink-muted'>
+              {goal.order_economics?.limits.break_even_cpa != null &&
+                metric === 'sales' &&
+                t('analytics.unitEconomics.order.break_even_value', {
+                  value: money(
+                    String(goal.order_economics.limits.break_even_cpa),
+                  ),
+                })}
+            </dd>
           </div>
         </dl>
       ) : null}
+      {metric === 'leads' && (
+        <LeadEconomicLimits projectId={projectId} productId={goal.product_id} />
+      )}
       {plan.budget_need && goal.allowed_cost && (
         <p className='rounded-lg bg-canvas p-3 text-sm'>
           {t(`${k}.budgetNote`, {

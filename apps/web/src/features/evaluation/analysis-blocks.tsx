@@ -11,7 +11,10 @@ import { useTranslation } from 'react-i18next';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
 import { directRegistryHash } from './active-tool';
-import { ConfirmedBusiness } from './confirmed-business';
+import {
+  ConfirmedBusiness,
+  ScopedEconomicDiagnostics,
+} from './confirmed-business';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 import { IterationComparisons } from './iteration-comparisons';
 import { JournalBody } from './journal';
@@ -420,18 +423,37 @@ function BlockBody({
     case 'compare':
       return <CompareBody view={view} direct={direct} />;
     case 'decision':
-      return titled(
-        `${k}.perCampaign`,
-        null,
-        table(
-          view?.decisions.map((d) => [
-            d.campaign,
-            period(d.period_start, d.period_end),
-            fmt(d.spend),
-            fmt(d.cpa),
-            t(`${k}.recommendations.${d.recommendation}`),
-          ]),
-        ),
+      return (
+        <>
+          {titled(
+            `${k}.perCampaign`,
+            null,
+            table(
+              view?.decisions.map((d) => [
+                d.campaign,
+                period(d.period_start, d.period_end),
+                fmt(d.spend),
+                fmt(d.cpa),
+                t(`${k}.recommendations.${d.recommendation}`),
+              ]),
+            ),
+          )}
+          {direct &&
+            view?.decisions
+              .filter((d) => d.placement === 'yandex_rsya' && d.report_id)
+              .map((d) => (
+                <ScopedEconomicDiagnostics
+                  key={`${d.campaign_id}:${d.period_start}:${d.period_end}`}
+                  projectId={projectId}
+                  productId={productId}
+                  placement='yandex_rsya'
+                  campaignId={d.campaign_id}
+                  reportId={d.report_id ?? undefined}
+                  start={d.period_start}
+                  end={d.period_end}
+                />
+              ))}
+        </>
       );
   }
 }

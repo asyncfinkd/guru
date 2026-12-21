@@ -1,3 +1,4 @@
+import { LeadEconomicLimits } from '../evaluation/lead-economic-limits';
 import {
   Disclosure as RememberedDetails,
   useRememberedDisclosure,
@@ -947,6 +948,39 @@ function EconomicsPriceFields({
           },
         )}
       </div>
+      <Sub title={t(`${pk}.order.title`)}>
+        <div className='grid gap-3 sm:grid-cols-2'>
+          {(
+            [
+              'order_units',
+              'order_revenue',
+              'order_refunds',
+              'target_order_profit',
+            ] as const
+          ).map((key) =>
+            field(
+              `pricing.${key}`,
+              t(`${pk}.order.${key}`),
+              t(`${pk}.order.${key}Hint`),
+            ),
+          )}
+          {(
+            [
+              'revenue',
+              'costs_before_advertising',
+              'break_even_cpa',
+              'allowed_cpa',
+            ] as const
+          ).map((key) => (
+            <Result
+              key={key}
+              label={t(`${pk}.order.${key}`)}
+              hint={t(`${pk}.order.title`)}
+              value={money(calc.order_economics[key]) ?? nodata}
+            />
+          ))}
+        </div>
+      </Sub>
       <div className='grid gap-3 sm:grid-cols-2'>
         <Result
           label={t(`${pk}.price.breakEven`)}
@@ -1366,8 +1400,7 @@ function Sources({
   const f = foundation.data;
   const published = data.calc.published;
   const rows: [string, string | null | undefined][] = [
-    // The allowed CPA comes from the forecast, which is not ported yet.
-    ['cpa', null],
+    ['cpa', money(data.calc.order_economics.allowed_cpa)],
     [
       'segment',
       f?.segments
@@ -1403,6 +1436,7 @@ function Sources({
           </div>
         ))}
       </dl>
+      <LeadEconomicLimits projectId={projectId} productId={productId} />
     </section>
   );
 }

@@ -7271,6 +7271,29 @@ async fn product_unit_economics(pool: PgPool) {
     assert_eq!(r.body["status"], "not_started");
     assert_eq!(r.body["model"]["product"]["name"], "");
     assert_eq!(r.body["version"], 3);
+    // Gate 0 and Gate 1 use the same explicitly confirmed order calculation.
+    let mut confirmed = json!({
+        "budgets":[{"id":"ads","category":"Реклама и продажи","amount":"10000"}],
+        "product":{"individual":[{"id":"goods","name":"Состав заказа","amount":"600"}]},
+        "pricing":{"actual":"2000","fees":"10","order_units":"1","order_refunds":"0","target_order_profit":"400"}
+    });
+    let saved = call(&app, "PUT", &uri, c, Some(confirmed.clone()), Some("3")).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(
+        saved.body["calc"]["order_economics"]["break_even_cpa"],
+        1200.0
+    );
+    assert_eq!(saved.body["calc"]["order_economics"]["allowed_cpa"], 800.0);
+    let goal_uri = format!("{base}/products/{product}/goal");
+    let goal = call(&app, "GET", &goal_uri, c, None, None).await;
+    assert_eq!(goal.body["order_economics"]["model_version"], 4);
+    assert_eq!(goal.body["order_economics"]["limits"]["allowed_cpa"], 800.0);
+    confirmed["pricing"]["actual"] = json!("2100");
+    let saved = call(&app, "PUT", &uri, c, Some(confirmed), Some("4")).await;
+    assert_eq!(saved.body["calc"]["order_economics"]["allowed_cpa"], 890.0);
+    let goal = call(&app, "GET", &goal_uri, c, None, None).await;
+    assert_eq!(goal.body["order_economics"]["model_version"], 5);
+    assert_eq!(goal.body["order_economics"]["limits"]["allowed_cpa"], 890.0);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

@@ -321,6 +321,10 @@ export function complete(model: UnitModel): FullModel {
       fees: model.pricing?.fees ?? '',
       round: model.pricing?.round ?? '100',
       actual: model.pricing?.actual ?? '',
+      order_units: model.pricing?.order_units ?? '',
+      order_revenue: model.pricing?.order_revenue ?? '',
+      order_refunds: model.pricing?.order_refunds ?? '',
+      target_order_profit: model.pricing?.target_order_profit ?? '',
     },
   };
 }

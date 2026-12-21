@@ -57,6 +57,8 @@ pub struct SearchPlanSnapshot {
     pub forecast: PlanProposal,
     pub context: PlanContext,
     pub goal: SearchPlanGoal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -81,6 +83,8 @@ pub enum SearchApprovalMissing {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchPlanView {
     pub proposal: PlanProposal,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
     pub context: PlanContext,
     pub period: SearchPlanPeriod,
     pub time_zones: Vec<String>,
@@ -230,6 +234,7 @@ pub(super) fn view(
             forecast: proposal.clone(),
             context: context.clone(),
             goal,
+            order_economics: l.order_economics.clone(),
         });
     let revision = draft.as_ref().map(revision);
     let up_to_date = l
@@ -238,6 +243,7 @@ pub(super) fn view(
         .is_some_and(|version| draft.as_ref() == Some(&version.snapshot));
     SearchPlanView {
         proposal,
+        order_economics: l.order_economics.clone(),
         context,
         period: SearchPlanPeriod {
             start: l.build.period_start,

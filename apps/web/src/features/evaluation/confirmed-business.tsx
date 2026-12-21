@@ -262,6 +262,12 @@ function Outcomes({ period }: { period: Period }) {
           </div>
         ))}
       </dl>
+      {period.economics && (
+        <EconomicDiagnostic
+          economics={period.economics}
+          currency={period.context.currency}
+        />
+      )}
       {includedCosts.length > 0 && (
         <p className='text-xs text-ink-muted'>
           {t(`${k}.includedCosts`, {
@@ -275,6 +281,143 @@ function Outcomes({ period }: { period: Period }) {
         <p className='text-xs text-ink-muted'>{t(`${k}.profitPending`)}</p>
       )}
     </>
+  );
+}
+
+export function ScopedEconomicDiagnostics({
+  projectId,
+  productId,
+  placement,
+  reportId,
+  campaignId,
+  start,
+  end,
+}: {
+  projectId: string;
+  productId: string | null;
+  placement: 'yandex_search' | 'yandex_rsya';
+  reportId?: string;
+  campaignId?: string;
+  start?: string;
+  end?: string;
+}) {
+  const { t } = useTranslation();
+  const query = useQuery(businessQuery(projectId, productId));
+  const periods = (query.data ?? []).filter(
+    ({ context: c, economics }) =>
+      economics &&
+      c.target.placement === placement &&
+      (!reportId || c.target.report_id === reportId) &&
+      (!campaignId || c.target.campaign_id === campaignId) &&
+      (!start || c.period_start === start) &&
+      (!end || c.period_end === end),
+  );
+  if (!periods.length)
+    return (
+      <p className='text-xs text-ink-muted'>
+        {t('analytics.unitEconomics.order.check_source')}
+      </p>
+    );
+  return (
+    <div className='space-y-2'>
+      {periods.map((period) => (
+        <div key={periodKey(period)}>
+          <p className='text-xs text-ink-muted'>
+            {period.context.page_url} · {period.context.campaign} ·{' '}
+            {period.context.period_start} — {period.context.period_end}
+          </p>
+          {period.economics && (
+            <EconomicDiagnostic
+              economics={period.economics}
+              currency={period.context.currency}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EconomicDiagnostic({
+  economics: e,
+  currency,
+}: {
+  economics: NonNullable<Period['economics']>;
+  currency: string;
+}) {
+  const { t } = useTranslation();
+  const order = 'analytics.unitEconomics.order';
+  const values = [
+    ['allowed_cpa', e.source?.limits.allowed_cpa],
+    ['allowed_cpl', e.allowed_cpl],
+    ['allowed_cpc', e.allowed_cpc],
+    ['cpa_difference', e.cpa_difference],
+    ['cpl_difference', e.cpl_difference],
+    ['remaining_approved_budget', e.remaining_approved_budget],
+  ] as const;
+  return (
+    <section className='space-y-2 border-t border-line pt-3'>
+      <h4 className='font-semibold'>{t(`${order}.title`)}</h4>
+      {e.source && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${order}.version`, { version: e.source.model_version })}
+        </p>
+      )}
+      {e.approved_source && (
+        <p className='text-xs text-ink-muted'>
+          {t(`${order}.approved_version`, {
+            version: e.approved_source.model_version,
+            value:
+              e.approved_source.limits.allowed_cpa == null
+                ? '—'
+                : `${fmt(String(e.approved_source.limits.allowed_cpa))} ₽`,
+          })}
+        </p>
+      )}
+      <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
+        {values.map(([key, value]) => (
+          <div key={key}>
+            <dt className='text-xs text-ink-muted'>{t(`${order}.${key}`)}</dt>
+            <dd>{value == null ? '—' : `${fmt(String(value))} ${currency}`}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className='text-xs text-ink-muted'>
+        {t(`${order}.cohort`, e.conversion)}
+      </p>
+      {e.conversion.ratio == null && (
+        <p className='text-xs text-status-work'>
+          {t(`${order}.cohort_unknown`)}
+        </p>
+      )}
+      {e.budget_risk && (
+        <p className='text-xs text-status-work'>{t(`${order}.budget_risk`)}</p>
+      )}
+      {e.learning && (
+        <div className='text-xs text-ink-muted'>
+          <p>
+            {t(`${order}.learning`, {
+              strategy: e.learning.strategy,
+              goal: e.learning.goal_id ?? '—',
+              count: fmt(e.learning.conversions),
+              date: e.learning.checked_at.slice(0, 10),
+            })}
+          </p>
+          <p>
+            {t(`${order}.learning_budget`, {
+              cost: fmt(e.learning.ten_conversion_cost),
+              budget: fmt(e.learning.weekly_budget),
+            })}
+          </p>
+          {e.learning.goal_tracking_check && (
+            <p className='text-status-work'>{t(`${order}.learning_check`)}</p>
+          )}
+        </div>
+      )}
+      <p className='text-xs text-status-work'>
+        {t(`${order}.${e.over_limit ? 'over_limit' : 'check_source'}`)}
+      </p>
+    </section>
   );
 }
 
@@ -309,7 +452,14 @@ function BusinessEditor({
       ),
     onSuccess: async (saved) => {
       setSelected(recordKey(saved));
-      await client.invalidateQueries({ queryKey: businessKey(projectId) });
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: ['project', projectId, 'evaluation'],
+        }),
+        client.invalidateQueries({
+          queryKey: ['project', projectId, 'forecast'],
+        }),
+      ]);
     },
     onError: () =>
       client.invalidateQueries({ queryKey: businessKey(projectId) }),
@@ -382,6 +532,7 @@ function RecordHistory({ lead, currency }: { lead: Lead; currency: string }) {
   const { t } = useTranslation();
   return (
     <ul className='space-y-2'>
+      {lead.closed_without_sale && <li>{t(`${k}.closedOutcome`)}</li>}
       {lead.orders.map((order) => (
         <li key={order.id}>
           {t(`${k}.order`)} {order.id} · {order.date} ·{' '}
@@ -406,9 +557,11 @@ function RecordHistory({ lead, currency }: { lead: Lead; currency: string }) {
   );
 }
 
-type Action = 'qualification' | 'order' | 'payment' | 'refund' | 'cost';
+type Action =
+  'qualification' | 'order' | 'payment' | 'refund' | 'cost' | 'outcome';
 const ACTIONS: Action[] = [
   'qualification',
+  'outcome',
   'order',
   'payment',
   'refund',
@@ -420,10 +573,15 @@ function text(form: FormData, name: string) {
 }
 
 function applyOperation(lead: Lead, action: Action, form: FormData): Lead {
+  if (action === 'outcome')
+    return { ...lead, closed_without_sale: text(form, 'outcome') === 'closed' };
   if (action === 'qualification') {
+    const qualification = text(form, 'qualification') as Lead['qualification'];
     return {
       ...lead,
-      qualification: text(form, 'qualification') as Lead['qualification'],
+      qualification,
+      closed_without_sale:
+        qualification === 'qualified' && lead.closed_without_sale,
     };
   }
   const id = text(form, 'id');
@@ -434,6 +592,7 @@ function applyOperation(lead: Lead, action: Action, form: FormData): Lead {
   if (action === 'order' && !orderId) {
     return {
       ...lead,
+      closed_without_sale: false,
       orders: [...lead.orders, { id, date, status, payments: [], costs: {} }],
     };
   }
@@ -483,7 +642,13 @@ function applyOperation(lead: Lead, action: Action, form: FormData): Lead {
         };
     }
   });
-  return { ...lead, orders };
+  return {
+    ...lead,
+    orders,
+    closed_without_sale:
+      lead.closed_without_sale &&
+      orders.every((order) => order.status === 'cancelled'),
+  };
 }
 
 const formGrid = 'grid items-end gap-3 sm:grid-cols-2';
@@ -606,6 +771,11 @@ function RecordForm({
   const [action, setAction] = useState<Action>('qualification');
   const orders = lead.orders;
   const actions = ACTIONS.filter((operation) => {
+    if (operation === 'outcome')
+      return (
+        lead.qualification === 'qualified' &&
+        lead.orders.every((order) => order.status === 'cancelled')
+      );
     if (operation === 'refund')
       return orders.some((order) => order.payments.length > 0);
     if (operation === 'cost' || operation === 'payment')
@@ -635,6 +805,17 @@ function RecordForm({
       </Label>
       {action === 'qualification' ? (
         <QualificationField value={lead.qualification} />
+      ) : action === 'outcome' ? (
+        <Label name='outcome'>
+          <select
+            name='outcome'
+            className={field}
+            defaultValue={lead.closed_without_sale ? 'closed' : 'pending'}
+          >
+            <option value='pending'>{t(`${k}.pendingOutcome`)}</option>
+            <option value='closed'>{t(`${k}.closedOutcome`)}</option>
+          </select>
+        </Label>
       ) : (
         <OrderFields key={action} lead={lead} action={action} />
       )}
@@ -648,7 +829,7 @@ function OrderFields({
   action,
 }: {
   lead: Lead;
-  action: Exclude<Action, 'qualification'>;
+  action: Exclude<Action, 'qualification' | 'outcome'>;
 }) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState('');
@@ -690,7 +871,7 @@ function OrderOperation({
   target,
   leadDate,
 }: {
-  action: Exclude<Action, 'qualification'>;
+  action: Exclude<Action, 'qualification' | 'outcome'>;
   target: Order | undefined;
   leadDate: string;
 }) {

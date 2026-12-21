@@ -1,4 +1,5 @@
 import type { Schemas } from '@guru/api-client';
+import { OrderLimitPlan } from './order-limit-plan';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -31,11 +32,13 @@ function validateRsyaPlan(
 export function RsyaPlanForm({
   plan,
   startDate,
+  projectId,
   pending,
   approve,
 }: {
   plan: Schemas['RsyaPlanView'];
   startDate: string;
+  projectId?: string;
   pending: boolean;
   approve: (input: Schemas['RsyaPlanApprovalInput']) => void;
 }) {
@@ -123,6 +126,14 @@ export function RsyaPlanForm({
           />
         </label>
       </div>
+      <OrderLimitPlan
+        source={plan.source.order_economics}
+        approved={snapshot?.order_economics}
+        projectId={projectId}
+        placement='yandex_rsya'
+        start={start}
+        end={end}
+      />
       <RsyaPlanChecks
         comparison={comparison}
         k={k}

@@ -99,6 +99,8 @@ pub struct CampaignForecastSnapshot {
     pub baseline_checked_at: DateTime<Utc>,
     pub budget: Decimal,
     pub values: Vec<CampaignForecastMetric>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -262,6 +264,7 @@ async fn candidate(
             baseline_checked_at: direct.checked_at,
             budget,
             values,
+            order_economics: plan.order_economics.clone(),
         }))
     }
     .await?;

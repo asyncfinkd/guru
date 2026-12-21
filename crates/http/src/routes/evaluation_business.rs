@@ -94,9 +94,41 @@ pub struct BusinessRevision {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct BusinessEconomics {
+    pub source: Option<super::unit_economics::OrderEconomicSource>,
+    pub approved_plan: Option<Uuid>,
+    pub approved_source: Option<super::unit_economics::OrderEconomicSource>,
+    pub conversion: evaluation_business::ConfirmedConversion,
+    pub allowed_cpl: Option<Decimal>,
+    pub goal_cpl_difference: Option<Decimal>,
+    pub allowed_cpc: Option<Decimal>,
+    pub cpa_difference: Option<Decimal>,
+    pub cpl_difference: Option<Decimal>,
+    pub over_limit: bool,
+    pub remaining_approved_budget: Option<Decimal>,
+    pub budget_risk: bool,
+    pub learning: Option<LearningDiagnostic>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LearningDiagnostic {
+    pub strategy: String,
+    pub checked_at: DateTime<Utc>,
+    pub goal_id: Option<String>,
+    pub conversions: Option<Decimal>,
+    pub ten_conversion_cost: Option<Decimal>,
+    pub weekly_budget: Option<Decimal>,
+    pub goal_tracking_check: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct BusinessPeriod {
     pub context: BusinessContext,
     pub spend: Option<Decimal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clicks: Option<Decimal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub economics: Option<BusinessEconomics>,
     pub accepts_new: bool,
     pub metrics: BusinessMetrics,
     pub records: Vec<BusinessRevision>,
@@ -153,6 +185,8 @@ fn period(context: BusinessContext, spend: Option<Decimal>, accepts_new: bool) -
     BusinessPeriod {
         context,
         spend,
+        clicks: None,
+        economics: None,
         accepts_new,
         records: Vec::new(),
         metrics: BusinessMetrics::default(),
@@ -191,20 +225,32 @@ fn stored(row: db::Revision) -> ApiResult<(BusinessContext, BusinessRevision)> {
     Ok((context, revision))
 }
 
+type AvailablePeriod = (BusinessContext, Option<Decimal>, Option<Decimal>);
+
 async fn available(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,
     product: Option<Uuid>,
-) -> ApiResult<Vec<(BusinessContext, Option<Decimal>)>> {
+) -> ApiResult<Vec<AvailablePeriod>> {
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
+    available_from_data(state, user, project, product, &data).await
+}
+
+async fn available_from_data(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &guru_db::evaluation::EvaluationData,
+) -> ApiResult<Vec<AvailablePeriod>> {
     let pages: BTreeMap<_, _> = landings::pages(state, user, project)
         .await?
         .into_iter()
         .filter(|page| product.is_none() || page.product_id == product)
         .map(|page| (page.key.clone(), page))
         .collect();
-    let mut contexts: Vec<(BusinessContext, Option<Decimal>)> = Vec::new();
+    let mut contexts: Vec<AvailablePeriod> = Vec::new();
     for (key, tool) in [
         ("yandex_search", Tool::YandexSearch),
         ("yandex_rsya", Tool::YandexRsya),
@@ -215,7 +261,7 @@ async fn available(
             let Some(history) = histories.get(&campaign.id) else {
                 continue;
             };
-            let Ok(sources) = Sources::for_report(&data, campaign.id, key, None) else {
+            let Ok(sources) = Sources::for_report(data, campaign.id, key, None) else {
                 continue;
             };
             let reports: BTreeMap<_, _> = sources
@@ -258,18 +304,26 @@ async fn available(
                     vat: meta.vat.clone(),
                     coverage: meta.coverage.clone(),
                 };
-                if !contexts.iter().any(|(other, _)| context.same_scope(other)) {
+                if !contexts
+                    .iter()
+                    .any(|(other, _, _)| context.same_scope(other))
+                {
                     let spend = result.spend.filter(|spend| {
                         result.complete_scope
                             && !result.incomplete.contains(&Metric::Spend)
                             && *spend >= Decimal::ZERO
                     });
-                    contexts.push((context, spend));
+                    let clicks = result.clicks.filter(|clicks| {
+                        result.complete_scope
+                            && !result.incomplete.contains(&Metric::Clicks)
+                            && *clicks >= Decimal::ZERO
+                    });
+                    contexts.push((context, spend, clicks));
                 }
             }
         }
     }
-    contexts.sort_by_key(|(context, _)| std::cmp::Reverse(context.period_end));
+    contexts.sort_by_key(|(context, _, _)| std::cmp::Reverse(context.period_end));
     Ok(contexts)
 }
 
@@ -294,10 +348,15 @@ pub(super) async fn periods_for_scope(
     id: Uuid,
     product_id: Option<Uuid>,
 ) -> ApiResult<Vec<BusinessPeriod>> {
-    let mut periods: Vec<_> = available(state, user, id, product_id)
+    let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
+    let mut periods: Vec<_> = available_from_data(state, user, id, product_id, &data)
         .await?
         .into_iter()
-        .map(|(context, spend)| period(context, spend, true))
+        .map(|(context, spend, clicks)| {
+            let mut row = period(context, spend, true);
+            row.clicks = clicks;
+            row
+        })
         .collect();
     for row in db::latest(&state.pool, user.id, id).await? {
         let (context, revision) = stored(row)?;
@@ -313,14 +372,260 @@ pub(super) async fn periods_for_scope(
         }
     }
     let closures = db::closures(&state.pool, user.id, id).await?;
+    let mut economics = BTreeMap::new();
+    let account = guru_db::oauth_accounts::get(&state.pool, user.id, id, "direct").await?;
+    let snapshot = account
+        .as_ref()
+        .and_then(|account| account.direct_campaign_status.as_ref())
+        .and_then(|saved| {
+            serde_json::from_value::<super::yandex::DirectCampaignSnapshot>(saved.0.clone()).ok()
+        });
+    let mut versions = Vec::new();
+    for (placement, tool) in [
+        (
+            guru_db::product_paid_plan::Placement::Search,
+            Tool::YandexSearch,
+        ),
+        (
+            guru_db::product_paid_plan::Placement::Rsya,
+            Tool::YandexRsya,
+        ),
+    ] {
+        let links =
+            guru_db::evaluation_plans::approved_links(&state.pool, id, placement.key()).await?;
+        let rows =
+            guru_db::product_paid_plan::comparison_versions(&state.pool, id, placement, product_id)
+                .await?;
+        for row in rows {
+            if row.product_id.is_some()
+                && let Some(version) = super::evaluation_approved::decode(row, tool)
+            {
+                let campaigns = links
+                    .iter()
+                    .filter(|link| link.approved_version_id == version.id)
+                    .map(|link| link.campaign_id)
+                    .collect();
+                versions.push((version, campaigns));
+            }
+        }
+    }
     for period in &mut periods {
         recalculate(period);
+        if period.accepts_new {
+            let source = if let Some(product) = period.context.product_id {
+                match economics.entry(product) {
+                    std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(entry) => entry.insert(
+                        super::unit_economics::economic_source(state, user, id, product).await?,
+                    ),
+                }
+                .clone()
+            } else {
+                None
+            };
+            period.economics = Some(period_economics(
+                period,
+                source,
+                &versions,
+                learning_diagnostic(period, &data, account.as_ref(), snapshot.as_ref()),
+            ));
+        }
         if let Some(closure) = current_closure(period, &closures) {
             period.period_costs = Some(closure.period_costs);
             period.net_profit = period_profit(period, closure.period_costs);
         }
     }
     Ok(periods)
+}
+
+fn period_economics(
+    period: &BusinessPeriod,
+    source: Option<super::unit_economics::OrderEconomicSource>,
+    versions: &[(super::evaluation_approved::Version, Vec<Uuid>)],
+    learning: Option<LearningDiagnostic>,
+) -> BusinessEconomics {
+    use rust_decimal::prelude::FromPrimitive;
+    let c = &period.context;
+    let mut approved_plan = None;
+    let mut approved_source = None;
+    let mut remaining_approved_budget = None;
+    let mut budget_risk = false;
+    let matching: Vec<_> = versions
+        .iter()
+        .filter(|(version, campaigns)| {
+            version.product_id == c.product_id
+                && version.plan.tool == Some(c.target.placement)
+                && version.landing == c.page_url
+                && version.plan.currency == c.currency
+                && version.plan.time_zone == c.time_zone
+                && version.vat == c.vat
+                && version.coverage == c.coverage
+                && version.attribution == c.attribution
+                && version.plan.period_start <= c.period_start
+                && version.plan.period_end >= c.period_end
+                && campaigns.as_slice() == [c.target.campaign_id]
+        })
+        .map(|(version, _)| version)
+        .collect();
+    if let [version] = matching.as_slice() {
+        approved_plan = Some(version.id);
+        approved_source = version.order_economics.clone();
+        if c.period_start == version.plan.period_start
+            && let Some((budget, spend)) =
+                version.plan.metrics.get(&Metric::Spend).zip(period.spend)
+        {
+            budget_risk = spend >= *budget;
+            if c.period_end < version.plan.period_end {
+                remaining_approved_budget = Some((*budget - spend).max(Decimal::ZERO));
+            }
+        }
+    }
+    let mut conversion =
+        evaluation_business::confirmed_conversion(period.records.iter().map(|row| &row.lead));
+    if c.period_end >= super::forecasting::today() {
+        conversion.ratio = None;
+    }
+    let cpa = source
+        .as_ref()
+        .and_then(|source| source.limits.allowed_cpa)
+        .and_then(Decimal::from_f64)
+        .filter(|_| c.currency == "RUB");
+    let comparison = evaluation_business::economic_comparison(
+        cpa,
+        conversion.ratio,
+        period.spend,
+        period.metrics.qualified_leads,
+        period.metrics.paid_orders,
+        period.clicks,
+    );
+    let goal_cpl_difference = source
+        .as_ref()
+        .filter(|source| source.goal_metric == Some(guru_domain::product_goal::Metric::Leads))
+        .and_then(|source| source.goal_cost)
+        .zip(comparison.allowed_cpl)
+        .map(|(cost, limit)| cost - limit);
+    BusinessEconomics {
+        source,
+        approved_plan,
+        approved_source,
+        conversion,
+        allowed_cpl: comparison.allowed_cpl,
+        goal_cpl_difference,
+        allowed_cpc: comparison.allowed_cpc,
+        cpa_difference: comparison.cpa_difference,
+        cpl_difference: comparison.cpl_difference,
+        over_limit: comparison.over_limit,
+        remaining_approved_budget,
+        budget_risk,
+        learning,
+    }
+}
+
+/// Compare only the actual selected placement's explicit bidding goal and last complete week.
+fn learning_diagnostic(
+    period: &BusinessPeriod,
+    data: &guru_db::evaluation::EvaluationData,
+    account: Option<&guru_db::oauth_accounts::Account>,
+    snapshot: Option<&super::yandex::DirectCampaignSnapshot>,
+) -> Option<LearningDiagnostic> {
+    use chrono::Datelike;
+    use guru_domain::direct_strategy::{DirectLimitPeriod, DirectLimitScope};
+    let c = &period.context;
+    let account = account?;
+    if account.last_error.is_some()
+        || !account.resource_campaigns.contains(&c.external_campaign_id)
+        || !(account
+            .resource_owner
+            .as_ref()
+            .is_some_and(|owner| owner.eq_ignore_ascii_case(&c.account_id))
+            || account.resource_id.as_deref() == Some(c.account_id.as_str()))
+    {
+        return None;
+    }
+    let snapshot = snapshot?;
+    let Some(strategy) = snapshot
+        .campaigns
+        .iter()
+        .find(|row| row.id == c.external_campaign_id)
+        .and_then(|row| match c.target.placement {
+            Tool::YandexSearch => row.strategies.search.as_ref(),
+            Tool::YandexRsya => row.strategies.network.as_ref(),
+            _ => None,
+        })
+    else {
+        return None;
+    };
+    let Some(code) = strategy.strategy.as_ref().filter(|code| {
+        matches!(
+            code.as_str(),
+            "AVERAGE_CPA"
+                | "AVERAGE_CPA_MULTIPLE_GOALS"
+                | "AVERAGE_CRR"
+                | "WB_MAXIMUM_CONVERSION_RATE"
+                | "MAX_PROFIT"
+                | "PAY_FOR_CONVERSION"
+                | "PAY_FOR_CONVERSION_CRR"
+                | "PAY_FOR_CONVERSION_MULTIPLE_GOALS"
+                | "PAY_FOR_CONVERSION_MAX_PROFIT"
+        )
+    }) else {
+        return None;
+    };
+    let today = super::forecasting::today();
+    let monday = today - chrono::Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let last_start = monday - chrono::Duration::days(7);
+    let last_end = monday - chrono::Duration::days(1);
+    let weekly_budget = strategy
+        .limit
+        .as_ref()
+        .filter(|limit| {
+            limit.scope == DirectLimitScope::Placement
+                && limit.period == DirectLimitPeriod::Week
+                && !limit.adaptive
+                && snapshot.currency.as_deref() == Some(c.currency.as_str())
+        })
+        .map(|limit| limit.amount);
+    let mut conversions = None;
+    if c.period_start == last_start
+        && c.period_end == last_end
+        && let Some(goal) = &strategy.goal_id
+        && period.spend.is_some()
+    {
+        if let Some(report) = data
+            .imports
+            .iter()
+            .find(|report| report.id == c.target.report_id && report.source == "api")
+        {
+            let (_, evidence) = super::evaluation_import::stored_meta(&report.meta.0);
+            let product = c.product_id.map(|id| id.to_string());
+            let rows: Vec<_> = evidence
+                .direct_goals
+                .iter()
+                .filter(|row| {
+                    row.selection.goal_id == *goal
+                        && row.selection.registry_campaign == c.target.campaign_id.to_string()
+                        && row.selection.product_id == product
+                        && row.attribution == c.attribution
+                })
+                .collect();
+            if let [row] = rows.as_slice() {
+                conversions = row.conversions;
+            }
+        }
+    }
+    let ten_conversion_cost = conversions
+        .filter(|count| *count > Decimal::ONE)
+        .zip(period.spend)
+        .map(|(count, spend)| spend * Decimal::from(10) / count);
+    Some(LearningDiagnostic {
+        strategy: code.clone(),
+        checked_at: snapshot.checked_at,
+        goal_id: strategy.goal_id.clone(),
+        conversions,
+        ten_conversion_cost,
+        weekly_budget,
+        goal_tracking_check: conversions.is_none_or(|count| count < Decimal::from(10)),
+    })
 }
 
 #[utoipa::path(put, path = "/api/projects/{id}/evaluation/business", tag = "evaluation",
@@ -359,7 +664,7 @@ pub async fn save_business(
 
     let context = match previous {
         Some((context, row)) => {
-            let matches_scope = candidates.iter().any(|(candidate, _)| {
+            let matches_scope = candidates.iter().any(|(candidate, _, _)| {
                 candidate.target == input.target && candidate.same_scope(context)
             });
             if !context.visible(query.product_id)
@@ -391,7 +696,7 @@ pub async fn save_business(
         }
         None if version == 0 => candidates
             .into_iter()
-            .find_map(|(context, _)| (context.target == input.target).then_some(context))
+            .find_map(|(context, _, _)| (context.target == input.target).then_some(context))
             .ok_or_else(|| {
                 ApiError::validation("target", "Выберите подтверждённый срез кампании.")
             })?,
@@ -460,10 +765,10 @@ pub async fn close_business(
     Json(input): Json<BusinessCloseInput>,
 ) -> ApiResult<StatusCode> {
     require_project(&state, &user, id).await?;
-    let (context, spend) = available(&state, &user, id, query.product_id)
+    let (context, spend, _) = available(&state, &user, id, query.product_id)
         .await?
         .into_iter()
-        .find(|(context, _)| context.target == input.target)
+        .find(|(context, _, _)| context.target == input.target)
         .ok_or_else(|| ApiError::validation("target", "Выберите подтверждённый срез кампании."))?;
     let mut period = period(context, spend, true);
     let mut tx = db::lock(&state.pool, user.id, id)

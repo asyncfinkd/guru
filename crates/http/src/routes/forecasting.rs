@@ -162,6 +162,8 @@ pub struct ForecastInputs {
     pub budget: Option<Decimal>,
     /// «Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string.
     pub desired_cpl: Option<Decimal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order_economics: Option<super::unit_economics::OrderEconomicSource>,
     /// «Кампании в реестре оценки: N».
     pub campaigns: usize,
     /// The rows behind the selected product's count.
@@ -404,6 +406,12 @@ async fn view(
         inputs: ForecastInputs {
             budget: budget.map(|d| d.normalize()),
             desired_cpl: goal.desired_cpl.map(|d| d.normalize()),
+            order_economics: match product {
+                Some(product) => {
+                    super::unit_economics::economic_source(state, user, pid, product).await?
+                }
+                None => None,
+            },
             campaigns,
             product_campaigns,
             search_groups,

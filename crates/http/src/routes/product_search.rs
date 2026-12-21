@@ -311,6 +311,7 @@ pub(crate) struct Loaded {
     pub(crate) build: BuildRow,
     pub(crate) groups: Vec<GroupRow>,
     pub(crate) search_goal: Option<SearchPlanGoal>,
+    pub(crate) order_economics: Option<super::unit_economics::OrderEconomicSource>,
     pub(crate) approved_search_plan: Option<SearchPlanVersion>,
     pub(crate) rsya_plan_counter: Option<String>,
     pub(crate) approved_rsya_plan: Option<RsyaPlanVersion>,
@@ -432,6 +433,8 @@ impl Loaded {
                 .unwrap_or_default(),
             groups: guru_db::product_search::groups(pool, user.id, pid, product).await?,
             search_goal,
+            order_economics: super::unit_economics::economic_source(state, user, pid, product)
+                .await?,
             rsya_plan_counter,
             approved_rsya_plan: rsya_plan::version(pool, user.id, pid, product, None).await?,
             approved_search_plan: plan::version(pool, user.id, pid, product, None).await?,

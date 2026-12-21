@@ -6066,11 +6066,28 @@ export interface components {
             seller_shipping?: string | null;
             taxes?: string | null;
         };
+        BusinessEconomics: {
+            allowed_cpc?: string | null;
+            allowed_cpl?: string | null;
+            /** Format: uuid */
+            approved_plan?: string | null;
+            approved_source?: components["schemas"]["OrderEconomicSource"] | null;
+            budget_risk: boolean;
+            conversion: components["schemas"]["ConfirmedConversion"];
+            cpa_difference?: string | null;
+            cpl_difference?: string | null;
+            goal_cpl_difference?: string | null;
+            learning?: components["schemas"]["LearningDiagnostic"] | null;
+            over_limit: boolean;
+            remaining_approved_budget?: string | null;
+            source?: components["schemas"]["OrderEconomicSource"] | null;
+        };
         BusinessInput: {
             lead: components["schemas"]["BusinessLead"];
             target: components["schemas"]["BusinessTarget"];
         };
         BusinessLead: {
+            closed_without_sale?: boolean;
             /** Format: date */
             date: string;
             lead_id: string;
@@ -6111,7 +6128,9 @@ export interface components {
         };
         BusinessPeriod: {
             accepts_new: boolean;
+            clicks?: string | null;
             context: components["schemas"]["BusinessContext"];
+            economics?: components["schemas"]["BusinessEconomics"] | null;
             metrics: components["schemas"]["BusinessMetrics"];
             net_profit?: string | null;
             period_costs?: string | null;
@@ -6494,6 +6513,7 @@ export interface components {
             campaign_id: string;
             campaign_name: string;
             goal?: components["schemas"]["ForecastSnapshotGoal"] | null;
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             period: components["schemas"]["ReportFactPeriod"];
             /** Format: date-time */
             plan_approved_at: string;
@@ -7244,6 +7264,20 @@ export interface components {
             kind?: components["schemas"]["Kind"] | null;
             value?: string;
         };
+        /** @description All qualified leads in the same finished cohort must have a final outcome. */
+        ConfirmedConversion: {
+            /** Format: int64 */
+            multiple_orders: number;
+            /** Format: int64 */
+            paid: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            qualified: number;
+            ratio?: string | null;
+            /** Format: int64 */
+            unverified: number;
+        };
         ContentComparison: {
             fields: components["schemas"]["FieldResult"][];
             latest?: components["schemas"]["ContentObservation"] | null;
@@ -7834,6 +7868,7 @@ export interface components {
             title: string;
         };
         DirectStrategySettings: {
+            goal_id?: string | null;
             limit?: components["schemas"]["DirectLimit"] | null;
             payment?: components["schemas"]["DirectPayment"] | null;
             scope: components["schemas"]["DirectLimitScope"];
@@ -8032,12 +8067,16 @@ export interface components {
         /** @description «8. Финальное решение» row. */
         EvalDecisionRow: {
             campaign: string;
+            campaign_id: string;
             cpa?: string | null;
             /** Format: date */
             period_end: string;
             /** Format: date */
             period_start: string;
+            placement: components["schemas"]["EvaluationTool"];
             recommendation: components["schemas"]["EvalRecommendation"];
+            /** Format: uuid */
+            report_id?: string | null;
             spend?: string | null;
         };
         EvalDynamicsView: {
@@ -9442,6 +9481,7 @@ export interface components {
             budget?: string | null;
             campaign?: components["schemas"]["ForecastCampaignBinding"] | null;
             currency: string;
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             page_key: string;
             page_name: string;
             page_url: string;
@@ -9507,6 +9547,7 @@ export interface components {
             campaigns: number;
             /** @description «Желаемый CPL, ₽»: the allowed cost of a lead goal, decimal string. */
             desired_cpl?: string | null;
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             product_campaigns?: components["schemas"]["ForecastProductCampaigns"] | null;
             search_groups?: components["schemas"]["ForecastSearchGroups"] | null;
         };
@@ -10362,6 +10403,16 @@ export interface components {
             miss?: components["schemas"]["LearningMiss"] | null;
             outcome: components["schemas"]["LearningOutcome"];
             steps: components["schemas"]["LearningStep"][];
+        };
+        LearningDiagnostic: {
+            /** Format: date-time */
+            checked_at: string;
+            conversions?: string | null;
+            goal_id?: string | null;
+            goal_tracking_check: boolean;
+            strategy: string;
+            ten_conversion_cost?: string | null;
+            weekly_budget?: string | null;
         };
         /** @description The fact of a cycle (legacy `gllFacts`): the journal's summary (no campaign report is ported). */
         LearningFact: {
@@ -11540,6 +11591,37 @@ export interface components {
          * @enum {string}
          */
         OfferWording: "unified" | "cta_primary" | "cta_secondary" | "cta_alternative";
+        /** @description The versioned Gate 1 economic source copied into an approved plan. */
+        OrderEconomicSource: {
+            goal_cost?: string | null;
+            goal_cpa_difference?: string | null;
+            /** Format: date */
+            goal_end?: string | null;
+            goal_metric?: components["schemas"]["ProductGoalMetric"] | null;
+            /** Format: date */
+            goal_start?: string | null;
+            /** Format: int64 */
+            goal_version: number;
+            limits: components["schemas"]["OrderEconomics"];
+            /** Format: int64 */
+            model_version: number;
+            /** Format: uuid */
+            product_id: string;
+        };
+        OrderEconomics: {
+            /** Format: double */
+            allowed_cpa?: number | null;
+            /** Format: double */
+            break_even_cpa?: number | null;
+            /** Format: double */
+            costs_before_advertising?: number | null;
+            /** Format: double */
+            revenue?: number | null;
+            /** Format: double */
+            target_profit?: number | null;
+            /** Format: double */
+            units?: number | null;
+        };
         /** @enum {string} */
         OrderStatus: "awaiting_payment" | "confirmed" | "cancelled";
         /**
@@ -12933,6 +13015,7 @@ export interface components {
             end?: string | null;
             metric?: components["schemas"]["ProductGoalMetric"] | null;
             mode: components["schemas"]["ProductGoalMode"];
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             plan: components["schemas"]["ProductGoalPlan"];
             planned_sales?: string | null;
             /** Format: uuid */
@@ -14354,6 +14437,7 @@ export interface components {
             goal?: components["schemas"]["SearchPlanGoal"] | null;
             groups: components["schemas"]["RsyaPlanGroup"][];
             landing_url: string;
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             placement: components["schemas"]["EvaluationTool"];
             /** Format: uuid */
             product_id: string;
@@ -15140,6 +15224,7 @@ export interface components {
             goal: components["schemas"]["SearchPlanGoal"];
             groups: components["schemas"]["SearchPlanGroup"][];
             landing_url: string;
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             placement: components["schemas"]["EvaluationTool"];
             /** Format: uuid */
             product_id: string;
@@ -15156,6 +15241,7 @@ export interface components {
             approved?: components["schemas"]["SearchPlanVersion"] | null;
             context: components["schemas"]["SearchPlanContext"];
             goal?: components["schemas"]["SearchPlanGoal"] | null;
+            order_economics?: components["schemas"]["OrderEconomicSource"] | null;
             period: components["schemas"]["SearchPlanPeriod"];
             proposal: components["schemas"]["SearchPlanProposal"];
             /** @description Fingerprint of the server-calculated proposal shown to the user. Absent when approval is blocked. */
@@ -16067,6 +16153,8 @@ export interface components {
              */
             markup_price?: number | null;
             materials: components["schemas"]["UnitMaterialResult"][];
+            /** @description Advertising cost limits for the explicitly confirmed planned order. */
+            order_economics: components["schemas"]["OrderEconomics"];
             /** Format: int64 */
             period_days: number;
             /**
@@ -16283,8 +16371,12 @@ export interface components {
             fees?: string;
             /** @description «Целевая наценка, %». */
             markup?: string;
+            order_refunds?: string;
+            order_revenue?: string;
+            order_units?: string;
             /** @description «Округление цены, ₽». */
             round?: string;
+            target_order_profit?: string;
         };
         UnitProduct: {
             base_materials?: components["schemas"]["UnitBaseMaterial"][];

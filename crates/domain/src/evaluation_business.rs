@@ -40,6 +40,8 @@ pub struct BusinessLead {
     pub lead_id: String,
     pub date: NaiveDate,
     pub qualification: Qualification,
+    #[serde(default)]
+    pub closed_without_sale: bool,
     pub orders: Vec<BusinessOrder>,
 }
 
@@ -106,6 +108,15 @@ fn positive_money(amount: Decimal) -> bool {
 impl BusinessLead {
     pub fn valid(&self, today: NaiveDate) -> bool {
         if !external_id(&self.lead_id) || self.date > today || self.orders.len() > 100 {
+            return false;
+        }
+        if self.closed_without_sale
+            && (self.qualification != Qualification::Qualified
+                || self
+                    .orders
+                    .iter()
+                    .any(|order| order.status != OrderStatus::Cancelled))
+        {
             return false;
         }
         let mut orders = BTreeSet::new();
@@ -204,6 +215,116 @@ pub struct BusinessMetrics {
     pub paid_order_cost: Option<Decimal>,
 }
 
+/// All qualified leads in the same finished cohort must have a final outcome.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ConfirmedConversion {
+    pub qualified: u64,
+    pub paid: u64,
+    pub pending: u64,
+    pub multiple_orders: u64,
+    pub unverified: u64,
+    pub ratio: Option<Decimal>,
+}
+
+pub fn confirmed_conversion<'a>(
+    leads: impl Iterator<Item = &'a BusinessLead>,
+) -> ConfirmedConversion {
+    let mut result = ConfirmedConversion::default();
+    for lead in leads {
+        if lead.qualification == Qualification::Unverified {
+            result.unverified += 1;
+        }
+        if lead.qualification != Qualification::Qualified {
+            continue;
+        }
+        result.qualified += 1;
+        let paid = lead
+            .orders
+            .iter()
+            .filter(|order| {
+                order.status == OrderStatus::Confirmed
+                    && order
+                        .payments
+                        .iter()
+                        .map(|payment| {
+                            payment.amount
+                                - payment
+                                    .refunds
+                                    .iter()
+                                    .map(|refund| refund.amount)
+                                    .sum::<Decimal>()
+                        })
+                        .sum::<Decimal>()
+                        > Decimal::ZERO
+            })
+            .count();
+        if lead.orders.len() > 1 {
+            result.multiple_orders += 1;
+        }
+        if paid == 1 && lead.orders.len() == 1 {
+            result.paid += 1;
+        } else if !lead.closed_without_sale {
+            result.pending += 1;
+        }
+    }
+    if result.qualified > 0
+        && result.pending == 0
+        && result.multiple_orders == 0
+        && result.unverified == 0
+    {
+        result.ratio = Some(Decimal::from(result.paid) / Decimal::from(result.qualified));
+    }
+    result
+}
+
+/// Compare verified commercial results to the same order-based economic limits.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct EconomicComparison {
+    pub allowed_cpl: Option<Decimal>,
+    pub allowed_cpc: Option<Decimal>,
+    pub cpa_difference: Option<Decimal>,
+    pub cpl_difference: Option<Decimal>,
+    pub over_limit: bool,
+}
+
+pub fn economic_comparison(
+    cpa: Option<Decimal>,
+    conversion: Option<Decimal>,
+    spend: Option<Decimal>,
+    qualified_leads: Option<u64>,
+    paid_orders: Option<u64>,
+    clicks: Option<Decimal>,
+) -> EconomicComparison {
+    let allowed_cpl = cpa.zip(conversion).map(|(cpa, ratio)| cpa * ratio);
+    let actual = |count: Option<u64>| {
+        spend
+            .zip(count.filter(|count| *count > 0))
+            .map(|(spend, count)| spend / Decimal::from(count))
+    };
+    let cpa_difference = actual(paid_orders)
+        .zip(cpa)
+        .map(|(actual, limit)| actual - limit);
+    let cpl_difference = actual(qualified_leads)
+        .zip(allowed_cpl)
+        .map(|(actual, limit)| actual - limit);
+    let allowed_cpc = cpa
+        .zip(paid_orders)
+        .zip(clicks.filter(|clicks| *clicks > Decimal::ZERO))
+        .map(|((limit, paid), clicks)| limit * Decimal::from(paid) / clicks);
+    let over_limit = [cpa_difference, cpl_difference]
+        .into_iter()
+        .flatten()
+        .any(|delta| delta > Decimal::ZERO)
+        || cpa.is_some_and(|limit| limit <= Decimal::ZERO);
+    EconomicComparison {
+        allowed_cpl,
+        allowed_cpc,
+        cpa_difference,
+        cpl_difference,
+        over_limit,
+    }
+}
+
 pub fn metrics<'a>(
     leads: impl Iterator<Item = &'a BusinessLead>,
     spend: Option<Decimal>,
@@ -281,6 +402,80 @@ mod tests {
     use super::*;
 
     #[test]
+    fn economic_comparison_blocks_scaling_with_positive_roi_but_excessive_cpa() {
+        let comparison = economic_comparison(
+            Some(Decimal::from(800)),
+            Some(Decimal::new(25, 2)),
+            Some(Decimal::from(1800)),
+            Some(8),
+            Some(2),
+            Some(Decimal::from(100)),
+        );
+        assert_eq!(comparison.allowed_cpl, Some(Decimal::from(200)));
+        assert_eq!(comparison.allowed_cpc, Some(Decimal::from(16)));
+        assert_eq!(comparison.cpa_difference, Some(Decimal::from(100)));
+        assert_eq!(comparison.cpl_difference, Some(Decimal::from(25)));
+        assert!(comparison.over_limit);
+        let unknown = economic_comparison(
+            Some(Decimal::from(800)),
+            None,
+            Some(Decimal::from(0)),
+            None,
+            None,
+            Some(Decimal::ZERO),
+        );
+        assert_eq!(unknown.allowed_cpl, None);
+        assert_eq!(unknown.allowed_cpc, None);
+        assert_eq!(unknown.cpa_difference, None);
+    }
+
+    #[test]
+    fn confirmed_conversion_waits_for_every_qualified_lead() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let mut leads: Vec<_> = (0..20)
+            .map(|id| BusinessLead {
+                source: BusinessSource::Tilda,
+                lead_id: format!("L{id}"),
+                date,
+                qualification: Qualification::Qualified,
+                closed_without_sale: false,
+                orders: Vec::new(),
+            })
+            .collect();
+        for (index, lead) in leads.iter_mut().take(5).enumerate() {
+            lead.orders.push(BusinessOrder {
+                id: format!("O{index}"),
+                date,
+                status: OrderStatus::Confirmed,
+                payments: vec![BusinessPayment {
+                    id: format!("P{index}"),
+                    date,
+                    amount: Decimal::from(100),
+                    refunds: vec![],
+                }],
+                costs: BusinessCosts::default(),
+            });
+        }
+        assert_eq!(confirmed_conversion(leads.iter()).ratio, None);
+        assert_eq!(confirmed_conversion(leads.iter()).pending, 15);
+        for lead in leads.iter_mut().skip(5) {
+            lead.closed_without_sale = true;
+        }
+        let confirmed = confirmed_conversion(leads.iter());
+        assert_eq!(confirmed.ratio, Some(Decimal::new(25, 2)));
+        assert_eq!(
+            confirmed.ratio.unwrap() * Decimal::from(800),
+            Decimal::from(200)
+        );
+        leads[0].closed_without_sale = true;
+        assert!(!leads[0].valid(date));
+        leads[0].closed_without_sale = false;
+        let second_order = leads[0].orders[0].clone();
+        leads[0].orders.push(second_order);
+        assert_eq!(confirmed_conversion(leads.iter()).ratio, None);
+    }
+
+    #[test]
     fn business_link_counts_unique_orders_and_deducts_partial_refunds_once() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
         let mut lead = BusinessLead {
@@ -288,6 +483,7 @@ mod tests {
             lead_id: "L1".into(),
             date,
             qualification: Qualification::Qualified,
+            closed_without_sale: false,
             orders: vec![BusinessOrder {
                 id: "O1".into(),
                 date,

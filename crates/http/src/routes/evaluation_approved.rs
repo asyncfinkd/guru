@@ -113,6 +113,7 @@ pub(super) struct Version {
     pub(super) attribution: String,
     pub(super) strategy: Option<guru_domain::rsya_build::Strategy>,
     pub(super) strategy_text: Option<String>,
+    pub(super) order_economics: Option<super::unit_economics::OrderEconomicSource>,
 }
 
 fn placement(tool: Tool) -> ApiResult<(&'static str, Placement)> {
@@ -170,9 +171,10 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
             attribution: String::new(),
             strategy: None,
             strategy_text: source.strategy,
+            order_economics: None,
         });
     }
-    let (landing, plan, coverage, vat, attribution, strategy) = match tool {
+    let (landing, plan, coverage, vat, attribution, strategy, order_economics) = match tool {
         Tool::YandexSearch => {
             let snapshot: SearchPlanSnapshot = serde_json::from_value(row.snapshot.0).ok()?;
             let f = snapshot.forecast;
@@ -198,6 +200,7 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
                 c.vat_mode,
                 c.attribution_model,
                 None,
+                snapshot.order_economics,
             )
         }
         Tool::YandexRsya => {
@@ -229,6 +232,7 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
                 vat_mode,
                 String::new(),
                 Some(snapshot.source.campaign.strategy),
+                snapshot.source.order_economics,
             )
         }
         _ => return None,
@@ -245,6 +249,7 @@ pub(super) fn decode(row: ComparisonVersion, tool: Tool) -> Option<Version> {
         attribution,
         strategy,
         strategy_text: None,
+        order_economics,
     })
 }
 
