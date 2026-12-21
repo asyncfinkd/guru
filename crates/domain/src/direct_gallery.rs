@@ -76,19 +76,34 @@ pub const REPORT_FIELDS: [&str; 6] = [
     "Cost",
 ];
 
+#[derive(Debug, Default)]
+pub struct GalleryReport {
+    pub rows: Vec<DirectGalleryFact>,
+    pub totals: BTreeMap<String, DirectGalleryMetrics>,
+    pub issues: BTreeMap<String, &'static str>,
+}
+
 /// An explicit complete Search breakdown can prove zero for Product Gallery. An omitted or unknown slot cannot.
 pub fn parse_report(text: &str) -> Option<Vec<DirectGalleryFact>> {
+    Some(parse_report_detailed(text)?.rows)
+}
+
+pub fn parse_report_detailed(text: &str) -> Option<GalleryReport> {
     let mut lines = text
         .trim_start_matches('\u{feff}')
         .lines()
         .filter(|line| !line.is_empty());
-    let header = lines.next()?;
-    if !header.split('\t').eq(REPORT_FIELDS) {
+    if !lines.next()?.split('\t').eq(REPORT_FIELDS) {
         return None;
     }
+    let mut report = GalleryReport::default();
     let mut measured = BTreeMap::<_, DirectGalleryMetrics>::new();
-    let mut incomplete = BTreeSet::new();
     let mut seen = BTreeSet::new();
+    let zero = || DirectGalleryMetrics {
+        impressions: 0,
+        clicks: 0,
+        spend: Decimal::ZERO,
+    };
     for line in lines {
         let cols: Vec<_> = line.split('\t').collect();
         let [campaign, network, slot, impressions, clicks, spend] = cols.as_slice() else {
@@ -100,7 +115,7 @@ pub fn parse_report(text: &str) -> Option<Vec<DirectGalleryFact>> {
         if *network != "SEARCH" || campaign.parse::<u64>().ok().filter(|id| *id > 0).is_none() {
             return None;
         }
-        if !matches!(
+        let issue = if !matches!(
             *slot,
             "PRODUCT_GALLERY"
                 | "ALONE"
@@ -110,9 +125,15 @@ pub fn parse_report(text: &str) -> Option<Vec<DirectGalleryFact>> {
                 | "SERP_GEO_WIZARD"
                 | "SUGGEST"
                 | "OTHER"
-        ) || !seen.insert((*campaign, *slot))
-        {
-            incomplete.insert(*campaign);
+        ) {
+            Some("invalid_slot")
+        } else if !seen.insert((*campaign, *slot)) {
+            Some("duplicate_slot")
+        } else {
+            None
+        };
+        if let Some(issue) = issue {
+            report.issues.insert((*campaign).to_owned(), issue);
             continue;
         }
         let (Ok(impressions), Ok(clicks), Ok(spend)) = (
@@ -120,18 +141,25 @@ pub fn parse_report(text: &str) -> Option<Vec<DirectGalleryFact>> {
             clicks.parse::<u64>(),
             spend.parse::<Decimal>(),
         ) else {
-            incomplete.insert(*campaign);
+            report
+                .issues
+                .insert((*campaign).to_owned(), "missing_metric");
             continue;
         };
         if spend < Decimal::ZERO {
-            incomplete.insert(*campaign);
+            report
+                .issues
+                .insert((*campaign).to_owned(), "invalid_metric");
             continue;
         }
-        let entry = measured.entry(*campaign).or_insert(DirectGalleryMetrics {
-            impressions: 0,
-            clicks: 0,
-            spend: Decimal::ZERO,
-        });
+        let total = report
+            .totals
+            .entry((*campaign).to_owned())
+            .or_insert_with(zero);
+        total.impressions = total.impressions.checked_add(impressions)?;
+        total.clicks = total.clicks.checked_add(clicks)?;
+        total.spend = total.spend.checked_add(spend)?;
+        let entry = measured.entry(*campaign).or_insert_with(zero);
         if *slot == "PRODUCT_GALLERY" {
             *entry = DirectGalleryMetrics {
                 impressions,
@@ -140,21 +168,36 @@ pub fn parse_report(text: &str) -> Option<Vec<DirectGalleryFact>> {
             };
         }
     }
-    Some(
-        measured
-            .into_iter()
-            .filter(|(campaign, _)| !incomplete.contains(campaign))
-            .map(|(campaign_id, metrics)| DirectGalleryFact {
-                campaign_id: campaign_id.into(),
-                metrics,
-            })
-            .collect(),
-    )
+    report.rows = measured
+        .into_iter()
+        .filter(|(campaign, _)| !report.issues.contains_key(*campaign))
+        .map(|(campaign_id, metrics)| DirectGalleryFact {
+            campaign_id: campaign_id.into(),
+            metrics,
+        })
+        .collect();
+    Some(report)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breakdown_diagnostics_identify_omitted_and_invalid_slots_per_campaign() {
+        let text = format!(
+            "{}\n1\tSEARCH\tOTHER\t10\t1\t2\n2\tSEARCH\t--\t7\t1\t2\n3\tSEARCH\tPRODUCT_GALLERY\t--\t1\t2\n4\tSEARCH\tOTHER\t1\t0\t0\n4\tSEARCH\tOTHER\t1\t0\t0",
+            REPORT_FIELDS.join("\t")
+        );
+        let parsed = parse_report_detailed(&text).unwrap();
+        assert_eq!(parsed.rows.len(), 1);
+        assert_eq!(parsed.rows[0].metrics.impressions, 0);
+        assert_eq!(parsed.totals["1"].impressions, 10);
+        assert_eq!(parsed.issues["2"], "invalid_slot");
+        assert_eq!(parsed.issues["3"], "missing_metric");
+        assert_eq!(parsed.issues["4"], "duplicate_slot");
+        assert!(!parsed.totals.contains_key("5"));
+    }
 
     #[test]
     fn gate4_product_gallery_is_a_search_subset_and_keeps_unknown_separate_from_zero() {

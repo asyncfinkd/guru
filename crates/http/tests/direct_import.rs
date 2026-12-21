@@ -243,6 +243,16 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
         .mount(&stub)
         .await;
 
+    // The main reports must remain checkpointed while Gallery retries a transient provider failure
+    // and then waits for report generation.
+    for response in [
+        ResponseTemplate::new(503),
+        ResponseTemplate::new(201).insert_header("retryIn", "60"),
+    ] {
+        report("CAMPAIGN_PERFORMANCE_REPORT")
+            .and(body_partial_json(json!({"params":{"FieldNames":["CampaignId","AdNetworkType","Slot","Impressions","Clicks","Cost"]}})))
+            .respond_with(response).up_to_n_times(1).mount(&stub).await;
+    }
     report("CAMPAIGN_PERFORMANCE_REPORT")
         .and(body_partial_json(json!({"params":{"FieldNames":[
             "CampaignId","AdNetworkType","Slot","Impressions","Clicks","Cost"
@@ -307,7 +317,27 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
     );
     assert_eq!(worker.run_due().await.unwrap(), 0, "not before retryIn");
 
-    // Second run: both reports ready → three Gate 4 imports from the API.
+    // Second run: core responses are ready, but Gallery is temporarily unavailable.
+    for reason in ["api_unavailable", "report_pending"] {
+        make_due(&pool).await;
+        assert_eq!(worker.run_due().await.unwrap(), 1);
+        let pending = call(&app, "GET", &uri, c, None).await;
+        assert_eq!(
+            pending.body["job"]["status"], "queued",
+            "{:?}",
+            pending.body
+        );
+        assert_eq!(pending.body["job"]["main_reports_ready"], true);
+        let gallery = pending.body["job"]["auxiliary"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["kind"] == "gallery" && row["placement"] == "yandex_search")
+            .unwrap();
+        assert_eq!(gallery["status"], "pending");
+        assert_eq!(gallery["reason"], reason);
+        assert!(imports(&pool).await.is_empty());
+    }
     make_due(&pool).await;
     assert_eq!(worker.run_due().await.unwrap(), 1);
     let requests = stub.received_requests().await.unwrap();
@@ -337,6 +367,15 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
     let r = call(&app, "GET", &uri, c, None).await;
     let job = &r.body["job"];
     assert_eq!(job["status"], "done", "{job:?}");
+    assert_eq!(job["main_reports_ready"], true);
+    let gallery = job["auxiliary"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["kind"] == "gallery" && row["placement"] == "yandex_search")
+        .unwrap();
+    assert_eq!(gallery["status"], "received", "{gallery:?}");
+    assert!(job["note"].is_null());
     let slices: Vec<(&str, &str)> = job["imports"]
         .as_array()
         .unwrap()
@@ -1051,7 +1090,7 @@ async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(poo
     report("CAMPAIGN_PERFORMANCE_REPORT")
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n72057594037927937\tSEARCH\tOTHER\t2000\t80\t4500.50\n"),
         )
         .mount(&stub)
         .await;
@@ -1666,7 +1705,7 @@ async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: P
         ]}})))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n72057594037927937\tSEARCH\tOTHER\t800\t20\t400\n"),
         )
         .mount(&stub)
         .await;
@@ -1859,6 +1898,25 @@ async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: P
     );
     assert!(unsynced["selected_goal"]["cpa"].is_null());
     refresh().await;
+    let partial = call(
+        &app,
+        "GET",
+        &format!("{root}/yandex/direct/import"),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(partial.body["job"]["note"], "partial_auxiliary");
+    assert!(
+        partial.body["job"]["auxiliary"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["kind"] == "goal"
+                && row["goal_id"] == NEW
+                && row["status"] == "incomplete"
+                && row["reason"] == "missing_goal_column")
+    );
     let body = evaluation().await;
     let rsya = observation(&body, "yandex_rsya", campaign);
     assert_eq!(rsya["metrics"]["conversions"], "8");

@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
+use crate::jobs::direct_auxiliary::AuxiliaryReport;
 use crate::jobs::direct_import::{DirectImportPayload, KIND, RETRYABLE, dedupe_key};
 use crate::routes::starting_point::require_project;
 use crate::routes::traffic_readiness::company_site;
@@ -65,6 +66,12 @@ pub struct DirectImportJob {
     pub window: Option<DirectImportWindow>,
     /// Done: the reports imported; empty with `no_statistics` when Direct had no rows.
     pub imports: Vec<DirectImportItem>,
+    /// Both core TSV reports were received and validated; imports are committed once auxiliary polling ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_reports_ready: Option<bool>,
+    /// Independent goal and product gallery results, also available while the job is queued.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auxiliary: Option<Vec<AuxiliaryReport>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -105,6 +112,8 @@ async fn status(
                     .as_array()
                     .map(|a| a.iter().map(item).collect())
                     .unwrap_or_default(),
+                main_reports_ready: result["main_reports_ready"].as_bool(),
+                auxiliary: serde_json::from_value(result["auxiliary"].clone()).ok(),
                 note: j
                     .note
                     .or_else(|| result["note"].as_str().map(str::to_owned)),

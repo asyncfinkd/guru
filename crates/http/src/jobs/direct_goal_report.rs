@@ -13,17 +13,20 @@ use guru_domain::evaluation_tools::Tool;
 use guru_domain::metrika_company::confirmed_goal;
 use guru_domain::passport_metrics::control_day;
 use guru_domain::yandex::{ConnectionState, Source};
-use guru_integrations::yandex::direct::{ReportOutcome, ReportRequest};
-use guru_jobs::JobError;
+use guru_integrations::yandex::direct::ReportRequest;
+use guru_jobs::{Job, JobError};
 use uuid::Uuid;
 
+use super::direct_auxiliary::{
+    self as auxiliary, AuxiliaryKind, AuxiliaryReport, AuxiliaryState, Read,
+};
 use crate::AppState;
-use crate::error::{ApiError, ApiResult};
+use crate::error::ApiResult;
 use crate::extract::CurrentUser;
-use crate::jobs::direct_import::{db, job_error};
+use crate::jobs::direct_import::db;
 use crate::routes::evaluation_import::name_of;
 use crate::routes::traffic_readiness::metrika_fields;
-use crate::routes::yandex::{reload_view, with_token};
+use crate::routes::yandex::reload_view;
 
 pub(crate) type Selections = BTreeMap<(String, Tool), DirectGoalSelection>;
 
@@ -34,6 +37,19 @@ pub(crate) async fn selections(
     account: &Account,
     campaigns: &[CampaignRow],
 ) -> ApiResult<Selections> {
+    let today = control_day(Utc::now());
+    selections_for_window(state, user, project, account, campaigns, (today, today)).await
+}
+
+pub(crate) async fn selections_for_window(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    account: &Account,
+    campaigns: &[CampaignRow],
+    (from, to): (NaiveDate, NaiveDate),
+) -> ApiResult<Selections> {
+    use crate::routes::evaluation_landings::whole_campaign_page;
     let source = reload_view(state, user, project, Source::Metrika).await?;
     let Some(counter) = source
         .resource
@@ -60,7 +76,53 @@ pub(crate) async fn selections(
     if campaigns.is_empty() {
         return Ok(Selections::new());
     }
-    let products: BTreeSet<_> = campaigns.iter().filter_map(|row| row.product_id).collect();
+    let mut scopes = BTreeMap::new();
+    let mut products = BTreeSet::new();
+    for tool in [Tool::YandexSearch, Tool::YandexRsya] {
+        let history =
+            guru_db::evaluation_landings::placement_history(&state.pool, project, &name_of(&tool))
+                .await?;
+        for campaign in &campaigns {
+            let links = history
+                .get(&campaign.id)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let whole = whole_campaign_page(links, from, to);
+            if whole.is_none()
+                && links.iter().any(|link| {
+                    link.entity_kind == "campaign"
+                        && link.effective_from.is_none_or(|day| day <= to)
+                })
+            {
+                continue;
+            }
+            let product = whole
+                .map(|link| link.product_id)
+                .unwrap_or(campaign.product_id);
+            let mut entities = BTreeSet::new();
+            if links
+                .iter()
+                .filter(|link| link.effective_from.is_none_or(|date| date <= to))
+                .filter(|link| {
+                    link.effective_from.is_some_and(|date| date > from)
+                        || entities.insert((&link.entity_kind, &link.entity_id))
+                })
+                .any(|link| {
+                    link.product_id != product
+                        || whole.is_some_and(|page| page.page_url != link.page_url)
+                })
+            {
+                continue;
+            }
+            if let Some(id) = product {
+                products.insert(id);
+            }
+            scopes.insert(
+                (campaign.external_id.clone(), tool),
+                (campaign, product, whole.map(|link| link.page_url.clone())),
+            );
+        }
+    }
     let mut product_goals = BTreeMap::new();
     for (id, page) in super::webmaster_landing::product_pages(state, user.id, project).await? {
         if products.contains(&id)
@@ -75,45 +137,30 @@ pub(crate) async fn selections(
             )
             .await?
         {
-            product_goals.insert(id, goal);
+            product_goals.insert(id, (goal, page.url));
         }
     }
-
-    let today = control_day(Utc::now());
     let mut selections = Selections::new();
-    for tool in [Tool::YandexSearch, Tool::YandexRsya] {
-        let history =
-            guru_db::evaluation_landings::placement_history(&state.pool, project, &name_of(&tool))
-                .await?;
-        for campaign in &campaigns {
-            let Some(goal_id) = (match campaign.product_id {
-                Some(id) => product_goals.get(&id).map(String::as_str),
-                None => company_goal,
-            }) else {
-                continue;
-            };
-            let mut entities = BTreeSet::new();
-            if history.get(&campaign.id).is_some_and(|items| {
-                items
-                    .iter()
-                    .filter(|item| item.effective_from.is_none_or(|date| date <= today))
-                    .filter(|item| entities.insert((&item.entity_kind, &item.entity_id)))
-                    .any(|item| item.product_id != campaign.product_id)
-            }) {
-                // A separated group/page cannot stand for this entire campaign and placement.
-                continue;
-            }
-            selections.insert(
-                (campaign.external_id.clone(), tool),
-                DirectGoalSelection {
-                    campaign: campaign.external_id.clone(),
-                    registry_campaign: campaign.id.to_string(),
-                    product_id: campaign.product_id.map(|id| id.to_string()),
-                    counter_id: counter.id.clone(),
-                    goal_id: goal_id.into(),
-                },
-            );
-        }
+    for ((external, tool), (campaign, product, page_url)) in scopes {
+        let Some(goal_id) = (match product {
+            Some(id) => product_goals
+                .get(&id)
+                .filter(|(_, url)| page_url.as_ref().is_none_or(|page| page == url))
+                .map(|(goal, _)| goal.as_str()),
+            None => company_goal,
+        }) else {
+            continue;
+        };
+        selections.insert(
+            (external, tool),
+            DirectGoalSelection {
+                campaign: campaign.external_id.clone(),
+                registry_campaign: campaign.id.to_string(),
+                product_id: product.map(|id| id.to_string()),
+                counter_id: counter.id.clone(),
+                goal_id: goal_id.into(),
+            },
+        );
     }
     Ok(selections)
 }
@@ -126,22 +173,27 @@ pub(crate) fn basis(selections: &Selections) -> Option<String> {
 pub(super) struct GoalReports {
     pub results: BTreeMap<(String, Tool), DirectGoalResult>,
     pub pending: u64,
-    pub unavailable: bool,
+    pub diagnostics: Vec<AuxiliaryReport>,
 }
 
 pub(super) async fn read(
     state: &AppState,
     account: &Account,
-    project: Uuid,
-    user: Uuid,
     selected: &Selections,
     (from, to): (NaiveDate, NaiveDate),
-    job_id: Uuid,
+    job: &Job,
+    progress: &mut BTreeMap<String, String>,
 ) -> Result<GoalReports, JobError> {
+    let project = job
+        .project_id
+        .ok_or_else(|| JobError::fatal("authorization_required"))?;
+    let user = job
+        .requested_by
+        .ok_or_else(|| JobError::fatal("authorization_required"))?;
     let mut response = GoalReports {
         results: BTreeMap::new(),
         pending: 0,
-        unavailable: false,
+        diagnostics: Vec::new(),
     };
     let mut campaigns_by_goal = BTreeMap::<_, BTreeSet<_>>::new();
     for selection in selected.values() {
@@ -150,7 +202,6 @@ pub(super) async fn read(
             .or_default()
             .insert(selection.campaign.as_str());
     }
-    let yandex = &state.integrations.yandex;
     for (goal, campaigns) in campaigns_by_goal {
         let request = ReportRequest {
             name: format!(
@@ -162,7 +213,7 @@ pub(super) async fn read(
                     goal,
                     ATTRIBUTION,
                     &campaigns,
-                    job_id,
+                    job.id,
                 ))
             ),
             report_type: "CAMPAIGN_PERFORMANCE_REPORT".into(),
@@ -191,46 +242,53 @@ pub(super) async fn read(
                         })
                 })
                 .ok_or_else(|| JobError::fatal("binding_mismatch"))?;
-        let report = with_token(state, &current, |token| {
-            let request = &request;
-            async move {
-                yandex
-                    .direct_report_with_goal(&token, request, Some(goal))
-                    .await
-            }
-        })
-        .await;
-        let rows = match report {
-            Ok(ReportOutcome::Ready(text)) => match goal_report::parse(&text, goal, &campaigns) {
-                Ok(rows) => rows,
-                Err(_) => {
-                    response.unavailable = true;
-                    continue;
-                }
-            },
-            Ok(ReportOutcome::Pending { retry_after }) => {
-                response.pending = response.pending.max(retry_after);
-                continue;
-            }
-            Err(ApiError::Yandex {
-                code: "authorization_revoked",
-                ..
-            }) => {
-                return Err(JobError::fatal("authorization_revoked"));
-            }
-            Err(ApiError::Yandex { .. }) => {
-                response.unavailable = true;
-                continue;
-            }
-            Err(error) => return Err(job_error(error)),
+        let report = auxiliary::read(state, job, &current, &request, Some(goal), progress).await?;
+        response.pending = response.pending.max(report.delay());
+        let parsed = match &report {
+            Read::Ready(text) => Some(goal_report::parse(text, goal, &campaigns)),
+            _ => None,
         };
+        let column = format!("Conversions_{goal}_{ATTRIBUTION}");
         for (key, selection) in selected.iter().filter(|(_, s)| s.goal_id == goal) {
+            let (mut status, mut reason, http_status) = report.status();
+            let mut conversions = None;
+            if let Some(parsed) = &parsed {
+                let missing_column = matches!(&report, Read::Ready(text) if !text.lines().next().unwrap_or_default().split('\t').any(|h| h == column));
+                let problem = match parsed {
+                    Err(_) => Some("invalid_goal_report"),
+                    Ok(_) if missing_column => Some("missing_goal_column"),
+                    Ok(rows) => match rows.get(key) {
+                        Some(Some(value)) => {
+                            conversions = Some(*value);
+                            None
+                        }
+                        Some(None) => Some("missing_goal_value"),
+                        None => Some("missing_goal_row"),
+                    },
+                };
+                if let Some(problem) = problem {
+                    status = AuxiliaryState::Incomplete;
+                    reason = Some(problem.to_owned());
+                }
+            }
+            response.diagnostics.push(AuxiliaryReport {
+                kind: AuxiliaryKind::Goal,
+                campaign_id: key.0.clone(),
+                placement: key.1,
+                goal_id: Some(selection.goal_id.clone()),
+                from,
+                to,
+                status,
+                reason,
+                http_status,
+                retained: false,
+            });
             response.results.insert(
                 key.clone(),
                 DirectGoalResult {
                     selection: selection.clone(),
                     attribution: ATTRIBUTION.into(),
-                    conversions: rows.get(key).copied().flatten(),
+                    conversions,
                 },
             );
         }
