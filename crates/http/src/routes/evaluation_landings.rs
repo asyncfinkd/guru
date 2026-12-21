@@ -572,6 +572,31 @@ pub(super) fn campaign_has_product_page(
     .is_empty()
 }
 
+/// A whole-campaign confirmation can attribute campaign-level results only when it covers
+/// the complete report period and no current or in-period detail contradicts it.
+pub(crate) fn whole_campaign_page(
+    links: &[Confirmation],
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Option<&Confirmation> {
+    let campaign = links.iter().find(|link| {
+        link.entity_kind == "campaign" && link.effective_from.is_none_or(|day| day <= from)
+    })?;
+    let mut at_start = BTreeSet::new();
+    for link in links
+        .iter()
+        .filter(|link| link.effective_from.is_none_or(|day| day <= to))
+    {
+        let changes_during = link.effective_from.is_some_and(|day| day > from);
+        if (changes_during || at_start.insert((&link.entity_kind, &link.entity_id)))
+            && (link.page_url != campaign.page_url || link.product_id != campaign.product_id)
+        {
+            return None;
+        }
+    }
+    Some(campaign)
+}
+
 pub(super) fn active_confirmations(links: &[Confirmation], today: NaiveDate) -> BTreeSet<Uuid> {
     let mut active = BTreeMap::new();
     for link in links
