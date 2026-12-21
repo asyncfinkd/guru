@@ -25079,6 +25079,81 @@
           "landing"
         ]
       },
+      "AuxiliaryKind": {
+        "type": "string",
+        "enum": [
+          "goal",
+          "gallery"
+        ]
+      },
+      "AuxiliaryReport": {
+        "type": "object",
+        "required": [
+          "kind",
+          "campaign_id",
+          "placement",
+          "from",
+          "to",
+          "status"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "HTTP status mapped by GURU for an API failure, when available.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuxiliaryKind"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retained": {
+            "type": "boolean",
+            "description": "A previously confirmed value for the same unchanged core report is still displayed."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AuxiliaryState"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "AuxiliaryState": {
+        "type": "string",
+        "enum": [
+          "received",
+          "pending",
+          "incomplete",
+          "unavailable",
+          "not_applicable"
+        ]
+      },
       "Benchmark": {
         "type": "object",
         "description": "One benchmark line under the totals.",
@@ -31735,6 +31810,16 @@
           "imports"
         ],
         "properties": {
+          "auxiliary": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuxiliaryReport"
+            },
+            "description": "Independent goal and product gallery results, also available while the job is queued."
+          },
           "error": {
             "type": [
               "string",
@@ -31763,6 +31848,13 @@
               "$ref": "#/components/schemas/DirectImportItem"
             },
             "description": "Done: the reports imported; empty with `no_statistics` when Direct had no rows."
+          },
+          "main_reports_ready": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Both core TSV reports were received and validated; imports are committed once auxiliary polling ends."
           },
           "note": {
             "type": [

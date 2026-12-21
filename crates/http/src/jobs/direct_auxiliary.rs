@@ -108,13 +108,23 @@ pub(super) async fn read(
     if let Some(text) = progress.get(&request.name) {
         return Ok(Read::Ready(text.clone()));
     }
+    let terminal_key = format!("{}:aux_terminal", request.name);
+    if let Some((reason, http_status)) = progress
+        .get(&terminal_key)
+        .and_then(|value| serde_json::from_str::<(String, Option<u16>)>(value).ok())
+    {
+        return Ok(Read::Unavailable {
+            reason,
+            http_status,
+        });
+    }
     let y = &state.integrations.yandex;
     let outcome = with_token(state, account, |token| async move {
         y.direct_report_with_goal(&token, request, goal).await
     })
     .await;
     let in_time = Utc::now() - job.created_at <= PENDING_LIMIT;
-    match outcome {
+    let result = match outcome {
         Ok(ReportOutcome::Ready(text)) => {
             progress.insert(request.name.clone(), text.clone());
             save_progress(state, job, account, progress).await?;
@@ -161,5 +171,18 @@ pub(super) async fn read(
             }
         }
         Err(error) => Err(job_error(error)),
+    }?;
+    if let Read::Unavailable {
+        reason,
+        http_status,
+    } = &result
+    {
+        progress.insert(
+            terminal_key,
+            serde_json::to_string(&(reason, http_status))
+                .map_err(|_| JobError::fatal("internal"))?,
+        );
+        save_progress(state, job, account, progress).await?;
     }
+    Ok(result)
 }

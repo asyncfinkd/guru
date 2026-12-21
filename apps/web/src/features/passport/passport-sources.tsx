@@ -477,14 +477,21 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                   })}
                 </p>
               )}
-              {importLine?.error && directImport.data?.data_through && !(directImport.data.job?.note === 'partial_auxiliary' && directImport.data.job.auxiliary?.length) && (
-                <p className='mt-2 text-sm text-ink-muted'>
-                  {t(`${k}.directImport.lastStored`, {
-                    date: directImport.data.data_through,
-                  })}
-                </p>
+              {importLine?.error &&
+                directImport.data?.data_through &&
+                !(
+                  directImport.data.job?.note === 'partial_auxiliary' &&
+                  directImport.data.job.auxiliary?.length
+                ) && (
+                  <p className='mt-2 text-sm text-ink-muted'>
+                    {t(`${k}.directImport.lastStored`, {
+                      date: directImport.data.data_through,
+                    })}
+                  </p>
+                )}
+              {s === 'direct' && connected && (
+                <DirectAuxiliaryStatus status={directImport.data} />
               )}
-              {s === 'direct' && connected && <DirectAuxiliaryStatus status={directImport.data} />}
               {coverage && (
                 <p className='mt-2 text-sm text-ink-muted'>
                   {t(

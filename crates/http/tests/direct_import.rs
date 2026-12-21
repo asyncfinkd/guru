@@ -761,6 +761,16 @@ async fn oversized_direct_report_is_paged_without_losing_rows_or_repeating_ready
     assert_eq!(worker.run_due().await.unwrap(), 1);
     let done = call(&app, "GET", &uri, Some(&cookie), None).await;
     assert_eq!(done.body["job"]["status"], "done", "{:?}", done.body);
+    assert_eq!(done.body["job"]["note"], "partial_auxiliary");
+    assert!(
+        done.body["job"]["auxiliary"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["kind"] == "gallery"
+                && row["status"] == "incomplete"
+                && row["reason"] == "missing_gallery_row")
+    );
     let count: i64 = sqlx::query_scalar("select count(*) from evaluation_rows r join evaluation_imports i on i.id=r.import_id where i.report_type='query'")
         .fetch_one(&pool).await.unwrap();
     assert_eq!(count, 4001);
@@ -1286,6 +1296,11 @@ async fn delegated_direct_import_uses_advertiser_identity_and_currency(pool: PgP
         .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
         .mount(&stub)
         .await;
+
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .and(h("Client-Login", "advertiser"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n72057594037927937\tSEARCH\tOTHER\t2000\t80\t4500.50\n"))
+        .mount(&stub).await;
 
     let uri = format!("/api/projects/{project}/yandex/direct/import");
     for _ in 0..2 {
@@ -1916,6 +1931,13 @@ async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: P
                 && row["goal_id"] == NEW
                 && row["status"] == "incomplete"
                 && row["reason"] == "missing_goal_column")
+    );
+    assert!(
+        partial.body["job"]["auxiliary"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["kind"] == "gallery" && row["status"] == "received")
     );
     let body = evaluation().await;
     let rsya = observation(&body, "yandex_rsya", campaign);

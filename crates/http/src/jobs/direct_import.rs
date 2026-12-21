@@ -444,8 +444,12 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         });
     }
 
+    // The usual import validation records a missing currency as a failed core import. Optional
+    // report retries cannot make that advertiser metadata valid.
+    let can_import = !advertiser.currency.trim().is_empty();
     let expected_goals = selections
         .into_iter()
+        .filter(|_| can_import)
         .filter(|((campaign, tool), _)| {
             let network = if *tool == guru_domain::evaluation_tools::Tool::YandexSearch {
                 "SEARCH"
@@ -468,7 +472,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     let mut diagnostics = std::mem::take(&mut goal_reports.diagnostics);
     let placements: BTreeSet<_> = perf
         .iter()
-        .filter(|row| acc.resource_campaigns.contains(&row.campaign_id))
+        .filter(|row| can_import && acc.resource_campaigns.contains(&row.campaign_id))
         .filter_map(|row| {
             Some((
                 row.campaign_id.clone(),
@@ -512,7 +516,11 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     }
     let mut gallery_campaigns: Vec<_> = perf
         .iter()
-        .filter(|row| row.network == "SEARCH" && acc.resource_campaigns.contains(&row.campaign_id))
+        .filter(|row| {
+            can_import
+                && row.network == "SEARCH"
+                && acc.resource_campaigns.contains(&row.campaign_id)
+        })
         .map(|row| row.campaign_id.clone())
         .collect();
     gallery_campaigns.sort_unstable();

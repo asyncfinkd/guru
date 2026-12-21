@@ -5725,6 +5725,29 @@ export interface components {
          * @enum {string}
          */
         AuditCard: "home" | "catalog-hub" | "categories" | "blog" | "about" | "delivery" | "contacts" | "legal-offer" | "legal-user-agreement" | "legal-returns" | "privacy" | "data-consent" | "cookie" | "header" | "footer" | "thank-you" | "not-found" | "landing";
+        /** @enum {string} */
+        AuxiliaryKind: "goal" | "gallery";
+        AuxiliaryReport: {
+            campaign_id: string;
+            /** Format: date */
+            from: string;
+            goal_id?: string | null;
+            /**
+             * Format: int32
+             * @description HTTP status mapped by GURU for an API failure, when available.
+             */
+            http_status?: number | null;
+            kind: components["schemas"]["AuxiliaryKind"];
+            placement: components["schemas"]["EvaluationTool"];
+            reason?: string | null;
+            /** @description A previously confirmed value for the same unchanged core report is still displayed. */
+            retained?: boolean;
+            status: components["schemas"]["AuxiliaryState"];
+            /** Format: date */
+            to: string;
+        };
+        /** @enum {string} */
+        AuxiliaryState: "received" | "pending" | "incomplete" | "unavailable" | "not_applicable";
         /** @description One benchmark line under the totals. */
         Benchmark: {
             kind: string;
@@ -7560,6 +7583,8 @@ export interface components {
         };
         /** @description The newest import job of the project. */
         DirectImportJob: {
+            /** @description Independent goal and product gallery results, also available while the job is queued. */
+            auxiliary?: components["schemas"]["AuxiliaryReport"][] | null;
             /** @description The last failure code (`passportSources.actions.<code>`); for a queued job a retry is planned. */
             error?: string | null;
             /** @description Failed after the automatic retries («автоматические повторы исчерпаны»). */
@@ -7570,6 +7595,8 @@ export interface components {
             id: string;
             /** @description Done: the reports imported; empty with `no_statistics` when Direct had no rows. */
             imports: components["schemas"]["DirectImportItem"][];
+            /** @description Both core TSV reports were received and validated; imports are committed once auxiliary polling ends. */
+            main_reports_ready?: boolean | null;
             /** @description Why a queued job waits: `report_pending` («Директ формирует отчёт, повтор запланирован.»). */
             note?: string | null;
             /** Format: date-time */
