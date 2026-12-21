@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod comparison;
 pub mod content_plan;
 pub mod content_plan_calendar;
+pub mod customer_lifecycle;
 pub mod demand;
 pub mod description;
 pub mod direct_ad_comparison;
