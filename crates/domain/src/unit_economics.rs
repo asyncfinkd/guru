@@ -1145,6 +1145,32 @@ pub fn calculate(m: &Model, plan: &Plan) -> Calc {
         cost_gaps.push(Issue::new(IssueCode::BudgetPlan));
     }
     let cost_ready = cost_gaps.is_empty() && full.is_finite();
+    // The economic ceiling does not depend on planned advertising spend. A sales
+    // volume is needed only to allocate non-advertising period expenses.
+    let non_ad_budgets: Vec<_> = m
+        .budgets
+        .iter()
+        .filter(|row| row.category != ADVERTISING)
+        .collect();
+    let non_ad_costs_complete = cost_gaps.iter().all(|gap| match gap.code {
+        IssueCode::Budget => gap
+            .number
+            .and_then(|number| m.budgets.get(number - 1))
+            .is_some_and(|budget| budget.category == ADVERTISING),
+        IssueCode::BudgetPlan => non_ad_budgets.is_empty(),
+        _ => false,
+    });
+    let non_ad_per = if non_ad_budgets.is_empty() {
+        0.0
+    } else {
+        sum(non_ad_budgets.iter().map(|row| n(&row.amount))) / volume
+    };
+    let cost_before_advertising = if non_ad_costs_complete {
+        main_cost + work_cost + extra_cost + individual + quality + non_ad_per
+    } else {
+        f64::NAN
+    };
+
     c.number(
         &pr.fees,
         Issue::new(IssueCode::Fees).at("pricing.fees"),
@@ -1372,13 +1398,8 @@ pub fn calculate(m: &Model, plan: &Plan) -> Calc {
         published,
         order_economics: order_economics(
             pr,
-            if cost_ready && (0.0..=95.0).contains(&fees) {
-                // The period advertising budget is already included in full cost.
-                full - if m.budgets.iter().any(|row| row.category == ADVERTISING) {
-                    ad_per
-                } else {
-                    0.0
-                }
+            if (0.0..=95.0).contains(&fees) {
+                cost_before_advertising
             } else {
                 f64::NAN
             },
@@ -1477,6 +1498,10 @@ mod tests {
         assert_eq!(limits.allowed_cpa, None);
         m.pricing.target_order_profit = "400".into();
         close(calculate(&m, &plan()).order_economics.allowed_cpa, 800.0);
+        close(
+            calculate(&m, &Plan::default()).order_economics.allowed_cpa,
+            800.0,
+        );
         m.pricing.actual = "2100".into();
         close(calculate(&m, &plan()).order_economics.allowed_cpa, 890.0);
         m.pricing.order_units = "2".into();
