@@ -226,13 +226,19 @@ function CurrentForecastDetails({
         {t(`${c}.actual`, {
           fact: fmt(estimate.actual),
           date: fmtDate(estimate.complete_through),
-          left: fmt(estimate.remaining),
+          left:
+            fmt(estimate.remaining) +
+            (schedule.metric === 'roi' && estimate.remaining != null
+              ? ' п. п.'
+              : ''),
           days: estimate.days_left,
         })}
       </p>
       <p>
         {t(`${c}.gap`, {
-          gap: fmt(estimate.gap),
+          gap:
+            fmt(estimate.gap) +
+            (schedule.metric === 'roi' && estimate.gap != null ? ' п. п.' : ''),
           missed: current.missed_intervals,
         })}
       </p>
@@ -381,6 +387,39 @@ function CurrentEconomicsDetails({
   );
 }
 
+function FinancialEvidence({
+  current,
+}: {
+  current: Schemas['CurrentForecast'];
+}) {
+  const { t } = useTranslation();
+  const c = k + '.current';
+  const facts = current.financial;
+  const metric = current.schedule.metric;
+  if (!facts || metric === 'leads') return null;
+  const label = (value: string | null | undefined, unit: string) =>
+    value == null ? '—' : fmt(value) + unit;
+  return (
+    <div className='space-y-1'>
+      <p>
+        {t(c + '.financialFact', {
+          revenue: label(facts.actual_revenue, ' ₽'),
+          profit: label(facts.actual_profit, ' ₽'),
+          roi: label(facts.actual_roi, ' %'),
+        })}
+      </p>
+      {facts.currency !== 'RUB' && <p>{t(c + '.financialCurrency')}</p>}
+      {facts.actual_revenue == null && (
+        <p>{t(c + '.financialRevenueMissing')}</p>
+      )}
+      {facts.actual_profit == null && <p>{t(c + '.financialProfitMissing')}</p>}
+      {metric === 'roi' && facts.actual_roi == null && (
+        <p>{t(c + '.financialRoiMissing')}</p>
+      )}
+    </div>
+  );
+}
+
 function CurrentForecastEvidence({
   scope,
   current,
@@ -394,10 +433,16 @@ function CurrentForecastEvidence({
   return (
     <details className='text-xs text-ink-muted'>
       <summary className='cursor-pointer'>{t(`${c}.basis`)}</summary>
-      <p>{t(`${c}.method`)}</p>
+      <p>
+        {t(
+          current.schedule.metric === 'roi' ? c + '.roiMethod' : c + '.method',
+        )}
+      </p>
+      <FinancialEvidence current={current} />
       <p>
         {t(`${c}.budget`, {
           limit: fmt(current.budget_limit),
+          currency: current.financial?.currency ?? 'RUB',
           projection: fmt(current.budget_projection),
         })}
       </p>
@@ -410,6 +455,19 @@ function CurrentForecastEvidence({
             })
           : t(`${c}.noRange`, { n: estimate.comparable_intervals })}
       </p>
+      {current.basis && (
+        <p>
+          {[
+            current.basis.currency,
+            current.basis.vat,
+            current.basis.time_zone,
+            current.basis.attribution,
+            current.basis.coverage,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       <p>{t(`${c}.limits`)}</p>
       <CurrentEconomicsDetails scope={scope} current={current} />
       <p>{t(`${c}.history`, { n: current.historical_errors.length })}</p>

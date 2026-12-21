@@ -106,6 +106,8 @@ export function sameCurrentEvidence(
     current?.checked_at === other?.checked_at &&
     current?.report_ids.join() === other?.report_ids.join() &&
     current?.market_conflict === other?.market_conflict &&
+    current?.market_unit === other?.market_unit &&
+    JSON.stringify(current?.financial) === JSON.stringify(other?.financial) &&
     JSON.stringify(current?.market) === JSON.stringify(other?.market) &&
     JSON.stringify(current?.basis) === JSON.stringify(other?.basis) &&
     JSON.stringify(current?.economics) === JSON.stringify(other?.economics) &&

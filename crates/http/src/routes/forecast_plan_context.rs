@@ -78,6 +78,70 @@ pub enum ForecastProgressIssue {
     MissingFacts,
 }
 
+/// Other outcomes of the same selected goal continuation, derived only from
+/// the matching observed economics. No independent estimate or budget is created.
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct ForecastFinancialOutcome {
+    pub actual_orders: Option<Decimal>,
+    pub actual_revenue: Option<Decimal>,
+    pub actual_profit: Option<Decimal>,
+    pub actual_roi: Option<Decimal>,
+    pub projected_orders: Option<Decimal>,
+    pub projected_revenue: Option<Decimal>,
+    pub projected_profit: Option<Decimal>,
+    pub projected_roi: Option<Decimal>,
+    pub currency: String,
+}
+
+impl ForecastFinancialOutcome {
+    fn project(&mut self, metric: product_goal::Metric, projected: Option<Decimal>) {
+        use product_goal::Metric::*;
+        let actual = match metric {
+            Sales => self.actual_orders,
+            Revenue => self.actual_revenue,
+            Profit => self.actual_profit,
+            _ => None,
+        };
+        let factor = projected.zip(actual).and_then(|(projected, actual)| {
+            if actual == projected && !actual.is_zero() {
+                Some(Decimal::ONE)
+            } else if !actual.is_zero() {
+                projected
+                    .checked_div(actual)
+                    .filter(|factor| *factor >= Decimal::ZERO)
+            } else {
+                None
+            }
+        });
+        let scaled = |value: Option<Decimal>| {
+            value
+                .zip(factor)
+                .and_then(|(value, factor)| value.checked_mul(factor))
+                .map(|value| value.round_dp(2).normalize())
+        };
+        self.projected_orders = if metric == Sales {
+            projected
+        } else {
+            scaled(self.actual_orders)
+        };
+        self.projected_revenue = if metric == Revenue {
+            projected
+        } else {
+            scaled(self.actual_revenue)
+        };
+        self.projected_profit = if metric == Profit {
+            projected
+        } else {
+            scaled(self.actual_profit)
+        };
+        self.projected_roi = if metric == Roi {
+            projected
+        } else {
+            self.actual_roi.filter(|_| factor.is_some())
+        };
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CurrentForecast {
     pub schedule: ForecastGoalSchedule,
@@ -97,6 +161,8 @@ pub struct CurrentForecast {
     pub historical_errors: Vec<super::report_plan_forecast::HistoricalForecastError>,
     pub market: Option<guru_domain::market::MarketResult>,
     pub market_conflict: bool,
+    pub market_unit: Option<guru_domain::market::MarketUnit>,
+    pub financial: Option<ForecastFinancialOutcome>,
     pub economics: Option<super::evaluation_business::BusinessEconomics>,
     pub funnel_measurements: Vec<guru_domain::forecasting_action::FunnelMeasurement>,
     pub lifecycle_advice: Option<guru_domain::customer_lifecycle::LifecycleAdvice>,
@@ -435,9 +501,13 @@ pub(super) async fn prepare(
     }
     if let Some(current) = prepared.context.current.as_mut() {
         current.company_goal_id = company_goal_id;
-        if current.schedule.metric == product_goal::Metric::Sales
-            && let Some(assessment) =
-                super::market::assessment(state, user, project, product).await?
+        if matches!(
+            current.schedule.metric,
+            product_goal::Metric::Sales
+                | product_goal::Metric::Revenue
+                | product_goal::Metric::Profit
+        ) && let Some(assessment) =
+            super::market::assessment(state, user, project, product).await?
         {
             apply_market(current, &assessment);
         }
@@ -470,6 +540,9 @@ fn select_economics(
                 && sample
                     .report_id
                     .is_some_and(|id| current.report_ids.contains(&id))
+                && (!financial_fact(goal_fact(current.schedule.metric))
+                    || sample.metrics.get(&FactMetric::BusinessPaidOrders)
+                        == sample.metrics.get(&FactMetric::PaidOrders))
                 && row
                     .economics
                     .approved_plan
@@ -496,61 +569,86 @@ fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market:
     use guru_domain::{
         forecasting_pace::ForecastBottleneck,
         market::{self, MarketUnit},
+        product_goal::Metric,
     };
     current.market = None;
+    current.market_unit = None;
     current.market_conflict = false;
     let period = current.schedule.period;
-    let limit = |expected| {
-        market::limit(
-            assessment,
-            period.start,
-            period.end,
-            MarketUnit::Orders,
-            expected,
-        )
+    let primary_unit = match current.schedule.metric {
+        Metric::Sales => Some(MarketUnit::Orders),
+        Metric::Revenue => Some(MarketUnit::Revenue),
+        Metric::Profit => None,
+        _ => return,
     };
-    let mut result = limit(current.estimate.projected);
+    let unit = assessment.unit;
+    if unit == MarketUnit::Customers
+        || !assessment.forecast_matches_market
+        || (assessment.start, assessment.end) != (period.start, period.end)
+        || !assessment.valid()
+    {
+        return;
+    }
+    let factor = if Some(unit) == primary_unit {
+        Some(Decimal::ONE)
+    } else {
+        current.financial.as_ref().and_then(|financial| {
+            let numerator = match unit {
+                MarketUnit::Orders => financial.actual_orders,
+                MarketUnit::Revenue => financial.actual_revenue,
+                MarketUnit::Customers => return None,
+            };
+            let denominator = match current.schedule.metric {
+                Metric::Sales => financial.actual_orders,
+                Metric::Revenue => financial.actual_revenue,
+                Metric::Profit => financial.actual_profit,
+                _ => return None,
+            };
+            numerator
+                .filter(|v| *v > Decimal::ZERO)?
+                .checked_div(denominator.filter(|v| !v.is_zero())?)
+        })
+    };
+    let Some(factor) = factor else { return };
+    let in_market_unit = |value: Option<Decimal>| value.and_then(|value| value.checked_mul(factor));
+    let limit = |expected| market::limit(assessment, period.start, period.end, unit, expected);
+    let mut result = limit(in_market_unit(current.estimate.projected));
     if let Some(expected) = result.expected {
-        if current
-            .estimate
-            .actual
-            .is_some_and(|actual| actual > expected)
-        {
-            // A market/capacity estimate cannot invalidate a confirmed business fact.
+        if in_market_unit(current.estimate.actual).is_some_and(|actual| actual > expected) {
             current.market_conflict = true;
-            current.market = None;
             return;
         }
+        let Some(expected_primary) = expected.checked_div(factor) else {
+            return;
+        };
         let prior = current.estimate.projected;
-        current.estimate.projected = Some(expected);
-        current.estimate.gap = current.estimate.target.checked_sub(expected);
+        current.estimate.projected = Some(expected_primary);
+        current.estimate.gap = current.estimate.target.checked_sub(expected_primary);
         let cap_range = |value| {
-            let capped = limit(value).expected?;
-            Some(
-                current
-                    .estimate
-                    .actual
-                    .map_or(capped, |actual| actual.max(capped)),
-            )
+            let capped = limit(in_market_unit(value)).expected?.checked_div(factor)?;
+            Some(current.estimate.actual.map_or(capped, |actual| {
+                if factor < Decimal::ZERO {
+                    actual.min(capped)
+                } else {
+                    actual.max(capped)
+                }
+            }))
         };
         current.estimate.range_low = cap_range(current.estimate.range_low);
         current.estimate.range_high = cap_range(current.estimate.range_high);
-        if prior.is_some_and(|prior| expected < prior)
-            && expected < current.estimate.target
+        if prior.is_some_and(|prior| expected_primary < prior)
+            && expected_primary < current.estimate.target
             && current.estimate.bottleneck != ForecastBottleneck::MissedInterval
         {
             current.estimate.bottleneck = ForecastBottleneck::Market;
         }
     }
-    // A cap without a comparable complete scope does not produce a market share.
-    if assessment.forecast_matches_market
-        && (assessment.start, assessment.end, assessment.unit)
-            == (period.start, period.end, MarketUnit::Orders)
-        && assessment.valid()
-    {
-        result.expected = current.estimate.projected;
-        current.market = Some(result);
+    if let Some(financial) = current.financial.as_mut() {
+        financial.project(current.schedule.metric, current.estimate.projected);
     }
+    result.expected = in_market_unit(current.estimate.projected);
+    current.market_unit = Some(unit);
+    current.market = Some(result);
 }
 
 impl Prepared {
@@ -657,6 +755,41 @@ pub(super) fn belongs_to(plan: &ForecastCampaignPlan, sample: &FactSample) -> bo
     })
 }
 
+fn goal_fact(metric: product_goal::Metric) -> FactMetric {
+    match metric {
+        product_goal::Metric::Leads => FactMetric::QualifiedLeads,
+        product_goal::Metric::Sales => FactMetric::PaidOrders,
+        product_goal::Metric::Revenue => FactMetric::BusinessRevenue,
+        product_goal::Metric::Profit => FactMetric::BusinessProfit,
+        product_goal::Metric::Roi => FactMetric::BusinessRoi,
+    }
+}
+
+fn financial_fact(metric: FactMetric) -> bool {
+    matches!(
+        metric,
+        FactMetric::BusinessPaidOrders
+            | FactMetric::BusinessRevenue
+            | FactMetric::BusinessProfit
+            | FactMetric::BusinessRoi
+    )
+}
+
+fn goal_progress(
+    goal: &ForecastGoalSchedule,
+    index: u64,
+    period: ReportFactPeriod,
+    today: NaiveDate,
+    fact: Option<Decimal>,
+) -> ForecastIntervalProgress {
+    let mut row = progress(index, period, goal.minimum, today, fact);
+    if goal.metric.kind() == product_goal::Kind::Rate {
+        row.current_daily = None;
+        row.required_daily = None;
+    }
+    row
+}
+
 fn add_progress(
     view: &mut ForecastPlanContext,
     explicit: bool,
@@ -688,16 +821,30 @@ fn add_progress(
             .max_by_key(|sample| sample.checked_at)
             .copied()
     };
-    let business = |wanted, metric| business_sample(wanted)?.metrics.get(&metric).copied();
+    let business = |wanted, metric| {
+        if financial_fact(metric)
+            && !plan.is_some_and(|plan| {
+                plan.currency == "RUB"
+                    && direct(wanted).is_some_and(|sample| {
+                        comparable_spend(plan, sample)
+                            && sample.basis.as_ref().is_some_and(|basis| {
+                                !basis.attribution.is_empty()
+                                    && (plan.attribution.is_empty()
+                                        || basis.attribution == plan.attribution)
+                            })
+                    })
+            })
+        {
+            return None;
+        }
+        business_sample(wanted)?.metrics.get(&metric).copied()
+    };
     let mut remaining = None;
     if let Some(goal) = &view.goal_schedule {
         if Some(goal.period) != period {
             view.progress_issue = Some(ForecastProgressIssue::GoalPeriodMismatch);
-        } else if let Some(metric) = match goal.metric {
-            product_goal::Metric::Leads => Some(FactMetric::QualifiedLeads),
-            product_goal::Metric::Sales => Some(FactMetric::PaidOrders),
-            _ => None,
-        } {
+        } else {
+            let metric = goal_fact(goal.metric);
             let matching_plan = explicit
                 && view.plan_period_matches
                 && plan.is_some_and(|plan| plan.campaign.is_some());
@@ -708,7 +855,7 @@ fn add_progress(
                     let fact = matching_plan
                         .then(|| business(complete_period(interval, today)?, metric))
                         .flatten();
-                    progress(index, interval, goal.minimum, today, fact)
+                    goal_progress(goal, index, interval, today, fact)
                 })
                 .collect();
             view.progress_issue = if !view.plans.iter().any(|plan| plan.period == goal.period) {
@@ -726,7 +873,7 @@ fn add_progress(
             } else {
                 None
             };
-            if matching_plan {
+            if matching_plan && !financial_fact(metric) {
                 remaining = view
                     .progress
                     .last()
@@ -747,12 +894,8 @@ fn add_progress(
         && view.plan_period_matches
         && Some(goal.period) == period
         && let Some(campaign) = plan.campaign.as_ref()
-        && let Some(metric) = match goal.metric {
-            product_goal::Metric::Leads => Some(FactMetric::QualifiedLeads),
-            product_goal::Metric::Sales => Some(FactMetric::PaidOrders),
-            _ => None,
-        }
     {
+        let metric = goal_fact(goal.metric);
         let through = complete_period(goal.period, today);
         // Only elapsed and current partial intervals need evidence. The existing
         // visible schedule still shows future milestones without scanning them all.
@@ -783,20 +926,34 @@ fn add_progress(
                 let fact = complete_period(interval, today)
                     .filter(|through| comparable(*through))
                     .and_then(|through| business(through, metric));
-                Some(progress(index + 1, interval, goal.minimum, today, fact))
+                Some(goal_progress(goal, index + 1, interval, today, fact))
             })
             .collect();
-        let full = through
-            .filter(|period| comparable(*period))
-            .and_then(|period| business(period, metric));
-        let parts = intervals
-            .iter()
-            .filter(|row| row.completed_days > 0)
-            .try_fold(Decimal::ZERO, |sum, row| sum.checked_add(row.actual?));
-        let actual = match (full, parts) {
-            (Some(full), Some(parts)) if full != parts => None,
-            (full, parts) => full.or(parts),
+        let actual_for = |metric| {
+            through?;
+            let full = through
+                .filter(|period| comparable(*period))
+                .and_then(|period| business(period, metric));
+            // Monetary facts are dated cash/outcomes of the entire elapsed
+            // acquisition cohort. Earlier independently cut-off weekly cohorts
+            // can omit cash received later in the same elapsed period.
+            if financial_fact(metric) {
+                return full;
+            }
+            let parts = intervals
+                .iter()
+                .filter(|row| row.completed_days > 0)
+                .try_fold(Decimal::ZERO, |sum, row| {
+                    let elapsed = complete_period(row.period, today)
+                        .filter(|through| comparable(*through))?;
+                    sum.checked_add(business(elapsed, metric)?)
+                });
+            match (full, parts) {
+                (Some(full), Some(parts)) if full != parts => None,
+                (full, parts) => full.or(parts),
+            }
         };
+        let actual = actual_for(metric);
         let limit = plan_budget.map(|budget| goal.budget.map_or(budget, |goal| goal.min(budget)));
         let spend = through
             .and_then(direct)
@@ -811,6 +968,12 @@ fn add_progress(
                     if spent >= limit {
                         return Some(actual);
                     }
+                    if financial_fact(metric) {
+                        if metric == FactMetric::BusinessRoi {
+                            return (spent > Decimal::ZERO).then_some(actual);
+                        }
+                        return actual.checked_div(spent)?.checked_mul(limit);
+                    }
                     let cost = spent.checked_div(actual)?;
                     projected_result(metric, limit, spent, Some(actual), Some(cost))
                 });
@@ -819,6 +982,7 @@ fn add_progress(
         for period in through.into_iter().chain(
             intervals
                 .iter()
+                .filter(|_| !financial_fact(metric))
                 .filter_map(|row| complete_period(row.period, today)),
         ) {
             if comparable(period)
@@ -833,25 +997,81 @@ fn add_progress(
             guru_domain::forecasting_action::funnel_measurements(paid, window)
         });
         let goal_metric = match goal.metric {
-            product_goal::Metric::Leads => guru_domain::forecasting_funnel::Metric::Leads,
-            _ => guru_domain::forecasting_funnel::Metric::Sales,
+            product_goal::Metric::Leads => Some(guru_domain::forecasting_funnel::Metric::Leads),
+            product_goal::Metric::Sales => Some(guru_domain::forecasting_funnel::Metric::Sales),
+            product_goal::Metric::Revenue => Some(guru_domain::forecasting_funnel::Metric::Revenue),
+            product_goal::Metric::Profit => Some(guru_domain::forecasting_funnel::Metric::Profit),
+            product_goal::Metric::Roi => None,
         };
-        if !funnel_measurements
-            .iter()
-            .any(|row| row.metric == goal_metric)
+        if let Some(goal_metric) = goal_metric
+            && !funnel_measurements
+                .iter()
+                .any(|row| row.metric == goal_metric)
             && let Some(((period, value), checked_at)) =
                 through.zip(estimate.actual).zip(checked_at)
         {
             funnel_measurements.push(guru_domain::forecasting_action::FunnelMeasurement {
                 metric: goal_metric,
                 value,
-                unit: guru_domain::forecasting_adjusted::Unit::Count,
+                unit: guru_domain::forecasting_adjusted::funnel_unit(goal_metric),
                 period,
                 checked_at,
                 previous_period: None,
                 previous: None,
                 indirect: false,
             });
+        }
+        let mut financial = ForecastFinancialOutcome {
+            actual_orders: actual_for(FactMetric::BusinessPaidOrders).filter(|orders| {
+                goal.metric != product_goal::Metric::Sales || Some(*orders) == actual
+            }),
+            actual_revenue: actual_for(FactMetric::BusinessRevenue),
+            actual_profit: actual_for(FactMetric::BusinessProfit),
+            actual_roi: actual_for(FactMetric::BusinessRoi),
+            currency: plan.currency.clone(),
+            ..Default::default()
+        };
+        financial.project(goal.metric, estimate.projected);
+        use guru_domain::forecasting_funnel::Metric as FunnelMetric;
+        let monetary_goal = financial_fact(metric);
+        if monetary_goal {
+            // The order count beside monetary actuals must describe the same completed dates,
+            // not a later payment attributed to the acquisition cohort.
+            funnel_measurements
+                .retain(|row| !matches!(row.metric, FunnelMetric::Sales | FunnelMetric::Cpa));
+        }
+        let financial_funnel = [
+            (
+                FunnelMetric::Sales,
+                financial.actual_orders.filter(|_| monetary_goal),
+            ),
+            (
+                FunnelMetric::Cpa,
+                financial
+                    .actual_orders
+                    .filter(|orders| monetary_goal && *orders > Decimal::ZERO)
+                    .zip(spend)
+                    .and_then(|(orders, spend)| spend.checked_div(orders))
+                    .map(|cost| cost.round_dp(2).normalize()),
+            ),
+            (FunnelMetric::Revenue, financial.actual_revenue),
+            (FunnelMetric::Profit, financial.actual_profit),
+        ];
+        for (metric, value) in financial_funnel {
+            if !funnel_measurements.iter().any(|row| row.metric == metric)
+                && let Some(((period, value), checked_at)) = through.zip(value).zip(checked_at)
+            {
+                funnel_measurements.push(guru_domain::forecasting_action::FunnelMeasurement {
+                    metric,
+                    value,
+                    unit: guru_domain::forecasting_adjusted::funnel_unit(metric),
+                    period,
+                    checked_at,
+                    previous_period: None,
+                    previous: None,
+                    indirect: false,
+                });
+            }
         }
         view.current = Some(CurrentForecast {
             schedule: goal.clone(),
@@ -870,6 +1090,8 @@ fn add_progress(
             historical_errors: Vec::new(),
             market: None,
             market_conflict: false,
+            market_unit: None,
+            financial: Some(financial),
             economics: None,
             funnel_measurements,
             lifecycle_advice: None,
@@ -999,6 +1221,365 @@ mod tests {
 
     use guru_domain::forecasting_baseline::ForecastBaselineStatus;
     use guru_domain::report_page_facts::{FactBasis, ReportFactScope};
+
+    #[test]
+    fn current_money_goal_uses_exact_finance_and_matching_market_units() {
+        use guru_domain::market::{
+            MarketAssessment, MarketConfidence, MarketEstimate, MarketEvidence, MarketUnit,
+        };
+        let day = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let period = ReportFactPeriod {
+            start: day(1),
+            end: day(14),
+        };
+        let observed = ReportFactPeriod {
+            start: day(1),
+            end: day(7),
+        };
+        let today = day(8);
+        let checked_at = DateTime::from_timestamp(0, 0).unwrap();
+        let campaign_id = Uuid::from_u128(71);
+        let plan = ForecastCampaignPlan {
+            version: Uuid::from_u128(2),
+            approved_at: checked_at,
+            page_key: "product:goat".into(),
+            page_name: "Коза".into(),
+            page_url: "https://shop.example/koza".into(),
+            tool: Tool::YandexSearch,
+            period,
+            budget: Some(3000.into()),
+            currency: "RUB".into(),
+            vat: "без НДС".into(),
+            order_economics: None,
+            campaign: Some(ForecastCampaignBinding {
+                id: campaign_id,
+                name: "Коза".into(),
+                external_id: "45".into(),
+                account: "shop".into(),
+            }),
+            time_zone: "Europe/Moscow".into(),
+            coverage: "search".into(),
+            attribution: "last".into(),
+            conversion_definition: "payment".into(),
+        };
+        let sample = |source, metrics| FactSample {
+            scope: ReportFactScope {
+                product_id: Some(Uuid::from_u128(1)),
+                page_key: plan.page_key.clone(),
+                page_name: plan.page_name.clone(),
+                page_url: plan.page_url.clone(),
+                source,
+                tool: plan.tool,
+                source_id: campaign_id.to_string(),
+                account: Some("shop".into()),
+                campaign_id: Some("45".into()),
+            },
+            report_id: Some(Uuid::from_u128(3)),
+            period: observed,
+            complete_through: observed.end,
+            checked_at,
+            source_detail: "Gate 4".into(),
+            currency: "RUB".into(),
+            basis: Some(FactBasis {
+                time_zone: plan.time_zone.clone(),
+                currency: plan.currency.clone(),
+                vat: plan.vat.clone(),
+                coverage: plan.coverage.clone(),
+                attribution: plan.attribution.clone(),
+                ..Default::default()
+            }),
+            metrics,
+        };
+        let samples = vec![
+            sample(
+                ReportFactSource::Direct,
+                BTreeMap::from([(FactMetric::AdSpend, 1000.into())]),
+            ),
+            sample(
+                ReportFactSource::Business,
+                BTreeMap::from([
+                    (FactMetric::PaidOrders, 5.into()),
+                    (FactMetric::BusinessPaidOrders, 5.into()),
+                    (FactMetric::BusinessRevenue, 2000.into()),
+                    (FactMetric::BusinessProfit, 500.into()),
+                    (FactMetric::BusinessRoi, 50.into()),
+                ]),
+            ),
+        ];
+        let run_for = |plan: &ForecastCampaignPlan, metric, target: i64, samples: &[FactSample]| {
+            let context = ForecastPlanContext {
+                period_source: ForecastPeriodSource::ApprovedPlan,
+                goal_schedule: Some(ForecastGoalSchedule {
+                    version: 1,
+                    metric,
+                    mode: product_goal::Mode::Range,
+                    period,
+                    minimum: target.into(),
+                    total: target.into(),
+                    interval_days: None,
+                    intervals: 1,
+                    budget: None,
+                }),
+                plans: vec![plan.clone()],
+                active_plan_version: Some(plan.version),
+                selection_unavailable: false,
+                plan_period_matches: true,
+                plan_budget: plan.budget,
+                plan_budget_vat_mismatch: false,
+                progress: Vec::new(),
+                progress_issue: None,
+                budget_pace: None,
+                spend_complete_through: None,
+                projected_result: None,
+                current: None,
+            };
+            let mut prepared = Prepared {
+                timing: dated_timing(period, today),
+                budget: plan.budget,
+                context,
+            };
+            prepared.measure(samples, true, today);
+            prepared.context
+        };
+        use product_goal::Metric;
+        let run = |metric, target, samples: &[FactSample]| run_for(&plan, metric, target, samples);
+        // Company and RSYA approvals do not freeze an attribution model. The exact
+        // confirmed Direct report still supplies it; a different report basis is not joined.
+        let mut company_plan = plan.clone();
+        company_plan.attribution.clear();
+        company_plan.page_key = "fixed:catalog".into();
+        let mut company_samples = samples.clone();
+        for row in &mut company_samples {
+            row.scope.product_id = None;
+            row.scope.page_key = company_plan.page_key.clone();
+        }
+        assert_eq!(
+            run_for(&company_plan, Metric::Revenue, 5000, &company_samples)
+                .current
+                .unwrap()
+                .estimate
+                .actual,
+            Some(2000.into())
+        );
+        let mut current = run(Metric::Revenue, 5000, &samples).current.unwrap();
+        assert_eq!(current.estimate.actual, Some(2000.into()));
+        assert_eq!(current.estimate.projected, Some(4000.into()));
+        assert_eq!(current.estimate.gap, Some(1000.into()));
+        assert_eq!(
+            current.financial.as_ref().unwrap().projected_orders,
+            Some(10.into())
+        );
+        assert_eq!(
+            current.financial.as_ref().unwrap().projected_profit,
+            Some(1000.into())
+        );
+        let estimate = |value: i64| MarketEstimate {
+            low: value.into(),
+            high: value.into(),
+            source: "verified".into(),
+            source_date: day(7),
+            method: "confirmed".into(),
+            assumptions: "same scope".into(),
+            evidence: MarketEvidence::Fact,
+            confidence: MarketConfidence::High,
+        };
+        let assessment = MarketAssessment {
+            category: "category".into(),
+            segment: "segment".into(),
+            geography: "region".into(),
+            service_conditions: "same scope".into(),
+            start: period.start,
+            end: period.end,
+            unit: MarketUnit::Revenue,
+            tam: Some(estimate(50000)),
+            sam: Some(estimate(10000)),
+            capacity: Some(estimate(3000)),
+            forecast_matches_market: true,
+        };
+        apply_market(&mut current, &assessment);
+        assert_eq!(current.estimate.projected, Some(3000.into()));
+        assert_eq!(current.market_unit, Some(MarketUnit::Revenue));
+        assert_eq!(
+            current
+                .market
+                .as_ref()
+                .unwrap()
+                .sam_share
+                .as_ref()
+                .unwrap()
+                .low,
+            30.into()
+        );
+        assert_eq!(
+            current
+                .market
+                .as_ref()
+                .unwrap()
+                .tam_share
+                .as_ref()
+                .unwrap()
+                .low,
+            6.into()
+        );
+        assert_eq!(
+            current.financial.as_ref().unwrap().projected_orders,
+            Some(Decimal::new(75, 1))
+        );
+        assert_eq!(
+            current.financial.as_ref().unwrap().projected_profit,
+            Some(750.into())
+        );
+        let mut profit = run(Metric::Profit, 1500, &samples).current.unwrap();
+        assert_eq!(profit.estimate.actual, Some(500.into()));
+        assert_eq!(profit.estimate.projected, Some(1000.into()));
+        apply_market(&mut profit, &assessment);
+        assert_eq!(profit.estimate.projected, Some(750.into()));
+        assert_eq!(
+            profit.financial.as_ref().unwrap().projected_revenue,
+            Some(3000.into())
+        );
+        let mut losses = samples.clone();
+        losses[1]
+            .metrics
+            .insert(FactMetric::BusinessProfit, (-500).into());
+        losses[1]
+            .metrics
+            .insert(FactMetric::BusinessRoi, (-50).into());
+        let mut loss = run(Metric::Profit, 0, &losses).current.unwrap();
+        assert_eq!(loss.estimate.projected, Some((-1000).into()));
+        apply_market(&mut loss, &assessment);
+        assert_eq!(loss.estimate.projected, Some((-750).into()));
+        assert_eq!(
+            loss.financial.as_ref().unwrap().projected_revenue,
+            Some(3000.into())
+        );
+        let roi = run(Metric::Roi, 100, &samples);
+        assert_eq!(roi.progress[0].current_daily, None);
+        assert_eq!(roi.progress[0].required_daily, None);
+        assert_eq!(roi.current.unwrap().estimate.projected, Some(50.into()));
+        let mut orders = run(Metric::Sales, 20, &samples).current.unwrap();
+        apply_market(&mut orders, &assessment);
+        assert_eq!(orders.estimate.projected, Some(Decimal::new(75, 1)));
+        assert_eq!(
+            orders.financial.as_ref().unwrap().projected_revenue,
+            Some(3000.into())
+        );
+        let mut unknown = samples.clone();
+        unknown[1].metrics.remove(&FactMetric::BusinessProfit);
+        assert_eq!(
+            run(Metric::Profit, 1500, &unknown)
+                .current
+                .unwrap()
+                .estimate
+                .actual,
+            None
+        );
+        assert_eq!(
+            run(Metric::Revenue, 5000, &unknown)
+                .current
+                .unwrap()
+                .financial
+                .unwrap()
+                .projected_profit,
+            None
+        );
+        let mut other = samples.clone();
+        other[1].scope.tool = Tool::YandexRsya;
+        assert_eq!(
+            run(Metric::Revenue, 5000, &other)
+                .current
+                .unwrap()
+                .estimate
+                .actual,
+            None
+        );
+        let mut wrong_date = samples.clone();
+        wrong_date[1].period.end = day(6);
+        assert_eq!(
+            run(Metric::Revenue, 5000, &wrong_date)
+                .current
+                .unwrap()
+                .estimate
+                .actual,
+            None
+        );
+        let mut unrelated_currency = samples.clone();
+        unrelated_currency[0].basis.as_mut().unwrap().currency = "USD".into();
+        assert_eq!(
+            run(Metric::Revenue, 5000, &unrelated_currency)
+                .current
+                .unwrap()
+                .estimate
+                .actual,
+            None
+        );
+        let mut incompatible = assessment.clone();
+        incompatible.unit = MarketUnit::Customers;
+        apply_market(&mut orders, &incompatible);
+        assert!(orders.market.is_none());
+        let mut unknown_market = assessment.clone();
+        unknown_market.sam = None;
+        unknown_market.tam = None;
+        apply_market(&mut current, &unknown_market);
+        assert!(current.market.as_ref().unwrap().sam_share.is_none());
+
+        // The first week's acquisition cohort may pay during the second week.
+        // Individual weekly cutoffs are meaningful for their own required minimum,
+        // but a full elapsed revenue fact is not the sum of those cash cutoffs.
+        let mut context = run(Metric::Revenue, 5000, &samples);
+        let schedule = context.goal_schedule.as_mut().unwrap();
+        schedule.mode = product_goal::Mode::Weekly;
+        schedule.interval_days = Some(7);
+        schedule.intervals = 2;
+        schedule.minimum = 2500.into();
+        let week2 = ReportFactPeriod {
+            start: day(8),
+            end: day(14),
+        };
+        let mut weekly = samples.clone();
+        weekly[1]
+            .metrics
+            .insert(FactMetric::BusinessRevenue, 1000.into());
+        let mut another_week = weekly.clone();
+        for row in &mut another_week {
+            row.period = week2;
+            row.complete_through = week2.end;
+            row.report_id = Some(Uuid::from_u128(4));
+        }
+        let mut whole = weekly.clone();
+        for row in &mut whole {
+            row.period = period;
+            row.complete_through = period.end;
+            row.report_id = Some(Uuid::from_u128(5));
+        }
+        whole[1]
+            .metrics
+            .insert(FactMetric::BusinessRevenue, 2500.into());
+        weekly.extend(another_week);
+        let mut prepared = Prepared {
+            timing: dated_timing(period, day(15)),
+            budget: plan.budget,
+            context,
+        };
+        let mut all = weekly.clone();
+        all.extend(whole);
+        prepared.measure(&all, true, day(15));
+        assert_eq!(prepared.context.progress[0].actual, Some(1000.into()));
+        assert_eq!(prepared.context.progress[1].actual, Some(1000.into()));
+        assert_eq!(
+            prepared.context.current.as_ref().unwrap().estimate.actual,
+            Some(2500.into())
+        );
+        assert_eq!(
+            prepared.context.current.as_ref().unwrap().report_ids,
+            vec![Uuid::from_u128(5)]
+        );
+        prepared.measure(&weekly, true, day(15));
+        assert_eq!(
+            prepared.context.current.as_ref().unwrap().estimate.actual,
+            None
+        );
+    }
 
     #[test]
     fn gate5_final_week_budget_shortfall_requires_earlier_weekly_minimums() {

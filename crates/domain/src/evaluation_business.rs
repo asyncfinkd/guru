@@ -81,7 +81,7 @@ pub struct BusinessOrderItem {
 }
 
 impl BusinessOrder {
-    fn net_received(&self) -> Decimal {
+    pub fn net_received(&self) -> Decimal {
         self.payments
             .iter()
             .map(|payment| {

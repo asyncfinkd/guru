@@ -227,7 +227,8 @@ function ProgressRow({ interval }: { interval: Interval }) {
         <p className='mt-1 text-ink-muted'>
           {t(`${k}.through`, { date: fmtDate(interval.complete_through) })}
           {' · '}
-          {t(`${k}.currentDaily`, { value: fmt(interval.current_daily) })}
+          {interval.current_daily != null &&
+            t(`${k}.currentDaily`, { value: fmt(interval.current_daily) })}
           {interval.required_daily != null &&
             ` · ${t(`${k}.requiredDaily`, { value: fmt(interval.required_daily) })}`}
         </p>

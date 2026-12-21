@@ -33212,6 +33212,16 @@
           "estimate": {
             "$ref": "#/components/schemas/CurrentForecastEstimate"
           },
+          "financial": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ForecastFinancialOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "funnel_measurements": {
             "type": "array",
             "items": {
@@ -33246,6 +33256,16 @@
           },
           "market_conflict": {
             "type": "boolean"
+          },
+          "market_unit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketUnit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "missed_intervals": {
             "type": "integer",
@@ -41791,6 +41811,66 @@
           "basis_mismatch",
           "goal_mismatch"
         ]
+      },
+      "ForecastFinancialOutcome": {
+        "type": "object",
+        "description": "Other outcomes of the same selected goal continuation, derived only from\nthe matching observed economics. No independent estimate or budget is created.",
+        "required": [
+          "currency"
+        ],
+        "properties": {
+          "actual_orders": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_revenue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_roi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "projected_orders": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projected_profit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projected_revenue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projected_roi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "ForecastGoal": {
         "type": "object",
@@ -56932,7 +57012,11 @@
           "entry_visitors",
           "target_visits",
           "qualified_leads",
-          "paid_orders"
+          "paid_orders",
+          "business_paid_orders",
+          "business_revenue",
+          "business_profit",
+          "business_roi"
         ]
       },
       "ReportFactPeriod": {
