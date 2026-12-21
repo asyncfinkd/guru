@@ -17,7 +17,13 @@ approved creative. `material` contains the selected `row` and `platform`, edited
 `headline`, `description`, `call_to_action`, `media_kind`, `media_url` and
 `landing_url`. Calendar date, scope, status and preparation stay on the original
 event. A saved material retains its source version even when the next creative
-version is approved.
+version is approved. Material context optionally stores the selected scoped
+segment and JTBD IDs, the intended audience condition and the material
+objective. A recommendation uses these selected sources and an existing scope
+goal. Mixed or incomplete context has no recommended stage. An optional explicit
+`stage` overrides the recommendation for this material alone. Legacy versions
+without these fields remain readable and have no inferred stage. The intended
+audience is an editorial input, independent of measured customer behavior.
 
 `content_plan_creative_links` associates an existing promotion activity with an
 approved version without replacing the activity's old text, date or tool.

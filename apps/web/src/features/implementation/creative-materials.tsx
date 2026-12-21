@@ -69,6 +69,7 @@ function MaterialList({
           scope={scope}
           creative={creative}
           options={data.options}
+          contextOptions={data.context_options}
           historical={data.historical}
           pending={save.isPending}
           save={save.mutate}
@@ -89,6 +90,15 @@ function MaterialList({
               }),
             })}{' '}
             · {material.date} · {t(`calendar.status.${material.status}`)}
+            {(material.content.stage ?? material.recommended_stage) && (
+              <>
+                {' '}
+                ·{' '}
+                {t(
+                  `implementation.message.stages.${material.content.stage ?? material.recommended_stage}.title`,
+                )}
+              </>
+            )}
             {material.stale && (
               <span className='text-status-problem'> · {t(`${k}.stale`)}</span>
             )}
@@ -101,6 +111,7 @@ function MaterialList({
                 scope={scope}
                 creative={creative}
                 options={data.options}
+                contextOptions={data.context_options}
                 historical={[]}
                 pending={save.isPending}
                 save={save.mutate}

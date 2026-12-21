@@ -48409,6 +48409,16 @@
           }
         }
       },
+      "MaterialAudience": {
+        "type": "string",
+        "description": "The intended audience condition for this material, explicitly selected by the operator.\nIt is a planning input, never a measured visitor status.",
+        "enum": [
+          "new_audience",
+          "viewed_without_order",
+          "existing_customer",
+          "mixed"
+        ]
+      },
       "MaterialContent": {
         "type": "object",
         "required": [
@@ -48424,6 +48434,16 @@
         "properties": {
           "call_to_action": {
             "type": "string"
+          },
+          "context": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MaterialContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description": {
             "type": "string"
@@ -48445,6 +48465,113 @@
           },
           "row": {
             "$ref": "#/components/schemas/PlanRow"
+          },
+          "stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MessageStage",
+                "description": "A per-version explicit stage. Missing means use the current recommendation, if available."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MaterialContext": {
+        "type": "object",
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MaterialAudience"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jtbd_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "objective": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MaterialObjective"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "MaterialContextOptions": {
+        "type": "object",
+        "required": [
+          "segments",
+          "jobs",
+          "requires_job",
+          "suggestions"
+        ],
+        "properties": {
+          "goal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MaterialGoalSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleChoice"
+            }
+          },
+          "requires_job": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleChoice"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialStageSuggestion"
+            }
+          }
+        }
+      },
+      "MaterialGoalSource": {
+        "type": "object",
+        "required": [
+          "metric",
+          "target"
+        ],
+        "properties": {
+          "metric": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
           }
         }
       },
@@ -48484,12 +48611,20 @@
           }
         }
       },
+      "MaterialObjective": {
+        "type": "string",
+        "enum": [
+          "learn",
+          "compare",
+          "order",
+          "repeat_or_feedback"
+        ]
+      },
       "MaterialOption": {
         "type": "object",
         "required": [
           "row",
-          "platform",
-          "stage"
+          "platform"
         ],
         "properties": {
           "platform": {
@@ -48497,9 +48632,6 @@
           },
           "row": {
             "$ref": "#/components/schemas/PlanRow"
-          },
-          "stage": {
-            "$ref": "#/components/schemas/MessageStage"
           }
         }
       },
@@ -48508,9 +48640,13 @@
         "required": [
           "options",
           "materials",
-          "historical"
+          "historical",
+          "context_options"
         ],
         "properties": {
+          "context_options": {
+            "$ref": "#/components/schemas/MaterialContextOptions"
+          },
           "creative": {
             "oneOf": [
               {
@@ -48541,6 +48677,25 @@
           }
         }
       },
+      "MaterialStageSuggestion": {
+        "type": "object",
+        "required": [
+          "audience",
+          "objective",
+          "stage"
+        ],
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/MaterialAudience"
+          },
+          "objective": {
+            "$ref": "#/components/schemas/MaterialObjective"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/MessageStage"
+          }
+        }
+      },
       "MaterialView": {
         "type": "object",
         "required": [
@@ -48567,6 +48722,16 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "recommended_stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MessageStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revision": {
             "type": "string",
