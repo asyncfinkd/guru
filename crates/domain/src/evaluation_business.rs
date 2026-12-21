@@ -620,8 +620,8 @@ mod tests {
     #[test]
     fn sold_products_and_direct_orders_keep_acquisition_finance_separate() {
         let date = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
-        let goat = Uuid::new_v4();
-        let hat = Uuid::new_v4();
+        let goat = Uuid::from_u128(1);
+        let hat = Uuid::from_u128(2);
         let mut lead: BusinessLead = serde_json::from_value(serde_json::json!({
             "source":"workshop", "lead_id":"L1", "date":date, "qualification":"qualified",
             "orders":[{"id":"O1","date":date,"status":"confirmed","costs":{},
