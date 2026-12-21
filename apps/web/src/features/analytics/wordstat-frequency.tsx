@@ -2,6 +2,7 @@ import { type Schemas } from '@guru/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../lib/api';
+import type { FrequencyFilter, IntentFilter } from './wordstat-model';
 
 type Frequency = Schemas['FrequencyClassification'];
 type Observation = Schemas['FrequencyObservation'];
@@ -177,19 +178,6 @@ export function WordstatEditor({
         </form>
       )}
     </div>
-  );
-}
-
-export type FrequencyFilter = Schemas['FrequencyBand'] | 'unknown' | 'all';
-export type IntentFilter = Schemas['Intent'] | 'unknown' | 'all';
-
-export function matchesFrequency(
-  frequency: Frequency | null | undefined,
-  band: FrequencyFilter,
-): boolean {
-  return (
-    band === 'all' ||
-    (band === 'unknown' ? !frequency : frequency?.band === band)
   );
 }
 

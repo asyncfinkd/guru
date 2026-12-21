@@ -20,12 +20,14 @@ import { useTranslation } from 'react-i18next';
 
 import { StatusPill } from '../starting-point/status-pill';
 import {
-  type FrequencyFilter,
-  type IntentFilter,
   FrequencyReadout,
-  matchesFrequency,
   WordstatFilters,
 } from '../analytics/wordstat-frequency';
+import {
+  type FrequencyFilter,
+  type IntentFilter,
+  matchesFrequency,
+} from '../analytics/wordstat-model';
 import { smallBtn } from './blog-parts';
 import { DirectSearchGroup } from './direct-search-group';
 import {

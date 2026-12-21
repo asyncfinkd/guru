@@ -14,11 +14,13 @@ import { companySearchQuery } from './company-search-model';
 import { DirectSearchGroup } from './direct-search-group';
 import { SearchGroupBudget } from './search-group-budget';
 import {
-  type FrequencyFilter,
   FrequencyReadout,
-  matchesFrequency,
   WordstatFilters,
 } from '../analytics/wordstat-frequency';
+import {
+  type FrequencyFilter,
+  matchesFrequency,
+} from '../analytics/wordstat-model';
 
 const k = 'implementation.companySearch';
 const groupLabels = 'implementation.paidTools.groups';
