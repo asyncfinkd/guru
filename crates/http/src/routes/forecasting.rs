@@ -498,13 +498,16 @@ async fn set_period(
         field: "value",
         message: message.into(),
     };
-    match input.key {
+    let selected_plan = match input.key {
         Key::Plan if !input.value.is_empty() => {
             let version = input
                 .value
                 .parse()
                 .map_err(|_| invalid("expected approved version id"))?;
-            super::forecast_plan_context::require_plan(state, user, id, product, version).await?;
+            Some(
+                super::forecast_plan_context::require_plan(state, user, id, product, version)
+                    .await?,
+            )
         }
         Key::Duration if PeriodLength::parse(&input.value).is_none() => {
             return Err(invalid("unknown duration"));
@@ -513,16 +516,22 @@ async fn set_period(
         Key::Change if !input.value.is_empty() && periods::date(&input.value).is_none() => {
             return Err(invalid("expected YYYY-MM-DD"));
         }
-        _ => {}
-    }
+        _ => None,
+    };
     // Read-modify-write: a parallel change of another key is reloaded and this one applied again on top of it.
     let mut attempt = 0;
     let next = loop {
         attempt += 1;
+        let binding = match &selected_plan {
+            Some(plan) => {
+                super::forecast_goal_binding::capture(state, user, id, product, plan).await?
+            }
+            None => None,
+        };
         let stored = guru_db::forecast_periods::get(&state.pool, user.id, id, &scope).await?;
         let before = settings(stored.clone());
         let next = domain::apply(&before, input.key, &input.value);
-        if next == before {
+        if next == before && binding.is_none() {
             break next;
         }
         let row = guru_db::forecast_periods::Row {
@@ -531,7 +540,16 @@ async fn set_period(
             custom: next.custom.clone(),
             plan_version_id: next.plan_version_id,
         };
-        if guru_db::forecast_periods::save(&state.pool, id, &scope, stored.as_ref(), &row).await? {
+        if guru_db::forecast_periods::save(
+            &state.pool,
+            id,
+            &scope,
+            stored.as_ref(),
+            &row,
+            binding.as_ref(),
+        )
+        .await?
+        {
             break next;
         }
         if attempt >= 3 {

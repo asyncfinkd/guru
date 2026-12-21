@@ -67,7 +67,7 @@ pub enum CampaignForecastBlock {
     NoProjection,
 }
 
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ForecastSnapshotGoal {
     pub company_goal_id: Option<Uuid>,
     pub version: i64,

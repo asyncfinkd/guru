@@ -7,7 +7,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use guru_db::report_events::{NewRow, Row as EventRow};
@@ -30,6 +30,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/projects/{id}/report", get(get_project_report))
         .route("/projects/{id}/report/export.csv", get(export_report_csv))
+        .route(
+            "/projects/{id}/report/forecast-changes",
+            post(super::report_forecast_changes::link_forecast_change),
+        )
 }
 
 /// The log row of a domain event.

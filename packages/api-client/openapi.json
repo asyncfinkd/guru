@@ -17594,6 +17594,65 @@
         }
       }
     },
+    "/api/projects/{id}/report/forecast-changes": {
+      "post": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "link_forecast_change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkForecastChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/segments": {
       "get": {
         "tags": [
@@ -27617,11 +27676,19 @@
           "scope",
           "campaign_name",
           "period",
-          "metrics"
+          "metrics",
+          "goal_sources",
+          "changes"
         ],
         "properties": {
           "campaign_name": {
             "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastReportChange"
+            }
           },
           "forecast_at": {
             "type": [
@@ -27653,6 +27720,22 @@
                 "type": "null"
               }
             ]
+          },
+          "goal_binding": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SavedGoalBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalIntervalSource"
+            }
           },
           "metrics": {
             "type": "array",
@@ -39070,7 +39153,8 @@
           "several_forecasts",
           "no_metric",
           "no_fact",
-          "basis_mismatch"
+          "basis_mismatch",
+          "goal_mismatch"
         ]
       },
       "ForecastGoal": {
@@ -39611,6 +39695,50 @@
             "items": {
               "$ref": "#/components/schemas/EvaluationTool"
             }
+          }
+        }
+      },
+      "ForecastReportChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "change_date",
+          "metric",
+          "status",
+          "after",
+          "outcome",
+          "linked"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "change_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "check_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "linked": {
+            "type": "boolean"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
           }
         }
       },
@@ -40295,6 +40423,83 @@
           },
           "status": {
             "$ref": "#/components/schemas/BlockStatus"
+          }
+        }
+      },
+      "GoalBindingSnapshot": {
+        "type": "object",
+        "required": [
+          "scope",
+          "period",
+          "goal"
+        ],
+        "properties": {
+          "allowed_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal": {
+            "$ref": "#/components/schemas/ForecastSnapshotGoal"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "planned_sales": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportFactScope"
+          }
+        }
+      },
+      "GoalIntervalSource": {
+        "type": "object",
+        "required": [
+          "period",
+          "report_id",
+          "source",
+          "checked_at",
+          "complete_through",
+          "basis"
+        ],
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/FactBasis"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete_through": {
+            "type": "string",
+            "format": "date"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -43837,6 +44042,30 @@
           "problem",
           "info"
         ]
+      },
+      "LinkForecastChange": {
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "iteration_id"
+        ],
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "iteration_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
       },
       "LinkGroup": {
         "type": "string",
@@ -55565,6 +55794,32 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SavedGoalBinding": {
+        "type": "object",
+        "required": [
+          "plan_id",
+          "campaign_id",
+          "selected_at",
+          "snapshot"
+        ],
+        "properties": {
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "selected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/GoalBindingSnapshot"
           }
         }
       },

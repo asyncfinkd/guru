@@ -19155,6 +19155,60 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert_eq!(clicks["forecast"], Value::Null);
     assert_eq!(clicks["forecast_reason"], "no_forecast");
 
+    // Explicit plan selection captures the goal even without a frozen forecast.
+    let selected = call(
+        &app,
+        "PUT",
+        &format!("{root}/forecast/products/{product}/period"),
+        c,
+        Some(json!({"key":"plan","value":approved})),
+        None,
+    )
+    .await;
+    assert_eq!(selected.status, StatusCode::OK, "{:?}", selected.body);
+    let report = call(&app, "GET", &report_path, c, None, None).await;
+    let bound = search_comparison(&report.body);
+    assert_eq!(
+        bound["goal"]["schedule"]["total"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        rust_decimal::Decimal::from(10)
+    );
+    assert_eq!(bound["goal_binding"]["plan_id"], approved.to_string());
+    let frozen_goal = bound["goal_binding"]["snapshot"]["goal"].clone();
+    let changed = call(&app, "PUT", &format!("{root}/products/{product}/goal"), c,
+        Some(json!({"metric":"leads","mode":"weekly","start":"2026-11-01","weeks":"1","target":"20"})), Some("1")).await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    let reselected = call(
+        &app,
+        "PUT",
+        &format!("{root}/forecast/products/{product}/period"),
+        c,
+        Some(json!({"key":"plan","value":approved})),
+        None,
+    )
+    .await;
+    assert_eq!(reselected.status, StatusCode::OK, "{:?}", reselected.body);
+    let report = call(&app, "GET", &report_path, c, None, None).await;
+    assert_eq!(
+        search_comparison(&report.body)["goal"]["schedule"]["total"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        rust_decimal::Decimal::from(10)
+    );
+    assert!(
+        report.body["campaign_comparisons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["scope"]["tool"] == "yandex_rsya")
+            .all(|row| row["goal_binding"].is_null())
+    );
+
     // A legacy product-wide lock and a lock made after the period started cannot supply numbers.
     let id = uuid::Uuid::new_v4();
     sqlx::query(
@@ -19176,11 +19230,12 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
             "page_url":landing,"source":"direct","tool":"yandex_search","source_id":campaign,
             "account":after.body[0]["account_id"],"campaign_id":after.body[0]["external_id"]},
         "period":{"start":"2026-11-01","end":"2026-11-07"},
+        "goal":frozen_goal,
         "basis":{"currency":"RUB","time_zone":"Europe/Moscow","conversion":"Заявка",
             "attribution":"Последний значимый переход","vat":"без НДС","coverage":"Тип площадки = Поиск"},
         "baseline_report_id":uuid::Uuid::new_v4(),"baseline_period":{"start":"2026-10-18","end":"2026-10-24"},
         "baseline_checked_at":"2026-10-25T12:00:00Z","budget":"5000",
-        "values":[{"metric":"paid_clicks","unit":"клики","value":"90"}]
+        "values":[{"metric":"paid_clicks","unit":"клики","value":"90"},{"metric":"ad_spend","unit":"RUB","value":"5000"}]
     });
     let store = |id, hash: &'static str, locked: &'static str| {
         let pool = &pool;
@@ -19193,7 +19248,8 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
                 .bind(approved).bind(campaign_id).execute(pool).await.unwrap();
         }
     };
-    store(uuid::Uuid::new_v4(), "00000002", "2026-11-05T12:00:00Z").await;
+    let late_forecast = uuid::Uuid::new_v4();
+    store(late_forecast, "00000002", "2026-11-05T12:00:00Z").await;
     let report = call(&app, "GET", &report_path, c, None, None).await;
     assert_eq!(search_comparison(&report.body)["forecast_id"], Value::Null);
 
@@ -19207,6 +19263,44 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert_eq!(clicks["forecast"], "90");
     assert_eq!(clicks["forecast_difference"], "-10");
     assert_eq!(clicks["forecast_reason"], Value::Null);
+    // The change history is attached only by explicit IDs, with one idempotent link.
+    let iteration = call(&app, "POST", &format!("{base}/iterations"), c, Some(json!({
+        "product_id":product_id,"campaign_id":campaign_id,"change_date":"2026-11-03","level":"budget","after":"Проверка лимита","target_metric":"spend","status":"planned"
+    })), None).await;
+    assert_eq!(
+        iteration.status,
+        StatusCode::CREATED,
+        "{:?}",
+        iteration.body
+    );
+    let iteration_id = iteration.body["id"].as_str().unwrap();
+    let link_body =
+        json!({"product_id":product_id,"forecast_id":forecast_id,"iteration_id":iteration_id});
+    let refused = call(&app,"POST", &format!("{root}/report/forecast-changes"), c, Some(json!({"product_id":product_id,"forecast_id":late_forecast,"iteration_id":iteration_id})), None).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        refused.body
+    );
+    for _ in 0..2 {
+        let linked = call(
+            &app,
+            "POST",
+            &format!("{root}/report/forecast-changes"),
+            c,
+            Some(link_body.clone()),
+            None,
+        )
+        .await;
+        assert_eq!(linked.status, StatusCode::NO_CONTENT, "{:?}", linked.body);
+    }
+    let report = call(&app, "GET", &report_path, c, None, None).await;
+    let linked = search_comparison(&report.body);
+    assert_eq!(linked["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(linked["changes"][0]["id"], iteration_id);
+    assert_eq!(linked["changes"][0]["linked"], true);
+    assert_eq!(linked["changes"][0]["status"], "planned");
     let pdf_data = report.body["export"].to_string();
     assert!(pdf_data.contains("От плана: -20 (-20%)"), "{pdf_data}");
     assert!(
@@ -19230,6 +19324,23 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert!(body.contains("От плана: -20 (-20%)"), "{body}");
     assert!(body.contains("От прогноза: -10 (-11.11%)"), "{body}");
     assert!(body.contains(&forecast_id.to_string()));
+    assert!(body.contains(iteration_id));
+    assert!(body.contains("Версия цели 1"));
+    // A stored forecast of another goal version remains a separate historic record.
+    sqlx::query("update forecast_learning_locks set lock=jsonb_set(lock,'{goal,version}','9'::jsonb) where id=$1").bind(forecast_id).execute(&pool).await.unwrap();
+    let mismatch = call(&app, "GET", &report_path, c, None, None).await;
+    let compared = search_comparison(&mismatch.body);
+    assert_eq!(compared["forecast_id"], Value::Null);
+    assert_eq!(
+        metric(&json!([compared]), "paid_clicks")["forecast_reason"],
+        "goal_mismatch"
+    );
+    sqlx::query("update forecast_learning_locks set lock=$2 where id=$1")
+        .bind(forecast_id)
+        .bind(&scoped)
+        .execute(&pool)
+        .await
+        .unwrap();
     let company = call(&app, "GET", &format!("{root}/report"), c, None, None).await;
     assert!(
         !company.body["campaign_comparisons"]

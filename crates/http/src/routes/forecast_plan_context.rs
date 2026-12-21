@@ -643,21 +643,19 @@ pub(super) async fn require_plan(
     project: Uuid,
     product: Option<Uuid>,
     version: Uuid,
-) -> ApiResult<()> {
+) -> ApiResult<ForecastCampaignPlan> {
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
     let disabled = super::marketing::disabled_for_project(state, user, project).await?;
-    if plans(state, user, project, product, &data, &disabled)
+    plans(state, user, project, product, &data, &disabled)
         .await?
         .into_iter()
-        .any(|plan| plan.version == version)
-    {
-        Ok(())
-    } else {
-        Err(ApiError::validation(
-            "value",
-            "Выберите утверждённую версию этой страницы и размещения.",
-        ))
-    }
+        .find(|plan| plan.version == version)
+        .ok_or_else(|| {
+            ApiError::validation(
+                "value",
+                "Выберите утверждённую версию этой страницы и размещения.",
+            )
+        })
 }
 
 #[cfg(test)]
