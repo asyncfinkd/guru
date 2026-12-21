@@ -362,7 +362,7 @@ function CurrentForecastDetails({
             : t(`${c}.noRange`, { n: estimate.comparable_intervals })}
         </p>
         <p>{t(`${c}.limits`)}</p>
-        {current.economics && (
+        {current.economics?.source && (
           <div>
             <p>
               {t(`${c}.economics`, {
@@ -390,6 +390,7 @@ function CurrentForecastDetails({
           </div>
         )}
 
+        {!current.economics?.source && <p>{t(`${c}.economicsUnavailable`)}</p>}
         <p>{t(`${c}.history`, { n: current.historical_errors.length })}</p>
         {current.historical_errors.map((row) => (
           <p key={row.forecast_id}>
