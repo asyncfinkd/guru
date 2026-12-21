@@ -94,6 +94,72 @@ const relationships = [
   'referral',
 ] as const;
 
+function readResearch(
+  form: FormData,
+  actions: number,
+  incomplete: string,
+): Research {
+  const get = (name: string) => String(form.get(name) ?? '').trim();
+  const range = (name: string) => {
+    const min = get(`${name}.min`);
+    const max = get(`${name}.max`);
+    if (Boolean(min) !== Boolean(max)) throw new Error(incomplete);
+    return min && max ? { min: Number(min), max: Number(max) } : null;
+  };
+  if (
+    Boolean(get('forecast.expected_orders')) !==
+    Boolean(get('forecast.expected_net_revenue_per_order'))
+  )
+    throw new Error(incomplete);
+  const forecast =
+    get('forecast.expected_orders') &&
+    get('forecast.expected_net_revenue_per_order')
+      ? {
+          expected_orders: get('forecast.expected_orders'),
+          expected_net_revenue_per_order: get(
+            'forecast.expected_net_revenue_per_order',
+          ),
+          expected_contribution_per_order:
+            get('forecast.expected_contribution_per_order') || null,
+          acquisition_cost: get('forecast.acquisition_cost') || null,
+          followup_cost: get('forecast.followup_cost') || null,
+          source: get('forecast.source'),
+          source_date: get('forecast.source_date'),
+          confidence: get('forecast.confidence') as Research['confidence'],
+        }
+      : null;
+  return {
+    segment_id: get('segment'),
+    jtbd_id: get('jtbd') || null,
+    trigger: get('trigger'),
+    source: get('source'),
+    source_date: get('source_date'),
+    kind: get('kind') as Research['kind'],
+    confidence: get('confidence') as Research['confidence'],
+    need_to_purchase: range('need'),
+    contact_to_purchase: range('contact'),
+    accelerators: get('accelerators'),
+    barriers: get('barriers'),
+    season_or_deadline: get('season_or_deadline'),
+    cohort_start: get('cohort_start'),
+    cohort_end: get('cohort_end'),
+    horizon_days: Number(get('horizon_days')),
+    actions: Array.from({ length: actions }, (_, i) => ({
+      relationship: get(
+        `action${i}.relationship`,
+      ) as Schemas['FollowUp']['relationship'],
+      trigger: get(`action${i}.trigger`),
+      period: range(`action${i}`),
+      date: get(`action${i}.date`) || null,
+      offer: get(`action${i}.offer`),
+      channel: get(`action${i}.channel`),
+      economic_goal: get(`action${i}.economic_goal`),
+      restriction: get(`action${i}.restriction`),
+    })),
+    forecast,
+  };
+}
+
 function ResearchForm({
   scope,
   data,
@@ -108,14 +174,14 @@ function ResearchForm({
   const research = entry?.research;
   const [actions, setActions] = useState(research?.actions.length ?? 0);
   const mutation = useMutation({
-    mutationFn: (body: Research) =>
+    mutationFn: (form: FormData) =>
       unwrap(
         api.PUT(endpoint, {
           params: {
             ...params(scope),
             header: { 'If-Match': String(entry?.version ?? 0) },
           },
-          body,
+          body: readResearch(form, actions, t(`${k}.incomplete_form`)),
         }),
       ),
     onSuccess: (next) =>
@@ -123,59 +189,7 @@ function ResearchForm({
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const get = (name: string) => String(form.get(name) ?? '').trim();
-    const range = (name: string) =>
-      get(`${name}.min`) && get(`${name}.max`)
-        ? { min: Number(get(`${name}.min`)), max: Number(get(`${name}.max`)) }
-        : null;
-    const forecast =
-      get('forecast.expected_orders') &&
-      get('forecast.expected_net_revenue_per_order')
-        ? {
-            expected_orders: get('forecast.expected_orders'),
-            expected_net_revenue_per_order: get(
-              'forecast.expected_net_revenue_per_order',
-            ),
-            expected_contribution_per_order:
-              get('forecast.expected_contribution_per_order') || null,
-            acquisition_cost: get('forecast.acquisition_cost') || null,
-            followup_cost: get('forecast.followup_cost') || null,
-            source: get('forecast.source'),
-            source_date: get('forecast.source_date'),
-            confidence: get('forecast.confidence') as Research['confidence'],
-          }
-        : null;
-    mutation.mutate({
-      segment_id: get('segment'),
-      jtbd_id: get('jtbd') || null,
-      trigger: get('trigger'),
-      source: get('source'),
-      source_date: get('source_date'),
-      kind: get('kind') as Research['kind'],
-      confidence: get('confidence') as Research['confidence'],
-      need_to_purchase: range('need'),
-      contact_to_purchase: range('contact'),
-      accelerators: get('accelerators'),
-      barriers: get('barriers'),
-      season_or_deadline: get('season_or_deadline'),
-      cohort_start: get('cohort_start'),
-      cohort_end: get('cohort_end'),
-      horizon_days: Number(get('horizon_days')),
-      actions: Array.from({ length: actions }, (_, i) => ({
-        relationship: get(
-          `action${i}.relationship`,
-        ) as Schemas['FollowUp']['relationship'],
-        trigger: get(`action${i}.trigger`),
-        period: range(`action${i}`),
-        date: get(`action${i}.date`) || null,
-        offer: get(`action${i}.offer`),
-        channel: get(`action${i}.channel`),
-        economic_goal: get(`action${i}.economic_goal`),
-        restriction: get(`action${i}.restriction`),
-      })),
-      forecast,
-    });
+    mutation.mutate(new FormData(event.currentTarget));
   }
   return (
     <form
