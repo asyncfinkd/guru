@@ -113,6 +113,10 @@ describe('forecastSources', () => {
 
 it('opens different exact saved sources for different contextual checks in the same scope', () => {
   const scope = { projectId: 'company', product: { id: 'goat', name: 'Коза' } };
+  expect(priorityTarget('prepare_carousel', scope)).toEqual({
+    gateSlug: 'implementation',
+    hash: 'g4-product-materials',
+  });
   const evidence = { certainty: 'confirmed' as const, items: [] };
   expect(
     priorityTarget('review_delivery', scope, null, {

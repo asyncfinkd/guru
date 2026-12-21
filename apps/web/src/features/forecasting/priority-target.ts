@@ -76,7 +76,7 @@ export function priorityTarget(
     case 'prepare_video':
       return {
         gateSlug: 'implementation',
-        hash: product ? 'g4-product-plan' : 'g4-company-plan',
+        hash: product ? 'g4-product-materials' : 'g4-company-materials',
       };
     case 'check_landing': {
       if (product)
