@@ -20,6 +20,17 @@ pub enum ActionKind {
     CheckExposure,
     CheckAd,
     CheckLanding,
+    ReviewPagePrice,
+    ReviewDelivery,
+    ReviewCheckout,
+    ReviewPageContent,
+    ReviewSearchGroup,
+    ReviewSearchDemand,
+    ReviewOffer,
+    ReviewJtbd,
+    ReviewTool,
+    PrepareCarousel,
+    PrepareArticle,
     CheckSales,
     CheckCause,
     ReviewOutcome,
@@ -30,9 +41,19 @@ pub enum ActionKind {
 impl ActionKind {
     pub fn stage(self) -> Stage {
         match self {
-            Self::CheckExposure => Stage::Aware,
-            Self::CheckAd => Stage::Appeal,
-            Self::CheckLanding => Stage::Ask,
+            Self::CheckExposure
+            | Self::ReviewSearchGroup
+            | Self::ReviewSearchDemand
+            | Self::ReviewTool => Stage::Aware,
+            Self::CheckAd | Self::ReviewOffer | Self::ReviewJtbd | Self::PrepareCarousel => {
+                Stage::Appeal
+            }
+            Self::CheckLanding
+            | Self::ReviewPagePrice
+            | Self::ReviewDelivery
+            | Self::ReviewCheckout
+            | Self::ReviewPageContent
+            | Self::PrepareArticle => Stage::Ask,
             Self::ReviewLifecycle => Stage::Advocate,
             _ => Stage::Act,
         }
@@ -40,9 +61,19 @@ impl ActionKind {
 
     pub fn metric(self) -> Option<Metric> {
         match self {
-            Self::CheckExposure => Some(Metric::Impressions),
-            Self::CheckAd => Some(Metric::Ctr),
-            Self::CheckLanding => Some(Metric::Leads),
+            Self::CheckExposure
+            | Self::ReviewSearchGroup
+            | Self::ReviewSearchDemand
+            | Self::ReviewTool => Some(Metric::Impressions),
+            Self::CheckAd | Self::ReviewOffer | Self::ReviewJtbd | Self::PrepareCarousel => {
+                Some(Metric::Ctr)
+            }
+            Self::CheckLanding
+            | Self::ReviewPagePrice
+            | Self::ReviewDelivery
+            | Self::ReviewCheckout
+            | Self::ReviewPageContent
+            | Self::PrepareArticle => Some(Metric::Leads),
             Self::CheckSales => Some(Metric::Sales),
             Self::ReviewLifecycle => Some(Metric::RepeatSales),
             Self::ReviewCost => Some(Metric::Cpa),
@@ -74,12 +105,85 @@ pub enum ActionReason {
     UnprovenEffect,
     ConfirmedGap,
     NoGap,
+    ConfirmedContext,
+    ToolUnavailable,
+    MissingResource,
+}
+
+/// A contextual fact lives in an existing source. A missing or hypothetical fact is explicit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EvidenceKind {
+    PriceMismatch,
+    DeliveryMismatch,
+    CheckoutMismatch,
+    ContentMismatch,
+    SearchGroupChanged,
+    SearchPhraseExcluded,
+    SearchDemandOutsideGroup,
+    InformationalDemand,
+    ToolUnavailable,
+    MissingOffer,
+    MissingJtbd,
+    MissingLanding,
+    MissingTracking,
+    Audience,
+    Jtbd,
+    Offer,
+    Positioning,
+    Competitor,
+    PhotosAvailable,
+    ArticleAvailable,
+    VideoUnknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EvidenceSource {
+    PublishedPage,
+    Wordstat,
+    SearchGroup,
+    Gate0,
+    Traffic,
+    Marketing,
+    Media,
+    Article,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ActionEvidence {
+    pub kind: EvidenceKind,
+    pub source: EvidenceSource,
+    pub certainty: crate::forecasting_funnel::Certainty,
+    pub items: Vec<String>,
+    pub checked_on: Option<NaiveDate>,
+    /// Existing reference identifiers, used to open the corresponding stored record.
+    pub field: Option<String>,
+    pub section: Option<String>,
+    pub group_id: Option<uuid::Uuid>,
+    pub observation: Option<crate::wordstat_semantics::FrequencyObservation>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FormatAssessment {
+    pub row: crate::content_plan::Row,
+    pub available_resource: Option<bool>,
+    pub reason: ActionReason,
+    pub selected: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ActionOption {
     pub kind: ActionAlternative,
     pub reason: ActionReason,
+    pub selected: bool,
+    /// Current forecast under existing conditions, only for unchanged strategy/observation.
+    pub projected_result: Option<Decimal>,
+    /// No new ad spending is proposed for observation or continued unchanged strategy.
+    /// Costs of staff time and potential changes remain unknown.
+    pub additional_ad_spend: Option<Decimal>,
+    pub profit_change: Option<Decimal>,
+    pub review_on: NaiveDate,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -89,6 +193,10 @@ pub struct ActionChoice {
     pub metric: Option<Metric>,
     pub review_on: NaiveDate,
     pub alternatives: Vec<ActionOption>,
+    pub evidence: Vec<ActionEvidence>,
+    pub decisive: Option<usize>,
+    pub formats: Vec<FormatAssessment>,
+    pub remaining_budget: Option<Decimal>,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -98,6 +206,8 @@ pub struct ActionSignals {
     pub selected: bool,
     pub actual: Option<Decimal>,
     pub gap: Option<Decimal>,
+    pub projected: Option<Decimal>,
+    pub remaining_budget: Option<Decimal>,
     pub bottleneck: Option<ForecastBottleneck>,
     pub days_left: Option<u64>,
     pub economics_over_limit: bool,
@@ -109,9 +219,65 @@ pub struct ActionSignals {
     pub sales: Option<Decimal>,
 }
 
-pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
+fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(ActionKind, usize)> {
+    use crate::forecasting_funnel::Certainty;
+    use EvidenceKind::*;
+    let find = |kind| {
+        evidence
+            .iter()
+            .position(|row| row.kind == kind && row.certainty == Certainty::Confirmed)
+    };
+    // A verified page or selected tool problem takes precedence over interpreting a low funnel ratio.
+    for (kind, action) in [
+        (ToolUnavailable, ActionKind::ReviewTool),
+        (PriceMismatch, ActionKind::ReviewPagePrice),
+        (CheckoutMismatch, ActionKind::ReviewCheckout),
+        (DeliveryMismatch, ActionKind::ReviewDelivery),
+        (ContentMismatch, ActionKind::ReviewPageContent),
+        (SearchGroupChanged, ActionKind::ReviewSearchGroup),
+        (SearchPhraseExcluded, ActionKind::ReviewSearchGroup),
+        (MissingLanding, ActionKind::CheckLanding),
+        (MissingTracking, ActionKind::VerifyFact),
+    ] {
+        if let Some(index) = find(kind) {
+            return Some((action, index));
+        }
+    }
+    let no_clicks = signals.clicks.is_some_and(|row| row.is_zero())
+        || signals.impressions.is_some_and(|row| row.is_zero());
+    let no_leads = signals.leads.is_some_and(|row| row.is_zero());
+    if no_clicks || no_leads || signals.gap.is_some_and(|gap| gap > Decimal::ZERO) {
+        if let Some(index) = find(SearchDemandOutsideGroup) {
+            return Some((ActionKind::ReviewSearchDemand, index));
+        }
+        if let Some(index) = find(MissingJtbd) {
+            return Some((ActionKind::ReviewJtbd, index));
+        }
+        if let Some(index) = find(MissingOffer) {
+            return Some((ActionKind::ReviewOffer, index));
+        }
+        if let Some(index) = find(InformationalDemand) {
+            // A confirmed resource and available format are required before preparing a specific experiment.
+            if find(PhotosAvailable).is_some() {
+                return Some((ActionKind::PrepareCarousel, index));
+            }
+            if find(ArticleAvailable).is_some() {
+                return Some((ActionKind::PrepareArticle, index));
+            }
+            return Some((ActionKind::ReviewSearchDemand, index));
+        }
+    }
+    None
+}
+
+pub fn choose(
+    signals: &ActionSignals,
+    evidence: Vec<ActionEvidence>,
+    today: NaiveDate,
+) -> ActionChoice {
     let zero = |value: Option<Decimal>| value.is_some_and(|value| value.is_zero());
     let positive = |value: Option<Decimal>| value.is_some_and(|value| value > Decimal::ZERO);
+    let mut decisive = None;
     let kind = if !signals.goal {
         ActionKind::SetGoal
     } else if !signals.period {
@@ -137,6 +303,9 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
         && signals.bottleneck != Some(ForecastBottleneck::MissedInterval)
     {
         ActionKind::Observe
+    } else if let Some((action, index)) = contextual(signals, &evidence) {
+        decisive = Some(index);
+        action
     } else if zero(signals.impressions) {
         ActionKind::CheckExposure
     } else if positive(signals.impressions) && zero(signals.clicks) {
@@ -170,18 +339,39 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
     } else {
         ActionReason::UnprovenEffect
     };
-    let alternatives = [
-        ActionOption {
-            kind: ActionAlternative::Continue,
-            reason: if kind == ActionKind::Observe {
+    let review_on = if finished {
+        today
+    } else {
+        today.checked_add_days(Days::new(1)).unwrap_or(today)
+    };
+    let selected = match kind {
+        ActionKind::Observe => ActionAlternative::Observe,
+        ActionKind::ReviewOutcome
+        | ActionKind::VerifyFact
+        | ActionKind::SelectPlan
+        | ActionKind::SetGoal
+        | ActionKind::SetPeriod => ActionAlternative::Observe,
+        _ => ActionAlternative::Adjust,
+    };
+    let reason = if kind == ActionKind::ReviewTool {
+        ActionReason::ToolUnavailable
+    } else {
+        reason
+    };
+    let options = [
+        (
+            ActionAlternative::Continue,
+            if kind == ActionKind::Observe {
                 ActionReason::NoGap
             } else {
                 ActionReason::ConditionalForecast
             },
-        },
-        ActionOption {
-            kind: ActionAlternative::Adjust,
-            reason: if matches!(
+        ),
+        (
+            ActionAlternative::Adjust,
+            if decisive.is_some() {
+                ActionReason::ConfirmedContext
+            } else if matches!(
                 kind,
                 ActionKind::CheckExposure
                     | ActionKind::CheckAd
@@ -192,25 +382,78 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
             } else {
                 reason
             },
-        },
-        ActionOption {
-            kind: ActionAlternative::Pause,
-            reason,
-        },
-        ActionOption {
-            kind: ActionAlternative::Add,
-            reason,
-        },
-        ActionOption {
-            kind: ActionAlternative::Observe,
-            reason: if kind == ActionKind::Observe {
+        ),
+        (ActionAlternative::Pause, reason),
+        (ActionAlternative::Add, reason),
+        (
+            ActionAlternative::Observe,
+            if kind == ActionKind::Observe {
                 ActionReason::NoGap
             } else {
                 ActionReason::VerifySource
             },
-        },
-    ]
-    .into();
+        ),
+    ];
+    let alternatives = options
+        .into_iter()
+        .map(|(option, reason)| {
+            let unchanged = matches!(
+                option,
+                ActionAlternative::Continue | ActionAlternative::Observe
+            );
+            ActionOption {
+                kind: option,
+                reason,
+                selected: option == selected,
+                projected_result: unchanged.then_some(signals.projected).flatten(),
+                additional_ad_spend: unchanged.then_some(Decimal::ZERO),
+                profit_change: None,
+                review_on,
+            }
+        })
+        .collect();
+    let formats = if evidence
+        .iter()
+        .any(|row| row.kind == EvidenceKind::InformationalDemand)
+    {
+        use crate::content_plan::Row;
+        [
+            (
+                Row::Carousel,
+                EvidenceKind::PhotosAvailable,
+                ActionKind::PrepareCarousel,
+            ),
+            (
+                Row::Article,
+                EvidenceKind::ArticleAvailable,
+                ActionKind::PrepareArticle,
+            ),
+            (
+                Row::ShortVideo,
+                EvidenceKind::VideoUnknown,
+                ActionKind::PrepareCarousel,
+            ),
+        ]
+        .into_iter()
+        .map(|(row, resource, action)| {
+            let available = evidence.iter().find(|e| e.kind == resource).and_then(|e| {
+                (e.certainty == crate::forecasting_funnel::Certainty::Confirmed).then_some(true)
+            });
+            FormatAssessment {
+                row,
+                available_resource: available,
+                reason: if available == Some(true) {
+                    ActionReason::UnprovenEffect
+                } else {
+                    ActionReason::MissingResource
+                },
+                selected: row != Row::ShortVideo && kind == action,
+            }
+        })
+        .collect()
+    } else {
+        Vec::new()
+    };
     ActionChoice {
         kind,
         stage: kind.stage(),
@@ -219,12 +462,12 @@ pub fn choose(signals: &ActionSignals, today: NaiveDate) -> ActionChoice {
         } else {
             kind.metric()
         },
-        review_on: if finished {
-            today
-        } else {
-            today.checked_add_days(Days::new(1)).unwrap_or(today)
-        },
+        review_on,
         alternatives,
+        evidence,
+        decisive,
+        formats,
+        remaining_budget: signals.remaining_budget,
     }
 }
 
@@ -431,6 +674,7 @@ mod tests {
                 impressions: Some(0.into()),
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(exposure.kind, ActionKind::CheckExposure);
@@ -440,6 +684,7 @@ mod tests {
                 clicks: Some(0.into()),
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(ad.kind, ActionKind::CheckAd);
@@ -449,16 +694,18 @@ mod tests {
                 leads: Some(0.into()),
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(landing.kind, ActionKind::CheckLanding);
-        let unknown = choose(&base, today);
+        let unknown = choose(&base, Vec::new(), today);
         assert_eq!(unknown.kind, ActionKind::CheckCause);
         let expensive = choose(
             &ActionSignals {
                 economics_over_limit: true,
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(expensive.kind, ActionKind::ReviewCost);
@@ -468,6 +715,7 @@ mod tests {
                 bottleneck: Some(ForecastBottleneck::Market),
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(market.kind, ActionKind::ReviewMarket);
@@ -477,6 +725,7 @@ mod tests {
                 economics_over_limit: true,
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(costly_market.kind, ActionKind::ReviewCost);
@@ -486,6 +735,7 @@ mod tests {
                 actual: None,
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(missing.kind, ActionKind::VerifyFact);
@@ -494,6 +744,7 @@ mod tests {
                 gap: Some(Decimal::ZERO),
                 ..base
             },
+            Vec::new(),
             today,
         );
         assert_eq!(ahead.kind, ActionKind::Observe);
