@@ -31287,7 +31287,8 @@
           "account_unavailable",
           "no_confirmation",
           "no_ad_evidence",
-          "inventory_unavailable"
+          "inventory_unavailable",
+          "placement_unavailable"
         ]
       },
       "DirectAdLinkView": {

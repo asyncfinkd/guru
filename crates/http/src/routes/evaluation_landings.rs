@@ -256,7 +256,18 @@ impl<'a> Sources<'a> {
             .filter(|r| !r.records.is_empty())
             .collect();
         reports.sort_by_key(|r| std::cmp::Reverse((r.import.created_at, r.import.id)));
+        let inventory_placement = campaign.direct_inventory.as_ref().is_some_and(|inventory| {
+            inventory
+                .0
+                .placements
+                .iter()
+                .any(|candidate| candidate == placement)
+        });
+        if campaign.inventory_only && !inventory_placement {
+            return Err(ApiError::NotFound);
+        }
         if campaign.tool != placement
+            && !inventory_placement
             && reports.is_empty()
             && !data.snapshots.iter().any(|s| {
                 s.campaign_id == id
@@ -337,6 +348,7 @@ pub(super) async fn direct_inventory(
     user: &CurrentUser,
     project: Uuid,
     campaign: &CampaignRow,
+    placement: &str,
 ) -> ApiResult<Vec<guru_integrations::yandex::direct::AdLink>> {
     let source = crate::routes::yandex::reload_view(state, user, project, Source::Direct).await?;
     let resource = source.resource.filter(|resource| {
@@ -357,6 +369,22 @@ pub(super) async fn direct_inventory(
     let ids = [campaign.external_id.clone()];
     let client = (!resource.client_login.is_empty()).then_some(resource.client_login.as_str());
     let yandex = &state.integrations.yandex;
+    if campaign.direct_inventory.is_some() {
+        let campaigns = crate::routes::yandex::with_token(state, &account, |token| {
+            let ids = &ids;
+            async move { yandex.direct_campaigns_by_ids(&token, ids, client).await }
+        })
+        .await?;
+        if !campaigns.iter().any(|current| {
+            current.id == campaign.external_id
+                && current.placements.iter().any(|value| value == placement)
+        }) {
+            return Err(ApiError::validation(
+                "placement",
+                "Кампания больше не подтверждена для этой площадки. Обновите кампании в паспорте.",
+            ));
+        }
+    }
     crate::routes::yandex::with_token(state, &account, |token| {
         let ids = &ids;
         async move { yandex.direct_ads(&token, ids, client).await }
@@ -369,8 +397,9 @@ async fn read_direct_evidence(
     user: &CurrentUser,
     project: Uuid,
     sources: &mut Sources<'_>,
+    placement: &str,
 ) -> ApiResult<()> {
-    let ads = direct_inventory(state, user, project, sources.campaign).await?;
+    let ads = direct_inventory(state, user, project, sources.campaign, placement).await?;
     let mut observed = BTreeMap::<_, Evidence>::new();
     for ad in ads {
         let url = destination(&ad.href);
@@ -797,7 +826,7 @@ pub async fn get_campaign_landings(
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
     let mut sources = Sources::build(&data, campaign, placement)?;
     if query.from_direct.unwrap_or(false) {
-        read_direct_evidence(&state, &user, project, &mut sources).await?;
+        read_direct_evidence(&state, &user, project, &mut sources, placement).await?;
     }
     let pages = pages(&state, &user, project).await?;
     let history = db::history(&state.pool, project, campaign, placement).await?;
@@ -820,8 +849,8 @@ pub async fn confirm_campaign_landing(
     let placement = placement_key(query.placement)?;
     let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
     let mut sources = Sources::build(&data, campaign, placement)?;
-    if query.from_direct.unwrap_or(false) {
-        read_direct_evidence(&state, &user, project, &mut sources).await?;
+    if query.from_direct.unwrap_or(false) || sources.campaign.inventory_only {
+        read_direct_evidence(&state, &user, project, &mut sources, placement).await?;
     }
     let pages = pages(&state, &user, project).await?;
     let page = pages
@@ -833,6 +862,7 @@ pub async fn confirm_campaign_landing(
         .get(&(input.level, input.entity_id.clone()))
         .ok_or(ApiError::NotFound)?;
     let confirmed = match evidence.urls.len() {
+        0 if sources.campaign.inventory_only => None,
         0 => input.checked_url.as_deref().and_then(destination),
         1 => evidence.urls.first().cloned(),
         _ => {

@@ -1014,6 +1014,13 @@ impl<'a> Scoped<'a> {
     }
 
     pub(super) fn registry(&self) -> Vec<EvalRegistryRow> {
+        self.registry_for_view(None)
+    }
+
+    fn registry_for_view(
+        &self,
+        inventory_scope: Option<(Option<&str>, &BTreeSet<String>)>,
+    ) -> Vec<EvalRegistryRow> {
         let mut rows = Vec::new();
         let per = self.campaign_snapshots();
         let by_import: BTreeMap<Uuid, &ImportRow> =
@@ -1042,11 +1049,30 @@ impl<'a> Scoped<'a> {
                     .collect::<Vec<_>>(),
             )
         };
+        let current_inventory = |c: &'a CampaignRow| {
+            let (product_url, disabled) = inventory_scope?;
+            c.direct_inventory
+                .as_ref()
+                .map(|value| &value.0)
+                .filter(|inventory| {
+                    (self.product.is_none()
+                        || product_url.is_some_and(|url| {
+                            inventory.urls.iter().any(|candidate| candidate == url)
+                        }))
+                        && inventory
+                            .placements
+                            .iter()
+                            .filter_map(|placement| tool_of(placement))
+                            .any(|tool| evaluation_tools::visible(tool, disabled))
+                })
+        };
         let mut seen = BTreeSet::new();
         for c in self.data.campaigns.iter().filter(|c| {
-            self.snapshots
-                .iter()
-                .any(|s| s.campaign_id == c.id.to_string())
+            current_inventory(c).is_some()
+                || self
+                    .snapshots
+                    .iter()
+                    .any(|s| s.campaign_id == c.id.to_string())
                 || self.records.iter().any(|(_, id, _)| *id == c.id)
                 || self
                     .links
@@ -1068,9 +1094,23 @@ impl<'a> Scoped<'a> {
                 .filter(|(_, id, _)| *id == c.id)
                 .filter_map(|(i, _, _)| by_import.get(i))
                 .max_by_key(|i| i.created_at);
-            let direct_placements = tool_of(&c.tool)
+            let inventory = current_inventory(c);
+            let direct_placements: Vec<Tool> = (!c.inventory_only)
+                .then(|| tool_of(&c.tool))
+                .flatten()
                 .into_iter()
                 .chain(snaps.iter().map(|s| s.tool))
+                .chain(inventory.into_iter().flat_map(|inventory| {
+                    inventory
+                        .placements
+                        .iter()
+                        .filter_map(|placement| tool_of(placement))
+                        .filter(|tool| {
+                            inventory_scope.is_some_and(|(_, disabled)| {
+                                evaluation_tools::visible(*tool, disabled)
+                            })
+                        })
+                }))
                 .filter(|tool| matches!(tool, Tool::YandexSearch | Tool::YandexRsya))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
@@ -1080,7 +1120,11 @@ impl<'a> Scoped<'a> {
                 id: Some(c.id),
                 external_id: c.external_id.clone(),
                 name: c.name.clone(),
-                tool: tool_of(&c.tool),
+                tool: if c.inventory_only {
+                    direct_placements.first().copied()
+                } else {
+                    tool_of(&c.tool)
+                },
                 direct_placements,
                 account_id: c.account_id.clone(),
                 campaign_type: c.campaign_type.clone(),
@@ -1088,10 +1132,11 @@ impl<'a> Scoped<'a> {
                     .map(|s| s.conversion_definition.clone())
                     .unwrap_or_default(),
                 status: (!snaps.is_empty()).then(|| view::ad_status(spend, conv)),
-                groups,
-                ads,
+                groups: groups.max(inventory.map_or(0, |inventory| inventory.groups)),
+                ads: ads.max(inventory.map_or(0, |inventory| inventory.ads)),
                 phrases,
-                landings,
+                landings: landings
+                    .max(inventory.map_or(0, |inventory| inventory.urls.len() as u64)),
                 regions,
                 last_import_at: last_import
                     .map(|i| i.created_at)
@@ -1101,6 +1146,7 @@ impl<'a> Scoped<'a> {
                 source: last_import
                     .map(|i| i.file_name.clone())
                     .or(latest.map(|s| s.source.clone()))
+                    .or(inventory.map(|_| "API Директа · структура кампании".to_owned()))
                     .unwrap_or_default(),
             });
         }
@@ -1455,6 +1501,7 @@ pub(crate) fn search_panel(
 fn data_view(
     data: &EvaluationData,
     product: Option<Uuid>,
+    product_url: Option<&str>,
     disabled: &BTreeSet<String>,
 ) -> EvaluationDataView {
     let s = Scoped::active(data, product, disabled);
@@ -1802,7 +1849,7 @@ fn data_view(
         webmaster_landings: Vec::new(),
         history,
         tools,
-        registry: s.registry(),
+        registry: s.registry_for_view(Some((product_url, disabled))),
         setup,
         input,
         ad_rows,
@@ -2481,9 +2528,30 @@ pub async fn get_evaluation_data(
     Query(q): Query<EvaluationScopeQuery>,
 ) -> ApiResult<Json<EvaluationDataView>> {
     require_project(&state, &user, id).await?;
-    let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
+    let mut data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
+    let mut product_url = None;
+    if data
+        .campaigns
+        .iter()
+        .any(|campaign| campaign.direct_inventory.is_some())
+    {
+        let direct =
+            super::yandex::reload_view(&state, &user, id, guru_domain::yandex::Source::Direct)
+                .await?;
+        if direct.state != guru_domain::yandex::ConnectionState::Connected {
+            for campaign in &mut data.campaigns {
+                campaign.direct_inventory = None;
+            }
+        } else if let Some(product_id) = q.product_id {
+            let pages = super::evaluation_landings::pages(&state, &user, id).await?;
+            product_url = pages
+                .into_iter()
+                .find(|page| page.product_id == Some(product_id))
+                .map(|page| page.url);
+        }
+    }
     let disabled = super::marketing::disabled_for_project(&state, &user, id).await?;
-    let mut view = data_view(&data, q.product_id, &disabled);
+    let mut view = data_view(&data, q.product_id, product_url.as_deref(), &disabled);
     if evaluation_tools::visible(Tool::YandexRsya, &disabled) {
         view.iteration_comparisons =
             evaluation_change_comparison::load(&state, &user, id, q.product_id, &data).await?;
@@ -2706,6 +2774,8 @@ mod tests {
             campaign_type: "EPK".into(),
             product_id: Some(product),
             created_at: Utc::now(),
+            inventory_only: false,
+            direct_inventory: None,
         };
         let report_row = || RecordRow {
             import_id: Uuid::new_v4(),

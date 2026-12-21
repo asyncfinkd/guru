@@ -168,6 +168,18 @@ pub async fn mark_reauthorize(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error
     Ok(())
 }
 
+/// A campaign and its actual destinations and placements read during Direct discovery.
+#[derive(Debug, Clone)]
+pub struct DirectRegistryCandidate {
+    pub external_id: String,
+    pub name: String,
+    pub kind: String,
+    pub placements: Vec<String>,
+    pub urls: Vec<String>,
+    pub groups: u64,
+    pub ads: u64,
+}
+
 /// A confirmed project resource to bind.
 #[derive(Debug, Clone, Default)]
 pub struct Binding<'a> {
@@ -180,15 +192,17 @@ pub struct Binding<'a> {
     /// Direct: the proven project campaigns.
     pub campaigns: &'a [String],
     pub direct_campaign_status: Option<&'a serde_json::Value>,
+    pub direct_registry: &'a [DirectRegistryCandidate],
 }
 
 /// Binds the confirmed project resource; access is confirmed now.
 pub async fn bind_resource(pool: &PgPool, id: Uuid, b: &Binding<'_>) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    let mut tx = pool.begin().await?;
+    let bound: Option<(Uuid, String)> = sqlx::query_as(
         "update oauth_accounts set resource_id = $2, resource_name = $3, resource_owner = $4, resource_target = $5,
             resource_client_login = $6, resource_campaigns = $7, direct_campaign_status = $8,
             access = 'available', checked_at = now(),
-            last_error = null, updated_at = now() where id = $1",
+            last_error = null, updated_at = now() where id = $1 returning project_id, source",
     )
     .bind(id)
     .bind(b.resource_id)
@@ -198,9 +212,53 @@ pub async fn bind_resource(pool: &PgPool, id: Uuid, b: &Binding<'_>) -> Result<(
     .bind(b.client_login)
     .bind(b.campaigns)
     .bind(b.direct_campaign_status.map(Json))
-    .execute(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    Ok(())
+    if let Some((project, source)) = bound
+        && source == "direct"
+    {
+        sqlx::query("update evaluation_campaigns set direct_inventory = null where project_id = $1 and direct_inventory is not null")
+            .bind(project).execute(&mut *tx).await?;
+        for candidate in b.direct_registry {
+            let Some(tool) = candidate.placements.first() else {
+                continue;
+            };
+            let inventory = crate::evaluation::DirectInventory {
+                grant_id: id,
+                resource_id: b.resource_id.to_owned(),
+                site: b.target.to_owned(),
+                checked_at: Utc::now(),
+                placements: candidate.placements.clone(),
+                urls: candidate.urls.clone(),
+                groups: candidate.groups,
+                ads: candidate.ads,
+            };
+            // Prefer a previous import that names this exact advertiser. Preserve its ID, attribution and reports.
+            let existing: Option<Uuid> = sqlx::query_scalar(
+                "select id from evaluation_campaigns where project_id = $1 and family = 'yandex_direct'
+                    and external_id = $2 and (lower(account_id) = lower($3) or account_id = $4)
+                    order by (account_id = $3) desc, inventory_only, created_at limit 1",
+            ).bind(project).bind(&candidate.external_id).bind(b.owner).bind(b.resource_id)
+                .fetch_optional(&mut *tx).await?;
+            if let Some(existing) = existing {
+                sqlx::query("update evaluation_campaigns set direct_inventory = $2 where id = $1")
+                    .bind(existing)
+                    .bind(Json(&inventory))
+                    .execute(&mut *tx)
+                    .await?;
+            } else {
+                sqlx::query(
+                    "insert into evaluation_campaigns (id, project_id, tool, family, account_id, external_id, name,
+                         campaign_type, inventory_only, direct_inventory)
+                     values ($1,$2,$3,'yandex_direct',$4,$5,$6,$7,true,$8)
+                     on conflict (project_id, family, account_id, external_id) do update
+                     set direct_inventory = excluded.direct_inventory",
+                ).bind(crate::new_id()).bind(project).bind(tool).bind(b.owner).bind(&candidate.external_id)
+                    .bind(&candidate.name).bind(&candidate.kind).bind(Json(&inventory)).execute(&mut *tx).await?;
+            }
+        }
+    }
+    tx.commit().await
 }
 
 /// Direct: stores the advertiser login the user named (empty clears it) and drops the binding, which the next
@@ -232,7 +290,7 @@ pub async fn direct_registry(
 ) -> Result<Vec<(String, String)>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select lower(c.account_id), c.external_id from evaluation_campaigns c
-         where c.project_id = $1 and c.family = 'yandex_direct' and c.external_id ~ '^[1-9][0-9]{{0,19}}$'
+         where c.project_id = $1 and c.family = 'yandex_direct' and not c.inventory_only and c.external_id ~ '^[1-9][0-9]{{0,19}}$'
            and c.account_id <> '' and {}
          order by 1, 2",
         project_access("c.project_id", "$2")

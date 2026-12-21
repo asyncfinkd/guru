@@ -100,7 +100,16 @@ function LinkEditor({
           {errorMessage(error, t('errors.generic'))}
         </p>
       )}
-      {view?.reason && <p>{t(`${k}.reason.${view.reason}`)}</p>}
+      {view?.reason && (
+        <p role={refresh.isSuccess ? 'status' : undefined}>
+          {t(`${k}.reason.${view.reason}`)}
+        </p>
+      )}
+      {refresh.isSuccess && !refresh.data.reason && (
+        <p role='status' className='text-status-ready'>
+          {t(`${k}.readSuccess`, { count: refresh.data.candidates.length })}
+        </p>
+      )}
       {view?.ads.map((ad) => (
         <div key={ad.id} className='flex flex-col gap-2'>
           <AdPicker
@@ -129,10 +138,22 @@ function LinkEditor({
             {t(`${k}.readDirect`)}
           </button>
         )}
+        {(view?.reason === 'no_confirmation' ||
+          view?.reason === 'account_unavailable' ||
+          view?.reason === 'placement_unavailable') && (
+          <Link
+            to='/projects/$projectId/passport'
+            params={{ projectId: scope.projectId }}
+            hash='passport-source-direct'
+            className='text-accent underline'
+          >
+            {t(`${k}.discoverCampaigns`)}
+          </Link>
+        )}
         <Link
           to='/projects/$projectId/gates/$gateSlug'
           params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
-          hash={directRegistryHash(scope.productId)}
+          hash={directRegistryHash(scope.productId, scope.placement)}
           className='text-accent underline'
         >
           {t(`${k}.registry`)}

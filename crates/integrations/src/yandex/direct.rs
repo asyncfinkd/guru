@@ -32,6 +32,9 @@ pub struct Campaign {
     pub kind: String,
     #[serde(default)]
     pub strategies: DirectCampaignStrategies,
+    /// Serving placements explicitly identified in campaign settings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub placements: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search_placements: Option<guru_domain::direct_gallery::DirectSearchPlacements>,
 }
@@ -225,6 +228,37 @@ fn campaign(c: CampaignRow) -> Campaign {
     } else {
         None
     };
+    let mut placements = Vec::new();
+    let package = &settings["PackageBiddingStrategy"];
+    if package.is_object() {
+        let platforms = &package["Platforms"];
+        if [
+            "SearchResult",
+            "ProductGallery",
+            "DynamicPlaces",
+            "SearchOrganizationList",
+        ]
+        .iter()
+        .any(|field| platforms[field] == "YES")
+        {
+            placements.push("yandex_search".to_owned());
+        }
+        if platforms["Network"] == "YES" {
+            placements.push("yandex_rsya".to_owned());
+        }
+    } else {
+        let active = |name| {
+            settings["BiddingStrategy"][name]["BiddingStrategyType"]
+                .as_str()
+                .is_some_and(|code| !matches!(code, "UNKNOWN" | "SERVING_OFF"))
+        };
+        if active("Search") {
+            placements.push("yandex_search".to_owned());
+        }
+        if active("Network") {
+            placements.push("yandex_rsya".to_owned());
+        }
+    }
     Campaign {
         id: c.id,
         name: bounded(c.name, 256),
@@ -232,6 +266,7 @@ fn campaign(c: CampaignRow) -> Campaign {
         status: bounded(c.status, 40),
         kind: bounded(c.kind, 64),
         strategies: strategy::strategies(settings),
+        placements,
         search_placements,
     }
 }
@@ -561,7 +596,8 @@ impl Yandex {
                        "FieldNames": ["Id", "Name", "State", "Status", "Type"],
                        "TextCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
                        "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
-                       "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": ["SearchResults", "ProductGallery"]}),
+                       "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": ["SearchResults", "ProductGallery"],
+                       "UnifiedCampaignPackageBiddingStrategyPlatformsFieldNames": ["SearchResult", "ProductGallery", "DynamicPlaces", "SearchOrganizationList", "Network"]}),
                 client_login,
             )
             .await?;
@@ -629,6 +665,7 @@ impl Yandex {
                        "TextCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
                        "UnifiedCampaignFieldNames": ["BiddingStrategy", "PackageBiddingStrategy"],
                        "UnifiedCampaignSearchStrategyPlacementTypesFieldNames": ["SearchResults", "ProductGallery"],
+                       "UnifiedCampaignPackageBiddingStrategyPlatformsFieldNames": ["SearchResult", "ProductGallery", "DynamicPlaces", "SearchOrganizationList", "Network"],
                        "Page": {"Limit": 500, "Offset": 0}}),
                 client_login,
             )
