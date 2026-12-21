@@ -6184,6 +6184,128 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/message/creative": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_company_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreativeView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "approve_company_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreativeApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreativeView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/message/logic": {
       "get": {
         "tags": [
@@ -6542,6 +6664,74 @@
         }
       }
     },
+    "/api/projects/{id}/implementation/plan/activities/{activity}/creative": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "bind_company_activity_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityCreativeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/implementation/plan/articles/{article}": {
       "put": {
         "tags": [
@@ -6642,6 +6832,128 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/implementation/plan/materials": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_company_materials",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "save_company_material",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -11531,6 +11843,146 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/message/creative": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_product_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreativeView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "approve_product_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreativeApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreativeView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/implementation/message/logic": {
       "get": {
         "tags": [
@@ -12001,6 +12453,83 @@
         }
       }
     },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}/creative": {
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "bind_product_activity_creative",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityCreativeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/products/{product_id}/implementation/plan/base": {
       "put": {
         "tags": [
@@ -12050,6 +12579,146 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/implementation/plan/materials": {
+      "get": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "get_product_materials",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "implementation"
+        ],
+        "operationId": "save_product_material",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaterialInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -25108,6 +25777,18 @@
           "no_gap"
         ]
       },
+      "ActivityCreativeInput": {
+        "type": "object",
+        "required": [
+          "creative_id"
+        ],
+        "properties": {
+          "creative_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "AddOutcome": {
         "type": "string",
         "description": "What «Добавить конкурента» did.",
@@ -25663,6 +26344,31 @@
           }
         ],
         "description": "What a recommendation asks for; the texts are rendered from these values."
+      },
+      "ApprovedCreative": {
+        "type": "object",
+        "required": [
+          "id",
+          "content",
+          "approved_at",
+          "stale"
+        ],
+        "properties": {
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "$ref": "#/components/schemas/CreativeContent"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
       },
       "Audience": {
         "type": "string",
@@ -29775,6 +30481,17 @@
           "ad_text": {
             "type": "string"
           },
+          "ad_videos": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyLaunchVideos",
+                "description": "References to prepared video assets, by format; independent of publication."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "budget": {
             "type": "string"
           },
@@ -29818,6 +30535,29 @@
               "null"
             ],
             "description": "Omit for the placement template. An empty string keeps only the landing's existing parameters."
+          }
+        }
+      },
+      "CompanyLaunchVideos": {
+        "type": "object",
+        "properties": {
+          "square": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vertical": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wide": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -31573,6 +32313,13 @@
             "$ref": "#/components/schemas/PlanBaseFormat",
             "description": "«Формат для этапа «Выбор»»."
           },
+          "creative_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "directions": {
             "type": "array",
             "items": {
@@ -32109,6 +32856,114 @@
         ],
         "properties": {
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CreativeApproval": {
+        "type": "object",
+        "required": [
+          "source_revision",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/CreativeContent"
+          },
+          "expected_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "source_revision": {
+            "type": "string"
+          }
+        }
+      },
+      "CreativeContent": {
+        "type": "object",
+        "required": [
+          "headline",
+          "description",
+          "call_to_action",
+          "media_kind",
+          "media_url",
+          "landing_url"
+        ],
+        "properties": {
+          "call_to_action": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "landing_url": {
+            "type": "string"
+          },
+          "media_kind": {
+            "$ref": "#/components/schemas/CreativeMediaKind"
+          },
+          "media_url": {
+            "type": "string"
+          }
+        }
+      },
+      "CreativeMediaKind": {
+        "type": "string",
+        "enum": [
+          "photo",
+          "video"
+        ]
+      },
+      "CreativeProposal": {
+        "type": "object",
+        "required": [
+          "headline",
+          "description",
+          "call_to_action",
+          "landing_url"
+        ],
+        "properties": {
+          "call_to_action": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "landing_url": {
+            "type": "string"
+          }
+        }
+      },
+      "CreativeView": {
+        "type": "object",
+        "required": [
+          "source_revision",
+          "proposal"
+        ],
+        "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ApprovedCreative"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/CreativeProposal"
+          },
+          "source_revision": {
             "type": "string"
           }
         }
@@ -42319,6 +43174,40 @@
           }
         }
       },
+      "HistoricalMaterial": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "details",
+          "format",
+          "date",
+          "revision"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "details": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "HomeAudit": {
         "type": "object",
         "required": [
@@ -46071,9 +46960,23 @@
           "view"
         ],
         "properties": {
+          "creative_material_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "note": {
             "type": "string",
             "description": "«Примечание о периоде»."
+          },
+          "plan_activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "products": {
             "type": "array",
@@ -46390,6 +47293,177 @@
             "$ref": "#/components/schemas/MasterCampaignField"
           },
           "value": {
+            "type": "string"
+          }
+        }
+      },
+      "MaterialContent": {
+        "type": "object",
+        "required": [
+          "row",
+          "platform",
+          "headline",
+          "description",
+          "call_to_action",
+          "media_kind",
+          "media_url",
+          "landing_url"
+        ],
+        "properties": {
+          "call_to_action": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "landing_url": {
+            "type": "string"
+          },
+          "media_kind": {
+            "$ref": "#/components/schemas/CreativeMediaKind"
+          },
+          "media_url": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          }
+        }
+      },
+      "MaterialInput": {
+        "type": "object",
+        "required": [
+          "id",
+          "creative_id",
+          "date",
+          "content"
+        ],
+        "properties": {
+          "bind_existing": {
+            "type": "boolean"
+          },
+          "content": {
+            "$ref": "#/components/schemas/MaterialContent"
+          },
+          "creative_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MaterialOption": {
+        "type": "object",
+        "required": [
+          "row",
+          "platform",
+          "stage"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/MessageStage"
+          }
+        }
+      },
+      "MaterialPlan": {
+        "type": "object",
+        "required": [
+          "options",
+          "materials",
+          "historical"
+        ],
+        "properties": {
+          "creative": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ApprovedCreative"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historical": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoricalMaterial"
+            }
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialView"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialOption"
+            }
+          }
+        }
+      },
+      "MaterialView": {
+        "type": "object",
+        "required": [
+          "id",
+          "creative_id",
+          "content",
+          "date",
+          "status",
+          "revision",
+          "stale"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/MaterialContent"
+          },
+          "creative_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "status": {
             "type": "string"
           }
         }
@@ -49442,6 +50516,16 @@
           "visible"
         ],
         "properties": {
+          "creative_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "creative_stale": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -49594,6 +50678,12 @@
               "$ref": "#/components/schemas/PlanCalendarItem"
             }
           },
+          "prepared_ads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCalendarPublication"
+            }
+          },
           "publications": {
             "type": "array",
             "items": {
@@ -49666,6 +50756,9 @@
           "date"
         ],
         "properties": {
+          "creative_material": {
+            "type": "boolean"
+          },
           "date": {
             "type": "string",
             "format": "date"

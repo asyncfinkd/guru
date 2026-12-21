@@ -117,16 +117,26 @@ pub async fn activities(
     .await
 }
 
-pub async fn add_activity(
-    pool: &PgPool,
-    project_id: Uuid,
-    product: Option<Uuid>,
-    id: Uuid,
-    row: &str,
-    topic: &str,
-    message: &str,
-    creative: Option<Uuid>,
-) -> Result<(), sqlx::Error> {
+pub struct NewActivity<'a> {
+    pub project_id: Uuid,
+    pub product: Option<Uuid>,
+    pub id: Uuid,
+    pub row: &'a str,
+    pub topic: &'a str,
+    pub message: &'a str,
+    pub creative: Option<Uuid>,
+}
+
+pub async fn add_activity(pool: &PgPool, input: NewActivity<'_>) -> Result<(), sqlx::Error> {
+    let NewActivity {
+        project_id,
+        product,
+        id,
+        row,
+        topic,
+        message,
+        creative,
+    } = input;
     let mut tx = pool.begin().await?;
     sqlx::query(
         "insert into content_plan_activities (id, project_id, product_id, row_key, topic, message)

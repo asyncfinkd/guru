@@ -112,31 +112,53 @@ export function CalendarCardView({
           {purpose.filter(Boolean).join(' · ')}
         </span>
       </summary>
-      <div className='flex flex-col gap-2 border-t border-line px-4 py-3'>
-        {template && (
-          <TemplateBody
+      <CalendarCardBody
+        projectId={projectId}
+        data={data}
+        card={card}
+        onFeedback={onFeedback}
+      />
+    </RememberedDetails>
+  );
+}
+
+function CalendarCardBody({
+  projectId,
+  data,
+  card,
+  onFeedback,
+}: {
+  projectId: string;
+  data: MarketingCalendar;
+  card: CalendarCard;
+  onFeedback: Feedback;
+}) {
+  const { event, template } = card;
+  return (
+    <div className='flex flex-col gap-2 border-t border-line px-4 py-3'>
+      {template && (
+        <TemplateBody
+          projectId={projectId}
+          data={data}
+          template={template}
+          onFeedback={onFeedback}
+        />
+      )}
+      {event && data.plan_activity_ids?.includes(event.id) ? (
+        <PlanCalendarActivityLink projectId={projectId} event={event} />
+      ) : (
+        event &&
+        card.date && (
+          <EventBody
             projectId={projectId}
             data={data}
-            template={template}
+            event={event}
+            date={card.date}
             onFeedback={onFeedback}
           />
-        )}
-        {event && data.plan_activity_ids?.includes(event.id) ? (
-          <PlanCalendarActivityLink projectId={projectId} event={event} />
-        ) : (
-          event &&
-          card.date && (
-            <EventBody
-              projectId={projectId}
-              data={data}
-              event={event}
-              date={card.date}
-              onFeedback={onFeedback}
-            />
-          )
-        )}
-      </div>
-    </RememberedDetails>
+        )
+      )}
+    </div>
   );
 }
 

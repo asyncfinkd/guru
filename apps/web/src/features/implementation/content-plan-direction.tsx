@@ -164,7 +164,6 @@ function PlanTableRow({
   const { t } = useTranslation();
   const r = `${kp}.rows.${row.row}`;
   const format = !row.kind;
-  const existing = row.topics.find((x) => x.topic === topic)?.activity;
   const volume = (line: PlanRowView['volume']) =>
     t(`${kp}.volume.${line.text}`, { n: line.n });
   return (
@@ -207,36 +206,15 @@ function PlanTableRow({
         </span>
       </td>
       <td className={cell}>
-        {format ? (
-          <button
-            type='button'
-            className={smallBtn}
-            disabled={!canCreate}
-            onClick={() =>
-              document
-                .getElementById(materialAnchor)
-                ?.scrollIntoView({ block: 'center' })
-            }
-          >
-            {t(`${kp}.makeIdea`)}
-          </button>
-        ) : (
-          <span className='flex flex-col items-start gap-1'>
-            <button
-              type='button'
-              className={smallBtn}
-              disabled={
-                !topic || (!existing && (!canCreate || !message)) || busy
-              }
-              onClick={() => topic && onPlan(topic)}
-            >
-              {t(`${kp}.${existing ? 'openActivity' : 'planAction'}`)}
-            </button>
-            {row.kind === 'paid' && (
-              <small className='text-ink-muted'>{t(`${kp}.paidDraft`)}</small>
-            )}
-          </span>
-        )}
+        <PlanRowAction
+          row={row}
+          message={message}
+          topic={topic}
+          onPlan={onPlan}
+          busy={busy}
+          canCreate={canCreate}
+          materialAnchor={materialAnchor}
+        />
       </td>
       <td className={cell}>
         <span className='flex flex-col'>
@@ -252,5 +230,56 @@ function PlanTableRow({
           : t(`${r}.platforms`)}
       </td>
     </tr>
+  );
+}
+
+function PlanRowAction({
+  row,
+  message,
+  topic,
+  onPlan,
+  busy,
+  canCreate,
+  materialAnchor,
+}: {
+  row: PlanRowView;
+  message?: string | null;
+  topic?: PlanTopic;
+  onPlan: (topic: PlanTopic) => void;
+  busy: boolean;
+  canCreate: boolean;
+  materialAnchor: string;
+}) {
+  const { t } = useTranslation();
+  const existing = row.topics.find((item) => item.topic === topic)?.activity;
+  if (!row.kind)
+    return (
+      <button
+        type='button'
+        className={smallBtn}
+        disabled={!canCreate}
+        onClick={() =>
+          document
+            .getElementById(materialAnchor)
+            ?.scrollIntoView({ block: 'center' })
+        }
+      >
+        {t(`${kp}.makeIdea`)}
+      </button>
+    );
+  return (
+    <span className='flex flex-col items-start gap-1'>
+      <button
+        type='button'
+        className={smallBtn}
+        disabled={!topic || (!existing && (!canCreate || !message)) || busy}
+        onClick={() => topic && onPlan(topic)}
+      >
+        {t(`${kp}.${existing ? 'openActivity' : 'planAction'}`)}
+      </button>
+      {row.kind === 'paid' && (
+        <small className='text-ink-muted'>{t(`${kp}.paidDraft`)}</small>
+      )}
+    </span>
   );
 }

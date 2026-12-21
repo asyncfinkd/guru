@@ -46,15 +46,21 @@ pub async fn approve(
         .bind(project)
         .execute(&mut *tx)
         .await?;
-    let previous: Option<Uuid> = sqlx::query_scalar(
-        "select id from implementation_creative_versions where project_id = $1 and scope = $2
+    let previous: Option<Version> = sqlx::query_as(
+        "select id,content,source_revision,approved_at from implementation_creative_versions where project_id = $1 and scope = $2
          order by approved_at desc, id desc limit 1",
     )
     .bind(project)
     .bind(scope)
     .fetch_optional(&mut *tx)
     .await?;
-    if previous != expected {
+    if let Some(previous) = &previous
+        && previous.content.0 == *content
+        && previous.source_revision == source_revision
+    {
+        return Ok(Some(previous.id));
+    }
+    if previous.as_ref().map(|version| version.id) != expected {
         return Ok(None);
     }
     let id = Uuid::now_v7();

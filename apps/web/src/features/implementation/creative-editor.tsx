@@ -67,14 +67,8 @@ export function CreativeEditor({
     >
       <h4 className='font-semibold'>{t(`${k}.title`)}</h4>
       <p className='text-ink-muted'>{t(`${k}.hypothesis`)}</p>
-      {data.approved && (
-        <p
-          className={
-            data.approved.stale ? 'text-status-problem' : 'text-status-ready'
-          }
-        >
-          {t(`${k}.${data.approved.stale ? 'stale' : 'approved'}`)}
-        </p>
+      {data.approved?.stale && (
+        <p className='text-status-problem'>{t(`${k}.stale`)}</p>
       )}
       {variants.length > 0 && (
         <details>
@@ -172,10 +166,39 @@ export function CreativeEditor({
           {t(`${k}.openMedia`)}
         </a>
       )}
+      {data.approved && data.approved.content.media_kind === 'photo' && (
+        <img
+          src={data.approved.content.media_url}
+          alt={data.approved.content.headline}
+          loading='lazy'
+          className='max-h-64 max-w-full self-start rounded object-contain'
+        />
+      )}
+      {data.approved &&
+        data.approved.content.media_kind === 'video' &&
+        /\.(mp4|webm|mov)(\?|$)/i.test(data.approved.content.media_url) && (
+          <video
+            src={data.approved.content.media_url}
+            controls
+            preload='none'
+            className='max-h-64 max-w-full self-start rounded'
+          >
+            <track kind='captions' />
+          </video>
+        )}
       {save.isError && (
         <Alert>{errorMessage(save.error, t('errors.generic'))}</Alert>
       )}
-      <Button type='submit' className='self-start' disabled={save.isPending}>
+      <Button
+        type='submit'
+        className='self-start'
+        disabled={
+          save.isPending ||
+          (!!data.approved &&
+            !data.approved.stale &&
+            JSON.stringify(draft) === JSON.stringify(data.approved.content))
+        }
+      >
         {t(`${k}.approve`)}
       </Button>
     </form>

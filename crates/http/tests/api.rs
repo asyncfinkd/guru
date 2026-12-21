@@ -23288,12 +23288,9 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
     let version = &approved.body["approved"]["id"];
     assert_eq!(approved.body["approved"]["stale"], false);
     assert_eq!(read(&format!("{base}/message")).await["status"], "ready");
-    assert_eq!(
-        call(&app, "PUT", &creative, c, Some(approval), None)
-            .await
-            .status,
-        StatusCode::CONFLICT
-    );
+    let retry = call(&app, "PUT", &creative, c, Some(approval), None).await;
+    assert_eq!(retry.status, StatusCode::OK);
+    assert_eq!(retry.body["approved"]["id"], version.clone());
     assert!(read(&company_creative).await["approved"].is_null());
     let company_draft = read(&company_creative).await;
     let company_approval = call(

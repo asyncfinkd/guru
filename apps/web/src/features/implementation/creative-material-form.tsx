@@ -1,5 +1,5 @@
 import type { Schemas } from '@guru/api-client';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui';
 import { kp } from './content-plan-query';
@@ -58,7 +58,6 @@ export function MaterialForm({
   const { t } = useTranslation();
   const [id] = useState(() => material?.id ?? crypto.randomUUID());
   const [existing, setExisting] = useState<string>('');
-  const manual = useRef(!!material);
   const [draft, setDraft] = useState(
     () =>
       material?.content ??
@@ -76,14 +75,12 @@ export function MaterialForm({
     key: K,
     value: Schemas['MaterialContent'][K],
   ) => {
-    manual.current = true;
     setDraft((current) => ({ ...current, [key]: value }));
   };
-  const useHistorical = (value: string) => {
+  const chooseHistorical = (value: string) => {
     setExisting(value);
     const event = historical.find((item) => item.id === value);
     if (event) {
-      manual.current = true;
       setDate(event.date);
       setDraft((current) => ({
         ...current,
@@ -113,7 +110,7 @@ export function MaterialForm({
           <select
             className={field}
             value={existing}
-            onChange={(event) => useHistorical(event.target.value)}
+            onChange={(event) => chooseHistorical(event.target.value)}
           >
             <option value=''>{t(`${k}.newMaterial`)}</option>
             {historical.map((item) => (
@@ -131,15 +128,25 @@ export function MaterialForm({
           className={field}
           value={`${draft.row}:${draft.platform}`}
           onChange={(event) => {
-            const option = options.find(
+            const selected = options.find(
               (item) => optionKey(item) === event.target.value,
             );
-            if (option)
+            if (selected) {
+              const preserve =
+                !!material ||
+                !!historicalEvent ||
+                JSON.stringify(draft) !==
+                  JSON.stringify(option && draftFrom(creative, option));
               setDraft((current) =>
-                manual.current
-                  ? { ...current, row: option.row, platform: option.platform }
-                  : draftFrom(creative, option),
+                preserve
+                  ? {
+                      ...current,
+                      row: selected.row,
+                      platform: selected.platform,
+                    }
+                  : draftFrom(creative, selected),
               );
+            }
           }}
         >
           {!option && (

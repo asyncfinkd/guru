@@ -582,13 +582,15 @@ async fn add_activity(
     let activity = Uuid::now_v7();
     guru_db::content_plan::add_activity(
         &state.pool,
-        pid,
-        product_of(scope),
-        activity,
-        input.row.key(),
-        input.topic.key(),
-        &message,
-        ctx.creative_id,
+        guru_db::content_plan::NewActivity {
+            project_id: pid,
+            product: product_of(scope),
+            id: activity,
+            row: input.row.key(),
+            topic: input.topic.key(),
+            message: &message,
+            creative: ctx.creative_id,
+        },
     )
     .await?;
     Ok((
