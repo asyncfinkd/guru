@@ -31802,6 +31802,16 @@
             ],
             "format": "uuid"
           },
+          "economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BusinessEconomics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "estimate": {
             "$ref": "#/components/schemas/CurrentForecastEstimate"
           },
@@ -39845,6 +39855,7 @@
           "missed_interval",
           "budget",
           "market",
+          "economics",
           "pace",
           "none"
         ]

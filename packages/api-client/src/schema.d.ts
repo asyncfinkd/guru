@@ -7507,6 +7507,7 @@ export interface components {
             checked_at?: string | null;
             /** Format: uuid */
             company_goal_id?: string | null;
+            economics?: components["schemas"]["BusinessEconomics"] | null;
             estimate: components["schemas"]["CurrentForecastEstimate"];
             historical_errors: components["schemas"]["HistoricalForecastError"][];
             market?: components["schemas"]["MarketResult"] | null;
@@ -9544,7 +9545,7 @@ export interface components {
          *     projection. Observed variability is distinct from a probability estimate.
          * @enum {string}
          */
-        ForecastBottleneck: "missing_fact" | "missing_budget" | "missed_interval" | "budget" | "market" | "pace" | "none";
+        ForecastBottleneck: "missing_fact" | "missing_budget" | "missed_interval" | "budget" | "market" | "economics" | "pace" | "none";
         ForecastBudgetPace: {
             measured_cost?: string | null;
             per_remaining_result?: string | null;
