@@ -72,6 +72,7 @@ it.each([
   ['-1', '11', 'none', 'Цель достижима', 'observe'],
   ['3', '7', 'pace', 'Отставание от цели', 'check_cause'],
   [null, null, 'missing_budget', 'Недостаточно данных', 'verify_budget'],
+  ['-1', '11', 'economics', 'Превышен экономический предел', 'review_cost'],
 ] as const)(
   'presents the authoritative current result and a single action (%s)',
   (gap, projected, bottleneck, label, action) => {

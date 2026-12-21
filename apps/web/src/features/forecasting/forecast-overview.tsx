@@ -22,6 +22,7 @@ const pillStatus = {
   ready: 'ready',
   behind: 'problem',
   unknown: 'in_progress',
+  limited: 'in_progress',
 } as const;
 
 export function ForecastOverview({ scope }: { scope: ForecastScope }) {

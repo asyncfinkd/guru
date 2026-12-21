@@ -34,6 +34,9 @@ export function matchingPriority(
     current.budget_limit === other.budget_limit &&
     current.budget_projection === other.budget_projection &&
     current.market_conflict === other.market_conflict &&
+    JSON.stringify(current.economics) === JSON.stringify(other.economics) &&
+    JSON.stringify(current.funnel_measurements) ===
+      JSON.stringify(other.funnel_measurements) &&
     current.report_ids.length === other.report_ids.length &&
     current.report_ids.every((id) => reportIds.has(id))
     ? forecast.priority
@@ -53,9 +56,9 @@ export function overviewStatus(data: CompanyForecast) {
     estimate.bottleneck === 'missing_budget'
   )
     return 'unknown';
-  return Number(estimate.gap) > 0 || (current?.missed_intervals ?? 0) > 0
-    ? 'behind'
-    : 'ready';
+  if (Number(estimate.gap) > 0 || (current?.missed_intervals ?? 0) > 0)
+    return 'behind';
+  return estimate.bottleneck === 'economics' ? 'limited' : 'ready';
 }
 
 const actionLinks: Record<string, string> = {
