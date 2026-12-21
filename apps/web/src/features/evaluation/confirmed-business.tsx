@@ -182,7 +182,7 @@ export function ConfirmedBusiness({
       <p className='break-words text-xs text-ink-muted'>
         {current.context.attribution &&
           t(`${k}.attribution`, { value: current.context.attribution })}{' '}
-        {t(`${k}.cohort`)}
+        {t(`${k}.cohort`)} {current.context.time_zone}
       </p>
       <PeriodBusinessContent
         current={current}
@@ -358,7 +358,12 @@ function SoldProducts({
             ).map(([label, amount]) => (
               <div key={label}>
                 <dt className='text-xs text-ink-muted'>{t(k + '.' + label)}</dt>
-                <dd>{amount == null ? '—' : fmt(String(amount))}</dd>
+                <dd>
+                  {amount == null ? '—' : fmt(String(amount))}
+                  {amount != null &&
+                    (label === 'received' || label === 'paid_order_cost') &&
+                    ' ' + period.context.currency}
+                </dd>
               </div>
             ))}
           </dl>
@@ -369,9 +374,13 @@ function SoldProducts({
               })}
             </p>
           )}
-          {value.unallocated_paid_orders > 0 && (
+          {value.unallocated_paid_orders > value.unknown_composition_orders && (
             <p className='text-xs text-ink-muted'>
-              {t(k + '.unallocated', { count: value.unallocated_paid_orders })}
+              {t(k + '.unallocated', {
+                count:
+                  value.unallocated_paid_orders -
+                  value.unknown_composition_orders,
+              })}
             </p>
           )}
         </div>
@@ -789,6 +798,12 @@ function RecordHistory({
                   ?.name ?? item.product_id}{' '}
                 · {fmt(item.quantity)} ·{' '}
                 {item.amount == null ? '—' : fmt(item.amount)} {currency}
+                {item.received != null && (
+                  <>
+                    {' '}
+                    · {t(k + '.received')} {fmt(item.received)} {currency}
+                  </>
+                )}
               </li>
             ))}
             {order.payments.map((payment) => (

@@ -19148,6 +19148,62 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     .await;
     assert_eq!(moved.body["inputs"]["baseline"]["facts"], json!([]));
     assert_eq!(moved.body["inputs"]["baseline"]["cpl"], Value::Null);
+    // A confirmed network report for the same campaign and landing cannot reuse the Search ledger.
+    let mut network_sheets = sheets.clone();
+    let rows = network_sheets[0]["rows"].as_array_mut().unwrap();
+    rows[0][0] = json!("Отчёт: API Директа · РСЯ · Эффективность");
+    rows[7][0] = json!("Фильтры отчёта: Тип площадки = РСЯ");
+    rows[9][4] = json!("РСЯ");
+    let network_entry = json!({"tool":"yandex_rsya","product_id":null});
+    let preview = eval_post(
+        &app,
+        &cookie,
+        &format!("{base}/imports/preview"),
+        json!({
+            "file_name":"network.xlsx","sheets":network_sheets,"entry":network_entry
+        }),
+    )
+    .await;
+    let mut network_meta = preview.body["report"]["meta"].clone();
+    assert!(network_meta.is_object(), "{:?}", preview.body);
+    network_meta["confirmed"] = json!(true);
+    let imported = eval_post(&app, &cookie, &format!("{base}/imports"), json!({
+        "file_name":"network.xlsx","sheets":network_sheets,"entry":network_entry,"meta":network_meta,"mode":"skip"
+    })).await;
+    assert_eq!(
+        imported.body["outcome"]["kind"], "imported",
+        "{:?}",
+        imported.body
+    );
+    let linked = call(&app, "PUT", &format!("{base}/registry/{campaign}/landings?placement=yandex_rsya"), c, Some(json!({
+        "level":"group","entity_id":"551","page_key":format!("product:{product}"),"checked_url":landing,"same_destination":true
+    })), None).await;
+    assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
+    let scopes = call(&app, "GET", &scoped, c, None, None).await;
+    let network = scopes
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["context"]["target"]["placement"] == "yandex_rsya")
+        .unwrap();
+    assert_eq!(network["records"], json!([]));
+    assert_eq!(network["metrics"]["paid_orders"], Value::Null);
+    let search = scopes
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["context"]["target"]["placement"] == "yandex_search")
+        .unwrap();
+    assert_eq!(search["metrics"]["paid_orders"], 1);
+    let hats = call(&app, "GET", &hat_scope, c, None, None).await;
+    assert_eq!(hats.body.as_array().unwrap().len(), 1);
+    assert_eq!(
+        hats.body[0]["context"]["target"]["placement"],
+        "yandex_search"
+    );
+    assert_eq!(hats.body[0]["scope_sales"]["paid_orders"], 1);
     let outsider = register(&app, "other-business-evidence@example.com").await;
     assert_eq!(
         call(&app, "GET", &scoped, Some(&outsider), None, None)
