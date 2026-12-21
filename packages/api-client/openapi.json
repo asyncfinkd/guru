@@ -22610,6 +22610,119 @@
         }
       }
     },
+    "/api/projects/{id}/traffic-readiness/metrika/page-goals": {
+      "get": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "get_page_goals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageGoalView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "traffic-readiness"
+        ],
+        "operationId": "act_page_goal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageGoalAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageGoalEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/traffic-readiness/metrika/primary-goal": {
       "put": {
         "tags": [
@@ -24176,6 +24289,14 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "metrika_write",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -46408,6 +46529,313 @@
           "passed",
           "failed"
         ]
+      },
+      "PageGoalAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "draft",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "preview"
+                ]
+              },
+              "draft": {
+                "$ref": "#/components/schemas/PageGoalDraft"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "draft",
+              "counter",
+              "expression",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "create"
+                ]
+              },
+              "counter": {
+                "type": "string"
+              },
+              "draft": {
+                "$ref": "#/components/schemas/PageGoalDraft"
+              },
+              "expression": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "goal_id",
+              "positive",
+              "path",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "start_test"
+                ]
+              },
+              "goal_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "positive": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "goal_id",
+              "test_id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "check_test"
+                ]
+              },
+              "goal_id": {
+                "type": "string"
+              },
+              "test_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "PageGoalDraft": {
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "PageGoalEvidence": {
+        "type": "object",
+        "required": [
+          "draft",
+          "expression",
+          "counter",
+          "target",
+          "grant_id",
+          "checked_at",
+          "status"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "condition_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counter": {
+            "type": "string"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/PageGoalDraft"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expression": {
+            "type": "string"
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "negative": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageGoalTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_goal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A successful POST ID awaiting inventory confirmation. Never submit twice."
+          },
+          "positive": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageGoalTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        }
+      },
+      "PageGoalTest": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "positive",
+          "started_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "hit_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "positive": {
+            "type": "boolean"
+          },
+          "reaches": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "PageGoalView": {
+        "type": "object",
+        "required": [
+          "counter",
+          "target",
+          "read",
+          "write_scope",
+          "write_permission",
+          "goals",
+          "evidence"
+        ],
+        "properties": {
+          "counter": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageGoalEvidence"
+            }
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetrikaGoalOption"
+            }
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string"
+          },
+          "write_permission": {
+            "type": "boolean"
+          },
+          "write_scope": {
+            "type": "boolean"
+          }
+        }
       },
       "PageGroup": {
         "type": "string",

@@ -134,3 +134,69 @@ pub async fn finish_control_view_check(
     .await?;
     Ok(())
 }
+
+/// Saved evidence, scoped to a project's members. Provider goals remain in Metrika.
+pub async fn page_goal_evidence<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
+    user: Uuid,
+    project: Uuid,
+) -> Result<Option<serde_json::Value>, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select m.page_goal_evidence from metrika_company m where m.project_id = $1 and {}",
+        project_access("m.project_id", "$2")
+    )))
+    .bind(project)
+    .bind(user)
+    .fetch_optional(executor)
+    .await
+}
+
+/// Serialize provider writes by counter and evidence updates by project, releasing on transaction completion.
+pub async fn lock_page_goals(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    scope: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("metrika-page-goals:{scope}"))
+        .fetch_one(&mut **tx)
+        .await
+}
+
+/// Keep the grant bound to the exact resource while an explicit operation is in flight.
+pub async fn lock_page_goal_grant(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: Uuid,
+    grant: Uuid,
+    counter: &str,
+    target: &str,
+) -> Result<bool, sqlx::Error> {
+    let bound: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select a.id from oauth_accounts a where a.id = $1 and a.resource_id = $2 and a.resource_target = $3
+         and {} for share",
+        project_access("a.project_id", "$4")
+    )))
+    .bind(grant).bind(counter).bind(target).bind(user)
+    .fetch_optional(&mut **tx).await?;
+    Ok(bound.is_some())
+}
+
+/// Only the evidence column changes; the existing counter and primary goal are preserved.
+pub async fn save_page_goal_evidence(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: Uuid,
+    project: Uuid,
+    evidence: &serde_json::Value,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "insert into metrika_company (project_id, page_goal_evidence)
+         select $1, $2 where {}
+         on conflict (project_id) do update set page_goal_evidence = excluded.page_goal_evidence",
+        project_access("$1", "$3")
+    )))
+    .bind(project)
+    .bind(evidence)
+    .bind(user)
+    .execute(&mut **tx)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}

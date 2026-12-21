@@ -33,6 +33,7 @@ import { MarkdownGuide } from './markdown-guide';
 import { trafficReadinessQuery } from './traffic-query';
 import { ProductPicker } from '../starting-point/product-picker';
 import { MetrikaField } from './metrika-field';
+import { MetrikaPageGoals } from './metrika-page-goals';
 import { MetrikaPrimaryGoal } from './metrika-primary-goal';
 import { VkCatalogFields, VkField } from './vk-field';
 import { ProductServices } from './product-services';
@@ -1013,6 +1014,11 @@ function TrafficStepInputs({
           disabled={notNeeded}
         />
       )}
+      {service.id === 'company-yandex-metrika' &&
+        step.id === 's332' &&
+        !notNeeded && (
+          <MetrikaPageGoals key={projectId} projectId={projectId} />
+        )}
       {service.id === 'company-yandex-metrika' &&
         step.field === 'counter_check' &&
         webmaster.pages_current &&
