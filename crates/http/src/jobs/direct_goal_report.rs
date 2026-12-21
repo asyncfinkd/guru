@@ -136,6 +136,7 @@ pub(super) async fn read(
     user: Uuid,
     selected: &Selections,
     (from, to): (NaiveDate, NaiveDate),
+    job_id: Uuid,
 ) -> Result<GoalReports, JobError> {
     let mut response = GoalReports {
         results: BTreeMap::new(),
@@ -161,6 +162,7 @@ pub(super) async fn read(
                     goal,
                     ATTRIBUTION,
                     &campaigns,
+                    job_id,
                 ))
             ),
             report_type: "CAMPAIGN_PERFORMANCE_REPORT".into(),

@@ -190,6 +190,10 @@ pub enum YandexError {
     ApiSchema,
     #[error("api_unavailable")]
     ApiUnavailable,
+    #[error("direct_request_rejected")]
+    DirectRequestRejected,
+    #[error("response_too_large")]
+    ResponseTooLarge,
     #[error("network_unavailable")]
     NetworkUnavailable,
 }
@@ -225,6 +229,8 @@ impl YandexError {
             YandexError::ReportPending { .. } => "report_pending",
             YandexError::ApiSchema => "api_schema",
             YandexError::ApiUnavailable => "api_unavailable",
+            YandexError::DirectRequestRejected => "direct_request_rejected",
+            YandexError::ResponseTooLarge => "response_too_large",
             YandexError::NetworkUnavailable => "network_unavailable",
         }
     }
@@ -370,7 +376,7 @@ impl Yandex {
             .map_err(|_| YandexError::NetworkUnavailable)?
         {
             if body.len() + chunk.len() > RESPONSE_CAP {
-                return Err(YandexError::ApiUnavailable);
+                return Err(YandexError::ResponseTooLarge);
             }
             body.extend_from_slice(&chunk);
         }

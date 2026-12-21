@@ -135,6 +135,7 @@ pub fn map_error(raw: &Raw) -> YandexError {
             .as_str()
             .and_then(|s| s.parse().ok())
     });
+    tracing::warn!(provider = "direct", status = raw.status, error_code = ?code, "yandex api error");
     match (raw.status, code) {
         (401, _) | (_, Some(53)) => YandexError::AuthorizationRevoked,
         (403, _) | (_, Some(54 | 58 | 3000 | 3001)) => YandexError::DirectAccessRequired,
@@ -142,6 +143,12 @@ pub fn map_error(raw: &Raw) -> YandexError {
         (429, _) | (_, Some(152 | 506)) => YandexError::RateLimit {
             retry_after: raw.retry_after.clamp(60, 3600),
         },
+        (_, Some(1000)) => YandexError::ApiUnavailable,
+        (_, Some(4000..=4006 | 8000 | 8312)) => YandexError::DirectRequestRejected,
+        (400, _) if raw.retry_after > 0 => YandexError::RateLimit {
+            retry_after: raw.retry_after.clamp(60, 3600),
+        },
+        (400, _) => YandexError::DirectRequestRejected,
         _ => YandexError::ApiUnavailable,
     }
 }
@@ -681,7 +688,14 @@ impl Yandex {
             ))
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept-Language", "en")
-            .header("processingMode", "auto")
+            .header(
+                "processingMode",
+                if r.report_type == "SEARCH_QUERY_PERFORMANCE_REPORT" {
+                    "offline"
+                } else {
+                    "auto"
+                },
+            )
             .header("returnMoneyInMicros", "false")
             .header("skipReportHeader", "true")
             .header("skipReportSummary", "true")
@@ -896,6 +910,16 @@ mod tests {
                 500,
                 r#"{"error":{"error_code":1000}}"#,
                 YandexError::ApiUnavailable,
+            ),
+            (
+                400,
+                r#"{"error":{"error_code":4001}}"#,
+                YandexError::DirectRequestRejected,
+            ),
+            (
+                400,
+                r#"{"error":{"error_code":8000}}"#,
+                YandexError::DirectRequestRejected,
             ),
             (401, "", YandexError::AuthorizationRevoked),
         ] {
