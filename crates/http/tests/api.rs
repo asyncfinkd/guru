@@ -17873,7 +17873,7 @@ async fn yandex_direct_managed_advertiser(pool: PgPool) {
     assert_eq!(
         v["resource"],
         json!({"id": "316033729", "name": "", "owner": "k-apple-ru", "site": "https://pizza.ru/",
-               "client_login": "k-apple-ru", "campaigns": ["71"]})
+               "client_login": "k-apple-ru", "campaigns": ["71"], "unverified_campaign_count": 1})
     );
     // «Проверить права» finds the same advertiser through Client-Login.
     let c = call(
