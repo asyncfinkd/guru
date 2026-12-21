@@ -8,7 +8,7 @@ import {
   type ProductDemandSource,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -43,21 +43,10 @@ import {
   sortPhrases,
   visiblePhrases,
 } from './product-demand-view';
-import { openPage } from './product-demand-model';
+import { openPage, productDemandQuery } from './product-demand-model';
 
 const pk = 'analytics.productDemand';
 const demandEndpoint = '/api/projects/{id}/products/{product_id}/demand';
-
-const productDemandQuery = (projectId: string, productId: string) =>
-  queryOptions({
-    queryKey: ['project', projectId, 'product-demand', productId],
-    queryFn: () =>
-      unwrap(
-        api.GET('/api/projects/{id}/products/{product_id}/demand', {
-          params: { path: { id: projectId, product_id: productId } },
-        }),
-      ),
-  });
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(

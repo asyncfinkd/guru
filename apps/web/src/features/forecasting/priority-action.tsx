@@ -14,6 +14,7 @@ import {
 import { TargetLink } from './target-link';
 import { SOURCE_TARGET } from './targets';
 import { priorityTarget } from './priority-target';
+import { SearchDemandContext } from './search-demand-context';
 
 const k = 'forecasting.priority';
 
@@ -133,6 +134,9 @@ export function PriorityActionCard({
             />
           </p>
         ))}
+        {current?.tool === 'yandex_search' && (
+          <SearchDemandContext scope={scope} />
+        )}
       </details>
       {priority.history.length > 0 && (
         <details className='text-xs'>
