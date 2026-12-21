@@ -1031,6 +1031,37 @@ fn add_progress(
             ..Default::default()
         };
         financial.project(goal.metric, estimate.projected);
+        use guru_domain::forecasting_funnel::Metric as FunnelMetric;
+        let monetary_goal = financial_fact(metric);
+        if monetary_goal {
+            // The order count beside monetary actuals must describe the same completed dates,
+            // not a later payment attributed to the acquisition cohort.
+            funnel_measurements.retain(|row| row.metric != FunnelMetric::Sales);
+        }
+        let financial_funnel = [
+            (
+                FunnelMetric::Sales,
+                financial.actual_orders.filter(|_| monetary_goal),
+            ),
+            (FunnelMetric::Revenue, financial.actual_revenue),
+            (FunnelMetric::Profit, financial.actual_profit),
+        ];
+        for (metric, value) in financial_funnel {
+            if !funnel_measurements.iter().any(|row| row.metric == metric)
+                && let Some(((period, value), checked_at)) = through.zip(value).zip(checked_at)
+            {
+                funnel_measurements.push(guru_domain::forecasting_action::FunnelMeasurement {
+                    metric,
+                    value,
+                    unit: guru_domain::forecasting_adjusted::funnel_unit(metric),
+                    period,
+                    checked_at,
+                    previous_period: None,
+                    previous: None,
+                    indirect: false,
+                });
+            }
+        }
         view.current = Some(CurrentForecast {
             schedule: goal.clone(),
             company_goal_id: None,
