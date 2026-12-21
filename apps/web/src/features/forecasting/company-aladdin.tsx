@@ -274,6 +274,45 @@ function CurrentForecastDetails({
         })}
       </p>
       <p>{t(`${c}.bottleneck.${estimate.bottleneck}`)}</p>
+      {current.market_conflict && (
+        <p className='text-status-work'>
+          {t(`${c}.marketConflict`)}{' '}
+          <Link
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'analytics' }}
+            hash={`market-assessment-${scope.product?.id ?? 'company'}`}
+            className='underline'
+          >
+            {t('market.openSource')}
+          </Link>
+        </p>
+      )}
+      {current.market && (
+        <div className='flex flex-col gap-1 text-xs'>
+          {current.market.restriction && (
+            <p>{t(`${c}.marketCap.${current.market.restriction}`)}</p>
+          )}
+          <p>
+            {t(`${c}.marketShare`, {
+              sam: current.market.sam_share
+                ? `${fmt(current.market.sam_share.low)}–${fmt(current.market.sam_share.high)}%`
+                : t('market.unknown'),
+              tam: current.market.tam_share
+                ? `${fmt(current.market.tam_share.low)}–${fmt(current.market.tam_share.high)}%`
+                : t('market.unknown'),
+            })}
+          </p>
+          <Link
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'analytics' }}
+            hash={`market-assessment-${scope.product?.id ?? 'company'}`}
+            className='underline'
+          >
+            {t('market.openSource')}
+          </Link>
+        </div>
+      )}
+
       <Link
         to='/projects/$projectId/gates/$gateSlug'
         params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}

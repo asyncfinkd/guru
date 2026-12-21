@@ -320,6 +320,7 @@ pub enum ForecastBottleneck {
     MissingBudget,
     MissedInterval,
     Budget,
+    Market,
     Pace,
     None,
 }

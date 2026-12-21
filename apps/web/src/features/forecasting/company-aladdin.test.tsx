@@ -60,6 +60,7 @@ const current: Schemas['CurrentForecast'] = {
   report_ids: ['report'],
   historical_errors: [],
   missed_intervals: 1,
+  market_conflict: false,
   budget_limit: '5000',
   budget_projection: '20',
 };
@@ -106,7 +107,9 @@ it('shows a conditional result from the chosen placement, and clears the old res
     '/gates/evaluation#g4-report-fact/yandex_search/goat/product%3Agoat',
   );
   const summary = document.getElementById('summary')!;
-  expect(within(summary).getByText('Вероятность достижения цели')).toBeVisible();
+  expect(
+    within(summary).getByText('Вероятность достижения цели'),
+  ).toBeVisible();
   expect(within(summary).getByText('10', { exact: true })).toBeVisible();
   rerender(view(null));
   expect(within(summary).queryByText('10', { exact: true })).toBeNull();

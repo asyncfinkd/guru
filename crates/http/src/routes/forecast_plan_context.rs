@@ -95,6 +95,8 @@ pub struct CurrentForecast {
     pub missed_intervals: usize,
     pub basis: Option<FactBasis>,
     pub historical_errors: Vec<super::report_plan_forecast::HistoricalForecastError>,
+    pub market: Option<guru_domain::market::MarketResult>,
+    pub market_conflict: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -423,8 +425,73 @@ pub(super) async fn prepare(
     }
     if let Some(current) = prepared.context.current.as_mut() {
         current.company_goal_id = company_goal_id;
+        if current.schedule.metric == product_goal::Metric::Sales
+            && let Some(assessment) =
+                super::market::assessment(state, user, project, product).await?
+        {
+            apply_market(current, &assessment);
+        }
     }
     Ok(prepared)
+}
+
+fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market::MarketAssessment) {
+    use guru_domain::{
+        forecasting_pace::ForecastBottleneck,
+        market::{self, MarketUnit},
+    };
+    let period = current.schedule.period;
+    let limit = |expected| {
+        market::limit(
+            assessment,
+            period.start,
+            period.end,
+            MarketUnit::Orders,
+            expected,
+        )
+    };
+    let mut result = limit(current.estimate.projected);
+    if let Some(expected) = result.expected {
+        if current
+            .estimate
+            .actual
+            .is_some_and(|actual| actual > expected)
+        {
+            // A market/capacity estimate cannot invalidate a confirmed business fact.
+            current.market_conflict = true;
+            current.market = None;
+            return;
+        }
+        let prior = current.estimate.projected;
+        current.estimate.projected = Some(expected);
+        current.estimate.gap = current.estimate.target.checked_sub(expected);
+        let cap_range = |value| {
+            let capped = limit(value).expected?;
+            Some(
+                current
+                    .estimate
+                    .actual
+                    .map_or(capped, |actual| actual.max(capped)),
+            )
+        };
+        current.estimate.range_low = cap_range(current.estimate.range_low);
+        current.estimate.range_high = cap_range(current.estimate.range_high);
+        if prior.is_some_and(|prior| expected < prior)
+            && expected < current.estimate.target
+            && current.estimate.bottleneck != ForecastBottleneck::MissedInterval
+        {
+            current.estimate.bottleneck = ForecastBottleneck::Market;
+        }
+    }
+    // A cap without a comparable complete scope does not produce a market share.
+    if assessment.forecast_matches_market
+        && (assessment.start, assessment.end, assessment.unit)
+            == (period.start, period.end, MarketUnit::Orders)
+        && assessment.valid()
+    {
+        result.expected = current.estimate.projected;
+        current.market = Some(result);
+    }
 }
 
 impl Prepared {
@@ -709,6 +776,8 @@ fn add_progress(
             budget_projection,
             basis: basis.cloned(),
             historical_errors: Vec::new(),
+            market: None,
+            market_conflict: false,
             missed_intervals: intervals
                 .iter()
                 .filter(|row| {
@@ -1001,6 +1070,52 @@ mod tests {
             assert_eq!(current.estimate.gap, Some(10.into()));
             assert_eq!(current.missed_intervals, 1);
             assert_eq!(current.report_ids, vec![Uuid::from_u128(1)]);
+            let mut current = current;
+            current.schedule.metric = product_goal::Metric::Sales;
+            use guru_domain::market::{
+                MarketAssessment, MarketConfidence, MarketEstimate, MarketEvidence, MarketUnit,
+            };
+            let value = |n: i64| MarketEstimate {
+                low: n.into(),
+                high: n.into(),
+                source: "verified".into(),
+                source_date: day(7),
+                method: "confirmed capacity".into(),
+                assumptions: "same scope".into(),
+                evidence: MarketEvidence::Fact,
+                confidence: MarketConfidence::High,
+            };
+            let mut market = MarketAssessment {
+                category: "category".into(),
+                segment: "segment".into(),
+                geography: "region".into(),
+                service_conditions: "same product".into(),
+                start: period.start,
+                end: period.end,
+                unit: MarketUnit::Orders,
+                tam: Some(value(100)),
+                sam: Some(value(50)),
+                capacity: Some(value(8)),
+                forecast_matches_market: true,
+            };
+            apply_market(&mut current, &market);
+            assert_eq!(current.estimate.projected, Some(8.into()));
+            assert_eq!(
+                current
+                    .market
+                    .as_ref()
+                    .unwrap()
+                    .sam_share
+                    .as_ref()
+                    .unwrap()
+                    .low,
+                Decimal::from(16)
+            );
+            market.capacity = Some(value(3));
+            apply_market(&mut current, &market);
+            assert!(current.market_conflict);
+            assert_eq!(current.estimate.actual, Some(5.into()));
+            assert_eq!(current.estimate.projected, Some(8.into()));
         }
     }
 
