@@ -55,6 +55,7 @@ export function CompanyPaidTools({
     <section className='flex flex-col gap-2'>
       <h4 className='font-semibold'>{t(`${k}.title`)}</h4>
       <RememberedDetails
+        id='g4-company-direct-search'
         preference='company-paid-tools'
         className='rounded-lg border border-line'
         onToggle={(e) => setOpen(e.currentTarget.open)}

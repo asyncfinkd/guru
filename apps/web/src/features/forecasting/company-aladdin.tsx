@@ -338,7 +338,7 @@ function CurrentForecastDetails({
       <Link
         to='/projects/$projectId/gates/$gateSlug'
         params={{ projectId: scope.projectId, gateSlug: 'implementation' }}
-        hash={scope.product ? 'g4-product-paid-tools' : 'g4-company-tools'}
+        hash={`g4-${scope.product ? 'product' : 'company'}-direct-${current.tool === 'yandex_rsya' ? 'rsya' : 'search'}`}
         className='text-xs underline'
       >
         {t('forecasting.planContext.sourcePlan')}

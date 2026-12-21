@@ -59,26 +59,15 @@ function Label({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-export function ConfirmedBusiness({
-  projectId,
-  productId,
-  placement,
-  editable = false,
-}: {
-  projectId: string;
-  productId: string | null;
-  placement?: 'yandex_search' | 'yandex_rsya';
-  editable?: boolean;
-}) {
-  const { t } = useTranslation();
-  const result = useQuery(businessQuery(projectId, productId));
-  const [picked, setPicked] = useState('');
-  const periods = (result.data ?? []).filter(
-    (p) =>
-      (!placement || p.context.target.placement === placement) &&
-      (editable || p.records.length > 0),
-  );
-  const requested = businessFactTarget(window.location.hash.slice(1));
+function businessSelection(
+  periods: Period[],
+  picked: string,
+  productId: string | null,
+  placement: 'yandex_search' | 'yandex_rsya' | undefined,
+  editable: boolean,
+  hash: string,
+) {
+  const requested = businessFactTarget(hash);
   const target =
     requested &&
     requested.tool === placement &&
@@ -110,6 +99,40 @@ export function ConfirmedBusiness({
     linked ??
     periods.find((p) => p.records.length > 0) ??
     periods[0];
+  return {
+    current,
+    targetId,
+    unavailable: editable && !!target && !linked && !picked,
+  };
+}
+
+export function ConfirmedBusiness({
+  projectId,
+  productId,
+  placement,
+  editable = false,
+}: {
+  projectId: string;
+  productId: string | null;
+  placement?: 'yandex_search' | 'yandex_rsya';
+  editable?: boolean;
+}) {
+  const { t } = useTranslation();
+  const result = useQuery(businessQuery(projectId, productId));
+  const [picked, setPicked] = useState('');
+  const periods = (result.data ?? []).filter(
+    (p) =>
+      (!placement || p.context.target.placement === placement) &&
+      (editable || p.records.length > 0),
+  );
+  const { current, targetId, unavailable } = businessSelection(
+    periods,
+    picked,
+    productId,
+    placement,
+    editable,
+    window.location.hash.slice(1),
+  );
   if (result.isPending)
     return (
       <p id={targetId} role='status'>
@@ -131,7 +154,7 @@ export function ConfirmedBusiness({
       className='flex flex-col gap-3 text-sm'
       aria-label={t(`${k}.title`)}
     >
-      {editable && target && !linked && !picked && (
+      {unavailable && (
         <p role='status' className='text-status-work'>
           {t(`${k}.linkedUnavailable`)}
         </p>

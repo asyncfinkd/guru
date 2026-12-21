@@ -5647,6 +5647,7 @@ export interface components {
         };
         /** @description «Прогноз Aladdin» and «После корректировок · совместная модель». */
         AladdinForecast: {
+            current?: components["schemas"]["CurrentForecast"] | null;
             metric?: components["schemas"]["GoalMetric"] | null;
             /** @description The note's first sentence. */
             missing: components["schemas"]["AladdinMissing"];
@@ -7497,6 +7498,43 @@ export interface components {
          * @enum {string}
          */
         CtaRole: "primary" | "secondary" | "alternative";
+        CurrentForecast: {
+            basis?: components["schemas"]["FactBasis"] | null;
+            budget_limit?: string | null;
+            budget_projection?: string | null;
+            campaign: components["schemas"]["ForecastCampaignBinding"];
+            /** Format: date-time */
+            checked_at?: string | null;
+            /** Format: uuid */
+            company_goal_id?: string | null;
+            estimate: components["schemas"]["CurrentForecastEstimate"];
+            historical_errors: components["schemas"]["HistoricalForecastError"][];
+            market?: components["schemas"]["MarketResult"] | null;
+            market_conflict: boolean;
+            missed_intervals: number;
+            page_key: string;
+            page_url: string;
+            /** Format: uuid */
+            plan_version: string;
+            report_ids: string[];
+            schedule: components["schemas"]["ForecastGoalSchedule"];
+            tool: components["schemas"]["EvaluationTool"];
+        };
+        CurrentForecastEstimate: {
+            actual?: string | null;
+            bottleneck: components["schemas"]["ForecastBottleneck"];
+            comparable_intervals: number;
+            /** Format: date */
+            complete_through?: string | null;
+            /** Format: int64 */
+            days_left: number;
+            gap?: string | null;
+            projected?: string | null;
+            range_high?: string | null;
+            range_low?: string | null;
+            remaining?: string | null;
+            target: string;
+        };
         /** @description A page added by hand («+ Добавить страницу»). */
         CustomPage: {
             /**
@@ -9501,6 +9539,12 @@ export interface components {
         };
         /** @enum {string} */
         ForecastBaselineStatus: "no_facts" | "paid_scope_unconfirmed" | "no_paid_scope" | "several_paid_scopes" | "paid_basis_missing" | "attribution_mismatch" | "conversion_definition_mismatch" | "qualified_lead_evidence_missing" | "comparable";
+        /**
+         * @description A conditional continuation of confirmed pace, subject to the existing budget
+         *     projection. Observed variability is distinct from a probability estimate.
+         * @enum {string}
+         */
+        ForecastBottleneck: "missing_fact" | "missing_budget" | "missed_interval" | "budget" | "market" | "pace" | "none";
         ForecastBudgetPace: {
             measured_cost?: string | null;
             per_remaining_result?: string | null;
@@ -9643,6 +9687,7 @@ export interface components {
             /** Format: uuid */
             active_plan_version?: string | null;
             budget_pace?: components["schemas"]["ForecastBudgetPace"] | null;
+            current?: components["schemas"]["CurrentForecast"] | null;
             goal_schedule?: components["schemas"]["ForecastGoalSchedule"] | null;
             period_source: components["schemas"]["ForecastPeriodSource"];
             plan_budget?: string | null;
@@ -9987,6 +10032,15 @@ export interface components {
             /** @description The status of the card (or category page) the item links to. */
             status: components["schemas"]["BlockStatus"];
             url: string;
+        };
+        /** @description Errors from completed, non-overlapping forecasts fixed before their own start. */
+        HistoricalForecastError: {
+            actual: string;
+            error: string;
+            /** Format: uuid */
+            forecast_id: string;
+            period: components["schemas"]["ReportFactPeriod"];
+            predicted: string;
         };
         HomeAudit: {
             cases: components["schemas"]["Case"][];
@@ -11085,6 +11139,18 @@ export interface components {
         };
         /** @enum {string} */
         MarketEvidence: "fact" | "hypothesis";
+        /** @enum {string} */
+        MarketRestriction: "capacity" | "serviceable_market" | "total_market";
+        MarketResult: {
+            expected?: string | null;
+            restriction?: components["schemas"]["MarketRestriction"] | null;
+            sam_share?: components["schemas"]["MarketShare"] | null;
+            tam_share?: components["schemas"]["MarketShare"] | null;
+        };
+        MarketShare: {
+            high: string;
+            low: string;
+        };
         /** @enum {string} */
         MarketUnit: "orders" | "customers" | "revenue";
         MarketView: {
