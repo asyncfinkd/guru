@@ -20,7 +20,7 @@ use crate::routes::{direct_import, product_ecommerce, yandex};
 #[openapi(
     info(title = "GURU API", version = "0.1.0", description = "GURU marketing operating system API. Session cookie auth."),
     paths(
-        product_ecommerce::get_item, product_ecommerce::confirm_item, product_ecommerce::get_visits,
+        product_ecommerce::get_item, product_ecommerce::verify_items, product_ecommerce::confirm_item, product_ecommerce::get_visits,
         forecast_campaign_lock::get_campaign_forecasts, forecast_campaign_lock::lock_campaign_forecast,
         company_launch::get_company_launch, company_launch::save_company_launch,
         company_rsya::get_company_rsya, company_rsya::create_company_rsya_group, company_rsya::update_company_rsya_group,
@@ -76,7 +76,7 @@ use crate::routes::{direct_import, product_ecommerce, yandex};
     ),
     components(schemas(
         crate::routes::market::MarketView, guru_domain::market::MarketAssessment, guru_domain::market::MarketEstimate, guru_domain::market::MarketUnit, guru_domain::market::MarketEvidence, guru_domain::market::MarketConfidence,
-        product_ecommerce::EcommerceItemStatus, product_ecommerce::EcommerceItemInput,
+        product_ecommerce::EcommerceItemStatus, product_ecommerce::EcommerceItemInput, product_ecommerce::EcommerceItemView, product_ecommerce::EcommerceItemSelection, product_ecommerce::EcommerceItemVerifyInput, product_ecommerce::EcommerceItemVerification, product_ecommerce::EcommerceItemCandidate,
         product_ecommerce::EcommerceVisitTotals,
         guru_domain::metrika_landing::EcommerceTraffic,
         company_launch::CompanyLaunchPlacement,

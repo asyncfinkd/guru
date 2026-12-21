@@ -59,6 +59,21 @@ pub struct EcommerceQuery<'a> {
     pub traffic: EcommerceTraffic,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObservedEcommerceItem {
+    pub item_id: String,
+    pub names: Vec<String>,
+}
+
+pub struct EcommerceMultiQuery<'a> {
+    pub counter: &'a str,
+    pub items: &'a [String],
+    pub host: &'a str,
+    pub start: &'a str,
+    pub end: &'a str,
+    pub traffic: EcommerceTraffic,
+}
+
 #[derive(Deserialize)]
 struct CounterRow {
     #[serde(deserialize_with = "id_string")]
@@ -183,12 +198,7 @@ impl Yandex {
         q: &EcommerceQuery<'_>,
     ) -> YandexResult<EcommerceVisits> {
         let dimensions = "ym:s:productID,ym:s:productEventType";
-        let traffic_filter = match q.traffic {
-            EcommerceTraffic::All => "",
-            EcommerceTraffic::Search => " AND ym:s:lastDirectPlatformType=='search'",
-            EcommerceTraffic::Network => " AND ym:s:lastDirectPlatformType=='context'",
-            EcommerceTraffic::Organic => " AND ym:s:lastTrafficSource=='organic'",
-        };
+        let traffic_filter = ecommerce_traffic_filter(q.traffic);
         let filter = format!(
             "ym:s:productID=='{}' AND ym:s:startURLDomain=='{}'{}",
             filter_value(q.item),
@@ -228,6 +238,148 @@ impl Yandex {
             return Err(YandexError::ApiSchema);
         }
         ecommerce_visits(&response, q.item)
+    }
+
+    /// One observed product ID, backed by an unsampled source inventory. Names are evidence only,
+    /// never a fallback for an ID or a product assignment.
+    pub async fn metrika_ecommerce_inventory(
+        &self,
+        token: &str,
+        counter: &str,
+        ids: &[String],
+        host: &str,
+        start: &str,
+        end: &str,
+    ) -> YandexResult<Vec<ObservedEcommerceItem>> {
+        let filter = format!(
+            "{} AND ym:s:startURLDomain=='{}'",
+            item_id_filter(ids),
+            filter_value(host)
+        );
+        let dimensions = "ym:s:productID,ym:s:productName";
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("ids", counter)
+            .append_pair("dimensions", dimensions)
+            .append_pair("metrics", "ym:s:visits")
+            .append_pair("date1", start)
+            .append_pair("date2", end)
+            .append_pair("filters", &filter)
+            .append_pair("accuracy", "full")
+            .append_pair("limit", "1000")
+            .finish();
+        let response = self
+            .metrika_get(token, &format!("/stat/v1/data?{query}"))
+            .await?;
+        validate_ecommerce_report(
+            &response,
+            counter,
+            start,
+            end,
+            &filter,
+            &["ym:s:productID", "ym:s:productName"],
+        )?;
+        if response["sampled"].as_bool() != Some(false) {
+            return Err(YandexError::ApiSchema);
+        }
+        let rows = response["data"].as_array().ok_or(YandexError::ApiSchema)?;
+        if response["total_rows"].as_u64() != Some(rows.len() as u64) {
+            return Err(YandexError::InventoryPartial);
+        }
+        let mut found =
+            std::collections::BTreeMap::<String, std::collections::BTreeSet<String>>::new();
+        for row in rows {
+            let dims = row["dimensions"]
+                .as_array()
+                .filter(|dims| dims.len() == 2)
+                .ok_or(YandexError::ApiSchema)?;
+            let id = dims[0]["id"]
+                .as_str()
+                .or_else(|| dims[0]["name"].as_str())
+                .ok_or(YandexError::ApiSchema)?;
+            if !ids.iter().any(|requested| requested == id) {
+                return Err(YandexError::ResourceMismatch);
+            }
+            if counts(&row["metrics"], 1)?[0] == 0 {
+                continue;
+            }
+            let names = found.entry(id.to_owned()).or_default();
+            if let Some(name) = dims[1]["name"]
+                .as_str()
+                .filter(|name| !name.trim().is_empty())
+            {
+                names.insert(name.to_owned());
+            }
+        }
+        Ok(found
+            .into_iter()
+            .map(|(item_id, names)| ObservedEcommerceItem {
+                item_id,
+                names: names.into_iter().collect(),
+            })
+            .collect())
+    }
+
+    /// Independent, distinct visit totals for a confirmed set of IDs. EXISTS matches ID and
+    /// event type within the same item event; the visit metric is counted once across aliases.
+    pub async fn metrika_ecommerce_multi_visits(
+        &self,
+        token: &str,
+        q: &EcommerceMultiQuery<'_>,
+    ) -> YandexResult<EcommerceVisits> {
+        let mut result = EcommerceVisits::default();
+        for (event, slot) in [
+            ("detail", &mut result.detail),
+            ("add", &mut result.add),
+            ("purchase", &mut result.purchase),
+        ] {
+            let filter = format!(
+                "EXISTS({} AND ym:s:productEventType=='{}') AND ym:s:startURLDomain=='{}'{}",
+                item_id_filter(q.items),
+                event,
+                filter_value(q.host),
+                ecommerce_traffic_filter(q.traffic)
+            );
+            let query = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("ids", q.counter)
+                .append_pair("metrics", "ym:s:visits")
+                .append_pair("date1", q.start)
+                .append_pair("date2", q.end)
+                .append_pair("filters", &filter)
+                .append_pair("attribution", "last")
+                .append_pair("accuracy", "full")
+                .finish();
+            let response = self
+                .metrika_get(token, &format!("/stat/v1/data?{query}"))
+                .await?;
+            validate_ecommerce_report(&response, q.counter, q.start, q.end, &filter, &[])?;
+            if response["sampled"]
+                .as_bool()
+                .ok_or(YandexError::ApiSchema)?
+            {
+                return Ok(EcommerceVisits {
+                    sampled: true,
+                    ..Default::default()
+                });
+            }
+            let rows = response["data"].as_array().ok_or(YandexError::ApiSchema)?;
+            if response["total_rows"].as_u64() != Some(rows.len() as u64) || rows.len() > 1 {
+                return Err(YandexError::ApiSchema);
+            }
+            if let Some(row) = rows.first() {
+                if row["dimensions"] != serde_json::json!([]) {
+                    return Err(YandexError::ApiSchema);
+                }
+                let count = counts(&row["metrics"], 1)?[0];
+                if counts(&response["totals"], 1)?[0] != count {
+                    return Err(YandexError::ApiSchema);
+                }
+                *slot = Some(count);
+            }
+            if let Some(lag) = response["data_lag"].as_u64() {
+                result.data_lag = Some(result.data_lag.unwrap_or(0).max(lag));
+            }
+        }
+        Ok(result)
     }
 
     async fn metrika_get(
@@ -1019,6 +1171,52 @@ pub struct PageMetricRead {
     pub metrics: Vec<(guru_domain::passport_metrics::Metric, f64)>,
     pub data_lag: Option<i64>,
     pub incomplete: bool,
+}
+
+fn ecommerce_traffic_filter(traffic: EcommerceTraffic) -> &'static str {
+    match traffic {
+        EcommerceTraffic::All => "",
+        EcommerceTraffic::Search => " AND ym:s:lastDirectPlatformType=='search'",
+        EcommerceTraffic::Network => " AND ym:s:lastDirectPlatformType=='context'",
+        EcommerceTraffic::Organic => " AND ym:s:lastTrafficSource=='organic'",
+    }
+}
+
+fn item_id_filter(items: &[String]) -> String {
+    let alternatives = items
+        .iter()
+        .map(|item| format!("ym:s:productID=='{}'", filter_value(item)))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    format!("({alternatives})")
+}
+
+fn validate_ecommerce_report(
+    response: &Value,
+    counter: &str,
+    start: &str,
+    end: &str,
+    filter: &str,
+    dimensions: &[&str],
+) -> YandexResult<()> {
+    let issued = &response["query"];
+    let counter_matches = issued["ids"].as_array().is_some_and(|ids| {
+        ids.len() == 1
+            && (ids[0].as_str() == Some(counter)
+                || ids[0].as_u64().is_some_and(|id| id.to_string() == counter))
+    });
+    let groups_match = issued["dimensions"] == serde_json::json!(dimensions)
+        || (dimensions.is_empty() && issued["dimensions"].is_null());
+    if !counter_matches
+        || issued["date1"].as_str() != Some(start)
+        || issued["date2"].as_str() != Some(end)
+        || issued["metrics"] != serde_json::json!(["ym:s:visits"])
+        || !groups_match
+        || issued["filters"].as_str() != Some(filter)
+    {
+        return Err(YandexError::ApiSchema);
+    }
+    Ok(())
 }
 
 fn filter_value(value: &str) -> String {

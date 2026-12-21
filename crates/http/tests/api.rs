@@ -17838,7 +17838,20 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
             .mount(&stub)
             .await;
     }
+    let today = chrono::Utc::now().date_naive();
+    for (item, name) in [("SKU-GOAT", "Коза"), ("SKU-HAT", "Шапка Коза")] {
+        let filters = format!("(ym:s:productID=='{item}') AND ym:s:startURLDomain=='pizza.ru'");
+        Mock::given(method("GET")).and(path("/stat/v1/data"))
+            .and(query_param("filters",filters.clone()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query":{"ids":[98765432],"dimensions":["ym:s:productID","ym:s:productName"],"metrics":["ym:s:visits"],
+                    "date1":today-chrono::TimeDelta::days(90),"date2":today,"filters":filters},
+                "data":[{"dimensions":[{"name":item},{"name":name}],"metrics":[1]}],
+                "total_rows":1,"sampled":false
+            }))).expect(1).mount(&stub).await;
+    }
     let c = Some(cookie.as_str());
+    let mut created_products = Vec::new();
     for (name, item, cart, purchase) in [
         ("Коза", "SKU-GOAT", json!(0), Value::Null),
         ("Шапка Коза", "SKU-HAT", Value::Null, json!(1)),
@@ -17854,6 +17867,7 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
         .await;
         assert_eq!(created.status, StatusCode::CREATED, "{:?}", created.body);
         let product = created.body["id"].as_str().unwrap();
+        created_products.push(product.to_owned());
         let root = format!("/api/projects/{project}/products/{product}/metrika");
         let item_path = format!("{root}/ecommerce-item");
         let wrong = call(
@@ -17892,6 +17906,142 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
         assert_eq!(report.body["cart_visits"], cart);
         assert_eq!(report.body["purchase_visits"], purchase);
     }
+
+    // Several confirmed historical IDs, including textual ones, refer to one product.
+    let goat = &created_products[0];
+    let hat = &created_products[1];
+    let goat_item = format!("/api/projects/{project}/products/{goat}/metrika/ecommerce-item");
+    let hat_item = format!("/api/projects/{project}/products/{hat}/metrika/ecommerce-item");
+    let goat_alias = "Коза «тест»";
+    let filter = format!("(ym:s:productID=='SKU-GOAT' OR ym:s:productID=='{goat_alias}')");
+    for (filter, items, times) in [
+        (
+            format!("{filter} AND ym:s:startURLDomain=='pizza.ru'"),
+            vec![("SKU-GOAT", "Коза"), (goat_alias, "Коза вариант")],
+            2,
+        ),
+        (
+            "(ym:s:productID=='SKU-GOAT') AND ym:s:startURLDomain=='pizza.ru'".to_owned(),
+            vec![("SKU-GOAT", "Коза")],
+            1,
+        ),
+        (
+            "(ym:s:productID=='MISSING') AND ym:s:startURLDomain=='pizza.ru'".to_owned(),
+            Vec::new(),
+            2,
+        ),
+    ] {
+        let data: Vec<_> = items
+            .iter()
+            .map(|(item, name)| json!({"dimensions":[{"name":item},{"name":name}],"metrics":[1]}))
+            .collect();
+        Mock::given(method("GET")).and(path("/stat/v1/data"))
+            .and(query_param("filters",filter.clone()))
+            .and(query_param("dimensions","ym:s:productID,ym:s:productName"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query":{"ids":[98765432],"dimensions":["ym:s:productID","ym:s:productName"],"metrics":["ym:s:visits"],
+                    "date1":"2026-11-01","date2":"2026-11-07","filters":filter},
+                "data":data,"total_rows":data.len(),"sampled":false
+            }))).expect(times).mount(&stub).await;
+    }
+    let selection = |ids: &[&str]| json!({"item_ids":ids,"start":"2026-11-01","end":"2026-11-07"});
+    let verified = call(
+        &app,
+        "POST",
+        &goat_item,
+        c,
+        Some(json!({"counter_id":"98765432","selection":selection(&["SKU-GOAT",goat_alias])})),
+        None,
+    )
+    .await;
+    assert_eq!(verified.status, StatusCode::OK, "{:?}", verified.body);
+    assert_eq!(verified.body["candidates"][1]["item_id"], goat_alias);
+    assert_eq!(
+        verified.body["candidates"][1]["names"],
+        json!(["Коза вариант"])
+    );
+    assert_eq!(verified.body["candidates"][1]["observed"], true);
+    let unchanged = call(&app, "GET", &goat_item, c, None, None).await;
+    assert_eq!(
+        unchanged.body["items"].as_array().unwrap().len(),
+        1,
+        "verification does not confirm"
+    );
+    let confirm = |path, ids: &[&str]| {
+        call(
+            &app,
+            "PUT",
+            path,
+            c,
+            Some(
+                json!({"counter_id":"98765432","expected_host":"pizza.ru","confirm_items":selection(ids)}),
+            ),
+            None,
+        )
+    };
+    let confirmed = confirm(&goat_item, &["SKU-GOAT", goat_alias]).await;
+    assert_eq!(confirmed.status, StatusCode::OK, "{:?}", confirmed.body);
+    assert_eq!(confirmed.body["item_id"], Value::Null);
+    assert_eq!(confirmed.body["items"].as_array().unwrap().len(), 2);
+    assert_eq!(confirmed.body["items"][1]["source_start"], "2026-11-01");
+    assert_eq!(
+        confirmed.body["items"][1]["observed_names"],
+        json!(["Коза вариант"])
+    );
+    assert_eq!(
+        confirm(&hat_item, &["SKU-GOAT"]).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let hat_saved = call(&app, "GET", &hat_item, c, None, None).await;
+    assert_eq!(hat_saved.body["item_id"], "SKU-HAT");
+    let absent = call(
+        &app,
+        "POST",
+        &goat_item,
+        c,
+        Some(json!({"counter_id":"98765432","selection":selection(&["MISSING"])})),
+        None,
+    )
+    .await;
+    assert_eq!(absent.status, StatusCode::OK, "{:?}", absent.body);
+    assert_eq!(absent.body["candidates"][0]["observed"], false);
+    assert_eq!(
+        confirm(&goat_item, &["MISSING"]).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    for (event, count) in [("detail", Some(30)), ("add", Some(0)), ("purchase", None)] {
+        let filters = format!(
+            "EXISTS({filter} AND ym:s:productEventType=='{event}') AND ym:s:startURLDomain=='pizza.ru' AND ym:s:lastDirectPlatformType=='search'"
+        );
+        let data = count
+            .map(|count| vec![json!({"dimensions":[],"metrics":[count]})])
+            .unwrap_or_default();
+        Mock::given(method("GET")).and(path("/stat/v1/data"))
+            .and(query_param("filters",filters.clone()))
+            .and(query_param("metrics","ym:s:visits"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "query":{"ids":[98765432],"dimensions":[],"metrics":["ym:s:visits"],"date1":"2026-11-01","date2":"2026-11-07","filters":filters},
+                "data":data,"total_rows":data.len(),"totals":[count.unwrap_or(0)],"sampled":false,"data_lag":10
+            }))).expect(1).mount(&stub).await;
+    }
+    let combined = call(&app,"GET",&format!("/api/projects/{project}/products/{goat}/metrika/ecommerce-visits?start=2026-11-01&end=2026-11-07&traffic=search"),c,None,None).await;
+    assert_eq!(combined.status, StatusCode::OK, "{:?}", combined.body);
+    assert_eq!(combined.body["item_ids"], json!(["SKU-GOAT", goat_alias]));
+    assert_eq!(combined.body["detail_visits"], 30);
+    assert_eq!(combined.body["cart_visits"], 0);
+    assert_eq!(combined.body["purchase_visits"], Value::Null);
+    let removed = call(
+        &app,
+        "PUT",
+        &goat_item,
+        c,
+        Some(json!({"counter_id":"98765432","remove_item_id":goat_alias})),
+        None,
+    )
+    .await;
+    assert_eq!(removed.status, StatusCode::OK, "{:?}", removed.body);
+    assert_eq!(removed.body["item_id"], "SKU-GOAT");
+    assert_eq!(removed.body["items"].as_array().unwrap().len(), 1);
 
     // An expiring grant is refreshed and sealed again before the next read.
     sqlx::query("update oauth_accounts set expires_at = now()")

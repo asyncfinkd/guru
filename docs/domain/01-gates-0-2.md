@@ -3516,6 +3516,18 @@ options show the product name alone, as on live). For the chosen product (legacy
   indexing, 08 photos, 09 speed — «Подтвердить вручную», «Не проверено», «Данные
   проверки · Не начато», the guides with the product URL; disabled while there
   is no URL, «Страниц для проверки пока нет…»).
+- **Ecommerce item ID verification (product Metrika, conversion step):** one
+  product may have several exact item IDs in the project's connected counter,
+  including textual IDs. A read of Metrika item ID/name dimensions for the
+  selected domain and explicit source period shows the observed IDs and names.
+  An unsampled inventory with matching report scope is required. The user
+  explicitly chooses the IDs that belong to this product; a historical observed
+  ID alone does not establish a current SKU association. Save each confirmed ID
+  with its counter, source domain, period, observed names and confirmation time.
+  Recheck the source when the domain changes. The same ID in a project and
+  counter cannot belong to two products. Existing single-ID associations remain
+  readable with their original confirmation; an association lacking saved source
+  metadata is marked accordingly.
 - **«Сквозная проверка заявки · Продукт/Услуга»** — «Действие клиента» (01 open,
   02 action, 03 receive with «Сервис заявок из Gate 0»), «Сверка заявки» (04
   source, 05 compare); «Проверка результата» with the product line, the
