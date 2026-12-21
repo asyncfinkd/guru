@@ -440,6 +440,8 @@ fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market:
         forecasting_pace::ForecastBottleneck,
         market::{self, MarketUnit},
     };
+    current.market = None;
+    current.market_conflict = false;
     let period = current.schedule.period;
     let limit = |expected| {
         market::limit(
@@ -1112,10 +1114,11 @@ mod tests {
                 Decimal::from(16)
             );
             market.capacity = Some(value(3));
+            current.estimate.projected = Some(10.into());
             apply_market(&mut current, &market);
             assert!(current.market_conflict);
             assert_eq!(current.estimate.actual, Some(5.into()));
-            assert_eq!(current.estimate.projected, Some(8.into()));
+            assert_eq!(current.estimate.projected, Some(10.into()));
         }
     }
 
