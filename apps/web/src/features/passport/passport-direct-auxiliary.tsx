@@ -13,15 +13,29 @@ export function DirectAuxiliaryStatus({
   if (!job?.main_reports_ready) return null;
   const k = 'passportSources.directImport.auxiliary';
   const reports = job.auxiliary ?? [];
-  let core = 'coreReady';
+  const importKey = 'passportSources.directImport';
+  const statusKey = {
+    received: `${k}.received`,
+    pending: 'passportSources.updating',
+    incomplete: 'implementation.message.logicView.verdict.partial',
+    unavailable: 'navigator.route.list.unavailable',
+    not_applicable: 'startingPoint.status.not_required',
+  };
+  let core = `${k}.received`;
   if (job.status === 'failed' || job.imports.some((item) => item.failed)) {
-    core = 'coreIncomplete';
+    core = `${importKey}.partial`;
   } else if (job.status === 'done') {
-    core = job.imports.length ? 'coreReceived' : 'coreEmpty';
+    core = job.imports.length
+      ? `${importKey}.updated`
+      : 'passportSources.actions.no_statistics';
   }
   return (
     <div className='mt-3 space-y-2 border-t border-line pt-3 text-sm'>
-      <p className='font-medium'>{t(`${k}.${core}`)}</p>
+      <p className='font-medium'>
+        {t(`${k}.core`)} · {t(core)}
+        {job.imports.length > 0 &&
+          ` (${job.imports.filter((item) => !item.failed).length}/${job.imports.length})`}
+      </p>
       {reports.length > 0 && (
         <details
           open={reports.some((report) =>
@@ -39,10 +53,15 @@ export function DirectAuxiliaryStatus({
               >
                 <div className='flex flex-wrap justify-between gap-2'>
                   <span>
-                    {t(`${k}.${report.kind}`)} · {t(`${k}.${report.placement}`)}{' '}
-                    · {report.campaign_id}
+                    {t(
+                      report.kind === 'goal'
+                        ? 'evaluation.directGoal.conversions'
+                        : 'implementation.directGallery.title',
+                    )}{' '}
+                    · {t(`evaluation.tools.${report.placement}.label`)} ·{' '}
+                    {report.campaign_id}
                     {report.goal_id
-                      ? ` · ${t(`${k}.goalId`, { id: report.goal_id })}`
+                      ? ` · ${t('traffic.productYandex.directTracking.goal') + ' ' + report.goal_id}`
                       : ''}
                   </span>
                   <span
@@ -52,23 +71,39 @@ export function DirectAuxiliaryStatus({
                         : 'text-ink-muted'
                     }
                   >
-                    {t(`${k}.status.${report.status}`)}
+                    {t(statusKey[report.status])}
                   </span>
                 </div>
                 <p className='text-ink-muted'>
                   {t(
-                    `${k}.${report.status === 'received' ? 'receivedPeriod' : 'requestedPeriod'}`,
-                    { from: report.from, to: report.to },
+                    report.status === 'received'
+                      ? `${importKey}.fullPeriod`
+                      : `${k}.requestedPeriod`,
+                    { from: report.from, to: report.to, through: report.to },
                   )}
                 </p>
                 {report.retained && (
-                  <p className='text-ink-muted'>{t(`${k}.retained`)}</p>
-                )}
-                {report.reason && (
                   <p className='text-ink-muted'>
-                    {t(`${k}.reasons.${report.reason}`, {
-                      defaultValue: actionText(t, report.reason, 'direct'),
-                    })}
+                    {t(`${importKey}.lastStored`, { date: report.to })}
+                  </p>
+                )}
+                {report.reason && report.reason !== 'search_only' && (
+                  <p className='text-ink-muted'>
+                    {t(
+                      report.reason === 'goal_scope_unconfirmed'
+                        ? 'passportSources.facts.scope.unknown'
+                        : `${k}.reasons.${report.reason === 'missing_goal_value' || report.reason === 'missing_metric' ? 'missing_value' : report.reason}`,
+                      {
+                        defaultValue: actionText(
+                          t,
+                          report.reason === 'invalid_goal_report' ||
+                            report.reason === 'invalid_gallery_report'
+                            ? 'api_schema'
+                            : report.reason,
+                          'direct',
+                        ),
+                      },
+                    )}
                   </p>
                 )}
               </li>

@@ -53,19 +53,19 @@ const status: DirectImportStatus = {
 
 it('shows core success and independent confirmed or missing auxiliary rows', () => {
   render(<DirectAuxiliaryStatus status={status} />);
-  expect(screen.getByText('Основные отчёты обновлены.')).toBeInTheDocument();
+  expect(
+    screen.getByText('Основные отчёты · Данные обновлены. (1/1)'),
+  ).toBeInTheDocument();
   const rows = screen.getAllByRole('listitem');
   expect(within(rows[0]!).getByText('Получено')).toBeInTheDocument();
   expect(
-    within(rows[0]!).getByText('Получено за 2026-12-05 — 2026-12-18'),
+    within(rows[0]!).getByText('Период оценки: с 2026-12-05 по 2026-12-18.'),
   ).toBeInTheDocument();
-  expect(within(rows[1]!).getByText('Неполные данные')).toBeInTheDocument();
+  expect(within(rows[1]!).getByText('Частично')).toBeInTheDocument();
   expect(
     within(rows[1]!).getByText(/717673264.*485607064/),
   ).toBeInTheDocument();
   expect(
-    within(rows[1]!).getByText(
-      'Яндекс не вернул строку этой кампании и площадки для выбранной цели.',
-    ),
+    within(rows[1]!).getByText('API не вернул строку кампании и площадки.'),
   ).toBeInTheDocument();
 });
