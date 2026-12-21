@@ -1,22 +1,26 @@
 import {
+  Disclosure,
   DisclosureScope,
   useDisclosurePreference,
 } from '../../components/disclosure';
 import type { GateDefinition, Product } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
+import { useLocation } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Alert } from '../../components/ui';
+import { Alert, Skeleton } from '../../components/ui';
 import { catalogQuery, errorMessage } from '../../lib/api';
 import { useSaveProductSelection } from '../../lib/product-selection';
 import { CompanyCommand } from './company-command';
 import { MarketForecastBoundary } from '../analytics/market-assessment';
 import { CompanyFunnel } from './company-funnel';
+import { ForecastOverview } from './forecast-overview';
 import { ForecastHistory, ForecastSources } from './forecast-sources';
 import { LearningLoop } from './learning-loop';
 import type { ForecastScope } from './scope';
 import { GateExports } from '../gates/gate-exports';
+import { reveal } from '../gates/sidebar-anchors';
 import { WorkflowGroup } from '../gates/workflow-group';
 import {
   PRODUCT_SELECTION_EVENT,
@@ -55,12 +59,16 @@ export function Gate5Page({
     window.addEventListener(PRODUCT_SELECTION_EVENT, take);
     return () => window.removeEventListener(PRODUCT_SELECTION_EVENT, take);
   }, []);
+  const hash = useLocation({ select: (location) => location.hash });
   const catalog = useQuery(catalogQuery(projectId));
   const saveSelection = useSaveProductSelection(projectId);
   const products = catalog.data?.products ?? [];
   const productId = targetProduct ?? rememberedProduct;
   const product = products.find((p) => p.id === productId) ?? null;
   const level = product ? 'product' : 'company';
+  useEffect(() => {
+    if (hash && !catalog.isPending) reveal({ id: hash });
+  }, [hash, product?.id, catalog.isPending]);
   const scope: ForecastScope = {
     projectId,
     product: product && { id: product.id, name: product.name },
@@ -94,14 +102,15 @@ export function Gate5Page({
     .filter((g) => g.products.length > 0);
 
   return (
-    <div className='flex flex-col gap-10'>
-      <header className='flex flex-wrap items-end justify-between gap-4'>
+    <div className='flex min-w-0 flex-col gap-4'>
+      <header className='flex flex-wrap items-end justify-between gap-3'>
         <div>
           <p className='text-sm font-medium text-ink-muted'>
             {t('gates.number', { n: gate.display_number })}
           </p>
-          <h1 className='mt-1 text-2xl font-semibold'>{gate.title}</h1>
-          <GateExports gate={gate} projectId={projectId} />
+          <h1 className='mt-1 text-xl font-semibold sm:text-2xl'>
+            {gate.title}
+          </h1>
         </div>
         <label className='flex flex-col gap-1 text-sm'>
           <span className='text-ink-muted'>{t(`${k}.scope.label`)}</span>
@@ -128,36 +137,71 @@ export function Gate5Page({
       {catalog.isError && (
         <Alert>{errorMessage(catalog.error, t('errors.generic'))}</Alert>
       )}
-      <DisclosureScope name={product ? `product:${product.id}` : null}>
-        <section key={product?.id ?? 'company'}>
-          <h2 className='mb-4 text-lg font-semibold'>
-            {product
-              ? t(`${k}.productTitle`, { name: product.name })
-              : t(`${k}.company`)}
-          </h2>
-          <div className='flex min-w-0 flex-col gap-4'>
+      {catalog.isPending ? (
+        <Skeleton className='h-48' />
+      ) : (
+        <DisclosureScope name={product ? `product:${product.id}` : null}>
+          <section
+            key={product?.id ?? 'company'}
+            className='flex min-w-0 flex-col gap-3'
+          >
+            <ForecastOverview scope={scope} />
+            <GateExports gate={gate} projectId={projectId} />
             <WorkflowGroup
               title={t('gates.workflow.forecastInputs')}
               scope={level}
             >
-              <CompanyCommand scope={scope} />
-              <MarketForecastBoundary
-                projectId={projectId}
-                productId={product?.id}
-              />
-              <CompanyFunnel scope={scope} />
+              <Disclosure
+                id='forecast-details-inputs'
+                scopeChildren={false}
+                className='rounded-xl border border-line bg-surface'
+              >
+                <summary className='cursor-pointer px-4 py-3 text-sm font-semibold'>
+                  {t(`${k}.command`)}
+                </summary>
+                <div className='border-t border-line'>
+                  <CompanyCommand scope={scope} />
+                  <MarketForecastBoundary
+                    projectId={projectId}
+                    productId={product?.id}
+                  />
+                </div>
+              </Disclosure>
+              <Disclosure
+                id='forecast-details-funnel'
+                scopeChildren={false}
+                className='rounded-xl border border-line bg-surface'
+              >
+                <summary className='cursor-pointer px-4 py-3 text-sm font-semibold'>
+                  {t(`${k}.funnel.title`)}
+                </summary>
+                <div className='border-t border-line p-3'>
+                  <CompanyFunnel scope={scope} />
+                </div>
+              </Disclosure>
             </WorkflowGroup>
             <WorkflowGroup
               title={t('gates.workflow.forecastDecisions')}
               scope={level}
             >
-              <LearningLoop scope={scope} />
-              <ForecastHistory scope={scope} />
-              <ForecastSources scope={scope} />
+              <Disclosure
+                id='forecast-details-decisions'
+                scopeChildren={false}
+                className='rounded-xl border border-line bg-surface'
+              >
+                <summary className='cursor-pointer px-4 py-3 text-sm font-semibold'>
+                  {t(`${k}.overview.history`)}
+                </summary>
+                <div className='flex min-w-0 flex-col gap-3 border-t border-line p-3'>
+                  <LearningLoop scope={scope} />
+                  <ForecastHistory scope={scope} />
+                  <ForecastSources scope={scope} />
+                </div>
+              </Disclosure>
             </WorkflowGroup>
-          </div>
-        </section>
-      </DisclosureScope>
+          </section>
+        </DisclosureScope>
+      )}
     </div>
   );
 }

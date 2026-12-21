@@ -35,7 +35,7 @@ import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
 import { PriorityActionCard } from './priority-action';
-import { sameCurrentEvidence } from './priority-target';
+import { matchingPriority } from './forecast-overview-model';
 import { goalTarget, recNameKey, recTarget } from './targets';
 
 const k = 'forecasting.aladdin';
@@ -176,67 +176,25 @@ function missingText(t: TFunction, missing: AladdinMissing) {
 const scopeName = (t: TFunction, scope: ForecastScope) =>
   scope.product?.name ?? t(`${k}.companyScope`);
 
-/** Current conditional result; probability is unavailable until comparable historical evidence supports it. */
+/** Evidence, assumptions and legacy guidance remain available in the expanded command. */
 function ForecastBody({
   scope,
-  data,
   note,
   current,
 }: {
   scope: ForecastScope;
-  data: CompanyAladdin;
   note: string;
   current?: Schemas['CurrentForecast'] | null;
 }) {
   const { t } = useTranslation();
-  const metric: GoalMetric | null | undefined =
-    current?.schedule.metric ?? data.forecast.metric;
-  const next = data.recommendations.find((r) => r.id === data.forecast.next);
   return (
-    <div aria-live='polite' className='flex flex-col gap-3'>
-      <div>
-        <StatusPill
-          status='in_progress'
-          label={t(
-            current?.estimate.projected != null
-              ? `${k}.current.condition`
-              : `${k}.status`,
-          )}
-        />
-      </div>
-      <div className='flex flex-wrap gap-8 text-sm'>
-        <div className='flex flex-col'>
-          <small className='text-ink-muted'>
-            {metric ? t(`forecasting.goal.metric.${metric}`) : t(`${k}.kpi`)}
-          </small>
-          <b>
-            {current?.estimate.projected != null
-              ? fmt(current.estimate.projected)
-              : t(`${k}.value`)}
-          </b>
-        </div>
-        <div className='flex flex-col'>
-          <small className='text-ink-muted'>{t(`${k}.probability`)}</small>
-          <b>{t(`${k}.noProbability`)}</b>
-          <small className='text-ink-muted'>{t(`${k}.noSample`)}</small>
-        </div>
-      </div>
-      {current && <CurrentForecastDetails scope={scope} current={current} />}
-      {!current && (
-        <p className='text-sm text-ink-muted'>
-          {t(`${k}.current.noCompatible`)}
-        </p>
-      )}
+    <div className='flex flex-col gap-3'>
       <p className='text-sm text-ink-muted'>
-        {current?.estimate.projected == null && note}{' '}
-        {next && (
-          <RecLink
-            scope={scope}
-            kind={next.kind}
-            label={t(`forecasting.${recNameKey(next.kind)}`)}
-          />
-        )}
+        {t(`${k}.probability`)}: {t(`${k}.noProbability`)} ·{' '}
+        {t(`${k}.noSample`)}
       </p>
+      {current && <CurrentForecastDetails scope={scope} current={current} />}
+      {!current && <p className='text-sm text-ink-muted'>{note}</p>}
     </div>
   );
 }
@@ -278,7 +236,6 @@ function CurrentForecastDetails({
           missed: current.missed_intervals,
         })}
       </p>
-      <p>{t(`${c}.bottleneck.${estimate.bottleneck}`)}</p>
       {!scope.product && (
         <p className='text-xs text-ink-muted'>{t(`${c}.companyCoverage`)}</p>
       )}
@@ -593,22 +550,25 @@ export function CompanyAladdinParts({
   ]
     .filter(Boolean)
     .join(' ');
+  const priority = matchingPriority(current, data.forecast);
   const command = data.command.flatMap((id) =>
     data.recommendations.filter((r) => r.id === id),
   );
   return (
     <>
-      <div id='summary' className='flex flex-col gap-3'>
-        <h2 className='text-lg font-semibold'>{t(`${k}.forecastTitle`)}</h2>
-        <ForecastBody scope={scope} data={data} note={note} current={current} />
-        {data.forecast.priority &&
-          sameCurrentEvidence(current, data.forecast.current) && (
-            <PriorityActionCard
-              scope={scope}
-              priority={data.forecast.priority}
-              current={current}
-            />
-          )}
+      <div id='forecast-evidence' className='flex flex-col gap-3'>
+        <h2 className='text-lg font-semibold'>
+          {t('forecasting.overview.evidence')}
+        </h2>
+        <ForecastBody scope={scope} note={note} current={current} />
+        {priority && (
+          <PriorityActionCard
+            scope={scope}
+            priority={priority}
+            current={current}
+            detailsOnly
+          />
+        )}
       </div>
       <div id='command-recommendations' className='flex flex-col gap-3'>
         <div className='flex flex-wrap items-center gap-3'>

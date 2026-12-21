@@ -1,4 +1,8 @@
-import type { CompanyAladdin, Schemas } from '@guru/api-client';
+import type {
+  CompanyAladdin,
+  CompanyForecast,
+  Schemas,
+} from '@guru/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -6,6 +10,7 @@ import { expect, it, vi } from 'vitest';
 
 import { evaluationDataQuery } from '../evaluation/import-api';
 import { CompanyAladdinParts } from './company-aladdin';
+import { ForecastOverviewCard } from './forecast-overview';
 import { aladdinQuery, funnelQuery } from './scope';
 
 vi.mock('@tanstack/react-router', () => ({
@@ -107,11 +112,26 @@ it('shows a conditional result from the chosen placement, and clears the old res
   );
   const view = (value: Schemas['CurrentForecast'] | null) => (
     <QueryClientProvider client={client}>
+      <ForecastOverviewCard
+        scope={scope}
+        data={
+          {
+            goal: {
+              valid: true,
+              metric: 'leads',
+              target: '20',
+              deadline: '2026-12-14',
+            },
+            plan_context: { current: value },
+          } as CompanyForecast
+        }
+        priority={value ? aladdin.forecast.priority : undefined}
+      />
       <CompanyAladdinParts scope={scope} current={value} />
     </QueryClientProvider>
   );
   const { rerender } = render(view(current));
-  expect(screen.getByText('Условный прогноз')).toBeVisible();
+  expect(screen.getByText('Отставание от цели')).toBeVisible();
   expect(screen.getByText(/Факт 5.*осталось 15 за 7 дн/)).toBeVisible();
   expect(
     screen.getByText(
@@ -125,12 +145,12 @@ it('shows a conditional result from the chosen placement, and clears the old res
     '/gates/evaluation#g4-report-fact/yandex_search/goat/business/campaign/product%3Agoat/report',
   );
   const summary = document.getElementById('summary')!;
-  expect(
-    within(summary).getByText('Вероятность достижения цели'),
-  ).toBeVisible();
+  expect(screen.getByText(/Вероятность достижения цели:/)).toBeVisible();
   expect(within(summary).getByText('10', { exact: true })).toBeVisible();
   rerender(view(null));
   expect(within(summary).queryByText('10', { exact: true })).toBeNull();
-  expect(screen.getByText(/Выберите сопоставимый план/)).toBeVisible();
+  expect(
+    screen.getByText(/Нет сопоставимого плана или подтверждённого факта/),
+  ).toBeVisible();
   client.clear();
 });

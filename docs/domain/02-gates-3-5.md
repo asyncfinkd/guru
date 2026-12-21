@@ -2069,6 +2069,23 @@ likely, how confident are we, and what should change.
 Three generations exist in legacy; **only 4c is active**. The README's Monte
 Carlo description is stale.
 
+### Compact decision view (#212)
+
+The first card presents the selected company or product, the current scoped
+campaign and placement when known, the goal and deadline, confirmed fact and
+conditional forecast. The goal-gap status is a presentation of the current
+server estimate, including a missed mandatory interval or unknown input. The
+single priority action uses the Aladdin decision for that same goal version,
+plan, period and observed report evidence. A mismatched recommendation is not
+shown as the current next action. When the main goal is missing, its Gate 0
+editor is the source to open.
+
+The goal/period and calculation basis, source boundaries, recommendations and
+5A, learning, history, exports and source navigation stay available. Detailed
+sections remember manual expansion per company/product scope. A direct source
+link reveals its target even inside a collapsed section. Reading the overview
+never writes progress or changes the historical forecast.
+
 ### 4a. Legacy Monte Carlo v2.1 (superseded, documented for reference)
 
 2000 runs; benchmark cpc 60, ctr 2%, siteConversion 2%, saleConversion 20%,

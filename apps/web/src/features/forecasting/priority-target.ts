@@ -51,7 +51,7 @@ export function priorityTarget(
       return { gateSlug: 'analytics', hash };
     }
     case 'observe':
-      return { gateSlug: 'forecasting', hash: 'summary' };
+      return { gateSlug: 'forecasting', hash: 'forecast-evidence' };
     case 'check_exposure':
     case 'check_ad':
       return {
