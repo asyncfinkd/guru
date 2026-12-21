@@ -5033,6 +5033,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/metrika/page-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_page_goals"];
+        put?: never;
+        post: operations["act_page_goal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/metrika/primary-goal": {
         parameters: {
             query?: never;
@@ -11531,6 +11547,79 @@ export interface components {
          * @enum {string}
          */
         Outcome: "passed" | "failed";
+        PageGoalAction: {
+            /** @enum {string} */
+            action: "preview";
+            draft: components["schemas"]["PageGoalDraft"];
+        } | {
+            /** @enum {string} */
+            action: "create";
+            counter: string;
+            draft: components["schemas"]["PageGoalDraft"];
+            expression: string;
+        } | {
+            /** @enum {string} */
+            action: "start_test";
+            goal_id: string;
+            path: string;
+            positive: boolean;
+        } | {
+            /** @enum {string} */
+            action: "check_test";
+            goal_id: string;
+            /** Format: uuid */
+            test_id: string;
+        };
+        PageGoalDraft: {
+            name: string;
+            path: string;
+        };
+        PageGoalEvidence: {
+            /** Format: date-time */
+            checked_at: string;
+            condition_type?: string | null;
+            condition_url?: string | null;
+            counter: string;
+            draft: components["schemas"]["PageGoalDraft"];
+            error?: string | null;
+            expression: string;
+            goal_id?: string | null;
+            goal_name?: string | null;
+            /** Format: uuid */
+            grant_id: string;
+            negative?: components["schemas"]["PageGoalTest"] | null;
+            /** @description A successful POST ID awaiting inventory confirmation. Never submit twice. */
+            pending_goal_id?: string | null;
+            positive?: components["schemas"]["PageGoalTest"] | null;
+            status: string;
+            target: string;
+        };
+        PageGoalTest: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            error?: string | null;
+            /** Format: date-time */
+            first_seen_at?: string | null;
+            /** Format: date-time */
+            hit_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            positive: boolean;
+            /** Format: int64 */
+            reaches?: number | null;
+            /** Format: date-time */
+            started_at: string;
+            url: string;
+        };
+        PageGoalView: {
+            counter: string;
+            evidence: components["schemas"]["PageGoalEvidence"][];
+            goals: components["schemas"]["MetrikaGoalOption"][];
+            read: boolean;
+            target: string;
+            write_permission: boolean;
+            write_scope: boolean;
+        };
         /** @enum {string} */
         PageGroup: "commercial" | "conversion";
         /** @description One page's «Интент» badge and popover. */
@@ -32005,6 +32094,92 @@ export interface operations {
             };
         };
     };
+    get_page_goals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageGoalView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    act_page_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageGoalAction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageGoalEvidence"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_metrika_primary_goal: {
         parameters: {
             query?: never;
@@ -33125,7 +33300,9 @@ export interface operations {
     };
     connect_yandex_source: {
         parameters: {
-            query?: never;
+            query?: {
+                metrika_write?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
