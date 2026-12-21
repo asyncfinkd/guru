@@ -20,7 +20,10 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { reportFactHash, webmasterQueryHash } from '../evaluation/active-tool';
+import {
+  businessFactHash,
+  webmasterQueryHash,
+} from '../evaluation/active-tool';
 import {
   evaluationDataQuery,
   fmt,
@@ -316,7 +319,13 @@ function CurrentForecastDetails({
       <Link
         to='/projects/$projectId/gates/$gateSlug'
         params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
-        hash={reportFactHash(current.tool, scope.product?.id, current.page_key)}
+        hash={businessFactHash(
+          current.tool,
+          scope.product?.id,
+          current.campaign.id,
+          current.page_key,
+          current.report_ids[0],
+        )}
         className='text-xs underline'
       >
         {t('forecasting.planContext.sourceFacts')}
@@ -369,10 +378,27 @@ function CurrentForecastDetails({
         <p>
           {t(`${c}.source`, {
             date: current.checked_at ? fmtDateTime(current.checked_at) : '—',
-            reports: current.report_ids.join(', ') || '—',
+            reports: current.report_ids.length ? '' : '—',
             plan: current.plan_version,
           })}
         </p>
+        {current.report_ids.map((report) => (
+          <Link
+            key={report}
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
+            hash={businessFactHash(
+              current.tool,
+              scope.product?.id,
+              current.campaign.id,
+              current.page_key,
+              report,
+            )}
+            className='block break-all underline'
+          >
+            {report}
+          </Link>
+        ))}
       </details>
     </section>
   );

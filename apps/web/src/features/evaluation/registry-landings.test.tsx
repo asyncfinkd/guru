@@ -1,9 +1,10 @@
 import type { EvalRegistryRow, Schemas } from '@guru/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { businessPath } from './business-api';
+import { businessFactHash } from './active-tool';
 import { ConfirmedBusiness } from './confirmed-business';
 import { RegistryLandings } from './registry-landings';
 
@@ -39,6 +40,9 @@ beforeEach(() => {
   get.mockReset();
   put.mockReset();
 });
+afterEach(() =>
+  window.history.replaceState(null, '', window.location.pathname),
+);
 
 it.each([
   { productId: null, key: 'fixed:catalog', path: 'collections' },
@@ -88,9 +92,29 @@ it.each([
       metrics: { excluded_leads: 0, unverified_leads: 0 },
       records: [],
     };
+    const other: Schemas['BusinessPeriod'] = {
+      ...period,
+      context: {
+        ...period.context,
+        period_start: '2026-11-01',
+        period_end: '2026-11-07',
+        target: { ...period.context.target, report_id: 'other' },
+      },
+    };
+    window.history.replaceState(
+      null,
+      '',
+      `#${businessFactHash('yandex_search', productId, 'campaign', key, 'report')}`,
+    );
     let confirmed = false;
     get.mockImplementation(async (endpoint: string) =>
-      ok(endpoint === businessPath ? (confirmed ? [period] : []) : landing),
+      ok(
+        endpoint === businessPath
+          ? confirmed
+            ? [other, period]
+            : []
+          : landing,
+      ),
     );
     put.mockImplementation(async () => {
       confirmed = true;
@@ -129,6 +153,12 @@ it.each([
         name: 'Кампания, посадочная страница и период заявок',
       }),
     ).toHaveTextContent(`${url} · 2026-12-07 — 2026-12-13`);
+    expect(
+      screen.getByRole('combobox', {
+        name: 'Кампания, посадочная страница и период заявок',
+      }),
+    ).toHaveValue(['campaign', 'yandex_search', 'report', key].join(':'));
+
     expect(screen.queryByText(/Чтобы связать заявки, подтвердите/)).toBeNull();
     fireEvent.click(screen.getByText('Подтвердить заявку или операцию'));
     expect(

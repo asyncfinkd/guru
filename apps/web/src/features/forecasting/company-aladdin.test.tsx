@@ -104,7 +104,7 @@ it('shows a conditional result from the chosen placement, and clears the old res
     screen.getByRole('link', { name: /Открыть фактические данные/ }),
   ).toHaveAttribute(
     'href',
-    '/gates/evaluation#g4-report-fact/yandex_search/goat/product%3Agoat',
+    '/gates/evaluation#g4-report-fact/yandex_search/goat/business/campaign/product%3Agoat/report',
   );
   const summary = document.getElementById('summary')!;
   expect(
