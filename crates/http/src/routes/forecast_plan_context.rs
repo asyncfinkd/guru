@@ -398,29 +398,7 @@ pub(super) async fn prepare(
         if let Some(current) = prepared.context.current.as_mut()
             && let Some(period) = complete_period(current.schedule.period, today)
         {
-            current.economics = evidence
-                .economics
-                .into_iter()
-                .filter(|row| {
-                    let sample = &row.sample;
-                    sample.scope.product_id == product
-                        && sample.period == period
-                        && sample.scope.tool == current.tool
-                        && sample.scope.page_key == current.page_key
-                        && sample.scope.page_url == current.page_url
-                        && sample.scope.source_id == current.campaign.id.to_string()
-                        && sample.scope.account.as_ref() == Some(&current.campaign.account)
-                        && sample.scope.campaign_id.as_ref() == Some(&current.campaign.external_id)
-                        && sample
-                            .report_id
-                            .is_some_and(|id| current.report_ids.contains(&id))
-                        && row
-                            .economics
-                            .approved_plan
-                            .is_none_or(|plan| plan == current.plan_version)
-                })
-                .max_by_key(|row| row.sample.checked_at)
-                .map(|row| row.economics);
+            current.economics = select_economics(current, product, period, evidence.economics);
         }
 
         if let Some(current) = prepared.context.current.as_mut()
@@ -461,19 +439,52 @@ pub(super) async fn prepare(
         {
             apply_market(current, &assessment);
         }
-        if current.estimate.actual.is_some()
-            && current
-                .economics
-                .as_ref()
-                .is_some_and(|economics| economics.over_limit)
-            && current.estimate.bottleneck
-                != guru_domain::forecasting_pace::ForecastBottleneck::MissedInterval
-        {
-            current.estimate.bottleneck =
-                guru_domain::forecasting_pace::ForecastBottleneck::Economics;
-        }
+        apply_economic_bottleneck(current);
     }
     Ok(prepared)
+}
+
+fn select_economics(
+    current: &CurrentForecast,
+    product: Option<Uuid>,
+    period: ReportFactPeriod,
+    economics: Vec<super::report_page_facts::ScopedBusinessEconomics>,
+) -> Option<super::evaluation_business::BusinessEconomics> {
+    economics
+        .into_iter()
+        .filter(|row| {
+            let sample = &row.sample;
+            sample.scope.product_id == product
+                && sample.period == period
+                && sample.scope.tool == current.tool
+                && sample.scope.page_key == current.page_key
+                && sample.scope.page_url == current.page_url
+                && sample.scope.source_id == current.campaign.id.to_string()
+                && sample.scope.account.as_ref() == Some(&current.campaign.account)
+                && sample.scope.campaign_id.as_ref() == Some(&current.campaign.external_id)
+                && sample
+                    .report_id
+                    .is_some_and(|id| current.report_ids.contains(&id))
+                && row
+                    .economics
+                    .approved_plan
+                    .is_none_or(|plan| plan == current.plan_version)
+        })
+        .max_by_key(|row| row.sample.checked_at)
+        .map(|row| row.economics)
+}
+
+fn apply_economic_bottleneck(current: &mut CurrentForecast) {
+    use guru_domain::forecasting_pace::ForecastBottleneck;
+    if current.estimate.actual.is_some()
+        && current
+            .economics
+            .as_ref()
+            .is_some_and(|economics| economics.over_limit)
+        && current.estimate.bottleneck != ForecastBottleneck::MissedInterval
+    {
+        current.estimate.bottleneck = ForecastBottleneck::Economics;
+    }
 }
 
 fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market::MarketAssessment) {
@@ -738,11 +749,20 @@ fn add_progress(
         }
     {
         let through = complete_period(goal.period, today);
+        // Only elapsed and current partial intervals need evidence. The existing
+        // visible schedule still shows future milestones without scanning them all.
+        let completed_intervals = through
+            .map_or(0, |window| {
+                let days = (window.end - window.start).num_days() as u64 + 1;
+                goal.interval_days
+                    .map_or(1, |interval| days.div_ceil(u64::from(interval)))
+            })
+            .min(goal.intervals);
         let basis = through
             .and_then(direct)
             .and_then(|sample| sample.basis.as_ref())
             .or_else(|| {
-                let mut bases = (0..goal.intervals).filter_map(|index| {
+                let mut bases = (0..completed_intervals).filter_map(|index| {
                     let through = complete_period(goal.interval(index)?, today)?;
                     direct(through)?.basis.as_ref()
                 });
@@ -752,7 +772,7 @@ fn add_progress(
         let comparable = |period| {
             direct(period).is_some_and(|sample| basis.is_some() && sample.basis.as_ref() == basis)
         };
-        let intervals: Vec<_> = (0..goal.intervals)
+        let intervals: Vec<_> = (0..completed_intervals)
             .filter_map(|index| {
                 let interval = goal.interval(index)?;
                 let fact = complete_period(interval, today)
@@ -1115,6 +1135,93 @@ mod tests {
             assert_eq!(current.missed_intervals, 1);
             assert_eq!(current.report_ids, vec![Uuid::from_u128(1)]);
             let mut current = current;
+            use super::super::{
+                evaluation_business::BusinessEconomics, report_page_facts::ScopedBusinessEconomics,
+            };
+            let diagnostic = |sample, approved_plan, difference: i64| ScopedBusinessEconomics {
+                sample,
+                economics: BusinessEconomics {
+                    source: None,
+                    approved_plan,
+                    approved_source: None,
+                    conversion: Default::default(),
+                    allowed_cpl: None,
+                    goal_cpl_difference: None,
+                    allowed_cpc: None,
+                    cpa_difference: None,
+                    cpl_difference: Some(difference.into()),
+                    over_limit: true,
+                    remaining_approved_budget: None,
+                    budget_risk: false,
+                    learning: None,
+                },
+            };
+            let mut wrong_placement = sample(
+                1,
+                week,
+                ReportFactSource::Business,
+                FactMetric::QualifiedLeads,
+                5,
+            );
+            wrong_placement.scope.tool = Tool::YandexRsya;
+            current.economics = select_economics(
+                &current,
+                Some(Uuid::from_u128(1)),
+                week,
+                vec![
+                    diagnostic(
+                        sample(
+                            1,
+                            week,
+                            ReportFactSource::Business,
+                            FactMetric::QualifiedLeads,
+                            5,
+                        ),
+                        Some(plan.version),
+                        20,
+                    ),
+                    diagnostic(wrong_placement, Some(plan.version), 200),
+                    diagnostic(
+                        sample(
+                            1,
+                            week,
+                            ReportFactSource::Business,
+                            FactMetric::QualifiedLeads,
+                            5,
+                        ),
+                        Some(Uuid::new_v4()),
+                        300,
+                    ),
+                    diagnostic(
+                        sample(
+                            99,
+                            week,
+                            ReportFactSource::Business,
+                            FactMetric::QualifiedLeads,
+                            5,
+                        ),
+                        Some(plan.version),
+                        400,
+                    ),
+                ],
+            );
+            assert_eq!(
+                current.economics.as_ref().unwrap().cpl_difference,
+                Some(20.into())
+            );
+            apply_economic_bottleneck(&mut current);
+            assert_eq!(
+                current.estimate.bottleneck,
+                guru_domain::forecasting_pace::ForecastBottleneck::MissedInterval
+            );
+            current.estimate.bottleneck = guru_domain::forecasting_pace::ForecastBottleneck::Pace;
+            apply_economic_bottleneck(&mut current);
+            assert_eq!(
+                current.estimate.bottleneck,
+                guru_domain::forecasting_pace::ForecastBottleneck::Economics
+            );
+            current.estimate.bottleneck =
+                guru_domain::forecasting_pace::ForecastBottleneck::MissedInterval;
             current.schedule.metric = product_goal::Metric::Sales;
             use guru_domain::market::{
                 MarketAssessment, MarketConfidence, MarketEstimate, MarketEvidence, MarketUnit,
