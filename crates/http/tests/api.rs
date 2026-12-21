@@ -23455,3 +23455,101 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
     assert_eq!(read(&creative).await["approved"]["stale"], true);
     assert_eq!(read(&company_creative).await["approved"]["stale"], false);
 }
+
+#[sqlx::test(migrations = "../../db/migrations")]
+async fn customer_lifecycle_scoped_research_and_conflicts(pool: PgPool) {
+    let app = app(pool, true);
+    let owner = register(&app, "lifecycle-owner@example.com").await;
+    let other = register(&app, "lifecycle-other@example.com").await;
+    let project = new_project(&app, &owner).await;
+    let c = Some(owner.as_str());
+    let base = format!("/api/projects/{project}");
+    let segment = call(
+        &app,
+        "POST",
+        &format!("{base}/segments"),
+        c,
+        Some(json!({"name":"Seasonal gifts"})),
+        None,
+    )
+    .await;
+    assert_eq!(segment.status, StatusCode::CREATED);
+    let product = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name":"Gift"})),
+        None,
+    )
+    .await;
+    assert_eq!(product.status, StatusCode::CREATED);
+    let company_uri = format!("{base}/customer-lifecycle");
+    let product_uri = format!(
+        "{company_uri}?product_id={}",
+        product.body["id"].as_str().unwrap()
+    );
+    let payload = json!({
+        "segment_id":segment.body["id"],"jtbd_id":null,"trigger":"Holiday","source":"Interview","source_date":"2026-01-01",
+        "kind":"hypothesis","confidence":"low","need_to_purchase":{"min":1,"max":10},"contact_to_purchase":null,
+        "accelerators":"Delivery","barriers":"Price","season_or_deadline":"Holiday","actions":[],
+        "cohort_start":"2026-01-01","cohort_end":"2026-01-10","horizon_days":90,
+        "forecast":{"expected_orders":"2","expected_net_revenue_per_order":"1000","expected_contribution_per_order":"400","acquisition_cost":"100","followup_cost":"50","source":"Assumption","source_date":"2026-01-01","confidence":"low"}
+    });
+    let saved = call(
+        &app,
+        "PUT",
+        &company_uri,
+        c,
+        Some(payload.clone()),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let entry = &saved.body["entries"][0];
+    assert_eq!(entry["version"], 1);
+    assert_eq!(entry["measurements"], json!([]));
+    assert_eq!(entry["forecast"]["expected_revenue"], "2000");
+    assert_eq!(entry["forecast"]["expected_contribution"], "650");
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &company_uri,
+            c,
+            Some(payload.clone()),
+            Some("0")
+        )
+        .await
+        .status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&app, "GET", &product_uri, c, None, None).await.body["entries"],
+        json!([])
+    );
+    let saved = call(
+        &app,
+        "PUT",
+        &product_uri,
+        c,
+        Some(payload.clone()),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let mut invalid = payload.clone();
+    invalid["segment_id"] = json!(uuid::Uuid::nil());
+    assert_eq!(
+        call(&app, "PUT", &product_uri, c, Some(invalid), Some("0"))
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        call(&app, "GET", &company_uri, Some(other.as_str()), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

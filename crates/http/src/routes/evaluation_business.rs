@@ -680,6 +680,26 @@ pub async fn save_business(
     require_project(&state, &user, id).await?;
     let version = if_match_version(&headers)?;
     let lead = input.lead;
+    if let Some(link) = &lead.customer_link {
+        let segments = guru_db::segments::list(&state.pool, user.id, id).await?;
+        let valid_job = if let Some(job) = link.jtbd_id {
+            guru_db::jtbd::list_for_project(&state.pool, user.id, id)
+                .await?
+                .iter()
+                .any(|row| row.id == job)
+        } else {
+            true
+        };
+        if link.first_contact_at > Utc::now()
+            || !valid_job
+            || !segments.iter().any(|segment| segment.id == link.segment_id)
+        {
+            return Err(ApiError::validation(
+                "customer_link",
+                "Проверьте сегмент и время первого контакта.",
+            ));
+        }
+    }
     let candidates = available(&state, &user, id, query.product_id).await?;
 
     let mut tx = db::lock(&state.pool, user.id, id)
@@ -740,6 +760,19 @@ pub async fn save_business(
         |_| now.date_naive(),
         |zone| now.with_timezone(&zone).date_naive(),
     );
+    if lead.customer_link.as_ref().is_some_and(|link| {
+        context
+            .time_zone
+            .parse::<chrono_tz::Tz>()
+            .map_or(true, |zone| {
+                link.first_contact_at.with_timezone(&zone).date_naive() > lead.date
+            })
+    }) {
+        return Err(ApiError::validation(
+            "customer_link",
+            "Проверьте время первого контакта в часовом поясе отчёта.",
+        ));
+    }
     if !lead.valid(today) {
         return Err(ApiError::validation(
             "lead",

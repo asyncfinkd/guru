@@ -50,6 +50,13 @@ export function priorityTarget(
                 : 'site-audit';
       return { gateSlug: 'analytics', hash };
     }
+    case 'review_lifecycle':
+      return {
+        gateSlug: 'analytics',
+        hash: product
+          ? 'product-customer-lifecycle'
+          : 'company-customer-lifecycle',
+      };
     case 'observe':
       return { gateSlug: 'forecasting', hash: 'forecast-evidence' };
     case 'check_exposure':
@@ -102,6 +109,8 @@ export function sameCurrentEvidence(
     JSON.stringify(current?.market) === JSON.stringify(other?.market) &&
     JSON.stringify(current?.basis) === JSON.stringify(other?.basis) &&
     JSON.stringify(current?.economics) === JSON.stringify(other?.economics) &&
+    JSON.stringify(current?.lifecycle_advice) ===
+      JSON.stringify(other?.lifecycle_advice) &&
     JSON.stringify(current?.funnel_measurements) ===
       JSON.stringify(other?.funnel_measurements)
   );

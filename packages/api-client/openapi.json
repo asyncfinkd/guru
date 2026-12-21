@@ -1975,6 +1975,145 @@
         }
       }
     },
+    "/api/projects/{id}/customer-lifecycle": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_lifecycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecycleView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "save_lifecycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecycleResearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecycleView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/economics": {
       "get": {
         "tags": [
@@ -25746,6 +25885,7 @@
           "check_sales",
           "check_cause",
           "review_outcome",
+          "review_lifecycle",
           "observe"
         ]
       },
@@ -27727,6 +27867,16 @@
         "properties": {
           "closed_without_sale": {
             "type": "boolean"
+          },
+          "customer_link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomerLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "date": {
             "type": "string",
@@ -33074,6 +33224,16 @@
               "$ref": "#/components/schemas/HistoricalForecastError"
             }
           },
+          "lifecycle_advice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LifecycleAdvice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "market": {
             "oneOf": [
               {
@@ -33219,6 +33379,71 @@
           }
         }
       },
+      "CustomerLink": {
+        "type": "object",
+        "description": "Operator-confirmed, pseudonymous customer relationship. No automatic joining by visit identifiers.",
+        "required": [
+          "anonymous_id",
+          "first_contact_at",
+          "first_channel",
+          "segment_id",
+          "source"
+        ],
+        "properties": {
+          "acquisition_cost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Confirmed costs for this customer over the observation horizon, counted once."
+          },
+          "anonymous_id": {
+            "type": "string"
+          },
+          "contact_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "first_channel": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "first_contact_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "followup_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jtbd_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "observed_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "segment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "DataBasis": {
         "type": "string",
         "enum": [
@@ -33226,6 +33451,25 @@
           "contract",
           "other"
         ]
+      },
+      "DayRange": {
+        "type": "object",
+        "required": [
+          "min",
+          "max"
+        ],
+        "properties": {
+          "max": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "min": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "Decision": {
         "type": "string",
@@ -34893,6 +35137,55 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Distribution": {
+        "type": "object",
+        "required": [
+          "sample_size",
+          "same_day",
+          "days_1_to_3",
+          "days_4_to_7",
+          "days_8_to_30",
+          "over_30"
+        ],
+        "properties": {
+          "days_1_to_3": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "days_4_to_7": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "days_8_to_30": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "over_30": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "p50_days": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "p75_days": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "same_day": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sample_size": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -40696,6 +40989,54 @@
         ],
         "properties": {
           "key": {
+            "type": "string"
+          }
+        }
+      },
+      "FollowUp": {
+        "type": "object",
+        "required": [
+          "relationship",
+          "trigger",
+          "offer",
+          "channel",
+          "economic_goal",
+          "restriction"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "economic_goal": {
+            "type": "string"
+          },
+          "offer": {
+            "type": "string"
+          },
+          "period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DayRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relationship": {
+            "$ref": "#/components/schemas/Relationship"
+          },
+          "restriction": {
+            "type": "string"
+          },
+          "trigger": {
             "type": "string"
           }
         }
@@ -46602,6 +46943,439 @@
           "problem",
           "info"
         ]
+      },
+      "LifecycleAdvice": {
+        "type": "object",
+        "description": "Review timing from one explicitly sourced segment/cohort. No automatic follow-up or sale assumption.",
+        "required": [
+          "kind",
+          "review_on",
+          "sample_size",
+          "source",
+          "segment_id"
+        ],
+        "properties": {
+          "followup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FollowUp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LifecycleAdviceKind"
+          },
+          "review_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "sample_size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "segment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "LifecycleAdviceKind": {
+        "type": "string",
+        "enum": [
+          "verify_evidence",
+          "decision_window",
+          "prepare_followup"
+        ]
+      },
+      "LifecycleChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "behavior": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "LifecycleEntry": {
+        "type": "object",
+        "required": [
+          "research",
+          "version",
+          "measurements"
+        ],
+        "properties": {
+          "forecast": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LifecycleForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleMeasurement"
+            }
+          },
+          "research": {
+            "$ref": "#/components/schemas/LifecycleResearch"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LifecycleForecast": {
+        "type": "object",
+        "required": [
+          "horizon_days",
+          "expected_revenue"
+        ],
+        "properties": {
+          "expected_contribution": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_revenue": {
+            "type": "string"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "LifecycleForecastAssumptions": {
+        "type": "object",
+        "description": "Explicitly supplied assumptions; projected value stays distinct from observed revenue and profit.",
+        "required": [
+          "expected_orders",
+          "expected_net_revenue_per_order",
+          "source",
+          "source_date",
+          "confidence"
+        ],
+        "properties": {
+          "acquisition_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/MarketConfidence"
+          },
+          "expected_contribution_per_order": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_net_revenue_per_order": {
+            "type": "string"
+          },
+          "expected_orders": {
+            "type": "string"
+          },
+          "followup_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "LifecycleMeasurement": {
+        "type": "object",
+        "required": [
+          "channel",
+          "segment_id",
+          "cohort_start",
+          "cohort_end",
+          "horizon_days",
+          "linked_customers",
+          "incomplete_customers",
+          "pending_customers",
+          "first_contact_to_lead",
+          "first_contact_to_order",
+          "first_contact_to_payment",
+          "first_to_repeat",
+          "observed_customers",
+          "repeat_customers",
+          "source_labels"
+        ],
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "cohort_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "cohort_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "contacts_per_customer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_contact_to_lead": {
+            "$ref": "#/components/schemas/Distribution"
+          },
+          "first_contact_to_order": {
+            "$ref": "#/components/schemas/Distribution"
+          },
+          "first_contact_to_payment": {
+            "$ref": "#/components/schemas/Distribution"
+          },
+          "first_to_repeat": {
+            "$ref": "#/components/schemas/Distribution"
+          },
+          "historical_contribution_ltv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "historical_revenue_ltv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "horizon_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "incomplete_customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "latest_first_paid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "linked_customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observed_customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "oldest_pending_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "pending_customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "repeat_customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "repeat_rate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LifecycleResearch": {
+        "type": "object",
+        "required": [
+          "segment_id",
+          "trigger",
+          "accelerators",
+          "barriers",
+          "season_or_deadline",
+          "source",
+          "source_date",
+          "kind",
+          "confidence",
+          "actions",
+          "cohort_start",
+          "cohort_end",
+          "horizon_days"
+        ],
+        "properties": {
+          "accelerators": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowUp"
+            }
+          },
+          "barriers": {
+            "type": "string"
+          },
+          "cohort_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "cohort_start": {
+            "type": "string",
+            "format": "date",
+            "description": "A separately selected measurement cohort and repeat observation horizon."
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/MarketConfidence"
+          },
+          "contact_to_purchase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DayRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LifecycleForecastAssumptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "horizon_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "jtbd_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResearchKind"
+          },
+          "need_to_purchase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DayRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "season_or_deadline": {
+            "type": "string"
+          },
+          "segment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        }
+      },
+      "LifecycleView": {
+        "type": "object",
+        "required": [
+          "entries",
+          "segments",
+          "jobs"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleEntry"
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleChoice"
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleChoice"
+            }
+          }
+        }
       },
       "LinkForecastChange": {
         "type": "object",
@@ -55905,6 +56679,18 @@
           }
         }
       },
+      "Relationship": {
+        "type": "string",
+        "enum": [
+          "one_time",
+          "periodic",
+          "seasonal",
+          "additional_offer",
+          "maintenance",
+          "subscription",
+          "referral"
+        ]
+      },
       "Relevance": {
         "type": "string",
         "description": "Phrase relevance.",
@@ -56544,6 +57330,15 @@
           "task_status",
           "goal_metric",
           "note"
+        ]
+      },
+      "ResearchKind": {
+        "type": "string",
+        "enum": [
+          "study",
+          "interview",
+          "order_history",
+          "hypothesis"
         ]
       },
       "Review": {

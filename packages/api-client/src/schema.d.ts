@@ -531,6 +531,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/customer-lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_lifecycle"];
+        put: operations["save_lifecycle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/economics": {
         parameters: {
             query?: never;
@@ -5711,7 +5727,7 @@ export interface components {
             status: string;
         };
         /** @enum {string} */
-        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "check_sales" | "check_cause" | "review_outcome" | "observe";
+        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "check_sales" | "check_cause" | "review_outcome" | "review_lifecycle" | "observe";
         ActionOption: {
             kind: components["schemas"]["ActionAlternative"];
             reason: components["schemas"]["ActionReason"];
@@ -6278,6 +6294,7 @@ export interface components {
         };
         BusinessLead: {
             closed_without_sale?: boolean;
+            customer_link?: components["schemas"]["CustomerLink"] | null;
             /** Format: date */
             date: string;
             lead_id: string;
@@ -7726,6 +7743,7 @@ export interface components {
             estimate: components["schemas"]["CurrentForecastEstimate"];
             funnel_measurements: components["schemas"]["FunnelMeasurement"][];
             historical_errors: components["schemas"]["HistoricalForecastError"][];
+            lifecycle_advice?: components["schemas"]["LifecycleAdvice"] | null;
             market?: components["schemas"]["MarketResult"] | null;
             market_conflict: boolean;
             missed_intervals: number;
@@ -7766,8 +7784,33 @@ export interface components {
             page_type?: components["schemas"]["PageType"];
             url?: string;
         };
+        /** @description Operator-confirmed, pseudonymous customer relationship. No automatic joining by visit identifiers. */
+        CustomerLink: {
+            /** @description Confirmed costs for this customer over the observation horizon, counted once. */
+            acquisition_cost?: string | null;
+            anonymous_id: string;
+            /** Format: int32 */
+            contact_count?: number | null;
+            first_channel: components["schemas"]["EvaluationTool"];
+            /** Format: date-time */
+            first_contact_at: string;
+            followup_cost?: string | null;
+            /** Format: uuid */
+            jtbd_id?: string | null;
+            /** Format: date */
+            observed_through?: string | null;
+            /** Format: uuid */
+            segment_id: string;
+            source: string;
+        };
         /** @enum {string} */
         DataBasis: "consent" | "contract" | "other";
+        DayRange: {
+            /** Format: int32 */
+            max: number;
+            /** Format: int32 */
+            min: number;
+        };
         /**
          * @description «Реализовано» / «Не учитывать».
          * @enum {string}
@@ -8175,6 +8218,16 @@ export interface components {
             payment?: components["schemas"]["DirectPayment"] | null;
             scope: components["schemas"]["DirectLimitScope"];
             strategy?: string | null;
+        };
+        Distribution: {
+            days_1_to_3: number;
+            days_4_to_7: number;
+            days_8_to_30: number;
+            over_30: number;
+            p50_days?: string | null;
+            p75_days?: string | null;
+            same_day: number;
+            sample_size: number;
         };
         /** @description «Домен и HTTPS · Компания»: the automatic check of the passport website. */
         DomainService: {
@@ -9676,6 +9729,17 @@ export interface components {
         };
         FinishInput: {
             key: string;
+        };
+        FollowUp: {
+            channel: string;
+            /** Format: date */
+            date?: string | null;
+            economic_goal: string;
+            offer: string;
+            period?: components["schemas"]["DayRange"] | null;
+            relationship: components["schemas"]["Relationship"];
+            restriction: string;
+            trigger: string;
         };
         /** @description «Футер: навигация, доверие и юридическая база · Компания» (docs «Футер · Компания»). */
         FooterAudit: {
@@ -11357,6 +11421,113 @@ export interface components {
          * @enum {string}
          */
         Level: "insufficient" | "ready" | "attention" | "problem" | "info";
+        /** @description Review timing from one explicitly sourced segment/cohort. No automatic follow-up or sale assumption. */
+        LifecycleAdvice: {
+            followup?: components["schemas"]["FollowUp"] | null;
+            kind: components["schemas"]["LifecycleAdviceKind"];
+            /** Format: date */
+            review_on: string;
+            sample_size: number;
+            /** Format: uuid */
+            segment_id: string;
+            source: string;
+        };
+        /** @enum {string} */
+        LifecycleAdviceKind: "verify_evidence" | "decision_window" | "prepare_followup";
+        LifecycleChoice: {
+            behavior?: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LifecycleEntry: {
+            forecast?: components["schemas"]["LifecycleForecast"] | null;
+            measurements: components["schemas"]["LifecycleMeasurement"][];
+            research: components["schemas"]["LifecycleResearch"];
+            /** Format: int64 */
+            version: number;
+        };
+        LifecycleForecast: {
+            expected_contribution?: string | null;
+            expected_revenue: string;
+            /** Format: int32 */
+            horizon_days: number;
+        };
+        /** @description Explicitly supplied assumptions; projected value stays distinct from observed revenue and profit. */
+        LifecycleForecastAssumptions: {
+            acquisition_cost?: string | null;
+            confidence: components["schemas"]["MarketConfidence"];
+            expected_contribution_per_order?: string | null;
+            expected_net_revenue_per_order: string;
+            expected_orders: string;
+            followup_cost?: string | null;
+            source: string;
+            /** Format: date */
+            source_date: string;
+        };
+        LifecycleMeasurement: {
+            channel: components["schemas"]["EvaluationTool"];
+            /** Format: date */
+            cohort_end: string;
+            /** Format: date */
+            cohort_start: string;
+            contacts_per_customer?: string | null;
+            currency?: string | null;
+            first_contact_to_lead: components["schemas"]["Distribution"];
+            first_contact_to_order: components["schemas"]["Distribution"];
+            first_contact_to_payment: components["schemas"]["Distribution"];
+            first_to_repeat: components["schemas"]["Distribution"];
+            historical_contribution_ltv?: string | null;
+            historical_revenue_ltv?: string | null;
+            /** Format: int32 */
+            horizon_days: number;
+            incomplete_customers: number;
+            /** Format: date */
+            latest_first_paid?: string | null;
+            linked_customers: number;
+            observed_customers: number;
+            /** Format: int32 */
+            oldest_pending_days?: number | null;
+            pending_customers: number;
+            repeat_customers: number;
+            repeat_rate?: string | null;
+            /** Format: uuid */
+            segment_id: string;
+            source_labels: string[];
+        };
+        LifecycleResearch: {
+            accelerators: string;
+            actions: components["schemas"]["FollowUp"][];
+            barriers: string;
+            /** Format: date */
+            cohort_end: string;
+            /**
+             * Format: date
+             * @description A separately selected measurement cohort and repeat observation horizon.
+             */
+            cohort_start: string;
+            confidence: components["schemas"]["MarketConfidence"];
+            contact_to_purchase?: components["schemas"]["DayRange"] | null;
+            forecast?: components["schemas"]["LifecycleForecastAssumptions"] | null;
+            /** Format: int32 */
+            horizon_days: number;
+            /** Format: uuid */
+            jtbd_id?: string | null;
+            kind: components["schemas"]["ResearchKind"];
+            need_to_purchase?: components["schemas"]["DayRange"] | null;
+            season_or_deadline: string;
+            /** Format: uuid */
+            segment_id: string;
+            source: string;
+            /** Format: date */
+            source_date: string;
+            trigger: string;
+        };
+        LifecycleView: {
+            entries: components["schemas"]["LifecycleEntry"][];
+            jobs: components["schemas"]["LifecycleChoice"][];
+            segments: components["schemas"]["LifecycleChoice"][];
+        };
         LinkForecastChange: {
             /** Format: uuid */
             forecast_id: string;
@@ -14147,6 +14318,8 @@ export interface components {
             name: string;
             password: string;
         };
+        /** @enum {string} */
+        Relationship: "one_time" | "periodic" | "seasonal" | "additional_offer" | "maintenance" | "subscription" | "referral";
         /**
          * @description Phrase relevance.
          * @enum {string}
@@ -14351,6 +14524,8 @@ export interface components {
          * @enum {string}
          */
         ReportValueKind: "text" | "task_status" | "goal_metric" | "note";
+        /** @enum {string} */
+        ResearchKind: "study" | "interview" | "order_history" | "hypothesis";
         /**
          * @description How a step is marked.
          * @enum {string}
@@ -19058,6 +19233,98 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_lifecycle: {
+        parameters: {
+            query?: {
+                product_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_lifecycle: {
+        parameters: {
+            query?: {
+                product_id?: string;
+            };
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LifecycleResearch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,6 +23,7 @@ pub enum ActionKind {
     CheckSales,
     CheckCause,
     ReviewOutcome,
+    ReviewLifecycle,
     Observe,
 }
 
@@ -32,6 +33,7 @@ impl ActionKind {
             Self::CheckExposure => Stage::Aware,
             Self::CheckAd => Stage::Appeal,
             Self::CheckLanding => Stage::Ask,
+            Self::ReviewLifecycle => Stage::Advocate,
             _ => Stage::Act,
         }
     }
@@ -42,6 +44,7 @@ impl ActionKind {
             Self::CheckAd => Some(Metric::Ctr),
             Self::CheckLanding => Some(Metric::Leads),
             Self::CheckSales => Some(Metric::Sales),
+            Self::ReviewLifecycle => Some(Metric::RepeatSales),
             Self::ReviewCost => Some(Metric::Cpa),
             Self::ReviewMarket => Some(Metric::Sales),
             Self::VerifyBudget => Some(Metric::Spend),
