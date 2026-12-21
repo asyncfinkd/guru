@@ -10,13 +10,13 @@ use guru_domain::evaluation_tools::{self, Tool};
 use guru_domain::forecasting::{self, Settings};
 use guru_domain::forecasting_adjusted::{Actual, Parameters, Window, project as project_values};
 use guru_domain::forecasting_pace::{
-    ForecastBudgetPace, ForecastGoalSchedule, ForecastIntervalProgress, budget_pace,
-    complete_period, dated_timing, progress,
+    CurrentForecastEstimate, ForecastBudgetPace, ForecastGoalSchedule, ForecastIntervalProgress,
+    budget_pace, complete_period, current_estimate, dated_timing, progress,
 };
 use guru_domain::passport_metrics::{Timing, date};
 use guru_domain::product_goal;
 use guru_domain::report_page_facts::{
-    FactSample, ReportFactMetric as FactMetric, ReportFactPeriod, ReportFactSource,
+    FactBasis, FactSample, ReportFactMetric as FactMetric, ReportFactPeriod, ReportFactSource,
 };
 use rust_decimal::{Decimal, prelude::ToPrimitive};
 use serde::Serialize;
@@ -79,6 +79,25 @@ pub enum ForecastProgressIssue {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct CurrentForecast {
+    pub schedule: ForecastGoalSchedule,
+    pub company_goal_id: Option<Uuid>,
+    pub estimate: CurrentForecastEstimate,
+    pub plan_version: Uuid,
+    pub campaign: ForecastCampaignBinding,
+    pub tool: Tool,
+    pub page_key: String,
+    pub page_url: String,
+    pub report_ids: Vec<Uuid>,
+    pub checked_at: Option<DateTime<Utc>>,
+    pub budget_limit: Option<Decimal>,
+    pub budget_projection: Option<Decimal>,
+    pub missed_intervals: usize,
+    pub basis: Option<FactBasis>,
+    pub historical_errors: Vec<super::report_plan_forecast::HistoricalForecastError>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ForecastPlanContext {
     pub period_source: ForecastPeriodSource,
     pub goal_schedule: Option<ForecastGoalSchedule>,
@@ -94,6 +113,7 @@ pub struct ForecastPlanContext {
     pub budget_pace: Option<ForecastBudgetPace>,
     pub spend_complete_through: Option<NaiveDate>,
     pub projected_result: Option<Decimal>,
+    pub current: Option<CurrentForecast>,
 }
 
 pub(super) struct Prepared {
@@ -262,7 +282,7 @@ pub(super) async fn prepare(
     settings: &Settings,
 ) -> ApiResult<Prepared> {
     let today = super::forecasting::today();
-    let goal_schedule = match product {
+    let mut goal_schedule = match product {
         Some(id) => guru_db::product_goal::get(&state.pool, user.id, project, id)
             .await?
             .and_then(|row| {
@@ -306,6 +326,24 @@ pub(super) async fn prepare(
     let period = forecast_period(&timing);
     let plan = explicit.or(automatic.filter(|_| source == ForecastPeriodSource::ApprovedPlan));
     let plan_period_matches = plan.is_some_and(|plan| Some(plan.period) == period);
+    let mut company_goal_id = None;
+    if product.is_none()
+        && let Some(period) = period
+    {
+        goal_schedule = guru_db::goals::list(&state.pool, user.id, project)
+            .await?
+            .into_iter()
+            .find(|row| row.is_primary && row.archived_at.is_none())
+            .and_then(|row| {
+                company_goal_id = Some(row.id);
+                ForecastGoalSchedule::from_company(
+                    &super::goals::fields_of(&row),
+                    row.version,
+                    period,
+                )
+            });
+    }
+
     let plan_budget = plan
         .filter(|plan| plan_period_matches && plan.currency.eq_ignore_ascii_case("RUB"))
         .and_then(|plan| plan.budget);
@@ -333,6 +371,7 @@ pub(super) async fn prepare(
         budget_pace: None,
         spend_complete_through: None,
         projected_result: None,
+        current: None,
     };
     context.plans = plans;
     let mut prepared = Prepared {
@@ -352,8 +391,38 @@ pub(super) async fn prepare(
         )
         .await?;
         prepared.measure(&samples, settings.plan_version_id.is_some(), today);
+        if let Some(current) = prepared.context.current.as_mut()
+            && let Some(basis) = current.basis.as_ref()
+            && let Some(sample) = samples.iter().find(|sample| {
+                sample.scope.source == ReportFactSource::Direct
+                    && sample.scope.source_id == current.campaign.id.to_string()
+                    && sample.scope.page_key == current.page_key
+                    && sample.scope.page_url == current.page_url
+                    && sample.scope.tool == current.tool
+                    && sample.scope.account.as_ref() == Some(&current.campaign.account)
+                    && sample.scope.campaign_id.as_ref() == Some(&current.campaign.external_id)
+            })
+        {
+            let saved =
+                guru_db::forecast_learning::campaign_locks(&state.pool, user.id, project, product)
+                    .await?
+                    .into_iter()
+                    .map(super::forecast_campaign_lock::decode)
+                    .collect::<ApiResult<Vec<_>>>()?;
+            current.historical_errors = super::report_plan_forecast::historical_errors(
+                &saved,
+                &sample.scope,
+                &current.schedule,
+                basis,
+                today,
+                &samples,
+            );
+        }
     } else {
         prepared.measure(&[], settings.plan_version_id.is_some(), today);
+    }
+    if let Some(current) = prepared.context.current.as_mut() {
+        current.company_goal_id = company_goal_id;
     }
     Ok(prepared)
 }
@@ -480,7 +549,7 @@ fn add_progress(
             })
             .max_by_key(|sample| sample.checked_at)
     };
-    let business = |wanted, metric| {
+    let business_sample = |wanted| {
         let direct = direct(wanted)?;
         paid.iter()
             .filter(|sample| {
@@ -490,11 +559,10 @@ fn add_progress(
                     && sample.report_id.is_some()
                     && sample.report_id == direct.report_id
             })
-            .max_by_key(|sample| sample.checked_at)?
-            .metrics
-            .get(&metric)
+            .max_by_key(|sample| sample.checked_at)
             .copied()
     };
+    let business = |wanted, metric| business_sample(wanted)?.metrics.get(&metric).copied();
     let mut remaining = None;
     if let Some(goal) = &view.goal_schedule {
         if Some(goal.period) != period {
@@ -547,6 +615,107 @@ fn add_progress(
                     });
             }
         }
+    }
+    if let Some((goal, plan)) = view.goal_schedule.as_ref().zip(plan)
+        && explicit
+        && view.plan_period_matches
+        && Some(goal.period) == period
+        && let Some(campaign) = plan.campaign.as_ref()
+        && let Some(metric) = match goal.metric {
+            product_goal::Metric::Leads => Some(FactMetric::QualifiedLeads),
+            product_goal::Metric::Sales => Some(FactMetric::PaidOrders),
+            _ => None,
+        }
+    {
+        let through = complete_period(goal.period, today);
+        let basis = through
+            .and_then(direct)
+            .and_then(|sample| sample.basis.as_ref())
+            .or_else(|| {
+                let mut bases = (0..goal.intervals).filter_map(|index| {
+                    let through = complete_period(goal.interval(index)?, today)?;
+                    direct(through)?.basis.as_ref()
+                });
+                let basis = bases.next()?;
+                bases.all(|other| other == basis).then_some(basis)
+            });
+        let comparable = |period| {
+            direct(period).is_some_and(|sample| basis.is_some() && sample.basis.as_ref() == basis)
+        };
+        let intervals: Vec<_> = (0..goal.intervals)
+            .filter_map(|index| {
+                let interval = goal.interval(index)?;
+                let fact = complete_period(interval, today)
+                    .filter(|through| comparable(*through))
+                    .and_then(|through| business(through, metric));
+                Some(progress(index + 1, interval, goal.minimum, today, fact))
+            })
+            .collect();
+        let full = through
+            .filter(|period| comparable(*period))
+            .and_then(|period| business(period, metric));
+        let parts = intervals
+            .iter()
+            .filter(|row| row.completed_days > 0)
+            .try_fold(Decimal::ZERO, |sum, row| sum.checked_add(row.actual?));
+        let actual = match (full, parts) {
+            (Some(full), Some(parts)) if full != parts => None,
+            (full, parts) => full.or(parts),
+        };
+        let limit = plan_budget.map(|budget| goal.budget.map_or(budget, |goal| goal.min(budget)));
+        let spend = through
+            .and_then(direct)
+            .filter(|sample| comparable_spend(plan, sample))
+            .and_then(|sample| sample.metrics.get(&FactMetric::AdSpend).copied())
+            .filter(|value| *value >= Decimal::ZERO);
+        let budget_projection =
+            limit
+                .zip(spend)
+                .zip(actual)
+                .and_then(|((limit, spent), actual)| {
+                    if spent >= limit {
+                        return Some(actual);
+                    }
+                    let cost = spent.checked_div(actual)?;
+                    projected_result(metric, limit, spent, Some(actual), Some(cost))
+                });
+        let mut report_ids = BTreeSet::new();
+        let mut checked_at = None;
+        for period in through.into_iter().chain(
+            intervals
+                .iter()
+                .filter_map(|row| complete_period(row.period, today)),
+        ) {
+            if comparable(period)
+                && let Some(sample) = business_sample(period)
+            {
+                report_ids.extend(sample.report_id);
+                checked_at = checked_at.max(Some(sample.checked_at));
+            }
+        }
+        let estimate = current_estimate(goal, today, actual, budget_projection, &intervals);
+        view.current = Some(CurrentForecast {
+            schedule: goal.clone(),
+            company_goal_id: None,
+            estimate,
+            plan_version: plan.version,
+            campaign: campaign.clone(),
+            tool: plan.tool,
+            page_key: plan.page_key.clone(),
+            page_url: plan.page_url.clone(),
+            report_ids: report_ids.into_iter().collect(),
+            checked_at,
+            budget_limit: limit,
+            budget_projection,
+            basis: basis.cloned(),
+            historical_errors: Vec::new(),
+            missed_intervals: intervals
+                .iter()
+                .filter(|row| {
+                    row.status == guru_domain::forecasting_pace::ForecastIntervalStatus::Missed
+                })
+                .count(),
+        });
     }
     let Some((plan, limit)) = plan.filter(|_| view.plan_period_matches).zip(plan_budget) else {
         return;
@@ -778,6 +947,7 @@ mod tests {
                 budget_pace: None,
                 spend_complete_through: None,
                 projected_result: None,
+                current: None,
             };
             add_progress(
                 &mut view,
@@ -789,12 +959,48 @@ mod tests {
                 today,
             );
             assert_eq!(view.progress[1].remaining, Some(6.into()));
-            let pace = view.budget_pace.unwrap();
+            let current = view.current.as_ref().unwrap();
+            assert_eq!(current.estimate.actual, Some(Decimal::from(first_week + 4)));
+            assert_eq!(current.missed_intervals, usize::from(first_week < 10));
+            assert_eq!(current.report_ids.len(), 3);
+            let pace = view.budget_pace.as_ref().unwrap();
             assert_eq!(pace.remaining, Decimal::from(900));
             assert_eq!(pace.projected_shortfall, expected);
             if expected.is_some() {
                 assert_eq!(pace.measured_cost, Some(200.into()));
             }
+            let week = window(1, 7);
+            let mut unrelated = sample(
+                10,
+                week,
+                ReportFactSource::Business,
+                FactMetric::QualifiedLeads,
+                100,
+            );
+            unrelated.scope.tool = Tool::YandexRsya;
+            let evidence = vec![
+                sample(1, week, ReportFactSource::Direct, FactMetric::AdSpend, 1000),
+                sample(
+                    1,
+                    week,
+                    ReportFactSource::Business,
+                    FactMetric::QualifiedLeads,
+                    5,
+                ),
+                unrelated,
+            ];
+            let mut prepared = Prepared {
+                timing: dated_timing(period, day(8)),
+                budget: plan.budget,
+                context: view,
+            };
+            prepared.measure(&evidence, true, day(8));
+            let current = prepared.context.current.unwrap();
+            assert_eq!(current.estimate.actual, Some(5.into()));
+            assert_eq!(current.estimate.projected, Some(10.into()));
+            assert_eq!(current.estimate.gap, Some(10.into()));
+            assert_eq!(current.missed_intervals, 1);
+            assert_eq!(current.report_ids, vec![Uuid::from_u128(1)]);
         }
     }
 

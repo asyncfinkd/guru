@@ -50,6 +50,29 @@ impl ForecastGoalSchedule {
         })
     }
 
+    pub fn from_company(
+        goal: &crate::goal::GoalFields,
+        version: i64,
+        period: ReportFactPeriod,
+    ) -> Option<Self> {
+        if goal.deadline != Some(period.end) {
+            return None;
+        }
+        let metric = Metric::from_key(goal.metric?.key())?;
+        let target = goal.target_value?;
+        Some(Self {
+            version,
+            metric,
+            mode: Mode::Range,
+            period,
+            minimum: target,
+            total: target,
+            interval_days: None,
+            intervals: 1,
+            budget: goal.budget,
+        })
+    }
+
     pub fn interval(&self, index: u64) -> Option<ReportFactPeriod> {
         if index >= self.intervals {
             return None;
@@ -288,11 +311,226 @@ pub fn budget_pace(
     }
 }
 
+/// A conditional continuation of confirmed pace, subject to the existing budget
+/// projection. Observed variability is distinct from a probability estimate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ForecastBottleneck {
+    MissingFact,
+    MissingBudget,
+    MissedInterval,
+    Budget,
+    Pace,
+    None,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CurrentForecastEstimate {
+    pub actual: Option<Decimal>,
+    pub target: Decimal,
+    pub remaining: Option<Decimal>,
+    pub projected: Option<Decimal>,
+    pub gap: Option<Decimal>,
+    pub days_left: u64,
+    pub complete_through: Option<NaiveDate>,
+    pub range_low: Option<Decimal>,
+    pub range_high: Option<Decimal>,
+    pub comparable_intervals: usize,
+    pub bottleneck: ForecastBottleneck,
+}
+
+pub fn current_estimate(
+    schedule: &ForecastGoalSchedule,
+    today: NaiveDate,
+    fact: Option<Decimal>,
+    budget_projection: Option<Decimal>,
+    intervals: &[ForecastIntervalProgress],
+) -> CurrentForecastEstimate {
+    let overall = progress(1, schedule.period, schedule.total, today, fact);
+    let at_pace = |actual: Decimal, rate: Decimal| {
+        actual.checked_add(rate.checked_mul(Decimal::from(overall.days_left))?)
+    };
+    let time_projection = overall.actual.and_then(|actual| {
+        if overall.days_left == 0 {
+            return Some(actual);
+        }
+        let rate = actual.checked_div(Decimal::from(overall.completed_days))?;
+        at_pace(actual, rate)
+    });
+    let bound = |estimate: Decimal| {
+        budget_projection
+            .map_or(estimate, |budget| estimate.min(budget))
+            .round_dp(2)
+            .normalize()
+    };
+    let projected = time_projection.map(bound);
+    let complete: Vec<_> = intervals
+        .iter()
+        .filter(|interval| interval.days_left == 0 && interval.completed_days > 0)
+        .filter_map(|interval| {
+            interval
+                .actual?
+                .checked_div(Decimal::from(interval.completed_days))
+        })
+        .collect();
+    let range = overall
+        .actual
+        .filter(|_| complete.len() >= 2)
+        .and_then(|actual| {
+            let low = at_pace(actual, *complete.iter().min()?)?;
+            let high = at_pace(actual, *complete.iter().max()?)?;
+            Some((bound(low), bound(high)))
+        });
+    let gap = projected.and_then(|estimate| schedule.total.checked_sub(estimate));
+    let bottleneck = if intervals
+        .iter()
+        .any(|row| row.status == ForecastIntervalStatus::Missed)
+    {
+        ForecastBottleneck::MissedInterval
+    } else if overall.actual.is_none() {
+        ForecastBottleneck::MissingFact
+    } else if budget_projection
+        .zip(time_projection)
+        .is_some_and(|(budget, time)| budget < schedule.total && budget < time)
+    {
+        ForecastBottleneck::Budget
+    } else if gap.is_some_and(|gap| gap > Decimal::ZERO) {
+        ForecastBottleneck::Pace
+    } else if budget_projection.is_none() && overall.days_left > 0 {
+        ForecastBottleneck::MissingBudget
+    } else {
+        ForecastBottleneck::None
+    };
+    CurrentForecastEstimate {
+        actual: overall.actual,
+        target: schedule.total,
+        remaining: overall.remaining,
+        projected,
+        gap,
+        days_left: overall.days_left,
+        complete_through: overall.complete_through,
+        range_low: range.map(|(low, _)| low),
+        range_high: range.map(|(_, high)| high),
+        comparable_intervals: complete.len(),
+        bottleneck,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::Datelike;
 
     use super::*;
+
+    #[test]
+    fn current_goal_forecast_uses_only_completed_days_and_budget_ceiling() {
+        let day = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap();
+        let schedule = ForecastGoalSchedule {
+            version: 1,
+            metric: Metric::Leads,
+            mode: Mode::Weekly,
+            period: ReportFactPeriod {
+                start: day(1),
+                end: day(14),
+            },
+            minimum: 10.into(),
+            total: 20.into(),
+            interval_days: Some(7),
+            intervals: 2,
+            budget: None,
+        };
+        let row = |index, today, fact| {
+            progress(
+                index + 1,
+                schedule.interval(index).unwrap(),
+                schedule.minimum,
+                today,
+                fact,
+            )
+        };
+        let forecast = current_estimate(
+            &schedule,
+            day(8),
+            Some(5.into()),
+            Some(30.into()),
+            &[row(0, day(8), Some(5.into()))],
+        );
+        assert_eq!(forecast.actual, Some(5.into()));
+        assert_eq!(forecast.projected, Some(10.into()));
+        assert_eq!(forecast.gap, Some(10.into()));
+        assert_eq!(forecast.remaining, Some(15.into()));
+        assert_eq!(forecast.days_left, 7);
+        assert_eq!(forecast.complete_through, Some(day(7)));
+        assert_eq!(forecast.bottleneck, ForecastBottleneck::MissedInterval);
+        assert_eq!(forecast.range_low, None);
+        let missing = current_estimate(&schedule, day(8), None, None, &[]);
+        assert_eq!(missing.projected, None);
+        let zero = current_estimate(&schedule, day(8), Some(Decimal::ZERO), None, &[]);
+        assert_eq!(zero.projected, Some(Decimal::ZERO));
+        let budget = current_estimate(&schedule, day(8), Some(10.into()), Some(15.into()), &[]);
+        assert_eq!(budget.projected, Some(15.into()));
+        assert_eq!(budget.bottleneck, ForecastBottleneck::Budget);
+
+        let uneven = current_estimate(
+            &schedule,
+            day(15),
+            Some(20.into()),
+            None,
+            &[
+                row(0, day(15), Some(5.into())),
+                row(1, day(15), Some(15.into())),
+            ],
+        );
+        let even = current_estimate(
+            &schedule,
+            day(15),
+            Some(20.into()),
+            None,
+            &[
+                row(0, day(15), Some(10.into())),
+                row(1, day(15), Some(10.into())),
+            ],
+        );
+        assert_eq!(uneven.projected, even.projected);
+        assert_eq!(uneven.bottleneck, ForecastBottleneck::MissedInterval);
+        assert_eq!(even.bottleneck, ForecastBottleneck::None);
+        assert_eq!(even.comparable_intervals, 2);
+
+        let three_weeks = ForecastGoalSchedule {
+            period: ReportFactPeriod {
+                start: day(1),
+                end: day(21),
+            },
+            total: 30.into(),
+            intervals: 3,
+            ..schedule
+        };
+        let estimate = current_estimate(
+            &three_weeks,
+            day(15),
+            Some(20.into()),
+            Some(100.into()),
+            &[
+                progress(
+                    1,
+                    three_weeks.interval(0).unwrap(),
+                    10.into(),
+                    day(15),
+                    Some(5.into()),
+                ),
+                progress(
+                    2,
+                    three_weeks.interval(1).unwrap(),
+                    10.into(),
+                    day(15),
+                    Some(15.into()),
+                ),
+            ],
+        );
+        assert_eq!(estimate.projected, Some(30.into()));
+        assert_eq!(estimate.range_low, Some(25.into()));
+        assert_eq!(estimate.range_high, Some(35.into()));
+    }
 
     #[test]
     fn gate6_goal_assessment_keeps_equal_totals_and_weekly_minimums_separate() {

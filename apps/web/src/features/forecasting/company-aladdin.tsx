@@ -5,6 +5,7 @@ import type {
   AladdinMissing,
   AladdinRecommendationKind,
   CompanyAladdin,
+  Schemas,
   FunnelMetric,
   FunnelSource,
   FunnelStageKey,
@@ -19,13 +20,18 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { webmasterQueryHash } from '../evaluation/active-tool';
-import { evaluationDataQuery } from '../evaluation/import-api';
+import { reportFactHash, webmasterQueryHash } from '../evaluation/active-tool';
+import {
+  evaluationDataQuery,
+  fmt,
+  fmtDate,
+  fmtDateTime,
+} from '../evaluation/import-api';
 import { StatusPill } from '../starting-point/status-pill';
 import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
-import { recNameKey, recTarget } from './targets';
+import { goalTarget, recNameKey, recTarget } from './targets';
 
 const k = 'forecasting.aladdin';
 
@@ -165,31 +171,44 @@ function missingText(t: TFunction, missing: AladdinMissing) {
 const scopeName = (t: TFunction, scope: ForecastScope) =>
   scope.product?.name ?? t(`${k}.companyScope`);
 
-/** The status, the KPI and the probability of a forecast (legacy `gsfV14Command` `total`). No measurement source is
- * ported, so the value is «Недостаточно данных» and the probability «Не определена». */
+/** Current conditional result; probability is unavailable until comparable historical evidence supports it. */
 function ForecastBody({
   scope,
   data,
   note,
+  current,
 }: {
   scope: ForecastScope;
   data: CompanyAladdin;
   note: string;
+  current?: Schemas['CurrentForecast'] | null;
 }) {
   const { t } = useTranslation();
-  const metric: GoalMetric | null | undefined = data.forecast.metric;
+  const metric: GoalMetric | null | undefined =
+    current?.schedule.metric ?? data.forecast.metric;
   const next = data.recommendations.find((r) => r.id === data.forecast.next);
   return (
     <div aria-live='polite' className='flex flex-col gap-3'>
       <div>
-        <StatusPill status='in_progress' label={t(`${k}.status`)} />
+        <StatusPill
+          status='in_progress'
+          label={t(
+            current?.estimate.projected != null
+              ? `${k}.current.condition`
+              : `${k}.status`,
+          )}
+        />
       </div>
       <div className='flex flex-wrap gap-8 text-sm'>
         <div className='flex flex-col'>
           <small className='text-ink-muted'>
             {metric ? t(`forecasting.goal.metric.${metric}`) : t(`${k}.kpi`)}
           </small>
-          <b>{t(`${k}.value`)}</b>
+          <b>
+            {current?.estimate.projected != null
+              ? fmt(current.estimate.projected)
+              : t(`${k}.value`)}
+          </b>
         </div>
         <div className='flex flex-col'>
           <small className='text-ink-muted'>{t(`${k}.probability`)}</small>
@@ -197,8 +216,14 @@ function ForecastBody({
           <small className='text-ink-muted'>{t(`${k}.noSample`)}</small>
         </div>
       </div>
+      {current && <CurrentForecastDetails scope={scope} current={current} />}
+      {!current && (
+        <p className='text-sm text-ink-muted'>
+          {t(`${k}.current.noCompatible`)}
+        </p>
+      )}
       <p className='text-sm text-ink-muted'>
-        {note}{' '}
+        {current?.estimate.projected == null && note}{' '}
         {next && (
           <RecLink
             scope={scope}
@@ -208,6 +233,109 @@ function ForecastBody({
         )}
       </p>
     </div>
+  );
+}
+
+function CurrentForecastDetails({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current: Schemas['CurrentForecast'];
+}) {
+  const { t } = useTranslation();
+  const c = `${k}.current`;
+  const { estimate, schedule } = current;
+  return (
+    <section className='flex flex-col gap-2 text-sm'>
+      <p>
+        {t(`evaluation.tools.${current.tool}.label`)} · {current.campaign.name}{' '}
+        · № {current.campaign.external_id}
+      </p>
+      <p>
+        {t(`${c}.target`, {
+          target: fmt(estimate.target),
+          version: schedule.version,
+          end: fmtDate(schedule.period.end),
+        })}
+      </p>
+      <p>
+        {t(`${c}.actual`, {
+          fact: fmt(estimate.actual),
+          date: fmtDate(estimate.complete_through),
+          left: fmt(estimate.remaining),
+          days: estimate.days_left,
+        })}
+      </p>
+      <p>
+        {t(`${c}.gap`, {
+          gap: fmt(estimate.gap),
+          missed: current.missed_intervals,
+        })}
+      </p>
+      <p>{t(`${c}.bottleneck.${estimate.bottleneck}`)}</p>
+      <Link
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
+        hash={reportFactHash(current.tool, scope.product?.id, current.page_key)}
+        className='text-xs underline'
+      >
+        {t('forecasting.planContext.sourceFacts')}
+      </Link>
+      <TargetLink
+        projectId={scope.projectId}
+        target={goalTarget(!!scope.product)}
+        label={t('forecasting.goal.open')}
+      />
+      <Link
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId: scope.projectId, gateSlug: 'implementation' }}
+        hash={scope.product ? 'g4-product-paid-tools' : 'g4-company-tools'}
+        className='text-xs underline'
+      >
+        {t('forecasting.planContext.sourcePlan')}
+      </Link>
+      <details className='text-xs text-ink-muted'>
+        <summary className='cursor-pointer'>{t(`${c}.basis`)}</summary>
+        <p>{t(`${c}.method`)}</p>
+        <p>
+          {t(`${c}.budget`, {
+            limit: fmt(current.budget_limit),
+            projection: fmt(current.budget_projection),
+          })}
+        </p>
+        <p>
+          {estimate.range_low != null && estimate.range_high != null
+            ? t(`${c}.range`, {
+                low: fmt(estimate.range_low),
+                high: fmt(estimate.range_high),
+                n: estimate.comparable_intervals,
+              })
+            : t(`${c}.noRange`, { n: estimate.comparable_intervals })}
+        </p>
+        <p>{t(`${c}.limits`)}</p>
+        <p>{t(`${c}.history`, { n: current.historical_errors.length })}</p>
+        {current.historical_errors.map((row) => (
+          <p key={row.forecast_id}>
+            {fmtDate(row.period.start)} — {fmtDate(row.period.end)} ·{' '}
+            {t(`${c}.error`, {
+              predicted: fmt(row.predicted),
+              actual: fmt(row.actual),
+              error: fmt(row.error),
+            })}{' '}
+            · {row.forecast_id}
+          </p>
+        ))}
+
+        <p>
+          {t(`${c}.source`, {
+            date: current.checked_at ? fmtDateTime(current.checked_at) : '—',
+            reports: current.report_ids.join(', ') || '—',
+            plan: current.plan_version,
+          })}
+        </p>
+      </details>
+    </section>
   );
 }
 
@@ -287,7 +415,13 @@ function useAladdinMutation(scope: ForecastScope) {
 
 /** Gate 5 «Прогноз Aladdin» and «Рекомендации Aladdin» with «После корректировок · совместная модель»
  * (docs/domain/02-gates-3-5.md «Прогноз и рекомендации Aladdin · Компания», «Прогноз · Продукт/Услуга»). */
-export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
+export function CompanyAladdinParts({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current?: Schemas['CurrentForecast'] | null;
+}) {
   const { t } = useTranslation();
   const query = useQuery(aladdinQuery(scope));
   const reset = useAladdinMutation(scope);
@@ -309,7 +443,7 @@ export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
     <>
       <div id='summary' className='flex flex-col gap-3'>
         <h2 className='text-lg font-semibold'>{t(`${k}.forecastTitle`)}</h2>
-        <ForecastBody scope={scope} data={data} note={note} />
+        <ForecastBody scope={scope} data={data} note={note} current={current} />
       </div>
       <div id='command-recommendations' className='flex flex-col gap-3'>
         <div className='flex flex-wrap items-center gap-3'>

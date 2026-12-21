@@ -80,6 +80,7 @@ pub struct AladdinForecast {
     pub missing: Missing,
     /// The first guidance item: its basis follows the note and its name is the link.
     pub next: Option<String>,
+    pub current: Option<super::forecast_plan_context::CurrentForecast>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -106,6 +107,7 @@ struct Model {
     recommendations: Vec<domain::Recommendation>,
     missing: Missing,
     after: adjusted::View,
+    current: Option<super::forecast_plan_context::CurrentForecast>,
 }
 
 async fn model(
@@ -248,6 +250,7 @@ async fn model(
         recommendations,
         missing,
         after,
+        current: prepared.context.current,
     })
 }
 
@@ -281,6 +284,7 @@ async fn view(
             metric: m.goal.metric.map(Into::into),
             missing: m.missing,
             next,
+            current: m.current,
         },
         recommendations,
         command,

@@ -75,7 +75,10 @@ export function CompanyCommand({ scope }: { scope: ForecastScope }) {
       <section aria-label={t(`${k}.command`)} className='flex flex-col gap-6'>
         <GoalPart scope={scope} data={data} />
         <InputsPart scope={scope} data={data} />
-        <CompanyAladdinParts scope={scope} />
+        <CompanyAladdinParts
+          scope={scope}
+          current={data.plan_context.current}
+        />
       </section>
     </Card>
   );

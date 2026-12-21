@@ -3,7 +3,6 @@ use chrono::{DateTime, Utc};
 use guru_db::forecast_periods::{GoalBinding, GoalBindingInput};
 use guru_domain::{
     forecasting_pace::ForecastGoalSchedule,
-    product_goal::{Metric, Mode},
     report_page_facts::{ReportFactPeriod, ReportFactScope, ReportFactSource},
 };
 use rust_decimal::Decimal;
@@ -121,17 +120,7 @@ pub(super) async fn capture(
                 return Ok(None);
             }
             // Company goals have a deadline and a total, not a weekly interval rule.
-            let schedule = Metric::from_key(metric.key()).map(|metric| ForecastGoalSchedule {
-                version: row.version,
-                metric,
-                mode: Mode::Range,
-                period: plan.period,
-                minimum: target,
-                total: target,
-                interval_days: None,
-                intervals: 1,
-                budget: goal.budget,
-            });
+            let schedule = ForecastGoalSchedule::from_company(&goal, row.version, plan.period);
             GoalBindingSnapshot {
                 scope,
                 period: plan.period,

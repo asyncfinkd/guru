@@ -453,6 +453,90 @@ fn matching_binding<'a>(
     })
 }
 
+/// Errors from completed, non-overlapping forecasts fixed before their own start.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HistoricalForecastError {
+    pub forecast_id: Uuid,
+    pub period: ReportFactPeriod,
+    pub predicted: Decimal,
+    pub actual: Decimal,
+    pub error: Decimal,
+}
+
+pub(super) fn historical_errors(
+    saved: &[CampaignForecastLock],
+    scope: &ReportFactScope,
+    schedule: &ForecastGoalSchedule,
+    basis: &FactBasis,
+    today: NaiveDate,
+    samples: &[FactSample],
+) -> Vec<HistoricalForecastError> {
+    let metric = match schedule.metric {
+        product_goal::Metric::Leads => Metric::QualifiedLeads,
+        product_goal::Metric::Sales => Metric::PaidOrders,
+        _ => return Vec::new(),
+    };
+    let mut matched: Vec<_> = saved
+        .iter()
+        .filter(|row| {
+            let snapshot = &row.snapshot;
+            snapshot.period.end < schedule.period.start
+                && snapshot.period.end < today
+                && snapshot.period.end - snapshot.period.start
+                    == schedule.period.end - schedule.period.start
+                && same_scope(&snapshot.scope, scope)
+                && snapshot.basis == *basis
+                && guru_domain::passport_metrics::control_day(row.locked_at) < snapshot.period.start
+                && snapshot
+                    .goal
+                    .as_ref()
+                    .and_then(|goal| goal.schedule.as_ref())
+                    .is_some_and(|past| past.metric == schedule.metric)
+        })
+        .collect();
+    matched.sort_by_key(|row| (row.snapshot.period.start, row.snapshot.period.end));
+    let mut results = Vec::new();
+    for row in &matched {
+        let snapshot = &row.snapshot;
+        // Ambiguous or overlapping records are not independent comparable cases.
+        if matched.iter().any(|other| {
+            other.id != row.id
+                && other.snapshot.period.start <= snapshot.period.end
+                && snapshot.period.start <= other.snapshot.period.end
+        }) {
+            continue;
+        }
+        let Some(past) = snapshot
+            .goal
+            .as_ref()
+            .and_then(|goal| goal.schedule.as_ref())
+        else {
+            continue;
+        };
+        let Some(predicted) = snapshot
+            .values
+            .iter()
+            .find(|value| value.metric == metric)
+            .map(|value| value.value)
+        else {
+            continue;
+        };
+        let (assessment, _) = goal_assessment(past, scope, today, samples, Some(basis));
+        if let Some(actual) = assessment.and_then(|assessment| assessment.total_actual)
+            && let Some(error) = actual.checked_sub(predicted)
+        {
+            results.push(HistoricalForecastError {
+                forecast_id: row.id,
+                period: snapshot.period,
+                predicted,
+                actual,
+                error,
+            });
+        }
+    }
+    results
+}
+
 fn historical_goal(
     binding: Option<&SavedGoalBinding>,
     forecast: Option<&CampaignForecastLock>,
@@ -948,5 +1032,65 @@ mod tests {
         assert_eq!(sources[1].report_id, second);
         assert_eq!(sources[0].period.end, date(7));
         assert_eq!(sources[1].period.end, date(14));
+
+        use crate::routes::forecast_campaign_lock::{
+            CampaignForecastMetric, CampaignForecastSnapshot, ForecastSnapshotGoal,
+        };
+        let lock = |locked_at, tool| CampaignForecastLock {
+            id: Uuid::new_v4(),
+            locked_at,
+            snapshot: CampaignForecastSnapshot {
+                plan_id: Uuid::new_v4(),
+                plan_approved_at: locked_at,
+                campaign_id: Uuid::new_v4(),
+                campaign_name: "Коза".into(),
+                scope: ReportFactScope {
+                    tool,
+                    ..scope.clone()
+                },
+                period,
+                goal: Some(ForecastSnapshotGoal {
+                    company_goal_id: None,
+                    version: schedule.version,
+                    metric: Some(crate::routes::goals::GoalMetric::Leads),
+                    target: Some(schedule.total),
+                    deadline: Some(period.end),
+                    schedule: Some(schedule.clone()),
+                }),
+                basis: basis.clone(),
+                baseline_report_id: Uuid::new_v4(),
+                baseline_period: period,
+                baseline_checked_at: locked_at,
+                budget: 100.into(),
+                values: vec![CampaignForecastMetric {
+                    metric: Metric::QualifiedLeads,
+                    unit: "заявки".into(),
+                    value: 18.into(),
+                }],
+            },
+        };
+        let early = DateTime::parse_from_rfc3339("2026-10-30T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let late = DateTime::parse_from_rfc3339("2026-11-02T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let current = ForecastGoalSchedule {
+            period: ReportFactPeriod {
+                start: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+                end: NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+            },
+            ..schedule.clone()
+        };
+        let records = vec![
+            lock(early, Tool::YandexSearch),
+            lock(late, Tool::YandexSearch),
+            lock(early, Tool::YandexRsya),
+        ];
+        let errors = historical_errors(&records, &scope, &current, &basis, date(15), &samples);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].forecast_id, records[0].id);
+        assert_eq!(errors[0].actual, Decimal::from(20));
+        assert_eq!(errors[0].error, Decimal::from(2));
     }
 }
