@@ -104,7 +104,19 @@ pub(super) fn decide(
             .find(|row| row.metric == wanted)
             .map(|row| row.value)
     };
-    let mut choice = domain::choose(
+    use guru_domain::customer_lifecycle::LifecycleAdviceKind;
+    let lifecycle = current.and_then(|row| row.lifecycle_advice.as_ref());
+    let lifecycle_decision_on = lifecycle
+        .filter(|row| row.kind == LifecycleAdviceKind::DecisionWindow)
+        .map(|advice| {
+            current.map_or(advice.review_on, |row| {
+                advice.review_on.min(row.schedule.period.end).max(today)
+            })
+        });
+    let lifecycle_followup_on = lifecycle
+        .filter(|row| row.kind == LifecycleAdviceKind::PrepareFollowup)
+        .map(|advice| advice.review_on);
+    let choice = domain::choose(
         &ActionSignals {
             goal: goal.valid,
             period: timing.planned,
@@ -115,6 +127,8 @@ pub(super) fn decide(
             remaining_budget: current
                 .and_then(|row| row.economics.as_ref())
                 .and_then(|economics| economics.remaining_approved_budget),
+            lifecycle_decision_on,
+            lifecycle_followup_on,
             bottleneck: current.map(|row| row.estimate.bottleneck),
             days_left: current.map(|row| row.estimate.days_left),
             economics_over_limit: current
@@ -130,28 +144,6 @@ pub(super) fn decide(
         evidence,
         today,
     );
-    if let Some(advice) = current.and_then(|current| current.lifecycle_advice.as_ref()) {
-        use guru_domain::customer_lifecycle::LifecycleAdviceKind;
-        let lifecycle_review = match (choice.kind, advice.kind) {
-            (ActionKind::CheckSales, LifecycleAdviceKind::DecisionWindow) => true,
-            (ActionKind::Observe, LifecycleAdviceKind::PrepareFollowup) => {
-                choice.kind = ActionKind::ReviewLifecycle;
-                choice.stage = choice.kind.stage();
-                choice.metric = choice.kind.metric();
-                true
-            }
-            _ => false,
-        };
-        if lifecycle_review {
-            choice.review_on = if advice.kind == LifecycleAdviceKind::PrepareFollowup {
-                advice.review_on
-            } else {
-                current.map_or(advice.review_on, |current| {
-                    advice.review_on.min(current.schedule.period.end).max(today)
-                })
-            };
-        }
-    }
     let signature = current
         .map(|current| {
             serde_json::to_string(&Snapshot {
@@ -213,7 +205,8 @@ fn eligible(
         ActionKind::CheckAd
         | ActionKind::ReviewOffer
         | ActionKind::ReviewJtbd
-        | ActionKind::PrepareCarousel => iteration.target_metric.as_deref() == Some("ctr"),
+        | ActionKind::PrepareCarousel
+        | ActionKind::PrepareVideo => iteration.target_metric.as_deref() == Some("ctr"),
         ActionKind::CheckLanding
         | ActionKind::ReviewPagePrice
         | ActionKind::ReviewDelivery

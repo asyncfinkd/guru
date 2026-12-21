@@ -52,7 +52,9 @@ const actionLinks: Record<string, string> = {
   review_tool: 'openContext',
   prepare_carousel: 'openPlan',
   prepare_article: 'openPlan',
+  prepare_video: 'openPlan',
   review_market: 'openMarket',
+  review_lifecycle: 'openContext',
   observe: 'openEvidence',
 };
 

@@ -67,9 +67,47 @@ pub(super) async fn load(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
         if input.current.tool == Tool::YandexSearch {
             out.extend(product_search(input, product).await?);
         }
-        out.extend(resources(input, product).await?);
     } else {
         out.extend(company_context(input).await?);
+    }
+    if out.iter().any(|row| row.kind == Kind::InformationalDemand) {
+        for row in [Row::Carousel, Row::Article, Row::ShortVideo] {
+            if content_plan::platforms(row, input.disabled).is_empty() {
+                let mut item = evidence(
+                    Kind::FormatUnavailable,
+                    Source::Marketing,
+                    Certainty::Confirmed,
+                    Vec::new(),
+                );
+                item.field = Some(row.key().to_owned());
+                out.push(item);
+            }
+        }
+        if let Some(product) = input.product {
+            out.extend(resources(input, product).await?);
+        }
+        out.push(video_resource(input).await?);
+    }
+    if let Some(advice) = &input.current.lifecycle_advice {
+        use guru_domain::customer_lifecycle::LifecycleAdviceKind;
+        let kind = match advice.kind {
+            LifecycleAdviceKind::DecisionWindow => Some(Kind::LifecycleDecisionWindow),
+            LifecycleAdviceKind::PrepareFollowup => Some(Kind::LifecycleFollowup),
+            LifecycleAdviceKind::VerifyEvidence => None,
+        };
+        if let Some(kind) = kind {
+            let mut items = vec![advice.source.clone(), format!("N={}", advice.sample_size)];
+            if let Some(followup) = &advice.followup {
+                items.extend([
+                    followup.offer.clone(),
+                    followup.channel.clone(),
+                    followup.restriction.clone(),
+                ]);
+            }
+            let mut row = evidence(kind, Source::Lifecycle, Certainty::Confirmed, items);
+            row.field = Some(advice.segment_id.to_string());
+            out.push(row);
+        }
     }
     // The existing source remains the full list. Keep the decision and supporting examples compact.
     let mut counts = BTreeMap::new();
@@ -508,18 +546,6 @@ async fn company_context(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
 
 async fn resources(input: &Input<'_>, product: Uuid) -> ApiResult<Vec<ActionEvidence>> {
     let mut out = Vec::new();
-    for row in [Row::Carousel, Row::Article, Row::ShortVideo] {
-        if content_plan::platforms(row, input.disabled).is_empty() {
-            let mut item = evidence(
-                Kind::FormatUnavailable,
-                Source::Marketing,
-                Certainty::Confirmed,
-                Vec::new(),
-            );
-            item.field = Some(row.key().to_owned());
-            out.push(item);
-        }
-    }
     if let Some(page) =
         guru_db::site_product_pages::get(&input.state.pool, input.user.id, input.project, product)
             .await?
@@ -563,16 +589,58 @@ async fn resources(input: &Input<'_>, product: Uuid) -> ApiResult<Vec<ActionEvid
             out.push(row);
         }
     }
-    // Existing sources do not certify a usable video file for this exact task.
-    let mut video = evidence(
+    Ok(out)
+}
+
+/// The explicit approved creative is a saved resource only while its scope, landing and source are current.
+async fn video_resource(input: &Input<'_>) -> ApiResult<ActionEvidence> {
+    use super::implementation_creative::{self, CreativeContent, CreativeMediaKind};
+    use guru_domain::implementation_message::Scope;
+    let scope = input.product.map_or(Scope::Company, Scope::Product);
+    if !content_plan::platforms(Row::ShortVideo, input.disabled).is_empty()
+        && let Some(saved) = guru_db::implementation_creative::latest(
+            &input.state.pool,
+            input.user.id,
+            input.project,
+            &scope.key(),
+        )
+        .await?
+    {
+        let content: CreativeContent = serde_json::from_value(saved.content.0)
+            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        if matches!(content.media_kind, CreativeMediaKind::Video)
+            && published_content::same_page(&content.landing_url, &input.current.page_url)
+            && implementation_creative::valid_link(&content.media_url)
+            && saved.source_revision
+                == implementation_creative::source_revision(
+                    input.state,
+                    input.user,
+                    input.project,
+                    scope,
+                )
+                .await?
+        {
+            let mut item = evidence(
+                Kind::VideoAvailable,
+                Source::Creative,
+                Certainty::Confirmed,
+                vec![content.headline],
+            );
+            item.field = Some(saved.id.to_string());
+            item.checked_on = Some(guru_domain::passport_metrics::control_day(
+                saved.approved_at,
+            ));
+            return Ok(item);
+        }
+    }
+    let mut unknown = evidence(
         Kind::VideoUnknown,
-        Source::Media,
+        Source::Creative,
         Certainty::Hypothesis,
         Vec::new(),
     );
-    video.certainty = ActionCertainty::Unknown;
-    out.push(video);
-    Ok(out)
+    unknown.certainty = ActionCertainty::Unknown;
+    Ok(unknown)
 }
 
 #[cfg(test)]

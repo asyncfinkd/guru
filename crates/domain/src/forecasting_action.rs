@@ -31,6 +31,7 @@ pub enum ActionKind {
     ReviewTool,
     PrepareCarousel,
     PrepareArticle,
+    PrepareVideo,
     CheckSales,
     CheckCause,
     ReviewOutcome,
@@ -45,9 +46,11 @@ impl ActionKind {
             | Self::ReviewSearchGroup
             | Self::ReviewSearchDemand
             | Self::ReviewTool => Stage::Aware,
-            Self::CheckAd | Self::ReviewOffer | Self::ReviewJtbd | Self::PrepareCarousel => {
-                Stage::Appeal
-            }
+            Self::CheckAd
+            | Self::ReviewOffer
+            | Self::ReviewJtbd
+            | Self::PrepareCarousel
+            | Self::PrepareVideo => Stage::Appeal,
             Self::CheckLanding
             | Self::ReviewPagePrice
             | Self::ReviewDelivery
@@ -65,9 +68,11 @@ impl ActionKind {
             | Self::ReviewSearchGroup
             | Self::ReviewSearchDemand
             | Self::ReviewTool => Some(Metric::Impressions),
-            Self::CheckAd | Self::ReviewOffer | Self::ReviewJtbd | Self::PrepareCarousel => {
-                Some(Metric::Ctr)
-            }
+            Self::CheckAd
+            | Self::ReviewOffer
+            | Self::ReviewJtbd
+            | Self::PrepareCarousel
+            | Self::PrepareVideo => Some(Metric::Ctr),
             Self::CheckLanding
             | Self::ReviewPagePrice
             | Self::ReviewDelivery
@@ -134,8 +139,11 @@ pub enum EvidenceKind {
     Competitor,
     PhotosAvailable,
     ArticleAvailable,
+    VideoAvailable,
     VideoUnknown,
     FormatUnavailable,
+    LifecycleDecisionWindow,
+    LifecycleFollowup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -150,6 +158,8 @@ pub enum EvidenceSource {
     Marketing,
     Media,
     Article,
+    Creative,
+    Lifecycle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -229,6 +239,8 @@ pub struct ActionSignals {
     pub gap: Option<Decimal>,
     pub projected: Option<Decimal>,
     pub remaining_budget: Option<Decimal>,
+    pub lifecycle_decision_on: Option<NaiveDate>,
+    pub lifecycle_followup_on: Option<NaiveDate>,
     pub bottleneck: Option<ForecastBottleneck>,
     pub days_left: Option<u64>,
     pub economics_over_limit: bool,
@@ -303,6 +315,11 @@ fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(A
             {
                 return Some((ActionKind::PrepareArticle, index));
             }
+            if find(VideoAvailable).is_some()
+                && !format_disabled(crate::content_plan::Row::ShortVideo, evidence)
+            {
+                return Some((ActionKind::PrepareVideo, index));
+            }
             return Some((ActionKind::ReviewSearchDemand, index));
         }
     }
@@ -341,7 +358,15 @@ pub fn choose(
     } else if signals.gap.is_some_and(|gap| gap <= Decimal::ZERO)
         && signals.bottleneck != Some(ForecastBottleneck::MissedInterval)
     {
-        ActionKind::Observe
+        if signals.lifecycle_followup_on.is_some() {
+            decisive = evidence.iter().position(|row| {
+                row.kind == EvidenceKind::LifecycleFollowup
+                    && row.certainty == ActionCertainty::Confirmed
+            });
+            ActionKind::ReviewLifecycle
+        } else {
+            ActionKind::Observe
+        }
     } else if let Some((action, index)) = contextual(signals, &evidence) {
         decisive = Some(index);
         action
@@ -378,11 +403,24 @@ pub fn choose(
     } else {
         ActionReason::UnprovenEffect
     };
-    let review_on = if finished {
-        today
-    } else {
-        today.checked_add_days(Days::new(1)).unwrap_or(today)
-    };
+    if kind == ActionKind::CheckSales && signals.lifecycle_decision_on.is_some() {
+        decisive = evidence.iter().position(|row| {
+            row.kind == EvidenceKind::LifecycleDecisionWindow
+                && row.certainty == ActionCertainty::Confirmed
+        });
+    }
+    let review_on = match kind {
+        ActionKind::ReviewLifecycle => signals.lifecycle_followup_on,
+        ActionKind::CheckSales => signals.lifecycle_decision_on,
+        _ => None,
+    }
+    .unwrap_or_else(|| {
+        if finished {
+            today
+        } else {
+            today.checked_add_days(Days::new(1)).unwrap_or(today)
+        }
+    });
     let selected = match kind {
         ActionKind::Observe => ActionAlternative::Observe,
         ActionKind::ReviewOutcome
@@ -477,8 +515,8 @@ pub fn choose(
             ),
             (
                 Row::ShortVideo,
-                EvidenceKind::VideoUnknown,
-                ActionKind::PrepareCarousel,
+                EvidenceKind::VideoAvailable,
+                ActionKind::PrepareVideo,
             ),
         ]
         .into_iter()
@@ -502,7 +540,7 @@ pub fn choose(
                 } else {
                     ActionReason::MissingResource
                 },
-                selected: row != Row::ShortVideo && kind == action,
+                selected: kind == action,
             }
         })
         .collect()

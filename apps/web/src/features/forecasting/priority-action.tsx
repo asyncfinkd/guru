@@ -59,7 +59,9 @@ export function PriorityActionCard({
         <p className='font-medium'>{t(`${k}.kind.${choice.kind}`)}</p>
       )}
       <p className='text-ink-muted'>{t(`${k}.why.${choice.kind}`)}</p>
-      <LifecycleAdviceLine advice={current?.lifecycle_advice} />
+      {decisive?.source !== 'lifecycle' && (
+        <LifecycleAdviceLine advice={current?.lifecycle_advice} />
+      )}
       <DecisionEvidence scope={scope} choice={choice} primaryOnly />
       <p className='text-xs text-ink-muted'>
         {t(

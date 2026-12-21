@@ -73,6 +73,7 @@ export function priorityTarget(
       };
     case 'prepare_carousel':
     case 'prepare_article':
+    case 'prepare_video':
       return {
         gateSlug: 'implementation',
         hash: product ? 'g4-product-plan' : 'g4-company-plan',
@@ -191,6 +192,18 @@ export function contextualTarget(
       return {
         gateSlug: 'analytics',
         hash: product ? 'product-card-block' : 'site-audit-catalog-hub',
+      };
+    case 'creative':
+      return {
+        gateSlug: 'implementation',
+        hash: product ? 'g4-product-message' : 'g4-company-message',
+      };
+    case 'lifecycle':
+      return {
+        gateSlug: 'analytics',
+        hash: product
+          ? 'product-customer-lifecycle'
+          : 'company-customer-lifecycle',
       };
     case 'article':
       return {
