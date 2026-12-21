@@ -76,16 +76,33 @@ export function sameCurrentEvidence(
   return (
     current?.plan_version === other?.plan_version &&
     current?.company_goal_id === other?.company_goal_id &&
+    current?.campaign.id === other?.campaign.id &&
+    current?.campaign.external_id === other?.campaign.external_id &&
+    current?.campaign.account === other?.campaign.account &&
+    current?.page_key === other?.page_key &&
+    current?.page_url === other?.page_url &&
+    current?.tool === other?.tool &&
     current?.schedule.version === other?.schedule.version &&
+    current?.schedule.metric === other?.schedule.metric &&
+    current?.schedule.total === other?.schedule.total &&
     current?.schedule.period.start === other?.schedule.period.start &&
     current?.schedule.period.end === other?.schedule.period.end &&
     current?.estimate.actual === other?.estimate.actual &&
+    current?.estimate.projected === other?.estimate.projected &&
     current?.estimate.gap === other?.estimate.gap &&
+    current?.estimate.complete_through === other?.estimate.complete_through &&
+    current?.estimate.days_left === other?.estimate.days_left &&
     current?.estimate.bottleneck === other?.estimate.bottleneck &&
+    current?.missed_intervals === other?.missed_intervals &&
+    current?.budget_limit === other?.budget_limit &&
+    current?.budget_projection === other?.budget_projection &&
     current?.checked_at === other?.checked_at &&
     current?.report_ids.join() === other?.report_ids.join() &&
-    current?.economics?.source?.model_version ===
-      other?.economics?.source?.model_version &&
-    current?.market_conflict === other?.market_conflict
+    current?.market_conflict === other?.market_conflict &&
+    JSON.stringify(current?.market) === JSON.stringify(other?.market) &&
+    JSON.stringify(current?.basis) === JSON.stringify(other?.basis) &&
+    JSON.stringify(current?.economics) === JSON.stringify(other?.economics) &&
+    JSON.stringify(current?.funnel_measurements) ===
+      JSON.stringify(other?.funnel_measurements)
   );
 }
