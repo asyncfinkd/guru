@@ -37,7 +37,12 @@ function Field({
         defaultValue={value ?? ''}
         type={type}
         required={required}
-        min={type === 'number' ? 0 : undefined}
+        min={
+          type === 'number' &&
+          name !== 'forecast.expected_contribution_per_order'
+            ? 0
+            : undefined
+        }
         step={type === 'number' ? 'any' : undefined}
         className={field}
       />
@@ -169,8 +174,21 @@ function ResearchForm({
           body: readResearch(form, actions, t(`${k}.incomplete_form`)),
         }),
       ),
-    onSuccess: (next) =>
-      client.setQueryData(lifecycleQuery(scope).queryKey, next),
+    onSuccess: async (next) => {
+      client.setQueryData(lifecycleQuery(scope).queryKey, next);
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: ['project', scope.projectId, 'forecast'],
+        }),
+        client.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === 'project' &&
+            queryKey[1] === scope.projectId &&
+            queryKey.includes('message') &&
+            queryKey.includes('logic'),
+        }),
+      ]);
+    },
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -193,6 +211,7 @@ function ResearchForm({
           {data.segments.map((choice) => (
             <option key={choice.id} value={choice.id}>
               {choice.name}
+              {choice.behavior && ` · ${choice.behavior}`}
             </option>
           ))}
         </select>
@@ -388,14 +407,23 @@ type LifecycleStage = 'ask' | 'act' | 'advocate';
 function Measurements({
   entry,
   stage,
+  data,
 }: {
   entry: Entry;
   stage?: LifecycleStage;
+  data: View;
 }) {
   const { t } = useTranslation();
   const missing = t(`${k}.unknown`);
   return (
     <div className='flex flex-col gap-2 text-sm'>
+      <p className='font-medium'>
+        {data.segments.find(
+          (segment) => segment.id === entry.research.segment_id,
+        )?.name ?? entry.research.segment_id}
+        {entry.research.jtbd_id &&
+          ` · ${data.jobs.find((job) => job.id === entry.research.jtbd_id)?.name ?? entry.research.jtbd_id}`}
+      </p>
       <p>
         {entry.research.source} · {entry.research.source_date} ·{' '}
         {t(`${k}.${entry.research.kind}`)} ·{' '}
@@ -507,8 +535,8 @@ function Measurements({
       {(!stage || stage === 'advocate') && entry.forecast && (
         <p>
           {t(`${k}.forecast`)} ({entry.forecast.horizon_days} {t(`${k}.days`)}):{' '}
-          {t(`${k}.historical_revenue_ltv`)} {entry.forecast.expected_revenue} ·{' '}
-          {t(`${k}.historical_contribution_ltv`)}{' '}
+          {t(`${k}.expected_revenue`)} {entry.forecast.expected_revenue} ·{' '}
+          {t(`${k}.expected_contribution`)}{' '}
           {entry.forecast.expected_contribution ?? missing}
         </p>
       )}
@@ -552,12 +580,16 @@ export function LifecycleResearchBlock(scope: Scope) {
                 data={query.data}
                 entry={entry}
               />
-              <Measurements entry={entry} />
+              <Measurements entry={entry} data={query.data} />
             </details>
           ))}
           <details>
             <summary>{t(`${k}.new_research`)}</summary>
-            <ResearchForm scope={scope} data={query.data} />
+            <ResearchForm
+              key={query.data.entries.length}
+              scope={scope}
+              data={query.data}
+            />
           </details>
         </>
       )}
@@ -581,6 +613,7 @@ export function LifecycleSummary({
           <Measurements
             key={`${entry.research.segment_id}:${entry.research.jtbd_id ?? ''}`}
             entry={entry}
+            data={query.data}
             stage={stage}
           />
         ))

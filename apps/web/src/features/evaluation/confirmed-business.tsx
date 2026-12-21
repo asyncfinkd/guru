@@ -649,6 +649,13 @@ function BusinessEditor({
         client.invalidateQueries({
           queryKey: ['project', projectId, 'customer-lifecycle'],
         }),
+        client.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === 'project' &&
+            queryKey[1] === projectId &&
+            queryKey.includes('message') &&
+            queryKey.includes('logic'),
+        }),
       ]);
     },
     onError: () =>

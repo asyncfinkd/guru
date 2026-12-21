@@ -1,3 +1,4 @@
+import { LifecycleSummary } from './customer-lifecycle';
 import { LeadEconomicLimits } from '../evaluation/lead-economic-limits';
 import {
   Disclosure as RememberedDetails,
@@ -161,6 +162,13 @@ export function UnitEconomicsBlock({
                 fixed
               />
             )
+          )}
+          {selected && (
+            <LifecycleSummary
+              projectId={projectId}
+              productId={productId}
+              stage='advocate'
+            />
           )}
         </div>
       </RememberedDetails>

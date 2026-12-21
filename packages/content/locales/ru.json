@@ -11758,6 +11758,8 @@
     "cohort_end": "Конец когорты",
     "horizon_days": "Горизонт наблюдения, дней",
     "forecast": "Прогноз по явным предположениям",
+    "expected_revenue": "Ожидаемая выручка на клиента",
+    "expected_contribution": "Ожидаемый вклад на клиента",
     "expected_orders": "Ожидаемое число заказов",
     "expected_net_revenue_per_order": "Ожидаемая чистая выручка за заказ",
     "expected_contribution_per_order": "Ожидаемый вклад за заказ",

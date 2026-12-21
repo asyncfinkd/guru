@@ -41,6 +41,7 @@ pub struct LifecycleScope {
 pub struct LifecycleChoice {
     pub id: Uuid,
     pub name: String,
+    pub behavior: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -90,6 +91,7 @@ async fn scope_choices(
             .map(|row| LifecycleChoice {
                 id: row.id,
                 name: super::jtbd::domain_of(&row).sentence(true),
+                behavior: None,
             })
             .collect();
     }
@@ -99,6 +101,7 @@ async fn scope_choices(
         .map(|row| LifecycleChoice {
             id: row.id,
             name: row.name.or(row.unified).unwrap_or_default(),
+            behavior: row.behavior,
         })
         .collect();
     Ok((segments, jobs))
@@ -119,7 +122,10 @@ async fn linked_records(
         let context: super::evaluation_business::BusinessContext =
             serde_json::from_value(revision.context.0)
                 .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let Some(mut record) = lead.lifecycle_record(product, &context.currency) else {
+        let Ok(time_zone) = context.time_zone.parse::<chrono_tz::Tz>() else {
+            continue;
+        };
+        let Some(mut record) = lead.lifecycle_record(product, &context.currency, time_zone) else {
             continue;
         };
         if product.is_none() || context.product_id == product || !record.orders.is_empty() {
@@ -127,6 +133,7 @@ async fn linked_records(
         }
         if product.is_some() && context.product_id != product {
             record.lead_date = None;
+            record.customer_cost_scope_complete = false;
             if record.orders.is_empty() && record.scope_complete {
                 record.pending = false;
             }
@@ -268,7 +275,21 @@ pub async fn save_lifecycle(
     )
     .await?;
     if result.is_none() {
-        return Err(ApiError::Conflict(serde_json::Value::Null));
+        let current =
+            guru_db::customer_lifecycle::list(&state.pool, user.id, project, scope.product_id)
+                .await?
+                .into_iter()
+                .find(|row| {
+                    serde_json::from_value::<LifecycleResearch>(row.research.0.clone()).is_ok_and(
+                        |research| {
+                            research.segment_id == input.segment_id
+                                && research.jtbd_id == input.jtbd_id
+                        },
+                    )
+                });
+        return Err(ApiError::Conflict(
+            serde_json::json!({"version": current.as_ref().map_or(0, |row| row.version), "research": current.map(|row| row.research.0)}),
+        ));
     }
     Ok(Json(view(&state, &user, project, scope.product_id).await?))
 }

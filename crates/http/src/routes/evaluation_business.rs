@@ -760,6 +760,19 @@ pub async fn save_business(
         |_| now.date_naive(),
         |zone| now.with_timezone(&zone).date_naive(),
     );
+    if lead.customer_link.as_ref().is_some_and(|link| {
+        context
+            .time_zone
+            .parse::<chrono_tz::Tz>()
+            .map_or(true, |zone| {
+                link.first_contact_at.with_timezone(&zone).date_naive() > lead.date
+            })
+    }) {
+        return Err(ApiError::validation(
+            "customer_link",
+            "Проверьте время первого контакта в часовом поясе отчёта.",
+        ));
+    }
     if !lead.valid(today) {
         return Err(ApiError::validation(
             "lead",

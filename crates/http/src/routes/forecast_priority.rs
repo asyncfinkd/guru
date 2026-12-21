@@ -137,9 +137,13 @@ pub(super) fn decide(
             _ => false,
         };
         if lifecycle_review {
-            choice.review_on = current.map_or(advice.review_on, |current| {
-                advice.review_on.min(current.schedule.period.end).max(today)
-            });
+            choice.review_on = if advice.kind == LifecycleAdviceKind::PrepareFollowup {
+                advice.review_on
+            } else {
+                current.map_or(advice.review_on, |current| {
+                    advice.review_on.min(current.schedule.period.end).max(today)
+                })
+            };
         }
     }
     let signature = current

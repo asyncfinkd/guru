@@ -94,17 +94,13 @@ impl LifecycleForecastAssumptions {
         self.expected_orders >= Decimal::ZERO
             && self.expected_orders <= Decimal::from(10000)
             && valid_money(self.expected_net_revenue_per_order)
-            && [
-                self.expected_contribution_per_order,
-                self.acquisition_cost,
-                self.followup_cost,
-            ]
-            .into_iter()
-            .flatten()
-            .all(valid_money)
-            && self
-                .expected_contribution_per_order
-                .is_none_or(|value| value <= self.expected_net_revenue_per_order)
+            && [self.acquisition_cost, self.followup_cost]
+                .into_iter()
+                .flatten()
+                .all(valid_money)
+            && self.expected_contribution_per_order.is_none_or(|value| {
+                valid_money(value.abs()) && value <= self.expected_net_revenue_per_order
+            })
             && text(&self.source)
             && self.source_date <= today
     }
@@ -197,7 +193,7 @@ impl CustomerLink {
                 byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b':' | b'.')
             })
             && text(&self.source)
-            && crate::passport_metrics::control_day(self.first_contact_at) <= record_date
+            && self.first_contact_at.date_naive() <= record_date.succ_opt().unwrap_or(record_date)
             && self
                 .observed_through
                 .is_none_or(|date| date >= record_date && date <= today)
@@ -221,10 +217,27 @@ pub struct LifecycleOrder {
     pub contribution_before_customer_costs: Option<Decimal>,
 }
 
+impl LifecycleOrder {
+    fn received_at(&self, end: NaiveDate) -> Option<Decimal> {
+        if self.last_financial_event.is_some_and(|date| date > end) {
+            self.net_events.as_ref().map(|events| {
+                events
+                    .iter()
+                    .filter(|(date, _)| *date <= end)
+                    .map(|(_, amount)| *amount)
+                    .sum::<Decimal>()
+            })
+        } else {
+            self.received
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LifecycleRecord {
     pub record_id: String,
     pub currency: String,
+    pub first_contact_day: NaiveDate,
     pub link: CustomerLink,
     pub lead_date: Option<NaiveDate>,
     pub pending: bool,
@@ -250,7 +263,7 @@ fn distribution(mut days: Vec<i64>) -> Distribution {
     let n = days.len();
     let median = if n == 0 {
         None
-    } else if n % 2 == 0 {
+    } else if n.is_multiple_of(2) {
         Some((Decimal::from(days[n / 2 - 1]) + Decimal::from(days[n / 2])) / Decimal::from(2))
     } else {
         Some(Decimal::from(days[n / 2]))
@@ -331,9 +344,8 @@ pub fn measure(
                     && research
                         .jtbd_id
                         .is_none_or(|id| record.link.jtbd_id == Some(id))
-                    && (research.cohort_start..=research.cohort_end).contains(
-                        &crate::passport_metrics::control_day(record.link.first_contact_at),
-                    )
+                    && (research.cohort_start..=research.cohort_end)
+                        .contains(&record.first_contact_day)
             })
         })
         .collect::<BTreeMap<_, _>>();
@@ -347,6 +359,7 @@ pub fn measure(
     let mut latest_first_paid = None;
     let mut observed = 0;
     let mut repeats = 0;
+    let mut repeat_unknown = false;
     let mut revenue = Some(Decimal::ZERO);
     let mut contribution = Some(Decimal::ZERO);
     let mut contacts = Some(Decimal::ZERO);
@@ -354,9 +367,9 @@ pub fn measure(
     let mut currencies = BTreeSet::new();
     for group in groups.values() {
         let first = &group[0].link;
-        let start = crate::passport_metrics::control_day(first.first_contact_at);
+        let start = group[0].first_contact_day;
         if group.iter().any(|row| {
-            !row.scope_complete
+            row.first_contact_day != start
                 || row.link.first_contact_at != first.first_contact_at
                 || row.link.segment_id != first.segment_id
                 || research
@@ -396,6 +409,18 @@ pub fn measure(
         {
             first_lead.push((date - start).num_days());
         }
+        if group.iter().any(|row| row.pending) {
+            pending += 1;
+            if paid.is_empty() {
+                let age = u32::try_from((today - start).num_days()).unwrap_or_default();
+                oldest_pending_days =
+                    Some(oldest_pending_days.map_or(age, |oldest: u32| oldest.max(age)));
+            }
+        }
+        if group.iter().any(|row| !row.scope_complete) {
+            incomplete += 1;
+            continue;
+        }
         if let Some(date) = orders
             .values()
             .map(|order| order.date)
@@ -406,14 +431,6 @@ pub fn measure(
         }
         if let Some((date, _)) = paid.first() {
             first_payment.push((*date - start).num_days());
-        }
-        if group.iter().any(|record| record.pending) {
-            pending += 1;
-            if paid.is_empty() {
-                let age = u32::try_from((today - start).num_days()).unwrap_or_default();
-                oldest_pending_days =
-                    Some(oldest_pending_days.map_or(age, |oldest: u32| oldest.max(age)));
-            }
         }
         let counts: BTreeSet<_> = group
             .iter()
@@ -449,23 +466,27 @@ pub fn measure(
         observed += 1;
         currencies.extend(group.iter().map(|record| record.currency.clone()));
         let included: Vec<_> = paid.iter().filter(|(date, _)| *date <= end).collect();
-        if let Some((next, _)) = included.get(1) {
+        let retained: Vec<_> = included
+            .iter()
+            .filter(|(_, order)| {
+                order
+                    .received_at(end)
+                    .is_some_and(|amount| amount > Decimal::ZERO)
+            })
+            .collect();
+        if included
+            .iter()
+            .any(|(_, order)| order.received_at(end).is_none())
+        {
+            repeat_unknown = true;
+        }
+        if let Some((next, _)) = retained.get(1) {
             repeats += 1;
             repeat.push((*next - *first_paid).num_days());
         }
         for (_, order) in included {
             let later_event = order.last_financial_event.is_some_and(|date| date > end);
-            let received = if later_event {
-                order.net_events.as_ref().map(|events| {
-                    events
-                        .iter()
-                        .filter(|(date, _)| *date <= end)
-                        .map(|(_, amount)| *amount)
-                        .sum::<Decimal>()
-                })
-            } else {
-                order.received
-            };
+            let received = order.received_at(end);
             revenue = revenue.zip(received).map(|(sum, value)| sum + value);
             contribution = contribution
                 .zip(
@@ -523,7 +544,10 @@ pub fn measure(
         observed_customers: observed,
         currency,
         repeat_customers: repeats,
-        repeat_rate: average(Some(Decimal::from(repeats)), observed),
+        repeat_rate: average(
+            (!repeat_unknown).then_some(Decimal::from(repeats)),
+            observed,
+        ),
         historical_revenue_ltv: average(revenue, observed),
         historical_contribution_ltv: average(contribution, observed),
         source_labels: sources.into_iter().collect(),
@@ -677,6 +701,7 @@ mod tests {
         let record = LifecycleRecord {
             record_id: "first".into(),
             currency: "RUB".into(),
+            first_contact_day: day(1),
             link: link.clone(),
             lead_date: Some(day(2)),
             pending: false,

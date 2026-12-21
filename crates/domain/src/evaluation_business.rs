@@ -315,6 +315,7 @@ impl BusinessLead {
         &self,
         product: Option<Uuid>,
         currency: &str,
+        time_zone: chrono_tz::Tz,
     ) -> Option<crate::customer_lifecycle::LifecycleRecord> {
         use crate::customer_lifecycle::{LifecycleOrder, LifecycleRecord};
         let link = self.customer_link.clone()?;
@@ -322,10 +323,11 @@ impl BusinessLead {
             return None;
         }
         let scope_complete = product.is_none()
-            || self
-                .orders
-                .iter()
-                .all(|order| order.items_complete || order.status == OrderStatus::Cancelled);
+            || self.orders.iter().all(|order| {
+                order.items_complete
+                    || order.payments.is_empty()
+                    || order.status == OrderStatus::Cancelled
+            });
         let orders: Vec<_> = self
             .orders
             .iter()
@@ -335,20 +337,12 @@ impl BusinessLead {
                     .is_none_or(|product| order.items_complete && order.contains_product(product))
             })
             .map(|order| {
-                let paid_date = order
-                    .is_paid()
+                let paid_date = (order.status == OrderStatus::Confirmed)
                     .then(|| {
                         order
                             .payments
                             .iter()
-                            .filter(|payment| {
-                                payment.amount
-                                    > payment
-                                        .refunds
-                                        .iter()
-                                        .map(|refund| refund.amount)
-                                        .sum::<Decimal>()
-                            })
+                            .filter(|payment| payment.amount > Decimal::ZERO)
                             .map(|payment| payment.date)
                             .min()
                     })
@@ -401,11 +395,23 @@ impl BusinessLead {
             })
             .collect();
         let lead_date = (self.record_kind == BusinessRecordKind::Lead).then_some(self.date);
-        let pending =
-            !self.closed_without_sale && orders.iter().all(|order| order.paid_date.is_none());
+        let pending = !self.closed_without_sale
+            && if self.record_kind == BusinessRecordKind::DirectOrder {
+                self.orders
+                    .iter()
+                    .any(|order| order.status == OrderStatus::AwaitingPayment)
+            } else {
+                self.qualification == Qualification::Unverified
+                    || self
+                        .orders
+                        .iter()
+                        .any(|order| order.status == OrderStatus::AwaitingPayment)
+                    || self.orders.is_empty()
+            };
         Some(LifecycleRecord {
             record_id: format!("{:?}:{}", self.source, self.lead_id),
             currency: currency.to_owned(),
+            first_contact_day: link.first_contact_at.with_timezone(&time_zone).date_naive(),
             link,
             lead_date,
             pending,

@@ -577,15 +577,24 @@ async fn product(
     for entry in &lifecycle {
         for measurement in &entry.measurements {
             let scope = format!(
-                "{:?}, {} — {}, {} дней, N={}",
+                "Сегмент {}, JTBD {}, {:?}, {} — {}, {} дней, N={}, {}",
+                entry.research.segment_id,
+                entry
+                    .research
+                    .jtbd_id
+                    .map_or_else(|| "—".to_owned(), |id| id.to_string()),
                 measurement.channel,
                 measurement.cohort_start,
                 measurement.cohort_end,
                 measurement.horizon_days,
-                measurement.observed_customers
+                measurement.observed_customers,
+                measurement.source_labels.join(" · ")
             );
             if let Some(value) = measurement.historical_revenue_ltv {
-                lifecycle_ltv.push(format!("{scope}: LTV выручки {value}"));
+                lifecycle_ltv.push(format!(
+                    "{scope}: LTV выручки {value} {}",
+                    measurement.currency.as_deref().unwrap_or("—")
+                ));
             }
             if let Some(value) = measurement.repeat_rate {
                 lifecycle_repeat.push(format!(
