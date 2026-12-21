@@ -33,6 +33,28 @@ const itemQuery = (scope: Scope) =>
     queryFn: () => unwrap(api.GET(itemPath, { params: { path: path(scope) } })),
   });
 
+const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
+type ItemStatus = Schemas['EcommerceItemStatus'];
+type Candidate = Schemas['EcommerceItemCandidate'];
+type Verification = Schemas['EcommerceItemVerification'];
+
+function activeIds(binding: ItemStatus | undefined): string[] {
+  return binding?.items
+    ? binding.items.filter((item) => item.current).map((item) => item.item_id)
+    : binding?.item_id
+      ? [binding.item_id]
+      : [];
+}
+
+function defaultPeriod(): Period {
+  const end = new Date();
+  const start = new Date(end.getTime() - 90 * 86_400_000);
+  return {
+    start: start.toISOString().slice(0, 10),
+    end: end.toISOString().slice(0, 10),
+  };
+}
+
 export function EcommerceItemConfirmation({
   scope,
   disabled,
@@ -44,20 +66,29 @@ export function EcommerceItemConfirmation({
   const qc = useQueryClient();
   const query = useQuery(itemQuery(scope));
   const counter = query.data?.counter_id;
-  const [draft, setDraft] = useState<string | null>(null);
-  const saved = query.data?.item_id ?? '';
-  const item = draft ?? saved;
+  const [draft, setDraft] = useState('');
+  const [period, setPeriod] = useState(defaultPeriod);
+  const [selected, setSelected] = useState<string[]>([]);
+  const verify = useMutation({
+    mutationFn: (body: Schemas['EcommerceItemVerifyInput']) =>
+      unwrap(api.POST(itemPath, { params: { path: path(scope) }, body })),
+    onSuccess: () => setSelected([]),
+  });
   const confirm = useMutation({
-    mutationFn: ({ counterId, id }: { counterId: string; id: string | null }) =>
-      unwrap(
-        api.PUT(itemPath, {
-          params: { path: path(scope) },
-          body: { counter_id: counterId, item_id: id },
-        }),
-      ),
-    onSuccess: (next) => {
+    mutationFn: (body: Schemas['EcommerceItemInput']) =>
+      unwrap(api.PUT(itemPath, { params: { path: path(scope) }, body })),
+    onSuccess: async (next) => {
       qc.setQueryData(itemQuery(scope).queryKey, next);
-      setDraft(null);
+      verify.reset();
+      setSelected([]);
+      await qc.invalidateQueries({
+        queryKey: [
+          'project',
+          scope.projectId,
+          'ecommerce-visits',
+          scope.productId,
+        ],
+      });
     },
   });
   if (query.isPending) return null;
@@ -65,54 +96,243 @@ export function EcommerceItemConfirmation({
     return <p role='alert'>{errorMessage(query.error, t('errors.generic'))}</p>;
   if (!counter)
     return <p className='text-ink-muted'>{t(`${k}.counterRequired`)}</p>;
+  const busy = disabled || verify.isPending || confirm.isPending;
+  const verification =
+    verify.data?.counter_id === counter ? verify.data : undefined;
+  const ids = draft
+    .split(/\r?\n/)
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const resetPreview = () => {
+    verify.reset();
+    setSelected([]);
+  };
   return (
-    <form
-      className='flex flex-col gap-2 rounded-lg border border-line p-2 text-xs'
-      onSubmit={(event) => {
-        event.preventDefault();
-        confirm.mutate({ counterId: counter, id: item.trim() });
-      }}
-    >
-      <label className='flex flex-col gap-1'>
-        {t(`${k}.itemLabel`, { counter })}
-        <input
-          className='w-72 max-w-full rounded-lg border border-line bg-surface px-2 py-1 text-sm'
-          value={item}
-          maxLength={255}
-          disabled={disabled || confirm.isPending}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-        />
-      </label>
+    <div className='flex flex-col gap-2 rounded-lg border border-line p-2 text-xs'>
+      <p className='font-medium'>{t(`${k}.itemLabel`, { counter })}</p>
       <p className='text-ink-muted'>{t(`${k}.itemHelp`)}</p>
-      <div className='flex flex-wrap gap-2'>
+      <SavedItems
+        items={query.data?.items ?? []}
+        busy={busy}
+        onRemove={(id) =>
+          confirm.mutate({ counter_id: counter, remove_item_id: id })
+        }
+      />
+      <form
+        className='flex flex-col gap-2'
+        onSubmit={(event) => {
+          event.preventDefault();
+          verify.mutate({
+            counter_id: counter,
+            selection: { item_ids: ids, ...period },
+          });
+        }}
+      >
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.ids`)}
+          <textarea
+            className={field}
+            rows={4}
+            value={draft}
+            required
+            disabled={busy}
+            onChange={(event) => {
+              resetPreview();
+              setDraft(event.currentTarget.value);
+            }}
+          />
+        </label>
+        <div className='flex flex-wrap gap-2'>
+          <label className='flex flex-col gap-1'>
+            {t(`${k}.sourceStart`)}
+            <input
+              className={field}
+              required
+              type='date'
+              value={period.start}
+              max={period.end}
+              disabled={busy}
+              onChange={(event) => {
+                resetPreview();
+                setPeriod({ ...period, start: event.currentTarget.value });
+              }}
+            />
+          </label>
+          <label className='flex flex-col gap-1'>
+            {t(`${k}.sourceEnd`)}
+            <input
+              className={field}
+              required
+              type='date'
+              value={period.end}
+              min={period.start}
+              disabled={busy}
+              onChange={(event) => {
+                resetPreview();
+                setPeriod({ ...period, end: event.currentTarget.value });
+              }}
+            />
+          </label>
+        </div>
         <button
           type='submit'
-          className='underline'
-          disabled={
-            disabled ||
-            confirm.isPending ||
-            !item.trim() ||
-            item.trim() === saved
-          }
+          className='self-start underline'
+          disabled={busy || ids.length === 0 || ids.length > 100}
         >
-          {t(`${k}.confirm`)}
+          {t(`${k}.verify`)}
         </button>
-        {saved && (
-          <button
-            type='button'
-            className='underline'
-            disabled={disabled || confirm.isPending}
-            onClick={() => confirm.mutate({ counterId: counter, id: null })}
-          >
-            {t(`${k}.clear`)}
-          </button>
-        )}
-      </div>
+      </form>
+      {verification && (
+        <CandidateList
+          verification={verification}
+          selected={selected}
+          busy={busy}
+          onSelect={setSelected}
+          onConfirm={() =>
+            confirm.mutate({
+              counter_id: counter,
+              expected_host: verification.host,
+              confirm_items: {
+                item_ids: selected,
+                start: verification.start,
+                end: verification.end,
+              },
+            })
+          }
+        />
+      )}
+      {verify.isError && (
+        <p role='alert'>{errorMessage(verify.error, t('errors.generic'))}</p>
+      )}
       {confirm.isError && (
         <p role='alert'>{errorMessage(confirm.error, t('errors.generic'))}</p>
       )}
-      {saved && <p role='status'>{t(`${k}.confirmed`, { id: saved })}</p>}
-    </form>
+    </div>
+  );
+}
+
+function SavedItems({
+  items,
+  busy,
+  onRemove,
+}: {
+  items: Schemas['EcommerceItemView'][];
+  busy: boolean;
+  onRemove: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ul className='space-y-2'>
+      {items.map((item) => (
+        <li key={item.item_id} className='rounded-md border border-line p-2'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <strong className='break-all'>{item.item_id}</strong>
+            <button
+              type='button'
+              className='underline'
+              disabled={busy}
+              onClick={() => onRemove(item.item_id)}
+            >
+              {t(`${k}.clear`)}
+            </button>
+          </div>
+          {item.source_start && item.source_end ? (
+            <>
+              <p>
+                {t(`${k}.observedNames`)}{' '}
+                {item.observed_names.join(', ') || '—'}
+              </p>
+              <p className='text-ink-muted'>
+                {t(`${k}.sourcePeriod`, {
+                  host: item.source_host,
+                  start: item.source_start,
+                  end: item.source_end,
+                })}
+              </p>
+            </>
+          ) : (
+            <p className='text-ink-muted'>{t(`${k}.legacySource`)}</p>
+          )}
+          <p className='text-ink-muted'>
+            {item.current
+              ? t(`${k}.confirmedAt`, { date: item.confirmed_at })
+              : t(`${k}.recheckSource`)}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CandidateList({
+  verification,
+  selected,
+  busy,
+  onSelect,
+  onConfirm,
+}: {
+  verification: Verification;
+  selected: string[];
+  busy: boolean;
+  onSelect: (ids: string[]) => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  const observed = verification.candidates.filter((row) => row.observed);
+  const selectedIds = new Set(selected);
+  const toggle = (candidate: Candidate, checked: boolean) =>
+    onSelect(
+      checked
+        ? [...selected, candidate.item_id]
+        : selected.filter((id) => id !== candidate.item_id),
+    );
+  return (
+    <div className='flex flex-col gap-2 rounded-md border border-line p-2'>
+      <p>
+        {t(`${k}.sourcePeriod`, {
+          host: verification.host,
+          start: verification.start,
+          end: verification.end,
+        })}
+      </p>
+      <p className='text-ink-muted'>{t(`${k}.verifyHelp`)}</p>
+      {verification.candidates.map((candidate) => (
+        <label key={candidate.item_id} className='flex items-start gap-2'>
+          <input
+            type='checkbox'
+            checked={selectedIds.has(candidate.item_id)}
+            disabled={busy || !candidate.observed}
+            onChange={(event) => toggle(candidate, event.currentTarget.checked)}
+          />
+          <span className='break-all'>
+            <strong>{candidate.item_id}</strong>
+            <span className='block text-ink-muted'>
+              {candidate.observed
+                ? candidate.names.join(', ') || t(`${k}.observed`)
+                : t(`${k}.notObserved`)}
+            </span>
+          </span>
+        </label>
+      ))}
+      <div className='flex flex-wrap gap-2'>
+        <button
+          type='button'
+          className='underline'
+          disabled={busy || !observed.length}
+          onClick={() => onSelect(observed.map((item) => item.item_id))}
+        >
+          {t(`${k}.selectObserved`)}
+        </button>
+        <button
+          type='button'
+          className='underline'
+          disabled={busy || selected.length === 0}
+          onClick={onConfirm}
+        >
+          {t(`${k}.confirm`)}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -127,20 +347,21 @@ export function EcommerceEvidence({
   const binding = useQuery(itemQuery(scope));
   if (binding.isPending) return null;
   const counter = binding.data?.counter_id;
-  const item = binding.data?.item_id;
+  const items = activeIds(binding.data);
   return (
     <div className='flex flex-col gap-2 rounded-lg border border-line p-3 text-xs'>
       <p className='font-semibold'>{t(`${k}.title`)}</p>
+      {items.length > 0 && counter && <EcommerceBindingLink scope={scope} />}
       {binding.isError ? (
         <p role='alert'>{errorMessage(binding.error, t('errors.generic'))}</p>
-      ) : !item || !counter ? (
+      ) : items.length === 0 || !counter ? (
         <EcommerceBindingLink scope={scope} />
       ) : !period ? (
         <p className='text-ink-muted'>{t(`${k}.periodRequired`)}</p>
       ) : (
         <EcommerceReport
           scope={scope}
-          item={item}
+          items={items}
           counter={counter}
           period={period}
         />
@@ -185,12 +406,12 @@ function EcommerceReport({
   scope,
   period,
   counter,
-  item,
+  items,
 }: {
   scope: Scope;
   period: Period;
   counter: string;
-  item: string;
+  items: string[];
 }) {
   const { t } = useTranslation();
   const [traffic, setTraffic] = useState<Schemas['EcommerceTraffic']>('all');
@@ -201,7 +422,7 @@ function EcommerceReport({
       'ecommerce-visits',
       scope.productId,
       counter,
-      item,
+      items,
       period.start,
       period.end,
       traffic,
@@ -218,8 +439,12 @@ function EcommerceReport({
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
+  const reportIds =
+    query.data?.item_ids ?? (query.data?.item_id ? [query.data.item_id] : []);
   const totals =
-    query.data?.item_id === item && query.data?.counter_id === counter
+    query.data?.counter_id === counter &&
+    reportIds.length === items.length &&
+    reportIds.every((id, index) => id === items[index])
       ? query.data
       : undefined;
   return (
@@ -272,10 +497,10 @@ function EcommerceTotals({
   ];
   return (
     <>
-      <p className='text-ink-muted'>
+      <p className='break-all text-ink-muted'>
         {t(`${k}.source`, {
           counter: totals.counter_id,
-          item: totals.item_id,
+          item: totals.item_ids?.join(', ') ?? totals.item_id,
           start: totals.start,
           end: totals.end,
           zone: totals.time_zone,

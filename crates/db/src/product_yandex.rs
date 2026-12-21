@@ -36,59 +36,121 @@ pub struct EcommerceItem {
     pub counter_id: String,
     pub item_id: String,
     pub confirmed_at: DateTime<Utc>,
+    pub source_start: Option<chrono::NaiveDate>,
+    pub source_end: Option<chrono::NaiveDate>,
+    pub source_host: Option<String>,
+    pub observed_names: Vec<String>,
 }
 
-pub async fn ecommerce_item(
+pub async fn ecommerce_items(
     pool: &PgPool,
     user: Uuid,
     project: Uuid,
     product: Uuid,
-) -> Result<Option<EcommerceItem>, sqlx::Error> {
+    counter: &str,
+) -> Result<Vec<EcommerceItem>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select e.counter_id, e.item_id, e.confirmed_at from product_ecommerce_items e
-          where e.project_id = $1 and e.product_id = $2 and {}",
+        "select e.counter_id, e.item_id, e.confirmed_at, e.source_start, e.source_end,
+                e.source_host, e.observed_names from product_ecommerce_items e
+          where e.project_id = $1 and e.product_id = $2 and e.counter_id = $4 and {}
+          order by e.item_id collate \"C\"",
         project_access("e.project_id", "$3")
     )))
     .bind(project)
     .bind(product)
     .bind(user)
-    .fetch_optional(pool)
+    .bind(counter)
+    .fetch_all(pool)
     .await
 }
 
-pub async fn save_ecommerce_item(
+pub struct EcommerceSource<'a> {
+    pub start: chrono::NaiveDate,
+    pub end: chrono::NaiveDate,
+    pub host: &'a str,
+    pub items: &'a [(String, Vec<String>)],
+    pub replace_single: bool,
+}
+
+async fn lock_ecommerce_items(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    product: Uuid,
+    counter: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("ecommerce-items:{product}:{counter}"))
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Store only the IDs explicitly confirmed by the user after a provider read.
+pub async fn add_ecommerce_items(
     pool: &PgPool,
     project: Uuid,
     product: Uuid,
     counter: &str,
-    item: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "insert into product_ecommerce_items (project_id, product_id, counter_id, item_id)
-         select project_id, id, $3, $4 from products where project_id = $1 and id = $2
-         on conflict (product_id) do update set counter_id = excluded.counter_id,
-           item_id = excluded.item_id, confirmed_at = excluded.confirmed_at",
-    )
-    .bind(project)
-    .bind(product)
-    .bind(counter)
-    .bind(item)
-    .execute(pool)
-    .await?;
-    Ok(())
+    source: EcommerceSource<'_>,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    lock_ecommerce_items(&mut tx, product, counter).await?;
+    if source.replace_single {
+        let count: i64 = sqlx::query_scalar("select count(*) from product_ecommerce_items where project_id=$1 and product_id=$2 and counter_id=$3")
+            .bind(project).bind(product).bind(counter).fetch_one(&mut *tx).await?;
+        if count > 1 {
+            return Ok(false);
+        }
+        sqlx::query("delete from product_ecommerce_items where project_id=$1 and product_id=$2 and counter_id=$3")
+            .bind(project).bind(product).bind(counter).execute(&mut *tx).await?;
+    }
+    let saved: Vec<String> = sqlx::query_scalar("select item_id from product_ecommerce_items
+        where project_id=$1 and product_id=$2 and counter_id=$3 and (source_host is null or source_host=$4)")
+        .bind(project).bind(product).bind(counter).bind(source.host).fetch_all(&mut *tx).await?;
+    let ids: std::collections::BTreeSet<_> = saved
+        .iter()
+        .map(String::as_str)
+        .chain(source.items.iter().map(|(item, _)| item.as_str()))
+        .collect();
+    if ids.len() > 100 || ids.iter().map(|id| id.len()).sum::<usize>() > 5000 {
+        return Ok(false);
+    }
+    for (item, names) in source.items {
+        sqlx::query(
+            "insert into product_ecommerce_items (project_id, product_id, counter_id, item_id,
+               source_start, source_end, source_host, observed_names)
+             select project_id, id, $3, $4, $5, $6, $7, $8 from products where project_id = $1 and id = $2
+             on conflict (product_id, counter_id, item_id) do update set source_start = excluded.source_start,
+               source_end = excluded.source_end, source_host = excluded.source_host,
+               observed_names = excluded.observed_names, confirmed_at = now()",
+        )
+        .bind(project).bind(product).bind(counter).bind(item)
+        .bind(source.start).bind(source.end).bind(source.host).bind(names)
+        .execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 pub async fn clear_ecommerce_item(
     pool: &PgPool,
     project: Uuid,
     product: Uuid,
+    counter: &str,
+    item: Option<&str>,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("delete from product_ecommerce_items where project_id = $1 and product_id = $2")
-        .bind(project)
-        .bind(product)
-        .execute(pool)
-        .await?;
-    Ok(())
+    let mut tx = pool.begin().await?;
+    lock_ecommerce_items(&mut tx, product, counter).await?;
+    sqlx::query(
+        "delete from product_ecommerce_items where project_id = $1 and product_id = $2
+        and counter_id = $3 and ($4::text is null or item_id = $4)",
+    )
+    .bind(project)
+    .bind(product)
+    .bind(counter)
+    .bind(item)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
 }
 
 #[derive(Debug, Clone, FromRow)]

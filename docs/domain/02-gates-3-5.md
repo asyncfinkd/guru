@@ -1625,7 +1625,20 @@ Ported 2026-12-06 (`crates/domain/src/evaluation_plan.rs`,
   определение …», table Показатель / единица · Факт). Rows (`card_metrics`):
   base metrics except margin / orders / revenue that are a paid tool's six
   traffic metrics, or known, or impressions / clicks of any tool but email;
-  unknown stays «—».
+  unknown stays «—». In product Metrika results and the Gate 5 product funnel,
+  Ecommerce item events retain their independent visit totals from the existing
+  counter and confirmed Gate 2 item association. For several confirmed IDs, a
+  single visit-count report per event uses an EXISTS filter on the item-event
+  set: the exact ID is in the confirmed set and the same event has the selected
+  type (detail, add, purchase). Metrika counts unique matching visits across the
+  IDs; do not sum per-ID visit totals. Preserve the domain, completed period and
+  last-transition Search / Network / organic / all scope. An absent event row
+  stays unknown, an explicit zero row is zero, and sampled or unfinished data
+  cannot establish exact counts. They are separate stages, not confirmed
+  sequential transitions: no loss or conversion percentage is calculated without
+  the same-visit order of events. Payment is confirmed separately by the
+  business linkage. Both Gate 4 and Gate 5 link to the same product's existing
+  Gate 2 Metrika confirmation step.
 - **«План, факт и отклонение»:** «Совокупно · <инструмент>» totals of
   observations sharing period, currency, time zone and definition (a sum is
   unknown if any part is); per observation the table Показатель · План · Факт ·
