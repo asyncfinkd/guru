@@ -114,6 +114,8 @@ pub struct PlanCalendarPublication {
     pub row: Option<Row>,
     pub status: CalendarStatus,
     pub date: NaiveDate,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub creative_material: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -122,6 +124,8 @@ pub struct PlanCalendarDay {
     pub items: Vec<PlanCalendarItem>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub publications: Vec<PlanCalendarPublication>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub prepared_ads: Vec<PlanCalendarPublication>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -304,6 +308,11 @@ async fn visualization(
 
     // The shared calendar is the source of truth for saved publications. Never copy them into plan activities.
     let events = super::calendar::events(state, user, id).await?;
+    let material_ids: std::collections::HashSet<_> =
+        guru_db::implementation_creative::calendar_material_ids(&state.pool, id)
+            .await?
+            .into_iter()
+            .collect();
     let publication_start = period.start.min(start);
     let publication_end = period.end.max(week[6]);
     let publications: Vec<_> = events
@@ -317,6 +326,7 @@ async fn visualization(
         })
         .flat_map(|event| {
             let row = domain::publication_row(&event.format);
+            let creative_material = material_ids.contains(&event.id);
             event
                 .days(publication_start, publication_end)
                 .into_iter()
@@ -327,6 +337,32 @@ async fn visualization(
                     row,
                     status: event.status_on(date),
                     date,
+                    creative_material,
+                })
+        })
+        .collect();
+    let prepared_ads: Vec<_> = events
+        .iter()
+        .filter(|event| {
+            event.kind == EventType::Campaign
+                && material_ids.contains(&event.id)
+                && match scope {
+                    Scope::Company => event.product_ids.is_empty(),
+                    Scope::Product(product) => event.product_ids.contains(&product),
+                }
+        })
+        .flat_map(|event| {
+            event
+                .days(start, week[6])
+                .into_iter()
+                .map(move |date| PlanCalendarPublication {
+                    id: event.id,
+                    title: event.title.clone(),
+                    format: event.format.clone(),
+                    row: None,
+                    status: event.status_on(date),
+                    date,
+                    creative_material: true,
                 })
         })
         .collect();
@@ -385,6 +421,11 @@ async fn visualization(
             publications: publications
                 .iter()
                 .filter(|publication| publication.date == *day)
+                .cloned()
+                .collect(),
+            prepared_ads: prepared_ads
+                .iter()
+                .filter(|material| material.date == *day)
                 .cloned()
                 .collect(),
         })

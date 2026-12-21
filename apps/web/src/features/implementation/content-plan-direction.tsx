@@ -28,6 +28,7 @@ export function PlanDirection({
   anchor,
   product,
   direction,
+  creativeId,
   docks,
   groups,
   mutations,
@@ -38,6 +39,7 @@ export function PlanDirection({
   /** A product plan («№N · Продукт/Услуга · …»). */
   product: boolean;
   direction: PlanDirectionView;
+  creativeId?: string | null;
   docks: PlanDockView[];
   groups: ImplementationToolGroupView[];
   mutations: Mutations;
@@ -97,6 +99,8 @@ export function PlanDirection({
                 }
                 onPlan={(topic) => void plan(row, topic)}
                 busy={mutations.add.isPending}
+                canCreate={!!creativeId}
+                materialAnchor={`${anchor}-materials`}
               />
             ))}
           </tbody>
@@ -113,6 +117,7 @@ export function PlanDirection({
             key={a.id}
             projectId={projectId}
             activity={a}
+            creativeId={creativeId}
             product={product}
             platforms={
               direction.rows.find((row) => row.row === a.row)?.platforms ?? []
@@ -144,6 +149,8 @@ function PlanTableRow({
   onTopic,
   onPlan,
   busy,
+  canCreate,
+  materialAnchor,
 }: {
   row: PlanRowView;
   message: string | null | undefined;
@@ -151,6 +158,8 @@ function PlanTableRow({
   onTopic: (topic: PlanTopic) => void;
   onPlan: (topic: PlanTopic) => void;
   busy: boolean;
+  canCreate: boolean;
+  materialAnchor: string;
 }) {
   const { t } = useTranslation();
   const r = `${kp}.rows.${row.row}`;
@@ -202,8 +211,12 @@ function PlanTableRow({
           <button
             type='button'
             className={smallBtn}
-            disabled
-            title={t(`${kp}.makeIdeaDropped`)}
+            disabled={!canCreate}
+            onClick={() =>
+              document
+                .getElementById(materialAnchor)
+                ?.scrollIntoView({ block: 'center' })
+            }
           >
             {t(`${kp}.makeIdea`)}
           </button>
@@ -212,7 +225,9 @@ function PlanTableRow({
             <button
               type='button'
               className={smallBtn}
-              disabled={!topic || !message || busy}
+              disabled={
+                !topic || (!existing && (!canCreate || !message)) || busy
+              }
               onClick={() => topic && onPlan(topic)}
             >
               {t(`${kp}.${existing ? 'openActivity' : 'planAction'}`)}

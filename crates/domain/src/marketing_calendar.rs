@@ -595,7 +595,7 @@ impl Event {
     }
 
     /// Something was executed: a linked task, a stored run or a completion.
-    fn has_history(&self) -> bool {
+    pub fn has_history(&self) -> bool {
         self.task_id.is_some() || !self.runs.is_empty() || self.status == Status::Done
     }
 

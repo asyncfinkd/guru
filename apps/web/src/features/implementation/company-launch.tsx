@@ -34,6 +34,7 @@ type Launch = Schemas['CompanyLaunch'];
 type Settings = Schemas['CompanyLaunchSettings'];
 type AdImages = Schemas['CompanyLaunchImages'];
 const emptyImages: AdImages = { images: [], preview_image: '' };
+type AdVideos = Schemas['CompanyLaunchVideos'];
 type Scope = { projectId: string; placement: Placement; group: string };
 type LaunchGroup = {
   id: string;
@@ -486,8 +487,6 @@ function LaunchCreativeFields({
   scope: Scope;
 }) {
   const { t } = useTranslation();
-  const adImages = settings.ad_images ?? emptyImages;
-  const savedImages = data.settings.ad_images?.images ?? [];
   return (
     <fieldset disabled={save.isPending} className='flex flex-col gap-3'>
       <label className='flex flex-col gap-1'>
@@ -510,13 +509,12 @@ function LaunchCreativeFields({
         />
       </label>
       {scope.placement === 'rsya' && (
-        <RsyaImages
-          projectId={scope.projectId}
-          ad={{ id: scope.group, ...adImages }}
-          checks={adImages.images.map(
-            (image) => data.image_checks?.[savedImages.indexOf(image)],
-          )}
-          send={editImage}
+        <LaunchRsyaMedia
+          scope={scope}
+          settings={settings}
+          data={data}
+          editImage={editImage}
+          set={set}
         />
       )}
       <label className='flex flex-col gap-1'>
@@ -750,5 +748,72 @@ function CopyLink({ url }: { url: string }) {
       </button>
       {state && <span role='status'>{t(`${k}.${state}`)}</span>}
     </div>
+  );
+}
+
+function LaunchRsyaMedia({
+  scope,
+  settings,
+  data,
+  editImage,
+  set,
+}: {
+  scope: Scope;
+  settings: Settings;
+  data: Launch;
+  editImage: (edit: RsyaImageEdit) => Promise<void>;
+  set: <K extends keyof Settings>(field: K, value: Settings[K]) => void;
+}) {
+  const adImages = settings.ad_images ?? emptyImages;
+  const savedImages = data.settings.ad_images?.images ?? [];
+  return (
+    <>
+      <RsyaImages
+        projectId={scope.projectId}
+        ad={{ id: scope.group, ...adImages }}
+        checks={adImages.images.map(
+          (image) => data.image_checks?.[savedImages.indexOf(image)],
+        )}
+        send={editImage}
+      />
+      <LaunchVideos
+        videos={settings.ad_videos}
+        onChange={(videos) => set('ad_videos', videos)}
+      />
+    </>
+  );
+}
+
+function LaunchVideos({
+  videos,
+  onChange,
+}: {
+  videos?: AdVideos | null;
+  onChange: (videos: AdVideos) => void;
+}) {
+  const { t } = useTranslation();
+  const fields = [
+    ['vertical', '9:16'],
+    ['square', '1:1'],
+    ['wide', '16:9'],
+  ] as const;
+  return (
+    <section className='flex flex-col gap-2 rounded-lg border border-line p-3'>
+      <h4 className='font-medium'>{t(`${k}.videos`)}</h4>
+      <p className='text-xs text-ink-muted'>{t(`${k}.videosHint`)}</p>
+      {fields.map(([field, ratio]) => (
+        <label key={field} className='flex flex-col gap-1'>
+          <span>{t(`${k}.videoLink`, { ratio })}</span>
+          <input
+            type='url'
+            className={input}
+            value={videos?.[field] ?? ''}
+            onChange={(event) =>
+              onChange({ ...videos, [field]: event.target.value || null })
+            }
+          />
+        </label>
+      ))}
+    </section>
   );
 }

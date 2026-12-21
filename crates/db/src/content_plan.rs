@@ -24,6 +24,7 @@ pub struct ActivityRow {
     pub topic: String,
     pub message: String,
     pub scheduled_date: Option<NaiveDate>,
+    pub creative_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -104,7 +105,8 @@ pub async fn activities(
     product: Option<Uuid>,
 ) -> Result<Vec<ActivityRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select a.id, a.row_key, a.topic, a.message, a.scheduled_date from content_plan_activities a
+        "select a.id, a.row_key, a.topic, a.message, a.scheduled_date, l.creative_id from content_plan_activities a
+          left join content_plan_creative_links l on l.activity_id=a.id
           where a.project_id = $1 and a.product_id is not distinct from $3 and {} order by a.created_at, a.id",
         project_access("a.project_id", "$2")
     )))
@@ -123,7 +125,9 @@ pub async fn add_activity(
     row: &str,
     topic: &str,
     message: &str,
+    creative: Option<Uuid>,
 ) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
     sqlx::query(
         "insert into content_plan_activities (id, project_id, product_id, row_key, topic, message)
          values ($1, $2, $3, $4, $5, $6)",
@@ -134,9 +138,18 @@ pub async fn add_activity(
     .bind(row)
     .bind(topic)
     .bind(message)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    Ok(())
+    if let Some(creative) = creative {
+        sqlx::query(
+            "insert into content_plan_creative_links(activity_id,creative_id) values ($1,$2)",
+        )
+        .bind(id)
+        .bind(creative)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
 }
 
 /// «Дата планирования»; false when the activity is not in this plan.
@@ -268,4 +281,40 @@ pub async fn set_article_date(
     .execute(pool)
     .await?;
     Ok(done.rows_affected() == 1)
+}
+
+/// Explicitly bind a historical activity without touching its content, date or tool.
+pub async fn bind_creative(
+    pool: &PgPool,
+    project: Uuid,
+    product: Option<Uuid>,
+    activity: Uuid,
+    creative: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let changed = sqlx::query("insert into content_plan_creative_links(activity_id,creative_id)
+        select a.id,$4 from content_plan_activities a where a.project_id=$1 and a.product_id is not distinct from $2 and a.id=$3
+        on conflict (activity_id) do update set creative_id=excluded.creative_id")
+        .bind(project).bind(product).bind(activity).bind(creative).execute(pool).await?;
+    Ok(changed.rows_affected() == 1)
+}
+
+#[derive(Debug, FromRow)]
+pub struct ScheduledActivity {
+    pub id: Uuid,
+    pub product_id: Option<Uuid>,
+    pub row_key: String,
+    pub topic: String,
+    pub message: String,
+    pub scheduled_date: NaiveDate,
+}
+
+/// The shared calendar reads the original scheduled activities across all owners.
+pub async fn scheduled_activities(
+    pool: &PgPool,
+    user: Uuid,
+    project: Uuid,
+) -> Result<Vec<ScheduledActivity>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("select a.id,a.product_id,a.row_key,a.topic,a.message,a.scheduled_date from content_plan_activities a
+        where a.project_id=$1 and a.scheduled_date is not null and {} order by a.scheduled_date,a.id",project_access("a.project_id","$2"))))
+        .bind(project).bind(user).fetch_all(pool).await
 }

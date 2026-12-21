@@ -94,7 +94,8 @@ export function useCalendarMutations(projectId: string) {
         predicate: ({ queryKey }) =>
           queryKey.includes('implementation') &&
           queryKey.includes('plan') &&
-          queryKey.includes('visualization'),
+          (queryKey.includes('visualization') ||
+            queryKey.includes('materials')),
       }),
       qc.invalidateQueries({ queryKey: ['project', projectId, 'forecast'] }),
       qc.invalidateQueries({ queryKey: ['project', projectId, 'journal'] }),

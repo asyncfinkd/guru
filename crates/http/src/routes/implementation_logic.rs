@@ -560,6 +560,17 @@ async fn product(
         );
     }
 
+    let allowed_cost = super::unit_economics::economic_source(state, user, pid, product_id)
+        .await?
+        .and_then(|source| {
+            source.limits.allowed_cpa.map(|limit| {
+                format!(
+                    "Допустимая стоимость оплаченного заказа · {limit:.2} ₽ · версия расчёта {}",
+                    source.model_version
+                )
+            })
+        })
+        .unwrap_or_default();
     let input = ProductInput {
         common: common(&company, competitors, gate2),
         offers,
@@ -591,11 +602,12 @@ async fn product(
         card_description: card_field("short_description"),
         card_result: card_field("meaning_text"),
         card_conditions,
+        allowed_cost,
     };
     Ok(domain::product_facts(&input))
 }
 
-async fn view(
+pub(super) async fn view(
     state: &AppState,
     user: &CurrentUser,
     pid: Uuid,

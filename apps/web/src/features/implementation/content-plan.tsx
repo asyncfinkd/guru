@@ -27,6 +27,7 @@ import {
   usePlanMutations,
 } from './content-plan-query';
 import { ContentPlanPeriod } from './content-plan-period';
+import { CreativeMaterials } from './creative-materials';
 import { openVisualization } from './content-plan-reveal';
 import { ProductPaidTools } from './product-paid-tools';
 
@@ -98,6 +99,7 @@ export function ContentPlanBlock({
               onPriority={setPriority}
             />
             <Progress plan={plan} />
+            <CreativeMaterials scope={scope} />
             {error && <Alert>{errorMessage(error, t('errors.generic'))}</Alert>}
             {plan.directions.map((d) => (
               <PlanDirection
@@ -106,6 +108,7 @@ export function ContentPlanBlock({
                 anchor={anchor}
                 product={!company}
                 direction={d}
+                creativeId={plan.creative_id}
                 docks={plan.docks}
                 groups={groups}
                 mutations={mutations}

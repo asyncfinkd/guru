@@ -21,6 +21,7 @@ import {
 } from '../../components/ui';
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { taskAnchor } from '../reports/task-journal-model';
+import { useOpenTarget } from '../navigator/use-open-target';
 import { smallBtn } from './blog-parts';
 import { formatStamp, templateDateLabel } from './marketing-calendar-format';
 import { kc, useCalendarMutations } from './marketing-calendar-query';
@@ -120,14 +121,19 @@ export function CalendarCardView({
             onFeedback={onFeedback}
           />
         )}
-        {event && card.date && (
-          <EventBody
-            projectId={projectId}
-            data={data}
-            event={event}
-            date={card.date}
-            onFeedback={onFeedback}
-          />
+        {event && data.plan_activity_ids?.includes(event.id) ? (
+          <PlanCalendarActivityLink projectId={projectId} event={event} />
+        ) : (
+          event &&
+          card.date && (
+            <EventBody
+              projectId={projectId}
+              data={data}
+              event={event}
+              date={card.date}
+              onFeedback={onFeedback}
+            />
+          )
         )}
       </div>
     </RememberedDetails>
@@ -318,6 +324,35 @@ function PlanBlock({
   );
 }
 
+function PlanCalendarActivityLink({
+  projectId,
+  event,
+}: {
+  projectId: string;
+  event: CalendarEventCard;
+}) {
+  const { t } = useTranslation();
+  const openTarget = useOpenTarget(projectId);
+  return (
+    <button
+      type='button'
+      className={smallBtn}
+      onClick={() =>
+        void openTarget({
+          page: { gate: 'implementation' },
+          selector: `[data-plan-activity="${event.id}"] > details`,
+          parent: event.product_ids.length
+            ? '#g4-product-plan'
+            : '#g4-company-plan',
+          productId: event.product_ids[0],
+        })
+      }
+    >
+      {t('implementation.message.creative.openMaterial')}
+    </button>
+  );
+}
+
 function EventBody({
   projectId,
   data,
@@ -333,6 +368,7 @@ function EventBody({
 }) {
   const { t } = useTranslation();
   const { act } = useCalendarMutations(projectId);
+  const openTarget = useOpenTarget(projectId);
   const run = (action: CalendarAction) =>
     act.mutate(
       { event: event.id, action, date, revision: event.revision },
@@ -358,6 +394,25 @@ function EventBody({
         </p>
       )}
       {event.details && <p className='whitespace-pre-wrap'>{event.details}</p>}
+      {data.creative_material_ids?.includes(event.id) && (
+        <button
+          type='button'
+          className={smallBtn}
+          onClick={() =>
+            void openTarget({
+              page: { gate: 'implementation' },
+              selector: `#creative-material-${event.id}`,
+              hash: `creative-material-${event.id}`,
+              parent: event.product_ids.length
+                ? '#g4-product-plan'
+                : '#g4-company-plan',
+              productId: event.product_ids[0],
+            })
+          }
+        >
+          {t('implementation.message.creative.openMaterial')}
+        </button>
+      )}
       {event.source && (
         <p>
           <a

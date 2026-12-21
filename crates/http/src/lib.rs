@@ -112,6 +112,8 @@ pub fn router(state: AppState) -> Router {
                 .merge(routes::metrika_goal::router())
                 .merge(routes::metrika_page_goal::router())
                 .merge(routes::implementation::router())
+                .merge(routes::implementation_creative::router())
+                .merge(routes::creative_materials::router())
                 .merge(routes::company_launch::router())
                 .merge(routes::company_paid_plan::router())
                 .merge(routes::company_rsya::router())

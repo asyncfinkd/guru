@@ -89,6 +89,9 @@ pub struct CompanyLaunchSettings {
     /// Omit to keep the group's saved images. An empty list clears them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ad_images: Option<CompanyLaunchImages>,
+    /// References to prepared video assets, by format; independent of publication.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ad_videos: Option<CompanyLaunchVideos>,
     pub offer_id: Option<Uuid>,
     /// Search page selection. РСЯ reads the page from its group.
     pub page_key: Option<String>,
@@ -104,6 +107,34 @@ pub struct CompanyLaunchSettings {
 pub struct CompanyLaunchImages {
     pub images: Vec<Image>,
     pub preview_image: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
+pub struct CompanyLaunchVideos {
+    pub vertical: Option<String>,
+    pub square: Option<String>,
+    pub wide: Option<String>,
+}
+
+impl CompanyLaunchVideos {
+    fn validate(&self) -> ApiResult<()> {
+        for link in [&self.vertical, &self.square, &self.wide]
+            .into_iter()
+            .flatten()
+        {
+            if link.len() > 2000
+                || !Url::parse(link).is_ok_and(|url| {
+                    matches!(url.scheme(), "http" | "https") && url.host_str().is_some()
+                })
+            {
+                return Err(ApiError::validation(
+                    "ad_videos",
+                    "Укажите действительную HTTP(S)-ссылку на видео.",
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -389,6 +420,12 @@ impl Workspace {
             }
             ad.validate()?;
         }
+        if let Some(videos) = &settings.ad_videos {
+            if placement != CompanyLaunchPlacement::Rsya {
+                return Err(ApiError::validation("ad_videos", "Видео доступны для РСЯ."));
+            }
+            videos.validate()?;
+        }
         settings.validate()
     }
 }
@@ -579,6 +616,9 @@ pub async fn save_company_launch(
     workspace.validate(placement, &next)?;
     if next.ad_images.is_none() {
         next.ad_images = workspace.settings.ad_images.take();
+    }
+    if next.ad_videos.is_none() {
+        next.ad_videos = workspace.settings.ad_videos.take();
     }
     let settings =
         serde_json::to_value(&next).map_err(|error| ApiError::Internal(error.to_string()))?;

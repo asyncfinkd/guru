@@ -72,3 +72,13 @@ export function openVisualization(anchor: string) {
   block.open = true;
   block.querySelector('[data-viz-summary]')?.scrollIntoView({ block: 'start' });
 }
+
+/** Both calendar views open the original prepared material. */
+export function revealMaterial(id: string) {
+  const card = document.getElementById(`creative-material-${id}`);
+  if (!(card instanceof HTMLDetailsElement)) return;
+  openAncestors(card);
+  card.open = true;
+  card.scrollIntoView({ block: 'center' });
+  card.querySelector('summary')?.focus({ preventScroll: true });
+}

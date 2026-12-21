@@ -72,6 +72,10 @@ pub struct MarketingCalendar {
     /// «Примечание о периоде».
     pub note: String,
     pub view: View,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub creative_material_ids: Vec<Uuid>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plan_activity_ids: Vec<Uuid>,
 }
 
 /// «Добавить действие» / «Редактировать мероприятие».
@@ -249,6 +253,62 @@ fn conflict() -> ApiError {
     ApiError::Conflict(serde_json::json!({}))
 }
 
+fn scheduled_plan_event(
+    row: guru_db::content_plan::ScheduledActivity,
+    disabled: &std::collections::BTreeSet<String>,
+) -> Option<Event> {
+    use guru_domain::content_plan::{self, Activity, Kind, PlanScope, Row, Topic};
+    let format = Row::parse(&row.row_key)?;
+    let topic = Topic::parse(&row.topic)?;
+    let scope = if row.product_id.is_some() {
+        PlanScope::Product
+    } else {
+        PlanScope::Company
+    };
+    let activity = Activity {
+        id: row.id,
+        row: format,
+        topic,
+        message: row.message.clone(),
+        scheduled: Some(row.scheduled_date),
+    };
+    if !content_plan::activity_available(&activity, scope, disabled) {
+        return None;
+    }
+    let tool = match (format, topic) {
+        (Row::PaidSearch, Topic::SearchAd) => "yandex_search",
+        (Row::PaidSearch, Topic::NetworkAd) => "yandex_rsya",
+        (Row::PaidReach, _) | (Row::Retarget, _) => "yandex_direct",
+        (Row::Pr, _) => "pr",
+        (Row::Cart, _) => "abandoned_cart",
+        (Row::Email, _) => "email",
+        (Row::Loyalty, _) => "loyalty",
+        _ => "",
+    };
+    Some(Event {
+        id: row.id,
+        title: row.message,
+        date: row.scheduled_date,
+        preparation: None,
+        kind: if format.kind() == Some(Kind::Paid) {
+            EventType::Campaign
+        } else {
+            EventType::Content
+        },
+        tool: tool.to_owned(),
+        format: format.key().to_owned(),
+        details: String::new(),
+        product_ids: row.product_id.into_iter().collect(),
+        yearly: false,
+        status: Status::Planned,
+        completed_at: None,
+        task_id: None,
+        source: None,
+        runs: Vec::new(),
+        revision: format!("activity:{}", row.id),
+    })
+}
+
 /// The calendar for a view: the quarter with its marks, the selected day, «План периода», the undated entries, the
 /// due lists and the form's options.
 #[utoipa::path(get, path = "/api/projects/{id}/calendar", tag = "calendar",
@@ -277,7 +337,14 @@ pub async fn get_calendar(
     let marketing = guru_db::marketing::get(pool, user.id, id).await?;
     let (infra, channels, _) = entries(marketing.as_ref());
     let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
-    let events = events(&state, &user, id).await?;
+    let mut events = events(&state, &user, id).await?;
+    let scheduled = guru_db::content_plan::scheduled_activities(pool, user.id, id)
+        .await?
+        .into_iter()
+        .filter_map(|row| scheduled_plan_event(row, &disabled))
+        .collect::<Vec<_>>();
+    let plan_activity_ids = scheduled.iter().map(|event| event.id).collect();
+    events.extend(scheduled);
     let plans = plans(&state, &user, id).await?;
     let tasks: Vec<Uuid> = guru_db::journal::list(pool, user.id, id)
         .await?
@@ -316,6 +383,9 @@ pub async fn get_calendar(
             .collect(),
         note: guru_db::calendar::note(pool, user.id, id).await?,
         view,
+        creative_material_ids: guru_db::implementation_creative::calendar_material_ids(pool, id)
+            .await?,
+        plan_activity_ids,
     }))
 }
 
@@ -427,6 +497,22 @@ pub async fn edit_calendar_event(
     }
     let input = input(&state, &user, id, &body).await?;
     domain::check_edit(&existing, &input).map_err(calendar_error)?;
+    if guru_db::implementation_creative::calendar_material_ids(&state.pool, id)
+        .await?
+        .contains(&event)
+        && (existing.product_ids != input.product_ids
+            || existing.kind != input.kind
+            || existing.tool != input.tool
+            || existing.format != input.format
+            || existing.yearly != input.yearly
+            || existing.title != input.title
+            || existing.details != input.details)
+    {
+        return Err(ApiError::validation(
+            "material",
+            "Измените содержание и площадку в связанной версии контент-плана.",
+        ));
+    }
     if !guru_db::calendar::update_event(&state.pool, id, event, expected, &values(&input)).await? {
         return Err(conflict());
     }
