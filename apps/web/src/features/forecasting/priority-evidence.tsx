@@ -85,7 +85,7 @@ function EvidenceRow({
       {observation && (
         <p className='text-ink-muted'>
           {t(`${k}.wordstat`, {
-            count: fmt(observation.count),
+            count: fmt(String(observation.count)),
             region: observation.region,
             start: fmtDate(observation.period_start),
             end: fmtDate(observation.period_end),
