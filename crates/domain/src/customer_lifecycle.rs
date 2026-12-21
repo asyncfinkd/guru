@@ -156,6 +156,11 @@ impl LifecycleResearch {
                 .as_ref()
                 .is_none_or(|forecast| forecast.valid(today))
             && self.actions.len() <= 20
+            && self
+                .actions
+                .iter()
+                .enumerate()
+                .all(|(index, action)| !self.actions[..index].contains(action))
             && self.actions.iter().all(|action| {
                 text(&action.trigger)
                     && text(&action.offer)

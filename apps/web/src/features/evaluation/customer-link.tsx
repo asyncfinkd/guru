@@ -2,7 +2,7 @@ import type { Schemas } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui';
-import { lifecycleQuery } from '../analytics/customer-lifecycle';
+import { lifecycleQuery } from '../analytics/customer-lifecycle-query';
 
 type Lead = Schemas['BusinessLead'];
 type Link = Schemas['CustomerLink'];

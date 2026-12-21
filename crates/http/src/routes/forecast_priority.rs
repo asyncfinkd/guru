@@ -158,13 +158,22 @@ pub(super) fn decide(
                 gap: current.estimate.gap,
                 evidence_revision: format!(
                     "{:x}",
-                    Sha256::digest(serde_json::to_vec(&(
-                        &current.report_ids,
-                        &current.funnel_measurements,
-                        &current.market,
-                        &current.economics,
-                        &current.lifecycle_advice
-                    ))?)
+                    Sha256::digest(if let Some(advice) = &current.lifecycle_advice {
+                        serde_json::to_vec(&(
+                            &current.report_ids,
+                            &current.funnel_measurements,
+                            &current.market,
+                            &current.economics,
+                            advice,
+                        ))?
+                    } else {
+                        serde_json::to_vec(&(
+                            &current.report_ids,
+                            &current.funnel_measurements,
+                            &current.market,
+                            &current.economics,
+                        ))?
+                    })
                 ),
             })
         })

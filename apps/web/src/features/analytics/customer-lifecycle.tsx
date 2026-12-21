@@ -1,36 +1,21 @@
 import { type Schemas, unwrap } from '@guru/api-client';
-import {
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 
-type Scope = { projectId: string; productId?: string };
+import {
+  lifecycleEndpoint as endpoint,
+  lifecycleParams as params,
+  lifecycleQuery,
+  type LifecycleScope as Scope,
+} from './customer-lifecycle-query';
 type Research = Schemas['LifecycleResearch'];
 type Entry = Schemas['LifecycleEntry'];
 type View = Schemas['LifecycleView'];
-const endpoint = '/api/projects/{id}/customer-lifecycle';
 const k = 'lifecycle';
 const field = 'rounded border border-line bg-surface px-2 py-1 text-sm';
-const params = (scope: Scope) => ({
-  path: { id: scope.projectId },
-  query: { product_id: scope.productId },
-});
-export const lifecycleQuery = (scope: Scope) =>
-  queryOptions({
-    queryKey: [
-      'project',
-      scope.projectId,
-      'customer-lifecycle',
-      scope.productId ?? null,
-    ],
-    queryFn: () => unwrap(api.GET(endpoint, { params: params(scope) })),
-  });
 
 function Field({
   name,
@@ -417,8 +402,8 @@ function Measurements({
         {t(`${k}.${entry.research.confidence}`)}
       </p>
       {(!stage || stage === 'advocate') &&
-        entry.research.actions.map((action, index) => (
-          <p key={`${action.relationship}:${index}`} className='text-xs'>
+        entry.research.actions.map((action) => (
+          <p key={JSON.stringify(action)} className='text-xs'>
             {t(`${k}.${action.relationship}`)} · {action.trigger} ·{' '}
             {action.offer} · {action.channel} ·{' '}
             {action.date ??
