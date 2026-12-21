@@ -391,11 +391,11 @@ mod tests {
         ];
         let measured = funnel_measurements(&samples.iter().collect::<Vec<_>>(), range(8, 14));
         let row = |metric| measured.iter().find(|row| row.metric == metric).unwrap();
-        assert_eq!(row(Metric::Leads).value, 5.into());
+        assert_eq!(row(Metric::Leads).value, Decimal::from(5));
         assert_eq!(row(Metric::Leads).previous, Some(4.into()));
-        assert_eq!(row(Metric::Cpl).value, 20.into());
-        assert_eq!(row(Metric::Sales).value, 2.into());
-        assert_eq!(row(Metric::Cpa).value, 50.into());
+        assert_eq!(row(Metric::Cpl).value, Decimal::from(20));
+        assert_eq!(row(Metric::Sales).value, Decimal::from(2));
+        assert_eq!(row(Metric::Cpa).value, Decimal::from(50));
         assert!(row(Metric::Clicks).indirect);
         assert!(measured.iter().all(|row| row.metric != Metric::RepeatSales));
     }

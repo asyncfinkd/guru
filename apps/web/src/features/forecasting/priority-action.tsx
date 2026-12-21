@@ -61,6 +61,12 @@ export function PriorityActionCard({
       <h3 className='font-semibold'>{t(`${k}.title`)}</h3>
       <p className='font-medium'>{t(`${k}.kind.${choice.kind}`)}</p>
       <p className='text-ink-muted'>{t(`${k}.why.${choice.kind}`)}</p>
+      <p className='text-xs text-ink-muted'>
+        {t(
+          `forecasting.funnel.${scope.product ? 'productStage' : 'stage'}.${choice.stage}`,
+        )}
+      </p>
+
       <p>
         {scope.product?.name ?? t('forecasting.aladdin.companyScope')}
         {current &&
@@ -140,6 +146,13 @@ export function PriorityActionCard({
                 {fmtDateTime(record.accepted_at)} ·{' '}
                 {t(`${k}.kind.${record.kind}`)}
                 {record.withdrawn_at && ` · ${t(`${k}.withdrawn`)}`}
+              </p>
+              <p className='text-ink-muted'>
+                {t(`evaluation.tools.${record.tool}.label`)} ·{' '}
+                {fmtDate(record.period.start)} — {fmtDate(record.period.end)} ·{' '}
+                {t('forecasting.planContext.goalVersion', {
+                  version: record.goal_version,
+                })}
               </p>
               <p>
                 {t(`${k}.previous`, {
