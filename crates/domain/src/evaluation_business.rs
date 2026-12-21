@@ -322,12 +322,18 @@ impl BusinessLead {
         if !self.has_confirmed_outcome() && self.qualification != Qualification::Unverified {
             return None;
         }
-        let scope_complete = product.is_none()
-            || self.orders.iter().all(|order| {
-                order.items_complete
-                    || order.payments.is_empty()
-                    || order.status == OrderStatus::Cancelled
-            });
+        // A cancelled order has no dated cancellation event in the business ledger.
+        let history_known = self
+            .orders
+            .iter()
+            .all(|order| order.status != OrderStatus::Cancelled || order.payments.is_empty());
+        let scope_complete = history_known
+            && (product.is_none()
+                || self.orders.iter().all(|order| {
+                    order.items_complete
+                        || order.payments.is_empty()
+                        || order.status == OrderStatus::Cancelled
+                }));
         let orders: Vec<_> = self
             .orders
             .iter()
