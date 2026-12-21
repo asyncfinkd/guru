@@ -2867,9 +2867,25 @@ order expenses and any additional costs for the period. Enter a confirmed zero
 for a cost category that does not apply. Enter packaging, seller-paid shipping,
 commissions, fixed expenses and taxes separately only when not already included
 in another cost. The operator confirms the completeness of the exact set of
-records before net profit is shown. Editing any record or replacing the report
-requires fresh confirmation. Gate 5 displays the same business outcomes in its
-inputs, alongside the current forecast assumptions.
+records before net profit is shown. Changes to monetary facts or report
+replacement require fresh confirmation. Recording sold item evidence retains the
+existing confirmed financial result of the cohort.
+
+The landing product describes acquisition. Confirmed order positions identify
+sold products independently, with stable line IDs, product IDs, quantities and
+optional amounts. Legacy orders keep their existing campaign and company
+results. Their sold product remains unknown until an operator verifies the
+composition. A paid order containing multiple products contributes once to the
+campaign and company and once to each explicitly confirmed sold product. A
+cross-product sale does not allocate the acquisition campaign's spend to the
+sold product. The acquisition product's CPA and lead-to-sale conversion require
+confirmed sold product evidence. Received money can be assigned to a
+single-product complete order, or to multiple products when confirmed
+allocations reconcile exactly to the net payment; otherwise it stays at order
+level. Direct purchases are identified by their source order ID and count
+towards confirmed orders and finance without inventing a qualified application.
+Gate 5 displays the same business outcomes in its inputs, alongside the current
+forecast assumptions.
 
 ### Attainable market share (Gate 5, #244)
 

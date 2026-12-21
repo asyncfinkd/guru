@@ -1,3 +1,4 @@
+import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { LeadEconomicLimits } from '../evaluation/lead-economic-limits';
 import {
   type CompanyForecast,
@@ -489,6 +490,15 @@ function InputsPart({
         productId={scope.product?.id}
       />
       <BaselineFacts projectId={scope.projectId} baseline={inputs.baseline} />
+      <Disclosure preference='forecast-confirmed-business'>
+        <summary className='cursor-pointer text-accent'>
+          {t('evaluation.business.title')}
+        </summary>
+        <ConfirmedBusiness
+          projectId={scope.projectId}
+          productId={scope.product?.id ?? null}
+        />
+      </Disclosure>
     </div>
   );
 }

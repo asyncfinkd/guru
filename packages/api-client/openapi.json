@@ -26955,6 +26955,9 @@
           "qualification": {
             "$ref": "#/components/schemas/Qualification"
           },
+          "record_kind": {
+            "$ref": "#/components/schemas/BusinessRecordKind"
+          },
           "source": {
             "$ref": "#/components/schemas/BusinessSource"
           }
@@ -26972,6 +26975,14 @@
             "format": "int64",
             "minimum": 0
           },
+          "orders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
           "paid_order_cost": {
             "type": [
               "string",
@@ -26979,6 +26990,14 @@
             ]
           },
           "paid_orders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "payment_events": {
             "type": [
               "integer",
               "null"
@@ -27011,6 +27030,14 @@
               "string",
               "null"
             ]
+          },
+          "refund_events": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
           },
           "refunds": {
             "type": [
@@ -27051,6 +27078,15 @@
           "id": {
             "type": "string"
           },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessOrderItem"
+            }
+          },
+          "items_complete": {
+            "type": "boolean"
+          },
           "payments": {
             "type": "array",
             "items": {
@@ -27059,6 +27095,38 @@
           },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
+          }
+        }
+      },
+      "BusinessOrderItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "product_id",
+          "quantity"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "received": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -27095,6 +27163,7 @@
           "context",
           "accepts_new",
           "metrics",
+          "sold_products",
           "records"
         ],
         "properties": {
@@ -27147,6 +27216,26 @@
               "$ref": "#/components/schemas/BusinessRevision"
             }
           },
+          "scope_sales": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductSalesMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sold_products": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductSalesMetrics"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "spend": {
             "type": [
               "string",
@@ -27154,6 +27243,13 @@
             ]
           }
         }
+      },
+      "BusinessRecordKind": {
+        "type": "string",
+        "enum": [
+          "lead",
+          "direct_order"
+        ]
       },
       "BusinessRefund": {
         "type": "object",
@@ -53227,6 +53323,52 @@
         "properties": {
           "route": {
             "$ref": "#/components/schemas/Route"
+          }
+        }
+      },
+      "ProductSalesMetrics": {
+        "type": "object",
+        "description": "Sold products are independent of the product that attracted the original visit.",
+        "required": [
+          "unallocated_paid_orders",
+          "unknown_composition_orders"
+        ],
+        "properties": {
+          "paid_order_cost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paid_orders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "quantity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unallocated_paid_orders": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unknown_composition_orders": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

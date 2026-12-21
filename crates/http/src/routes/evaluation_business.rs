@@ -131,6 +131,8 @@ pub struct BusinessPeriod {
     pub economics: Option<BusinessEconomics>,
     pub accepts_new: bool,
     pub metrics: BusinessMetrics,
+    pub scope_sales: Option<evaluation_business::ProductSalesMetrics>,
+    pub sold_products: BTreeMap<Uuid, evaluation_business::ProductSalesMetrics>,
     pub records: Vec<BusinessRevision>,
     pub profit_basis: Option<String>,
     pub net_profit: Option<Decimal>,
@@ -190,6 +192,8 @@ fn period(context: BusinessContext, spend: Option<Decimal>, accepts_new: bool) -
         accepts_new,
         records: Vec::new(),
         metrics: BusinessMetrics::default(),
+        scope_sales: None,
+        sold_products: BTreeMap::new(),
         profit_basis: None,
         net_profit: None,
         period_costs: None,
@@ -349,7 +353,7 @@ pub(super) async fn periods_for_scope(
     product_id: Option<Uuid>,
 ) -> ApiResult<Vec<BusinessPeriod>> {
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
-    let mut periods: Vec<_> = available_from_data(state, user, id, product_id, &data)
+    let mut periods: Vec<_> = available_from_data(state, user, id, None, &data)
         .await?
         .into_iter()
         .map(|(context, spend, clicks)| {
@@ -360,9 +364,6 @@ pub(super) async fn periods_for_scope(
         .collect();
     for row in db::latest(&state.pool, user.id, id).await? {
         let (context, revision) = stored(row)?;
-        if !context.visible(product_id) {
-            continue;
-        }
         if let Some(period) = periods.iter_mut().find(|p| p.context.same_scope(&context)) {
             period.records.push(revision);
         } else {
@@ -371,6 +372,17 @@ pub(super) async fn periods_for_scope(
             periods.push(historical);
         }
     }
+    periods.retain(|period| {
+        period.context.visible(product_id)
+            || product_id.is_some_and(|id| {
+                period.records.iter().any(|row| {
+                    row.lead
+                        .orders
+                        .iter()
+                        .any(|order| order.items.iter().any(|item| item.product_id == id))
+                })
+            })
+    });
     let closures = db::closures(&state.pool, user.id, id).await?;
     let mut economics = BTreeMap::new();
     let account = guru_db::oauth_accounts::get(&state.pool, user.id, id, "direct").await?;
@@ -411,7 +423,25 @@ pub(super) async fn periods_for_scope(
     }
     for period in &mut periods {
         recalculate(period);
-        if period.accepts_new {
+        let product_ids: std::collections::BTreeSet<_> = period
+            .records
+            .iter()
+            .flat_map(|row| &row.lead.orders)
+            .flat_map(|order| &order.items)
+            .map(|item| item.product_id)
+            .collect();
+        let sales = |product| {
+            evaluation_business::product_sales(
+                period.records.iter().map(|row| &row.lead),
+                product,
+                period
+                    .spend
+                    .filter(|_| period.context.product_id == Some(product)),
+            )
+        };
+        period.scope_sales = product_id.map(sales);
+        period.sold_products = product_ids.into_iter().map(|id| (id, sales(id))).collect();
+        if period.accepts_new && period.context.visible(product_id) {
             let source = if let Some(product) = period.context.product_id {
                 match economics.entry(product) {
                     std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -480,8 +510,10 @@ fn period_economics(
             }
         }
     }
-    let mut conversion =
-        evaluation_business::confirmed_conversion(period.records.iter().map(|row| &row.lead));
+    let mut conversion = evaluation_business::confirmed_conversion_for_product(
+        period.records.iter().map(|row| &row.lead),
+        c.product_id,
+    );
     if c.period_end >= super::forecasting::today() {
         conversion.ratio = None;
     }
@@ -490,12 +522,23 @@ fn period_economics(
         .and_then(|source| source.limits.allowed_cpa)
         .and_then(Decimal::from_f64)
         .filter(|_| c.currency == "RUB");
+    let product_sales = c.product_id.map(|product| {
+        evaluation_business::product_sales(
+            period.records.iter().map(|row| &row.lead),
+            product,
+            period.spend,
+        )
+    });
+    let paid_orders = match product_sales {
+        Some(result) => result.exact_paid_orders(),
+        None => period.metrics.paid_orders,
+    };
     let comparison = evaluation_business::economic_comparison(
         cpa,
         conversion.ratio,
         period.spend,
         period.metrics.qualified_leads,
-        period.metrics.paid_orders,
+        paid_orders,
         period.clicks,
     );
     let goal_cpl_difference = source
@@ -637,11 +680,7 @@ pub async fn save_business(
     require_project(&state, &user, id).await?;
     let version = if_match_version(&headers)?;
     let lead = input.lead;
-    let candidates = if version == 0 {
-        available(&state, &user, id, query.product_id).await?
-    } else {
-        Vec::new()
-    };
+    let candidates = available(&state, &user, id, query.product_id).await?;
 
     let mut tx = db::lock(&state.pool, user.id, id)
         .await?
@@ -688,8 +727,8 @@ pub async fn save_business(
             context.clone()
         }
         None if version == 0 => candidates
-            .into_iter()
-            .find_map(|(context, _, _)| (context.target == input.target).then_some(context))
+            .iter()
+            .find_map(|(context, _, _)| (context.target == input.target).then_some(context.clone()))
             .ok_or_else(|| {
                 ApiError::validation("target", "Выберите подтверждённый срез кампании.")
             })?,
@@ -722,6 +761,54 @@ pub async fn save_business(
             "Операция с таким ID уже связана с другой заявкой.",
         ));
     }
+    let mut new_products = std::collections::BTreeSet::new();
+    for order in &lead.orders {
+        for item in &order.items {
+            let already_saved = previous.is_some_and(|(_, row)| {
+                row.lead.orders.iter().any(|before| {
+                    before.id == order.id
+                        && before
+                            .items
+                            .iter()
+                            .any(|saved| saved.id == item.id && saved.product_id == item.product_id)
+                })
+            });
+            if !already_saved {
+                new_products.insert(item.product_id);
+            }
+        }
+    }
+    for product in new_products {
+        if !guru_db::product_strategy::product_exists(&state.pool, user.id, id, product).await? {
+            return Err(ApiError::validation(
+                "lead",
+                "Выберите товар из каталога проекта.",
+            ));
+        }
+    }
+    let mut preserved_closure = None;
+    if previous.is_some_and(|(_, row)| lead.financially_equal(&row.lead))
+        && let Some((current, spend, _)) = candidates
+            .iter()
+            .find(|(candidate, _, _)| candidate.same_scope(&context))
+    {
+        let mut current_period = period(current.clone(), *spend, true);
+        for (saved_context, revision) in &revisions {
+            if current.same_scope(saved_context) {
+                current_period.records.push(BusinessRevision {
+                    target: revision.target.clone(),
+                    version: revision.version,
+                    lead: revision.lead.clone(),
+                    confirmed_at: revision.confirmed_at,
+                });
+            }
+        }
+        recalculate(&mut current_period);
+        let closures = db::closures(&mut *tx, user.id, id).await?;
+        if let Some(closure) = current_closure(&current_period, &closures) {
+            preserved_closure = Some((current_period, closure.period_costs));
+        }
+    }
     let source = match lead.source {
         BusinessSource::Tilda => "tilda",
         BusinessSource::Workshop => "workshop",
@@ -741,8 +828,30 @@ pub async fn save_business(
         },
     )
     .await?;
+    let (_, updated) = stored(updated)?;
+    if let Some((mut period, costs)) = preserved_closure {
+        if let Some(row) = period.records.iter_mut().find(|row| is_same(&row.lead)) {
+            row.version = updated.version;
+            row.confirmed_at = updated.confirmed_at;
+            row.lead = updated.lead.clone();
+        }
+        recalculate(&mut period);
+        if let Some(basis) = period.profit_basis {
+            db::close(
+                &mut tx,
+                user.id,
+                id,
+                db::Closure {
+                    target: DbJson(json!(period.context.target)),
+                    basis: DbJson(json!(basis)),
+                    period_costs: costs,
+                },
+            )
+            .await?;
+        }
+    }
     tx.commit().await?;
-    Ok(Json(stored(updated)?.1))
+    Ok(Json(updated))
 }
 
 #[utoipa::path(put, path = "/api/projects/{id}/evaluation/business/close", tag = "evaluation",

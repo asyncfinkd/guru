@@ -12,6 +12,10 @@ const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 
 vi.mock('../../lib/api', () => ({
   api: { GET: get, PUT: put },
+  catalogQuery: () => ({
+    queryKey: ['catalog'],
+    queryFn: async () => ({ products: [] }),
+  }),
   errorMessage: () => 'Ошибка запроса',
 }));
 
@@ -90,6 +94,7 @@ it.each([
         vat: 'excluded',
       },
       metrics: { excluded_leads: 0, unverified_leads: 0 },
+      sold_products: {},
       records: [],
     };
     const other: Schemas['BusinessPeriod'] = {

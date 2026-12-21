@@ -2,6 +2,8 @@ import type { FunnelEntry, FunnelStage, Schemas } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
+import { Disclosure } from '../../components/disclosure';
+import { ConfirmedBusiness } from '../evaluation/confirmed-business';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { fmtDate, fmtDateTime } from '../evaluation/import-api';
@@ -206,6 +208,7 @@ function StageCard({
           </div>
         </div>
       </div>
+      <ActBusinessEvidence scope={scope} stage={stage.stage} />
       <StageAladdin
         scope={scope}
         stage={stage.stage}
@@ -219,6 +222,28 @@ function StageCard({
         }
       />
     </Card>
+  );
+}
+
+function ActBusinessEvidence({
+  scope,
+  stage,
+}: {
+  scope: ForecastScope;
+  stage: FunnelStage['stage'];
+}) {
+  const { t } = useTranslation();
+  if (stage !== 'act') return null;
+  return (
+    <Disclosure preference='forecast-act-business'>
+      <summary className='cursor-pointer font-medium text-accent'>
+        {t('evaluation.business.eventHistory')}
+      </summary>
+      <ConfirmedBusiness
+        projectId={scope.projectId}
+        productId={scope.product?.id ?? null}
+      />
+    </Disclosure>
   );
 }
 
