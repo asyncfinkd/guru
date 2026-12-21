@@ -28,7 +28,6 @@ pub(super) struct Snapshot {
     company_goal_id: Option<Uuid>,
     period: ReportFactPeriod,
     through: Option<NaiveDate>,
-    reports: Vec<Uuid>,
     actual: Option<Decimal>,
     gap: Option<Decimal>,
     evidence_revision: String,
@@ -132,12 +131,14 @@ pub(super) fn decide(
                 company_goal_id: current.company_goal_id,
                 period: current.schedule.period,
                 through: current.estimate.complete_through,
-                reports: current.report_ids.clone(),
                 actual: current.estimate.actual,
                 gap: current.estimate.gap,
                 evidence_revision: format!(
                     "{:x}",
-                    Sha256::digest(serde_json::to_vec(&current.funnel_measurements)?)
+                    Sha256::digest(serde_json::to_vec(&(
+                        &current.report_ids,
+                        &current.funnel_measurements
+                    ))?)
                 ),
             })
         })
@@ -302,7 +303,6 @@ mod tests {
             company_goal_id: None,
             period: ReportFactPeriod { start, end },
             through: Some(start),
-            reports: Vec::new(),
             actual: Some(5.into()),
             gap: Some(10.into()),
             evidence_revision: "revision".into(),

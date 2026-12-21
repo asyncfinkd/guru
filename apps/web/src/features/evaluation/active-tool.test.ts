@@ -1,7 +1,14 @@
 import type { EvaluationCatalog, EvaluationTool } from '@guru/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { type ActiveView, catalogTools, resolveActive } from './active-tool';
+import {
+  type ActiveView,
+  catalogTools,
+  resolveActive,
+  recommendationIterationHash,
+  recommendationIterationId,
+  reportFactView,
+} from './active-tool';
 
 const tool = (t: EvaluationTool) => ({ tool: t, status: null });
 
@@ -35,6 +42,22 @@ const full = catalog(
 const noDirect = catalog([], ['google_analytics'], 'yandex_metrika');
 
 describe('Active tool', () => {
+  it.each([
+    { productId: 'goat', tool: 'yandex_search', scope: 'product' },
+    { productId: null, tool: 'yandex_rsya', scope: 'company' },
+  ] as const)(
+    'reveals a linked change in its $scope placement',
+    ({ productId, tool, scope }) => {
+      const hash = recommendationIterationHash(tool, productId, 'iteration');
+      expect(recommendationIterationId(hash)).toBe('iteration');
+      expect(reportFactView(hash)).toEqual({
+        scope,
+        tool,
+        productId: productId ?? '',
+      });
+    },
+  );
+
   it('lists every tool of a scope', () => {
     expect(catalogTools(full)).toEqual([
       'yandex_search',
