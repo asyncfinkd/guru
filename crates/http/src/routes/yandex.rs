@@ -677,7 +677,7 @@ async fn find_resources(
             })
             .await?;
             match out {
-                DirectOutcome::Found(r) => Ok((vec![r], "")),
+                DirectOutcome::Found(r) => Ok((vec![*r], "")),
                 DirectOutcome::Reason(code) => Ok((Vec::new(), code)),
             }
         }
@@ -686,7 +686,7 @@ async fn find_resources(
 }
 
 enum DirectOutcome {
-    Found(ResourceView),
+    Found(Box<ResourceView>),
     Reason(&'static str),
 }
 
@@ -802,7 +802,7 @@ async fn direct_project(
             .filter(|campaign| project.contains(&campaign.id))
             .collect(),
     };
-    Ok(DirectOutcome::Found(ResourceView {
+    Ok(DirectOutcome::Found(Box::new(ResourceView {
         id: advertiser.client_id,
         name: String::new(),
         owner: advertiser.login,
@@ -811,7 +811,7 @@ async fn direct_project(
         campaigns: project,
         unverified_campaign_count,
         campaign_status: Some(campaign_status),
-    }))
+    })))
 }
 
 async fn bind(state: &AppState, acc: &Account, r: &ResourceView, target: &str) -> ApiResult<()> {
