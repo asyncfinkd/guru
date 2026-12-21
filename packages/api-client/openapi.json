@@ -43818,7 +43818,8 @@
           "details",
           "format",
           "date",
-          "revision"
+          "revision",
+          "options"
         ],
         "properties": {
           "date": {
@@ -43834,6 +43835,12 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialOption"
+            }
           },
           "revision": {
             "type": "string",

@@ -74,6 +74,7 @@ pub struct HistoricalMaterial {
     pub format: String,
     pub date: NaiveDate,
     pub revision: DateTime<Utc>,
+    pub options: Vec<MaterialOption>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -161,8 +162,8 @@ fn calendar_tool(platform: &str) -> &str {
     }
 }
 
-fn format_label(row: Row, platform: &str) -> String {
-    let row = match row {
+fn row_label(row: Row) -> &'static str {
+    match row {
         Row::ShortVideo => "Короткое вертикальное видео",
         Row::Case => "Фото / кейс",
         Row::Carousel => "Карусель / подборка",
@@ -176,8 +177,107 @@ fn format_label(row: Row, platform: &str) -> String {
         Row::Cart => "Брошенная корзина",
         Row::Email => "Email-рассылка",
         Row::Loyalty => "Лояльность / рекомендации",
+    }
+}
+
+fn format_label(row: Row, platform: &str) -> String {
+    format!("{} · {platform}", row_label(row))
+}
+
+fn platform_labels(platform: &str) -> &'static [&'static str] {
+    match platform {
+        "vk_clips" => &["vk клипы", "вк клипы"],
+        "rutube_shorts" => &["rutube shorts"],
+        "instagram_reels" => &["instagram reels"],
+        "tiktok" => &["tiktok"],
+        "youtube_shorts" => &["youtube shorts"],
+        "vk" => &["вконтакте", "vk"],
+        "telegram" => &["telegram"],
+        "max" => &["max"],
+        "instagram" => &["instagram"],
+        "dzen" => &["дзен", "dzen"],
+        "vk_video" => &["vk видео", "вк видео"],
+        "rutube" => &["rutube"],
+        "youtube" => &["youtube"],
+        "tilda_blog" => &["tilda потоки", "блог / tilda потоки"],
+        "vk_ads" => &["vk реклама", "вк реклама"],
+        "yandex_search" => &["поиск", "яндекс поиск", "яндекс директ поиск"],
+        "yandex_rsya" => &["рся", "яндекс рся"],
+        "pr" => &["pr", "pr-публикация"],
+        "abandoned_cart" => &["брошенная корзина"],
+        "email" => &["email", "email-рассылка"],
+        "loyalty" => &["лояльность", "рекомендации"],
+        _ => &[],
+    }
+}
+
+fn event_kind(row: Row) -> EventType {
+    if row.is_format() {
+        EventType::Content
+    } else {
+        EventType::Campaign
+    }
+}
+
+/// A historical event can be linked to one of its recorded platforms. Older calendar
+/// entries have human-readable labels and sometimes a group-level tool such as site.
+fn historical_options(
+    event: &marketing_calendar::Event,
+    available: &[MaterialOption],
+) -> Vec<MaterialOption> {
+    let (label, platforms) = event.format.split_once('·').unwrap_or((&event.format, ""));
+    let label = label.trim().to_lowercase();
+    let row = guru_domain::content_plan_calendar::publication_row(&label).or_else(|| {
+        Row::parse(&label).or_else(|| {
+            ACTIVITIES
+                .into_iter()
+                .find(|row| row_label(*row).to_lowercase() == label)
+        })
+    });
+    let Some(row) = row.filter(|row| event_kind(*row) == event.kind) else {
+        return Vec::new();
     };
-    format!("{row} · {platform}")
+    let candidates: Vec<_> = available
+        .iter()
+        .filter(|option| option.row == row)
+        .collect();
+    let named: Vec<_> = candidates
+        .iter()
+        .copied()
+        .filter(|option| {
+            platforms.split('/').any(|name| {
+                let name = name.trim().to_lowercase();
+                name == option.platform
+                    || platform_labels(&option.platform).contains(&name.as_str())
+            })
+        })
+        .collect();
+    if !platforms.trim().is_empty() {
+        // The labels are the most specific evidence. Generic legacy tools are allowed;
+        // a specific tool must agree with at least one explicitly named platform.
+        if event.tool.is_empty()
+            || matches!(event.tool.as_str(), "site" | "yandex_direct" | "other")
+            || named
+                .iter()
+                .any(|option| calendar_tool(&option.platform) == event.tool)
+        {
+            return named.into_iter().cloned().collect();
+        }
+        return Vec::new();
+    }
+    if event.tool.is_empty() || matches!(event.tool.as_str(), "site" | "yandex_direct" | "other") {
+        return Vec::new();
+    }
+    let by_tool = candidates
+        .into_iter()
+        .filter(|option| !event.tool.is_empty() && calendar_tool(&option.platform) == event.tool)
+        .collect::<Vec<_>>();
+    // Without a recorded platform, only a unique tool-to-platform match is safe.
+    if by_tool.len() == 1 {
+        by_tool.into_iter().cloned().collect()
+    } else {
+        Vec::new()
+    }
 }
 
 async fn view(
@@ -219,6 +319,7 @@ async fn view(
             .await?
             .into_iter()
             .collect();
+    let options = options(&disabled, scope);
     let historical = super::calendar::events(state, user, project)
         .await?
         .into_iter()
@@ -233,6 +334,7 @@ async fn view(
                 }
         })
         .filter_map(|event| {
+            let compatible = historical_options(&event, &options);
             Some(HistoricalMaterial {
                 id: event.id,
                 title: event.title,
@@ -240,12 +342,13 @@ async fn view(
                 format: event.format,
                 date: event.date,
                 revision: DateTime::from_timestamp_micros(event.revision.parse().ok()?)?,
+                options: compatible,
             })
         })
         .collect();
     Ok(MaterialPlan {
         historical,
-        options: options(&disabled, scope),
+        options,
         creative: creative.approved,
         materials,
     })
@@ -316,11 +419,7 @@ async fn save(
         title: &content.headline,
         date: input.date,
         preparation: None,
-        event_type: if content.row.is_format() {
-            EventType::Content.key()
-        } else {
-            EventType::Campaign.key()
-        },
+        event_type: event_kind(content.row).key(),
         tool,
         format: &format,
         details: &details,
@@ -346,10 +445,59 @@ async fn save(
                 "Выберите событие этого объекта.",
             ));
         }
+        if input.bind_existing
+            && (input.date != event.date
+                || !historical_options(&event, &current.options)
+                    .iter()
+                    .any(|option| option.row == content.row && option.platform == content.platform))
+        {
+            return Err(ApiError::validation(
+                "material",
+                "Формат, площадка и дата должны соответствовать выбранному событию.",
+            ));
+        }
+        let previous = current.materials.iter().find(|row| row.id == input.id);
+        // Keep the original calendar labels and existing details when a material
+        // is re-approved or edited without changing those particular fields.
+        let unchanged_placement = previous.is_some_and(|row| {
+            row.content.row == content.row && row.content.platform == content.platform
+        });
+        let values = guru_db::calendar::EventValues {
+            title: if previous.is_some_and(|row| row.content.headline == content.headline) {
+                &event.title
+            } else {
+                values.title
+            },
+            details: if previous.is_some_and(|row| {
+                row.content.description == content.description
+                    && row.content.call_to_action == content.call_to_action
+            }) {
+                &event.details
+            } else {
+                values.details
+            },
+            tool: if unchanged_placement {
+                &event.tool
+            } else {
+                values.tool
+            },
+            format: if unchanged_placement {
+                &event.format
+            } else {
+                values.format
+            },
+            event_type: if unchanged_placement {
+                event.kind.key()
+            } else {
+                values.event_type
+            },
+            ..values
+        };
         if !input.bind_existing
             && event.has_history()
             && (event.date != input.date
-                || event.tool != tool
+                || event.tool != values.tool
+                || event.format != values.format
                 || event.kind.key() != values.event_type)
         {
             return Err(ApiError::validation(

@@ -1,8 +1,9 @@
 import type { Schemas } from '@guru/api-client';
 import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui';
-import { kp } from './content-plan-query';
+import { kp, type PlanScope } from './content-plan-query';
 
 const field = 'rounded border border-line bg-surface px-2 py-1.5';
 const k = 'implementation.message.creative';
@@ -41,6 +42,7 @@ function draftFrom(
 }
 
 export function MaterialForm({
+  scope,
   creative,
   options,
   material,
@@ -48,6 +50,7 @@ export function MaterialForm({
   pending,
   save,
 }: {
+  scope: PlanScope;
   creative: Schemas['ApprovedCreative'];
   options: Schemas['MaterialOption'][];
   material?: Schemas['MaterialView'];
@@ -68,7 +71,8 @@ export function MaterialForm({
   );
   const [date, setDate] = useState(material?.date ?? '');
   const historicalEvent = historical.find((item) => item.id === existing);
-  const option = options.find(
+  const visibleOptions = historicalEvent?.options ?? options;
+  const option = visibleOptions.find(
     (item) => optionKey(item) === `${draft.row}:${draft.platform}`,
   );
   const set = <K extends keyof Schemas['MaterialContent']>(
@@ -81,12 +85,21 @@ export function MaterialForm({
     setExisting(value);
     const event = historical.find((item) => item.id === value);
     if (event) {
+      const match =
+        event.options.find(
+          (item) => optionKey(item) === `${draft.row}:${draft.platform}`,
+        ) ?? event.options[0];
+      if (!match) return;
       setDate(event.date);
-      setDraft((current) => ({
-        ...current,
+      setDraft({
+        ...draftFrom(creative, match),
         headline: event.title,
-        description: event.details || current.description,
-      }));
+        description: event.details || creative.content.description,
+      });
+    } else {
+      const first = options[0];
+      if (first) setDraft(draftFrom(creative, first));
+      setDate('');
     }
   };
   return (
@@ -114,8 +127,14 @@ export function MaterialForm({
           >
             <option value=''>{t(`${k}.newMaterial`)}</option>
             {historical.map((item) => (
-              <option key={item.id} value={item.id}>
+              <option
+                key={item.id}
+                value={item.id}
+                disabled={item.options.length === 0}
+              >
                 {item.date} · {item.title} · {item.format}
+                {item.options.length === 0 &&
+                  ` · ${t(`${k}.historicalUnknown`)}`}
               </option>
             ))}
           </select>
@@ -128,7 +147,7 @@ export function MaterialForm({
           className={field}
           value={`${draft.row}:${draft.platform}`}
           onChange={(event) => {
-            const selected = options.find(
+            const selected = visibleOptions.find(
               (item) => optionKey(item) === event.target.value,
             );
             if (selected) {
@@ -154,7 +173,7 @@ export function MaterialForm({
               {draft.platform}
             </option>
           )}
-          {options.map((item) => (
+          {visibleOptions.map((item) => (
             <option key={optionKey(item)} value={optionKey(item)}>
               {t(`${kp}.rows.${item.row}.label`)} ·{' '}
               {t(`${kp}.platforms.${item.platform}`, {
@@ -183,7 +202,7 @@ export function MaterialForm({
           onChange={(event) => setDate(event.target.value)}
         />
       </label>
-      {option && <MaterialInstructions option={option} />}
+      {option && <MaterialInstructions scope={scope} option={option} />}
       <Button
         type='submit'
         disabled={pending || !option || material?.status === 'cancelled'}
@@ -313,13 +332,23 @@ const platformSources: Record<string, [string, string]> = {
   tilda_blog: ['tilda', 'https://help-ru.tilda.cc/feeds'],
 };
 
+const configuredChannelInstructions: Record<string, string> = {
+  pr: 'pr',
+  abandoned_cart: 'cart',
+  email: 'email',
+  loyalty: 'loyalty',
+};
+
 function MaterialInstructions({
+  scope,
   option,
 }: {
+  scope: PlanScope;
   option: Schemas['MaterialOption'];
 }) {
   const { t } = useTranslation();
   const source = platformSources[option.platform];
+  const configured = configuredChannelInstructions[option.platform];
   return (
     <details className='text-xs rounded border border-line p-2'>
       <summary className='cursor-pointer'>{t(`${k}.instructions`)}</summary>
@@ -327,13 +356,25 @@ function MaterialInstructions({
       <p>
         {source
           ? t(`${k}.paths.${source[0]}`)
-          : t(`${k}.where`, {
-              platform: t(`${kp}.platforms.${option.platform}`, {
-                defaultValue: option.platform,
-              }),
-            })}
+          : configured
+            ? t(`${k}.paths.${configured}`)
+            : t(`${k}.where`, {
+                platform: t(`${kp}.platforms.${option.platform}`, {
+                  defaultValue: option.platform,
+                }),
+              })}
       </p>
       <p>{t(`${k}.check`)}</p>
+      {configured && (
+        <Link
+          className='underline'
+          to='/projects/$projectId/gates/$gateSlug'
+          params={{ projectId: scope.projectId, gateSlug: 'starting-point' }}
+          hash='gate0-block-marketing-system'
+        >
+          {t(`${k}.channelSource`)}
+        </Link>
+      )}
       {source && (
         <a
           className='underline'

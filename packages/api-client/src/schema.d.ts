@@ -10448,6 +10448,7 @@ export interface components {
             format: string;
             /** Format: uuid */
             id: string;
+            options: components["schemas"]["MaterialOption"][];
             /** Format: date-time */
             revision: string;
             title: string;
