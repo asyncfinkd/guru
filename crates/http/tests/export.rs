@@ -186,7 +186,8 @@ async fn doc_03_gate_header_exports_files(pool: PgPool) {
             "passport_periods",
             "journal_tasks",
             "report_events",
-            "report_checkpoints"
+            "report_checkpoints",
+            "forecast_report_changes"
         ]
     );
     let projects = table(&f["content"], "projects");
@@ -266,7 +267,12 @@ async fn doc_03_gate_header_exports_files(pool: PgPool) {
     );
     assert_eq!(
         f["gates"][6]["content_tables"],
-        json!(["journal_tasks", "report_events", "report_checkpoints"])
+        json!([
+            "journal_tasks",
+            "report_events",
+            "report_checkpoints",
+            "forecast_report_changes"
+        ])
     );
     assert_eq!(f["gates"][0]["structure"]["slug"], "starting-point");
     assert_eq!(f["content"].as_array().unwrap().len(), TABLES.len());
