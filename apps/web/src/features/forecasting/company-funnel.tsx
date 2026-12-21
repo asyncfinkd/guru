@@ -1,9 +1,12 @@
-import type { FunnelEntry, FunnelStage } from '@guru/api-client';
+import type { FunnelEntry, FunnelStage, Schemas } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
+import { fmtDate, fmtDateTime } from '../evaluation/import-api';
+import { businessFactHash, reportFactHash } from '../evaluation/active-tool';
+import { formatChange, formatValue } from './adjusted-format';
 import { StatusPill } from '../starting-point/status-pill';
 import { StageAladdin } from './company-aladdin';
 import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
@@ -19,10 +22,15 @@ const k = 'forecasting.funnel';
 export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
   const query = useQuery(funnelQuery(scope));
-  const forecast = useQuery({
-    ...forecastQuery(scope),
-    enabled: !!scope.product,
-  });
+  const forecast = useQuery(forecastQuery(scope));
+  const current = forecast.data?.plan_context.current;
+  const evidencePeriod = current?.estimate.complete_through
+    ? {
+        start: current.schedule.period.start,
+        end: current.estimate.complete_through,
+      }
+    : forecast.data?.inputs.baseline?.period;
+
   return (
     <section
       aria-labelledby='forecast-funnel-title'
@@ -35,7 +43,7 @@ export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
       {scope.product && (
         <EcommerceEvidence
           scope={{ projectId: scope.projectId, productId: scope.product.id }}
-          period={forecast.data?.inputs.baseline?.period}
+          period={evidencePeriod}
         />
       )}
       {query.isPending ? (
@@ -49,6 +57,7 @@ export function CompanyFunnel({ scope }: { scope: ForecastScope }) {
             scope={scope}
             stage={stage}
             index={index}
+            current={current}
           />
         ))
       )}
@@ -60,10 +69,12 @@ function StageCard({
   scope,
   stage,
   index,
+  current,
 }: {
   scope: ForecastScope;
   stage: FunnelStage;
   index: number;
+  current?: Schemas['CurrentForecast'] | null;
 }) {
   const { t } = useTranslation();
   const { projectId } = scope;
@@ -107,12 +118,82 @@ function StageCard({
               {t(`${k}.metrics`)}
             </span>
             <dl className='flex flex-col gap-1 text-sm'>
-              {stage.metrics.map((metric) => (
-                <div key={metric} className='flex justify-between gap-3'>
-                  <dt>{t(`${k}.metric.${metric}`)}</dt>
-                  <dd className='text-ink-muted'>{t(`${k}.missing`)}</dd>
-                </div>
-              ))}
+              {stage.metrics.map((metric) => {
+                const fact = current?.funnel_measurements.find(
+                  (row) => row.metric === metric,
+                );
+                return (
+                  <div
+                    key={metric}
+                    className='grid grid-cols-[minmax(0,1fr)_auto] gap-1 border-b border-line pb-1'
+                  >
+                    <dt>{t(`${k}.metric.${metric}`)}</dt>
+                    <dd className='text-ink-muted'>
+                      {fact
+                        ? formatValue(
+                            Number(fact.value),
+                            fact.unit,
+                            t(`${k}.missing`),
+                          )
+                        : t(`${k}.missing`)}
+                    </dd>
+                    {fact && current && (
+                      <dd className='col-span-2 text-xs text-ink-muted'>
+                        {fmtDate(fact.period.start)} —{' '}
+                        {fmtDate(fact.period.end)} ·{' '}
+                        {fmtDateTime(fact.checked_at)}
+                        {fact.indirect && ` · ${t(`${k}.indirect`)}`}
+                        {fact.previous != null && fact.previous_period && (
+                          <p>
+                            {t(`${k}.previousFact`, {
+                              date: `${fmtDate(fact.previous_period.start)} — ${fmtDate(fact.previous_period.end)}`,
+                              value: formatValue(
+                                Number(fact.previous),
+                                fact.unit,
+                                t(`${k}.missing`),
+                              ),
+                              change: formatChange(
+                                {
+                                  kind: 'delta',
+                                  value:
+                                    Number(fact.value) - Number(fact.previous),
+                                },
+                                fact.unit,
+                                {
+                                  unknown: t('forecasting.aladdin.noChange'),
+                                  same: t('forecasting.aladdin.same'),
+                                  points: t('forecasting.aladdin.points'),
+                                },
+                              ),
+                            })}
+                          </p>
+                        )}
+                        <TargetLink
+                          projectId={projectId}
+                          target={{
+                            gateSlug: 'evaluation',
+                            hash:
+                              stage.stage === 'aware' ||
+                              stage.stage === 'appeal'
+                                ? reportFactHash(
+                                    current.tool,
+                                    scope.product?.id,
+                                  )
+                                : businessFactHash(
+                                    current.tool,
+                                    scope.product?.id,
+                                    current.campaign.id,
+                                    current.page_key,
+                                    current.report_ids[0],
+                                  ),
+                          }}
+                          label={t('forecasting.planContext.sourceFacts')}
+                        />
+                      </dd>
+                    )}
+                  </div>
+                );
+              })}
             </dl>
             <p className='text-xs text-ink-muted'>
               {t(`${k}.need.${stage.stage}`)}{' '}

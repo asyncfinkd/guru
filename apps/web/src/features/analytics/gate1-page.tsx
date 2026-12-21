@@ -48,6 +48,9 @@ export function Gate1Page({
   useEffect(() => {
     if (/^product-card-(price|description|result|conditions)$/.test(hash))
       reveal({ id: hash, parent: 'product-card-block' });
+    else if (/^site-audit-[a-zA-Z0-9-]+$/.test(hash))
+      reveal({ id: hash, parent: 'site-audit' });
+    else if (hash === 'site-audit') reveal({ id: hash });
     else if (
       hash === 'unit-economics-block' ||
       /^market-assessment-[a-zA-Z0-9-]+$/.test(hash)

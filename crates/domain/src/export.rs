@@ -212,6 +212,7 @@ pub const TABLES: &[Table] = &[
     t("forecast_periods", G5),
     t("forecast_plan_goal_bindings", G5),
     t("forecast_recommendation_confirmations", G5),
+    t("forecast_recommendation_changes", G5),
     t("forecast_learning_locks", G5),
     via(
         "forecast_learning_journal",

@@ -89,6 +89,20 @@ export function webmasterQueryHash(
   return `${reportFactHash('yandex_organic', productId, pageKey)}/${encodeURIComponent(query)}`;
 }
 
+export function recommendationIterationHash(
+  tool: EvaluationTool,
+  productId: string | null | undefined,
+  iterationId: string,
+) {
+  return `${reportFactHash(tool, productId)}/iteration/${encodeURIComponent(iterationId)}`;
+}
+
+export function recommendationIterationId(hash: string): string | null {
+  if (!hash.startsWith(reportFactPrefix)) return null;
+  const [, , name, id] = hash.slice(reportFactPrefix.length).split('/');
+  return name === 'iteration' && id ? id : null;
+}
+
 export function reportFactView(hash: string): ActiveView | null {
   if (!hash.startsWith(reportFactPrefix)) return null;
   const [toolKey, product] = hash.slice(reportFactPrefix.length).split('/');

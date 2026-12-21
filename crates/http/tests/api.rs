@@ -19388,9 +19388,67 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     );
     assert_eq!(bound["goal_binding"]["plan_id"], approved.to_string());
     let frozen_goal = bound["goal_binding"]["snapshot"]["goal"].clone();
+    let aladdin = format!("{root}/forecast/products/{product}/aladdin");
+    let recommendation = call(&app, "GET", &aladdin, c, None, None).await;
+    assert_eq!(
+        recommendation.status,
+        StatusCode::OK,
+        "{:?}",
+        recommendation.body
+    );
+    let priority = &recommendation.body["forecast"]["priority"];
+    assert_eq!(priority["can_confirm"], true, "{:?}", recommendation.body);
+    assert_eq!(priority["accepted"], false);
+    assert_eq!(priority["history"], json!([]));
+    let recommendation_id = priority["id"].as_str().unwrap();
+    let accept = json!({"id": recommendation_id});
+    let accepted = call(
+        &app,
+        "POST",
+        &format!("{aladdin}/confirm"),
+        c,
+        Some(accept.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(accepted.status, StatusCode::OK, "{:?}", accepted.body);
+    assert_eq!(accepted.body["forecast"]["priority"]["accepted"], true);
+    assert_eq!(
+        accepted.body["forecast"]["priority"]["history"][0]["iteration"],
+        Value::Null
+    );
+    let retried = call(
+        &app,
+        "POST",
+        &format!("{aladdin}/confirm"),
+        c,
+        Some(accept),
+        None,
+    )
+    .await;
+    assert_eq!(retried.status, StatusCode::OK, "{:?}", retried.body);
+    assert_eq!(
+        retried.body["forecast"]["priority"]["history"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     let changed = call(&app, "PUT", &format!("{root}/products/{product}/goal"), c,
         Some(json!({"metric":"leads","mode":"weekly","start":"2026-11-01","weeks":"1","target":"20"})), Some("1")).await;
     assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    let updated = call(&app, "GET", &aladdin, c, None, None).await;
+    assert_eq!(updated.status, StatusCode::OK, "{:?}", updated.body);
+    assert_ne!(
+        updated.body["forecast"]["priority"]["id"],
+        recommendation_id
+    );
+    assert_eq!(updated.body["forecast"]["priority"]["accepted"], false);
+    assert_eq!(
+        updated.body["forecast"]["priority"]["history"][0]["id"],
+        recommendation_id
+    );
+
     let reselected = call(
         &app,
         "PUT",

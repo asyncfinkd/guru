@@ -81,6 +81,7 @@ pub struct AladdinForecast {
     /// The first guidance item: its basis follows the note and its name is the link.
     pub next: Option<String>,
     pub current: Option<super::forecast_plan_context::CurrentForecast>,
+    pub priority: super::forecast_priority::PriorityAction,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -98,6 +99,7 @@ pub struct CompanyAladdin {
 pub struct AladdinConfirmInput {
     /// The recommendation id as shown.
     pub id: String,
+    pub iteration_id: Option<Uuid>,
 }
 
 struct Model {
@@ -108,6 +110,8 @@ struct Model {
     missing: Missing,
     after: adjusted::View,
     current: Option<super::forecast_plan_context::CurrentForecast>,
+    priority: super::forecast_priority::Decision,
+    iterations: Vec<guru_db::evaluation_plans::IterationRow>,
 }
 
 async fn model(
@@ -243,6 +247,14 @@ async fn model(
             )
         }
     };
+    let priority = super::forecast_priority::decide(
+        &scope,
+        &goal,
+        &timing,
+        prepared.context.current.as_ref(),
+        prepared.context.active_plan_version.is_some() && prepared.context.plan_period_matches,
+        today,
+    )?;
     Ok(Model {
         scope,
         timing,
@@ -251,6 +263,8 @@ async fn model(
         missing,
         after,
         current: prepared.context.current,
+        priority,
+        iterations: evaluation.iterations,
     })
 }
 
@@ -261,7 +275,10 @@ async fn view(
     product: Option<Uuid>,
 ) -> ApiResult<CompanyAladdin> {
     let m = model(state, user, pid, product).await?;
-    let active = store::active(&state.pool, user.id, pid, &m.scope).await?;
+    let (active, priority_history) = tokio::try_join!(
+        store::active(&state.pool, user.id, pid, &m.scope),
+        store::priority_history(&state.pool, user.id, pid, &m.scope)
+    )?;
     let command = domain::command_links(&m.recommendations);
     let next = domain::next(&m.recommendations).map(|r| r.id.clone());
     let recommendations = m
@@ -285,6 +302,12 @@ async fn view(
             missing: m.missing,
             next,
             current: m.current,
+            priority: super::forecast_priority::history(
+                m.priority,
+                &priority_history,
+                product,
+                &m.iterations,
+            ),
         },
         recommendations,
         command,
@@ -357,6 +380,54 @@ async fn confirm(
     input: &AladdinConfirmInput,
 ) -> ApiResult<Json<CompanyAladdin>> {
     let m = model(state, user, id, product).await?;
+    if input.id.starts_with("priority-") {
+        if let Some(iteration) = input.iteration_id {
+            let accepted = store::active(&state.pool, user.id, id, &m.scope).await?;
+            let confirmation = super::forecast_priority::link_target(
+                &accepted,
+                &input.id,
+                iteration,
+                product,
+                &m.iterations,
+            )?;
+            if !store::link_iteration(&state.pool, id, confirmation, iteration).await? {
+                return Err(ApiError::validation(
+                    "iteration_id",
+                    "Изменение уже связано с рекомендацией.",
+                ));
+            }
+        } else {
+            let (signature, period) = m
+                .priority
+                .signature
+                .as_ref()
+                .zip(m.priority.period)
+                .filter(|_| m.priority.id == input.id)
+                .ok_or_else(|| {
+                    ApiError::validation("id", "Рекомендация изменилась. Обновите прогноз.")
+                })?;
+            store::confirm(
+                &state.pool,
+                id,
+                &store::Confirm {
+                    scope: &m.scope,
+                    signature,
+                    recommendation_id: &input.id,
+                    decision: "check",
+                    period_start: period.start,
+                    period_end: period.end,
+                },
+            )
+            .await?;
+        }
+        return Ok(Json(view(state, user, id, product).await?));
+    }
+    if input.iteration_id.is_some() {
+        return Err(ApiError::validation(
+            "iteration_id",
+            "Связь доступна для принятой приоритетной рекомендации.",
+        ));
+    }
     let r = m
         .recommendations
         .iter()

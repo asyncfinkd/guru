@@ -1,0 +1,108 @@
+import type { Schemas } from '@guru/api-client';
+import { businessFactHash, reportFactHash } from '../evaluation/active-tool';
+import type { ForecastScope } from './scope';
+import { goalTarget, type Target } from './targets';
+
+export function priorityTarget(
+  kind: Schemas['ActionKind'],
+  scope: ForecastScope,
+  current?: Schemas['CurrentForecast'] | null,
+): Target {
+  const product = !!scope.product;
+  const facts = current
+    ? businessFactHash(
+        current.tool,
+        scope.product?.id,
+        current.campaign.id,
+        current.page_key,
+        current.report_ids[0],
+      )
+    : undefined;
+  switch (kind) {
+    case 'set_goal':
+      return goalTarget(product);
+    case 'set_period':
+    case 'select_plan':
+      return { gateSlug: 'forecasting', hash: 'command-goal' };
+    case 'verify_budget':
+      return {
+        gateSlug: 'implementation',
+        hash: `g4-${product ? 'product' : 'company'}-direct-${current?.tool === 'yandex_rsya' ? 'rsya' : 'search'}`,
+      };
+    case 'review_market':
+      return {
+        gateSlug: 'analytics',
+        hash: `market-assessment-${scope.product?.id ?? 'company'}`,
+      };
+    case 'check_landing': {
+      if (product)
+        return { gateSlug: 'traffic-readiness', hash: 'g2-product-landing' };
+      const page = current?.page_key;
+      const hash =
+        page === 'fixed:home'
+          ? 'site-audit-home'
+          : page === 'fixed:catalog'
+            ? 'site-audit-catalog-hub'
+            : page === 'fixed:contacts'
+              ? 'site-audit-contacts'
+              : page?.startsWith('category:')
+                ? 'site-audit-categories'
+                : 'site-audit';
+      return { gateSlug: 'analytics', hash };
+    }
+    case 'observe':
+      return { gateSlug: 'forecasting', hash: 'summary' };
+    case 'check_exposure':
+    case 'check_ad':
+      return {
+        gateSlug: 'evaluation',
+        hash: current
+          ? reportFactHash(current.tool, scope.product?.id)
+          : undefined,
+      };
+    case 'review_outcome':
+    case 'verify_fact':
+    case 'review_cost':
+    case 'check_sales':
+    case 'check_cause':
+      return { gateSlug: 'evaluation', hash: facts };
+  }
+}
+
+export function sameCurrentEvidence(
+  current?: Schemas['CurrentForecast'] | null,
+  other?: Schemas['CurrentForecast'] | null,
+) {
+  return (
+    current?.plan_version === other?.plan_version &&
+    current?.company_goal_id === other?.company_goal_id &&
+    current?.campaign.id === other?.campaign.id &&
+    current?.campaign.external_id === other?.campaign.external_id &&
+    current?.campaign.account === other?.campaign.account &&
+    current?.page_key === other?.page_key &&
+    current?.page_url === other?.page_url &&
+    current?.tool === other?.tool &&
+    current?.schedule.version === other?.schedule.version &&
+    current?.schedule.metric === other?.schedule.metric &&
+    current?.schedule.total === other?.schedule.total &&
+    current?.schedule.period.start === other?.schedule.period.start &&
+    current?.schedule.period.end === other?.schedule.period.end &&
+    current?.estimate.actual === other?.estimate.actual &&
+    current?.estimate.projected === other?.estimate.projected &&
+    current?.estimate.gap === other?.estimate.gap &&
+    current?.estimate.complete_through === other?.estimate.complete_through &&
+    current?.estimate.days_left === other?.estimate.days_left &&
+    current?.estimate.bottleneck === other?.estimate.bottleneck &&
+    current?.missed_intervals === other?.missed_intervals &&
+    current?.budget_limit === other?.budget_limit &&
+    current?.budget_projection === other?.budget_projection &&
+    current?.checked_at === other?.checked_at &&
+    current?.report_ids.join() === other?.report_ids.join() &&
+    current?.market_conflict === other?.market_conflict &&
+    JSON.stringify(current?.market) === JSON.stringify(other?.market) &&
+    JSON.stringify(current?.basis) === JSON.stringify(other?.basis) &&
+    JSON.stringify(current?.economics) === JSON.stringify(other?.economics) &&
+    JSON.stringify(current?.funnel_measurements) ===
+      JSON.stringify(other?.funnel_measurements)
+  );
+}

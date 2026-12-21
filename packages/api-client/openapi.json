@@ -24824,6 +24824,207 @@
   },
   "components": {
     "schemas": {
+      "AcceptedAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "tool",
+          "period",
+          "plan_version",
+          "goal_version",
+          "accepted_at",
+          "invalid_iteration",
+          "available_iterations"
+        ],
+        "properties": {
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "available_iterations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionIteration"
+            }
+          },
+          "goal_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invalid_iteration": {
+            "type": "boolean"
+          },
+          "iteration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActionIteration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "plan_version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previous_actual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous_gap": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "withdrawn_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ActionAlternative": {
+        "type": "string",
+        "enum": [
+          "continue",
+          "adjust",
+          "pause",
+          "add",
+          "observe"
+        ]
+      },
+      "ActionChoice": {
+        "type": "object",
+        "required": [
+          "kind",
+          "stage",
+          "review_on",
+          "alternatives"
+        ],
+        "properties": {
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionOption"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "metric": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FunnelMetric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FunnelStageKey"
+          }
+        }
+      },
+      "ActionIteration": {
+        "type": "object",
+        "required": [
+          "id",
+          "change_date",
+          "after",
+          "status",
+          "outcome"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "change_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ActionKind": {
+        "type": "string",
+        "enum": [
+          "set_goal",
+          "set_period",
+          "select_plan",
+          "verify_fact",
+          "verify_budget",
+          "review_cost",
+          "review_market",
+          "check_exposure",
+          "check_ad",
+          "check_landing",
+          "check_sales",
+          "check_cause",
+          "review_outcome",
+          "observe"
+        ]
+      },
+      "ActionOption": {
+        "type": "object",
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ActionAlternative"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ActionReason"
+          }
+        }
+      },
+      "ActionReason": {
+        "type": "string",
+        "enum": [
+          "conditional_forecast",
+          "verify_source",
+          "limited_economics",
+          "limited_market",
+          "limited_time",
+          "unproven_effect",
+          "confirmed_gap",
+          "no_gap"
+        ]
+      },
       "AddOutcome": {
         "type": "string",
         "description": "What «Добавить конкурента» did.",
@@ -25013,6 +25214,13 @@
           "id": {
             "type": "string",
             "description": "The recommendation id as shown."
+          },
+          "iteration_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -25020,7 +25228,8 @@
         "type": "object",
         "description": "«Прогноз Aladdin» and «После корректировок · совместная модель».",
         "required": [
-          "missing"
+          "missing",
+          "priority"
         ],
         "properties": {
           "current": {
@@ -25054,6 +25263,9 @@
               "null"
             ],
             "description": "The first guidance item: its basis follows the note and its name is the link."
+          },
+          "priority": {
+            "$ref": "#/components/schemas/PriorityAction"
           }
         }
       },
@@ -31760,7 +31972,8 @@
           "report_ids",
           "missed_intervals",
           "historical_errors",
-          "market_conflict"
+          "market_conflict",
+          "funnel_measurements"
         ],
         "properties": {
           "basis": {
@@ -31814,6 +32027,12 @@
           },
           "estimate": {
             "$ref": "#/components/schemas/CurrentForecastEstimate"
+          },
+          "funnel_measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelMeasurement"
+            }
           },
           "historical_errors": {
             "type": "array",
@@ -41150,6 +41369,54 @@
           }
         }
       },
+      "FunnelMeasurement": {
+        "type": "object",
+        "required": [
+          "metric",
+          "value",
+          "unit",
+          "period",
+          "checked_at",
+          "indirect"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "indirect": {
+            "type": "boolean"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/FunnelMetric"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous_period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportFactPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/AdjustedUnit"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "FunnelMetric": {
         "type": "string",
         "description": "A metric of the «Показатели» rail.",
@@ -50215,6 +50482,36 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PriorityAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "choice",
+          "can_confirm",
+          "accepted",
+          "history"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "can_confirm": {
+            "type": "boolean"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/ActionChoice"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptedAction"
+            }
+          },
+          "id": {
+            "type": "string"
           }
         }
       },

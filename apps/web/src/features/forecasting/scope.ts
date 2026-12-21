@@ -136,7 +136,7 @@ export const setPeriod = (
 /** «Подтвердить» (`body`) or «Сброс подтверждений» (`null`). */
 export const confirmOrReset = (
   s: ForecastScope,
-  body: { id: string } | null,
+  body: { id: string; iteration_id?: string } | null,
 ) => {
   if (s.product) {
     const path = { id: s.projectId, product_id: s.product.id };

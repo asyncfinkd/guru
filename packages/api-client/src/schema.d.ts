@@ -5576,6 +5576,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptedAction: {
+            /** Format: date-time */
+            accepted_at: string;
+            available_iterations: components["schemas"]["ActionIteration"][];
+            /** Format: int64 */
+            goal_version: number;
+            id: string;
+            invalid_iteration: boolean;
+            iteration?: components["schemas"]["ActionIteration"] | null;
+            kind: components["schemas"]["ActionKind"];
+            period: components["schemas"]["ReportFactPeriod"];
+            /** Format: uuid */
+            plan_version: string;
+            previous_actual?: string | null;
+            previous_gap?: string | null;
+            tool: components["schemas"]["EvaluationTool"];
+            /** Format: date-time */
+            withdrawn_at?: string | null;
+        };
+        /** @enum {string} */
+        ActionAlternative: "continue" | "adjust" | "pause" | "add" | "observe";
+        ActionChoice: {
+            alternatives: components["schemas"]["ActionOption"][];
+            kind: components["schemas"]["ActionKind"];
+            metric?: components["schemas"]["FunnelMetric"] | null;
+            /** Format: date */
+            review_on: string;
+            stage: components["schemas"]["FunnelStageKey"];
+        };
+        ActionIteration: {
+            after: string;
+            /** Format: date */
+            change_date: string;
+            /** Format: uuid */
+            id: string;
+            outcome: string;
+            status: string;
+        };
+        /** @enum {string} */
+        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "check_sales" | "check_cause" | "review_outcome" | "observe";
+        ActionOption: {
+            kind: components["schemas"]["ActionAlternative"];
+            reason: components["schemas"]["ActionReason"];
+        };
+        /** @enum {string} */
+        ActionReason: "conditional_forecast" | "verify_source" | "limited_economics" | "limited_market" | "limited_time" | "unproven_effect" | "confirmed_gap" | "no_gap";
         /**
          * @description What «Добавить конкурента» did.
          * @enum {string}
@@ -5644,6 +5690,8 @@ export interface components {
         AladdinConfirmInput: {
             /** @description The recommendation id as shown. */
             id: string;
+            /** Format: uuid */
+            iteration_id?: string | null;
         };
         /** @description «Прогноз Aladdin» and «После корректировок · совместная модель». */
         AladdinForecast: {
@@ -5653,6 +5701,7 @@ export interface components {
             missing: components["schemas"]["AladdinMissing"];
             /** @description The first guidance item: its basis follows the note and its name is the link. */
             next?: string | null;
+            priority: components["schemas"]["PriorityAction"];
         };
         /**
          * @description The product field a «Уточнить …» recommendation asks for (legacy `gsfV14ContentDecisions` `foundations`).
@@ -7509,6 +7558,7 @@ export interface components {
             company_goal_id?: string | null;
             economics?: components["schemas"]["BusinessEconomics"] | null;
             estimate: components["schemas"]["CurrentForecastEstimate"];
+            funnel_measurements: components["schemas"]["FunnelMeasurement"][];
             historical_errors: components["schemas"]["HistoricalForecastError"][];
             market?: components["schemas"]["MarketResult"] | null;
             market_conflict: boolean;
@@ -9884,6 +9934,17 @@ export interface components {
             certainty: components["schemas"]["FunnelCertainty"];
             /** @description At most [`FACT_ITEMS`] values. */
             items: string[];
+        };
+        FunnelMeasurement: {
+            /** Format: date-time */
+            checked_at: string;
+            indirect: boolean;
+            metric: components["schemas"]["FunnelMetric"];
+            period: components["schemas"]["ReportFactPeriod"];
+            previous?: string | null;
+            previous_period?: components["schemas"]["ReportFactPeriod"] | null;
+            unit: components["schemas"]["AdjustedUnit"];
+            value: string;
         };
         /**
          * @description A metric of the «Показатели» rail.
@@ -12640,6 +12701,13 @@ export interface components {
             category?: string | null;
             key_difference?: string | null;
             unified?: string | null;
+        };
+        PriorityAction: {
+            accepted: boolean;
+            can_confirm: boolean;
+            choice: components["schemas"]["ActionChoice"];
+            history: components["schemas"]["AcceptedAction"][];
+            id: string;
         };
         Product: {
             /** @description Never contains the primary category. */
