@@ -1061,6 +1061,7 @@ mod tests {
                 baseline_report_id: Uuid::new_v4(),
                 baseline_period: period,
                 baseline_checked_at: locked_at,
+                order_economics: None,
                 budget: 100.into(),
                 values: vec![CampaignForecastMetric {
                     metric: Metric::QualifiedLeads,
