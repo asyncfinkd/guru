@@ -87,6 +87,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn goal_rows_preserve_missing_values_and_omitted_placements() {
+        let allowed = BTreeSet::from(["11", "12"]);
+        let text =
+            "CampaignId\tAdNetworkType\tConversions_42_LC\n11\tSEARCH\t0\n11\tAD_NETWORK\t--";
+        let rows = parse(text, "42", &allowed).unwrap();
+        assert_eq!(
+            rows.get(&("11".into(), Tool::YandexSearch)),
+            Some(&Some(Decimal::ZERO))
+        );
+        assert_eq!(rows.get(&("11".into(), Tool::YandexRsya)), Some(&None));
+        assert!(!rows.contains_key(&("12".into(), Tool::YandexSearch)));
+    }
+
+    #[test]
     fn gate4_direct_selected_goal_keeps_default_total_separate_and_computes_cpa() {
         let header = "CampaignId\tAdNetworkType\tConversions\tConversions_42_LC\tConversions_55_LC";
         let allowed = BTreeSet::from(["11"]);

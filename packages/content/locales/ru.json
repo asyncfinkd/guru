@@ -5686,7 +5686,24 @@
       "exhausted": "Ошибка получения: автоматические повторы исчерпаны. {{text}}",
       "notReceived": "Отчёт не получен",
       "pressUpdate": "Нажмите «Обновить» у Директа.",
-      "through": "{{at}} · данные по {{date}}"
+      "through": "{{at}} · данные по {{date}}",
+      "auxiliary": {
+        "title": "Дополнительные отчёты Директа",
+        "core": "Основные отчёты",
+        "requestedPeriod": "Запрошено за {{from}} — {{to}}",
+        "received": "Получено",
+        "reasons": {
+          "missing_goal_column": "Нет столбца цели.",
+          "missing_goal_row": "API не вернул строку кампании и площадки.",
+          "missing_gallery_row": "Нет разбивки Slot.",
+          "invalid_slot": "Неизвестный или пустой Slot.",
+          "duplicate_slot": "Повтор Slot.",
+          "missing_value": "Нет значения.",
+          "invalid_metric": "Неверная метрика.",
+          "gallery_totals_mismatch": "Итоги Slot не совпадают с основным отчётом.",
+          "report_pending_timeout": "Истёк срок ожидания."
+        }
+      }
     },
     "reauthorize": "Авторизовать заново",
     "checkRights": "Проверить права",
