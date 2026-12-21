@@ -23259,10 +23259,10 @@ async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
     assert_eq!(initial.body["counter"], "123");
     let missing_timeout = Mock::given(method("GET"))
         .and(path("/management/v1/counter/123"))
-        .with_priority(1)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "counter":{"id":123,"site":"shop.example","permission":"own"}
         })))
+        .with_priority(1)
         .mount_as_scoped(&stub)
         .await;
     let unknown = read().await;
