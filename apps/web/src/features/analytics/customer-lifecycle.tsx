@@ -16,6 +16,10 @@ type Entry = Schemas['LifecycleEntry'];
 type View = Schemas['LifecycleView'];
 const k = 'lifecycle';
 const field = 'rounded border border-line bg-surface px-2 py-1 text-sm';
+const percentFormat = new Intl.NumberFormat('ru-RU', {
+  style: 'percent',
+  maximumFractionDigits: 2,
+});
 
 function Field({
   name,
@@ -409,13 +413,9 @@ function DistributionBuckets({
   distribution: Schemas['Distribution'];
   missing: string;
 }) {
-  const format = new Intl.NumberFormat('ru-RU', {
-    style: 'percent',
-    maximumFractionDigits: 2,
-  });
   const share = (count: number) =>
     d.sample_size > 0
-      ? `${count} (${format.format(count / d.sample_size)})`
+      ? `${count} (${percentFormat.format(count / d.sample_size)})`
       : missing;
   return (
     <dd className='text-xs text-ink-muted'>
@@ -532,10 +532,7 @@ function Measurements({
                     {m[name] == null
                       ? missing
                       : name === 'repeat_rate'
-                        ? new Intl.NumberFormat('ru-RU', {
-                            style: 'percent',
-                            maximumFractionDigits: 2,
-                          }).format(Number(m[name]))
+                        ? percentFormat.format(Number(m[name]))
                         : name === 'contacts_per_customer'
                           ? `${m[name]} · N=${m.linked_customers}`
                           : name.startsWith('historical_') && m.currency
