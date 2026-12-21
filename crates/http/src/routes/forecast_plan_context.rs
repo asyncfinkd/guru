@@ -105,8 +105,10 @@ impl ForecastFinancialOutcome {
         let factor = projected.zip(actual).and_then(|(projected, actual)| {
             if actual == projected && !actual.is_zero() {
                 Some(Decimal::ONE)
-            } else if actual > Decimal::ZERO && projected >= Decimal::ZERO {
-                projected.checked_div(actual)
+            } else if !actual.is_zero() {
+                projected
+                    .checked_div(actual)
+                    .filter(|factor| *factor >= Decimal::ZERO)
             } else {
                 None
             }
@@ -501,7 +503,9 @@ pub(super) async fn prepare(
         current.company_goal_id = company_goal_id;
         if matches!(
             current.schedule.metric,
-            product_goal::Metric::Sales | product_goal::Metric::Revenue
+            product_goal::Metric::Sales
+                | product_goal::Metric::Revenue
+                | product_goal::Metric::Profit
         ) && let Some(assessment) =
             super::market::assessment(state, user, project, product).await?
         {
@@ -572,8 +576,9 @@ fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market:
     current.market_conflict = false;
     let period = current.schedule.period;
     let primary_unit = match current.schedule.metric {
-        Metric::Sales => MarketUnit::Orders,
-        Metric::Revenue => MarketUnit::Revenue,
+        Metric::Sales => Some(MarketUnit::Orders),
+        Metric::Revenue => Some(MarketUnit::Revenue),
+        Metric::Profit => None,
         _ => return,
     };
     let unit = assessment.unit;
@@ -584,18 +589,24 @@ fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market:
     {
         return;
     }
-    let factor = if unit == primary_unit {
+    let factor = if Some(unit) == primary_unit {
         Some(Decimal::ONE)
     } else {
         current.financial.as_ref().and_then(|financial| {
-            let (numerator, denominator) = match unit {
-                MarketUnit::Orders => (financial.actual_orders, financial.actual_revenue),
-                MarketUnit::Revenue => (financial.actual_revenue, financial.actual_orders),
+            let numerator = match unit {
+                MarketUnit::Orders => financial.actual_orders,
+                MarketUnit::Revenue => financial.actual_revenue,
                 MarketUnit::Customers => return None,
+            };
+            let denominator = match current.schedule.metric {
+                Metric::Sales => financial.actual_orders,
+                Metric::Revenue => financial.actual_revenue,
+                Metric::Profit => financial.actual_profit,
+                _ => return None,
             };
             numerator
                 .filter(|v| *v > Decimal::ZERO)?
-                .checked_div(denominator.filter(|v| *v > Decimal::ZERO)?)
+                .checked_div(denominator.filter(|v| !v.is_zero())?)
         })
     };
     let Some(factor) = factor else { return };
@@ -615,12 +626,13 @@ fn apply_market(current: &mut CurrentForecast, assessment: &guru_domain::market:
         current.estimate.gap = current.estimate.target.checked_sub(expected_primary);
         let cap_range = |value| {
             let capped = limit(in_market_unit(value)).expected?.checked_div(factor)?;
-            Some(
-                current
-                    .estimate
-                    .actual
-                    .map_or(capped, |actual| actual.max(capped)),
-            )
+            Some(current.estimate.actual.map_or(capped, |actual| {
+                if factor < Decimal::ZERO {
+                    actual.min(capped)
+                } else {
+                    actual.max(capped)
+                }
+            }))
         };
         current.estimate.range_low = cap_range(current.estimate.range_low);
         current.estimate.range_high = cap_range(current.estimate.range_high);
@@ -1431,9 +1443,15 @@ mod tests {
             current.financial.as_ref().unwrap().projected_profit,
             Some(750.into())
         );
-        let profit = run(Metric::Profit, 1500, &samples).current.unwrap();
+        let mut profit = run(Metric::Profit, 1500, &samples).current.unwrap();
         assert_eq!(profit.estimate.actual, Some(500.into()));
         assert_eq!(profit.estimate.projected, Some(1000.into()));
+        apply_market(&mut profit, &assessment);
+        assert_eq!(profit.estimate.projected, Some(750.into()));
+        assert_eq!(
+            profit.financial.as_ref().unwrap().projected_revenue,
+            Some(3000.into())
+        );
         let roi = run(Metric::Roi, 100, &samples);
         assert_eq!(roi.progress[0].current_daily, None);
         assert_eq!(roi.progress[0].required_daily, None);
