@@ -25023,6 +25023,16 @@
           "missing"
         ],
         "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CurrentForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "metric": {
             "oneOf": [
               {
@@ -31736,6 +31746,191 @@
           "secondary",
           "alternative"
         ]
+      },
+      "CurrentForecast": {
+        "type": "object",
+        "required": [
+          "schedule",
+          "estimate",
+          "plan_version",
+          "campaign",
+          "tool",
+          "page_key",
+          "page_url",
+          "report_ids",
+          "missed_intervals",
+          "historical_errors",
+          "market_conflict"
+        ],
+        "properties": {
+          "basis": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FactBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget_limit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "budget_projection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "campaign": {
+            "$ref": "#/components/schemas/ForecastCampaignBinding"
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "company_goal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "economics": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BusinessEconomics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/CurrentForecastEstimate"
+          },
+          "historical_errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoricalForecastError"
+            }
+          },
+          "market": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "market_conflict": {
+            "type": "boolean"
+          },
+          "missed_intervals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page_key": {
+            "type": "string"
+          },
+          "page_url": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "report_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ForecastGoalSchedule"
+          },
+          "tool": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          }
+        }
+      },
+      "CurrentForecastEstimate": {
+        "type": "object",
+        "required": [
+          "target",
+          "days_left",
+          "comparable_intervals",
+          "bottleneck"
+        ],
+        "properties": {
+          "actual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bottleneck": {
+            "$ref": "#/components/schemas/ForecastBottleneck"
+          },
+          "comparable_intervals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "complete_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "days_left": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "gap": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projected": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range_high": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range_low": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remaining": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": "string"
+          }
+        }
       },
       "CustomPage": {
         "type": "object",
@@ -39651,6 +39846,20 @@
           "comparable"
         ]
       },
+      "ForecastBottleneck": {
+        "type": "string",
+        "description": "A conditional continuation of confirmed pace, subject to the existing budget\nprojection. Observed variability is distinct from a probability estimate.",
+        "enum": [
+          "missing_fact",
+          "missing_budget",
+          "missed_interval",
+          "budget",
+          "market",
+          "economics",
+          "pace",
+          "none"
+        ]
+      },
       "ForecastBudgetPace": {
         "type": "object",
         "required": [
@@ -40223,6 +40432,16 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ForecastBudgetPace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CurrentForecast"
               },
               {
                 "type": "null"
@@ -41440,6 +41659,35 @@
             "description": "The status of the card (or category page) the item links to."
           },
           "url": {
+            "type": "string"
+          }
+        }
+      },
+      "HistoricalForecastError": {
+        "type": "object",
+        "description": "Errors from completed, non-overlapping forecasts fixed before their own start.",
+        "required": [
+          "forecast_id",
+          "period",
+          "predicted",
+          "actual",
+          "error"
+        ],
+        "properties": {
+          "actual": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "forecast_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportFactPeriod"
+          },
+          "predicted": {
             "type": "string"
           }
         }
@@ -45097,6 +45345,70 @@
           "fact",
           "hypothesis"
         ]
+      },
+      "MarketRestriction": {
+        "type": "string",
+        "enum": [
+          "capacity",
+          "serviceable_market",
+          "total_market"
+        ]
+      },
+      "MarketResult": {
+        "type": "object",
+        "properties": {
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restriction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketRestriction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sam_share": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketShare"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tam_share": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketShare"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MarketShare": {
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "properties": {
+          "high": {
+            "type": "string"
+          },
+          "low": {
+            "type": "string"
+          }
+        }
       },
       "MarketUnit": {
         "type": "string",

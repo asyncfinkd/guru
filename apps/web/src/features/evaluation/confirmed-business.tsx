@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { businessFactHash, businessFactTarget } from './active-tool';
 import { businessKey, businessPath, businessQuery } from './business-api';
 import { fmt } from './import-api';
 
@@ -58,6 +59,53 @@ function Label({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+function businessSelection(
+  periods: Period[],
+  picked: string,
+  productId: string | null,
+  placement: 'yandex_search' | 'yandex_rsya' | undefined,
+  editable: boolean,
+  hash: string,
+) {
+  const requested = businessFactTarget(hash);
+  const target =
+    requested &&
+    requested.tool === placement &&
+    requested.productId === (productId ?? '')
+      ? requested
+      : null;
+  const linked =
+    target &&
+    periods.find((period) => {
+      const { target: source } = period.context;
+      return (
+        source.campaign_id === target.campaignId &&
+        source.page_key === target.pageKey &&
+        (!target.reportId || source.report_id === target.reportId)
+      );
+    });
+  const targetId =
+    editable && target
+      ? businessFactHash(
+          target.tool,
+          productId,
+          target.campaignId,
+          target.pageKey,
+          target.reportId ?? undefined,
+        )
+      : undefined;
+  const current =
+    periods.find((p) => periodKey(p) === picked) ??
+    linked ??
+    periods.find((p) => p.records.length > 0) ??
+    periods[0];
+  return {
+    current,
+    targetId,
+    unavailable: editable && !!target && !linked && !picked,
+  };
+}
+
 export function ConfirmedBusiness({
   projectId,
   productId,
@@ -77,25 +125,40 @@ export function ConfirmedBusiness({
       (!placement || p.context.target.placement === placement) &&
       (editable || p.records.length > 0),
   );
-  const current =
-    periods.find((p) => periodKey(p) === picked) ??
-    periods.find((p) => p.records.length > 0) ??
-    periods[0];
-  if (result.isPending) return <p role='status'>{t(`${k}.loading`)}</p>;
+  const { current, targetId, unavailable } = businessSelection(
+    periods,
+    picked,
+    productId,
+    placement,
+    editable,
+    window.location.hash.slice(1),
+  );
+  if (result.isPending)
+    return (
+      <p id={targetId} role='status'>
+        {t(`${k}.loading`)}
+      </p>
+    );
   if (result.isError)
     return <Alert>{errorMessage(result.error, t('errors.generic'))}</Alert>;
   if (!current)
     return (
-      <p className='text-sm text-ink-muted'>
+      <p id={targetId} className='text-sm text-ink-muted'>
         {t(`${k}.${editable ? 'noPeriod' : 'noFacts'}`)}
       </p>
     );
 
   return (
     <section
+      id={targetId}
       className='flex flex-col gap-3 text-sm'
       aria-label={t(`${k}.title`)}
     >
+      {unavailable && (
+        <p role='status' className='text-status-work'>
+          {t(`${k}.linkedUnavailable`)}
+        </p>
+      )}
       <Label name='period'>
         <select
           className={`${field} w-full`}

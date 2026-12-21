@@ -48,6 +48,11 @@ export function Gate1Page({
   useEffect(() => {
     if (/^product-card-(price|description|result|conditions)$/.test(hash))
       reveal({ id: hash, parent: 'product-card-block' });
+    else if (
+      hash === 'unit-economics-block' ||
+      /^market-assessment-[a-zA-Z0-9-]+$/.test(hash)
+    )
+      reveal({ id: hash });
   }, [hash, projectId]);
 
   // «→ Gate 0 · …» links of the foundation panel open that block on the Gate 0 page.

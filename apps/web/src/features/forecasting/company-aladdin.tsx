@@ -5,6 +5,7 @@ import type {
   AladdinMissing,
   AladdinRecommendationKind,
   CompanyAladdin,
+  Schemas,
   FunnelMetric,
   FunnelSource,
   FunnelStageKey,
@@ -19,13 +20,21 @@ import { useTranslation } from 'react-i18next';
 
 import { Alert, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { webmasterQueryHash } from '../evaluation/active-tool';
-import { evaluationDataQuery } from '../evaluation/import-api';
+import {
+  businessFactHash,
+  webmasterQueryHash,
+} from '../evaluation/active-tool';
+import {
+  evaluationDataQuery,
+  fmt,
+  fmtDate,
+  fmtDateTime,
+} from '../evaluation/import-api';
 import { StatusPill } from '../starting-point/status-pill';
 import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
-import { recNameKey, recTarget } from './targets';
+import { goalTarget, recNameKey, recTarget } from './targets';
 
 const k = 'forecasting.aladdin';
 
@@ -165,31 +174,44 @@ function missingText(t: TFunction, missing: AladdinMissing) {
 const scopeName = (t: TFunction, scope: ForecastScope) =>
   scope.product?.name ?? t(`${k}.companyScope`);
 
-/** The status, the KPI and the probability of a forecast (legacy `gsfV14Command` `total`). No measurement source is
- * ported, so the value is «Недостаточно данных» and the probability «Не определена». */
+/** Current conditional result; probability is unavailable until comparable historical evidence supports it. */
 function ForecastBody({
   scope,
   data,
   note,
+  current,
 }: {
   scope: ForecastScope;
   data: CompanyAladdin;
   note: string;
+  current?: Schemas['CurrentForecast'] | null;
 }) {
   const { t } = useTranslation();
-  const metric: GoalMetric | null | undefined = data.forecast.metric;
+  const metric: GoalMetric | null | undefined =
+    current?.schedule.metric ?? data.forecast.metric;
   const next = data.recommendations.find((r) => r.id === data.forecast.next);
   return (
     <div aria-live='polite' className='flex flex-col gap-3'>
       <div>
-        <StatusPill status='in_progress' label={t(`${k}.status`)} />
+        <StatusPill
+          status='in_progress'
+          label={t(
+            current?.estimate.projected != null
+              ? `${k}.current.condition`
+              : `${k}.status`,
+          )}
+        />
       </div>
       <div className='flex flex-wrap gap-8 text-sm'>
         <div className='flex flex-col'>
           <small className='text-ink-muted'>
             {metric ? t(`forecasting.goal.metric.${metric}`) : t(`${k}.kpi`)}
           </small>
-          <b>{t(`${k}.value`)}</b>
+          <b>
+            {current?.estimate.projected != null
+              ? fmt(current.estimate.projected)
+              : t(`${k}.value`)}
+          </b>
         </div>
         <div className='flex flex-col'>
           <small className='text-ink-muted'>{t(`${k}.probability`)}</small>
@@ -197,8 +219,14 @@ function ForecastBody({
           <small className='text-ink-muted'>{t(`${k}.noSample`)}</small>
         </div>
       </div>
+      {current && <CurrentForecastDetails scope={scope} current={current} />}
+      {!current && (
+        <p className='text-sm text-ink-muted'>
+          {t(`${k}.current.noCompatible`)}
+        </p>
+      )}
       <p className='text-sm text-ink-muted'>
-        {note}{' '}
+        {current?.estimate.projected == null && note}{' '}
         {next && (
           <RecLink
             scope={scope}
@@ -208,6 +236,261 @@ function ForecastBody({
         )}
       </p>
     </div>
+  );
+}
+
+function CurrentForecastDetails({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current: Schemas['CurrentForecast'];
+}) {
+  const { t } = useTranslation();
+  const c = `${k}.current`;
+  const { estimate, schedule } = current;
+  return (
+    <section className='flex flex-col gap-2 text-sm'>
+      <p>
+        {t(`evaluation.tools.${current.tool}.label`)} · {current.campaign.name}{' '}
+        · № {current.campaign.external_id}
+      </p>
+      <p>
+        {t(`${c}.target`, {
+          target: fmt(estimate.target),
+          version: schedule.version,
+          end: fmtDate(schedule.period.end),
+        })}
+      </p>
+      <p>
+        {t(`${c}.actual`, {
+          fact: fmt(estimate.actual),
+          date: fmtDate(estimate.complete_through),
+          left: fmt(estimate.remaining),
+          days: estimate.days_left,
+        })}
+      </p>
+      <p>
+        {t(`${c}.gap`, {
+          gap: fmt(estimate.gap),
+          missed: current.missed_intervals,
+        })}
+      </p>
+      <p>{t(`${c}.bottleneck.${estimate.bottleneck}`)}</p>
+      {!scope.product && (
+        <p className='text-xs text-ink-muted'>{t(`${c}.companyCoverage`)}</p>
+      )}
+
+      <CurrentMarketDetails scope={scope} current={current} />
+
+      <Link
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
+        hash={businessFactHash(
+          current.tool,
+          scope.product?.id,
+          current.campaign.id,
+          current.page_key,
+          current.report_ids[0],
+        )}
+        className='text-xs underline'
+      >
+        {t('forecasting.planContext.sourceFacts')}
+      </Link>
+      <TargetLink
+        projectId={scope.projectId}
+        target={goalTarget(!!scope.product)}
+        label={t('forecasting.goal.open')}
+      />
+      <Link
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId: scope.projectId, gateSlug: 'implementation' }}
+        hash={`g4-${scope.product ? 'product' : 'company'}-direct-${current.tool === 'yandex_rsya' ? 'rsya' : 'search'}`}
+        className='text-xs underline'
+      >
+        {t('forecasting.planContext.sourcePlan')}
+      </Link>
+      <CurrentForecastEvidence scope={scope} current={current} />
+    </section>
+  );
+}
+
+function CurrentMarketDetails({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current: Schemas['CurrentForecast'];
+}) {
+  const { t } = useTranslation();
+  const c = `${k}.current`;
+  return (
+    <>
+      {current.market_conflict && (
+        <p className='text-status-work'>
+          {t(`${c}.marketConflict`)}{' '}
+          <Link
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'analytics' }}
+            hash={`market-assessment-${scope.product?.id ?? 'company'}`}
+            className='underline'
+          >
+            {t('market.openSource')}
+          </Link>
+        </p>
+      )}
+      {current.market && (
+        <div className='flex flex-col gap-1 text-xs'>
+          {current.market.restriction && (
+            <p>{t(`${c}.marketCap.${current.market.restriction}`)}</p>
+          )}
+          <p>
+            {t(`${c}.marketShare`, {
+              sam: current.market.sam_share
+                ? `${fmt(current.market.sam_share.low)}–${fmt(current.market.sam_share.high)}%`
+                : t('market.unknown'),
+              tam: current.market.tam_share
+                ? `${fmt(current.market.tam_share.low)}–${fmt(current.market.tam_share.high)}%`
+                : t('market.unknown'),
+            })}
+          </p>
+          <Link
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'analytics' }}
+            hash={`market-assessment-${scope.product?.id ?? 'company'}`}
+            className='underline'
+          >
+            {t('market.openSource')}
+          </Link>
+        </div>
+      )}
+    </>
+  );
+}
+
+function CurrentEconomicsDetails({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current: Schemas['CurrentForecast'];
+}) {
+  const { t } = useTranslation();
+  const c = `${k}.current`;
+  return (
+    <>
+      {current.economics?.source && (
+        <div>
+          <p>
+            {t(`${c}.economics`, {
+              cpa: fmt(current.economics.cpa_difference),
+              cpl: fmt(current.economics.cpl_difference),
+              allowedCpl: fmt(current.economics.allowed_cpl),
+              allowedCpa: formatValue(
+                current.economics.source.limits.allowed_cpa,
+                'rub',
+                '—',
+              ),
+              breakEven: formatValue(
+                current.economics.source.limits.break_even_cpa,
+                'rub',
+                '—',
+              ),
+              version: current.economics.source.model_version,
+            })}
+          </p>
+          {current.economics.approved_source && (
+            <p>
+              {t(`${c}.approvedEconomics`, {
+                version: current.economics.approved_source.model_version,
+              })}
+            </p>
+          )}
+          <Link
+            to='/projects/$projectId/gates/$gateSlug'
+            params={{ projectId: scope.projectId, gateSlug: 'analytics' }}
+            hash='unit-economics-block'
+            className='text-xs underline'
+          >
+            {t('forecasting.inputs.unitLink')}
+          </Link>
+        </div>
+      )}
+
+      {!current.economics?.source && <p>{t(`${c}.economicsUnavailable`)}</p>}
+    </>
+  );
+}
+
+function CurrentForecastEvidence({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current: Schemas['CurrentForecast'];
+}) {
+  const { t } = useTranslation();
+  const c = `${k}.current`;
+  const { estimate } = current;
+  return (
+    <details className='text-xs text-ink-muted'>
+      <summary className='cursor-pointer'>{t(`${c}.basis`)}</summary>
+      <p>{t(`${c}.method`)}</p>
+      <p>
+        {t(`${c}.budget`, {
+          limit: fmt(current.budget_limit),
+          projection: fmt(current.budget_projection),
+        })}
+      </p>
+      <p>
+        {estimate.range_low != null && estimate.range_high != null
+          ? t(`${c}.range`, {
+              low: fmt(estimate.range_low),
+              high: fmt(estimate.range_high),
+              n: estimate.comparable_intervals,
+            })
+          : t(`${c}.noRange`, { n: estimate.comparable_intervals })}
+      </p>
+      <p>{t(`${c}.limits`)}</p>
+      <CurrentEconomicsDetails scope={scope} current={current} />
+      <p>{t(`${c}.history`, { n: current.historical_errors.length })}</p>
+      {current.historical_errors.map((row) => (
+        <p key={row.forecast_id}>
+          {fmtDate(row.period.start)} — {fmtDate(row.period.end)} ·{' '}
+          {t(`${c}.error`, {
+            predicted: fmt(row.predicted),
+            actual: fmt(row.actual),
+            error: fmt(row.error),
+          })}{' '}
+          · {row.forecast_id}
+        </p>
+      ))}
+
+      <p>
+        {t(`${c}.source`, {
+          date: current.checked_at ? fmtDateTime(current.checked_at) : '—',
+          reports: current.report_ids.length ? '' : '—',
+          plan: current.plan_version,
+        })}
+      </p>
+      {current.report_ids.map((report) => (
+        <Link
+          key={report}
+          to='/projects/$projectId/gates/$gateSlug'
+          params={{ projectId: scope.projectId, gateSlug: 'evaluation' }}
+          hash={businessFactHash(
+            current.tool,
+            scope.product?.id,
+            current.campaign.id,
+            current.page_key,
+            report,
+          )}
+          className='block break-all underline'
+        >
+          {report}
+        </Link>
+      ))}
+    </details>
   );
 }
 
@@ -287,7 +570,13 @@ function useAladdinMutation(scope: ForecastScope) {
 
 /** Gate 5 «Прогноз Aladdin» and «Рекомендации Aladdin» with «После корректировок · совместная модель»
  * (docs/domain/02-gates-3-5.md «Прогноз и рекомендации Aladdin · Компания», «Прогноз · Продукт/Услуга»). */
-export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
+export function CompanyAladdinParts({
+  scope,
+  current,
+}: {
+  scope: ForecastScope;
+  current?: Schemas['CurrentForecast'] | null;
+}) {
   const { t } = useTranslation();
   const query = useQuery(aladdinQuery(scope));
   const reset = useAladdinMutation(scope);
@@ -309,7 +598,7 @@ export function CompanyAladdinParts({ scope }: { scope: ForecastScope }) {
     <>
       <div id='summary' className='flex flex-col gap-3'>
         <h2 className='text-lg font-semibold'>{t(`${k}.forecastTitle`)}</h2>
-        <ForecastBody scope={scope} data={data} note={note} />
+        <ForecastBody scope={scope} data={data} note={note} current={current} />
       </div>
       <div id='command-recommendations' className='flex flex-col gap-3'>
         <div className='flex flex-wrap items-center gap-3'>

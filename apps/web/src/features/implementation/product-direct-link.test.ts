@@ -86,6 +86,25 @@ describe('product Direct card links', () => {
     },
   );
 
+  it.each(['search', 'rsya'] as const)(
+    'opens the company %s card without altering product selection',
+    (placement) => {
+      const plan = document.createElement('details');
+      const card = document.createElement('details');
+      const hash = `g4-company-direct-${placement}`;
+      card.id = hash;
+      card.scrollIntoView = vi.fn();
+      plan.append(card);
+      page.append(plan);
+      expect(directCardHash(hash)).toBe(hash);
+      cleanup = revealProductDirectCard(page, hash);
+      paint();
+      expect(plan.open).toBe(true);
+      expect(card.open).toBe(true);
+      expect(card.scrollIntoView).toHaveBeenCalledOnce();
+    },
+  );
+
   it('reveals a cached card and leaves later disclosure clicks to the user', () => {
     const { plan, rsya } = addProduct();
     cleanup = revealProductDirectCard(page, rsya.id);

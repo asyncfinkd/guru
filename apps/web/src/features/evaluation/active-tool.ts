@@ -51,6 +51,36 @@ export function reportFactHash(
   return pageKey ? `${base}/${encodeURIComponent(pageKey)}` : base;
 }
 
+export function businessFactHash(
+  tool: EvaluationTool,
+  productId: string | null | undefined,
+  campaignId: string,
+  pageKey: string,
+  reportId?: string,
+) {
+  return `${reportFactHash(tool, productId)}/business/${encodeURIComponent(campaignId)}/${encodeURIComponent(pageKey)}/${encodeURIComponent(reportId ?? '')}`;
+}
+
+export function businessFactTarget(hash: string) {
+  const view = reportFactView(hash);
+  if (!view || !['yandex_search', 'yandex_rsya'].includes(view.tool))
+    return null;
+  const [, , name, campaign, page, report] = hash
+    .slice(reportFactPrefix.length)
+    .split('/');
+  if (name !== 'business' || !campaign || !page) return null;
+  try {
+    return {
+      ...view,
+      campaignId: decodeURIComponent(campaign),
+      pageKey: decodeURIComponent(page),
+      reportId: report ? decodeURIComponent(report) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function webmasterQueryHash(
   productId: string | null | undefined,
   pageKey: string,

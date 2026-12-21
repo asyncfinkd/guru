@@ -41,6 +41,7 @@ export function CompanyRsyaCard({
   };
   return (
     <RememberedDetails
+      id='g4-company-direct-rsya'
       preference='company-rsya:CompanyRsyaCard'
       className='rounded-lg border border-line'
       onToggle={(e) => setOpen(e.currentTarget.open)}

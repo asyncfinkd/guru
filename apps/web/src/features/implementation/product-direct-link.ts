@@ -1,6 +1,8 @@
 export function directCardHash(hash: string) {
   return hash === 'g4-product-direct-search' ||
-    hash === 'g4-product-direct-rsya'
+    hash === 'g4-product-direct-rsya' ||
+    hash === 'g4-company-direct-search' ||
+    hash === 'g4-company-direct-rsya'
     ? hash
     : null;
 }

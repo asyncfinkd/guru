@@ -13399,10 +13399,13 @@ async fn forecasting_company_aladdin(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(ids(&r.body), ["set-period", "set-goal"]);
     assert_eq!(r.body["command"], json!(["set-period", "set-goal"]));
+    assert_eq!(r.body["forecast"]["metric"], Value::Null);
     assert_eq!(
-        r.body["forecast"],
-        json!({"metric": null, "missing": {"kind": "period", "why": "days"}, "next": "set-period"})
+        r.body["forecast"]["missing"],
+        json!({"kind": "period", "why": "days"})
     );
+    assert_eq!(r.body["forecast"]["next"], "set-period");
+    assert_eq!(r.body["forecast"]["current"], Value::Null);
     // «После корректировок · совместная модель»: the company has no correction, so the joint model is empty.
     let after = &r.body["after"];
     assert_eq!(after["status"], "no_data");
