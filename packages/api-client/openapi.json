@@ -53330,7 +53330,8 @@
         "type": "object",
         "description": "Sold products are independent of the product that attracted the original visit.",
         "required": [
-          "unallocated_paid_orders"
+          "unallocated_paid_orders",
+          "unknown_composition_orders"
         ],
         "properties": {
           "paid_order_cost": {
@@ -53360,6 +53361,11 @@
             ]
           },
           "unallocated_paid_orders": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unknown_composition_orders": {
             "type": "integer",
             "format": "int64",
             "minimum": 0

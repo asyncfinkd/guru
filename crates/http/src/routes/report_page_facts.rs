@@ -468,7 +468,7 @@ async fn business_samples(
                             period
                                 .scope_sales
                                 .as_ref()
-                                .and_then(|sales| sales.paid_orders)
+                                .and_then(|sales| sales.exact_paid_orders())
                         } else {
                             period.metrics.paid_orders
                         }

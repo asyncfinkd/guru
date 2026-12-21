@@ -362,6 +362,13 @@ function SoldProducts({
               </div>
             ))}
           </dl>
+          {value.unknown_composition_orders > 0 && (
+            <p className='text-xs text-ink-muted'>
+              {t(k + '.unknownComposition', {
+                count: value.unknown_composition_orders,
+              })}
+            </p>
+          )}
           {value.unallocated_paid_orders > 0 && (
             <p className='text-xs text-ink-muted'>
               {t(k + '.unallocated', { count: value.unallocated_paid_orders })}
@@ -705,6 +712,7 @@ function ReadOnlyEvents({
   productId: string | null;
 }) {
   const { t } = useTranslation();
+  const [picked, setPicked] = useState('');
   const records = period.records.filter(
     ({ lead }) =>
       !productId ||
@@ -713,30 +721,37 @@ function ReadOnlyEvents({
         order.items?.some((item) => item.product_id === productId),
       ),
   );
-  if (!records.length) return null;
+  const record = records.find((row) => recordKey(row) === picked) ?? records[0];
+  if (!record) return null;
   return (
     <details className='border-t border-line pt-3'>
       <summary className='cursor-pointer font-medium'>
         {t(k + '.eventHistory')}
       </summary>
-      <ul className='mt-3 space-y-3'>
-        {records.map((record) => (
-          <li key={recordKey(record)}>
-            <p className='font-medium'>
-              {t(k + '.sources.' + record.lead.source)} · {record.lead.lead_id}{' '}
-              · {record.lead.date} ·{' '}
-              {record.lead.record_kind === 'direct_order'
-                ? t(k + '.directOrder')
-                : t(k + '.qualifications.' + record.lead.qualification)}
-            </p>
-            <RecordHistory
-              lead={record.lead}
-              currency={period.context.currency}
-              products={products}
-            />
-          </li>
-        ))}
-      </ul>
+      <div className='mt-3 space-y-3'>
+        <Label name='record'>
+          <select
+            className={field}
+            value={recordKey(record)}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            {records.map((row) => (
+              <option key={recordKey(row)} value={recordKey(row)}>
+                {t(k + '.sources.' + row.lead.source)} · {row.lead.lead_id} ·{' '}
+                {row.lead.date} ·{' '}
+                {row.lead.record_kind === 'direct_order'
+                  ? t(k + '.directOrder')
+                  : t(k + '.qualifications.' + row.lead.qualification)}
+              </option>
+            ))}
+          </select>
+        </Label>
+        <RecordHistory
+          lead={record.lead}
+          currency={period.context.currency}
+          products={products}
+        />
+      </div>
     </details>
   );
 }

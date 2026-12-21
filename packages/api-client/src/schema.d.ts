@@ -13565,6 +13565,8 @@ export interface components {
             received?: string | null;
             /** Format: int64 */
             unallocated_paid_orders: number;
+            /** Format: int64 */
+            unknown_composition_orders: number;
         };
         ProductSection: {
             steps: components["schemas"]["ProductStep"][];

@@ -525,6 +525,14 @@ pub struct ProductSalesMetrics {
     pub quantity: Option<Decimal>,
     pub paid_order_cost: Option<Decimal>,
     pub unallocated_paid_orders: u64,
+    pub unknown_composition_orders: u64,
+}
+
+impl ProductSalesMetrics {
+    pub fn exact_paid_orders(&self) -> Option<u64> {
+        self.paid_orders
+            .filter(|_| self.unknown_composition_orders == 0)
+    }
 }
 
 pub fn product_sales<'a>(
@@ -536,7 +544,6 @@ pub fn product_sales<'a>(
     let mut quantity = Decimal::ZERO;
     let mut received = Some(Decimal::ZERO);
     let mut paid_orders = 0;
-    let mut all_compositions_known = true;
     let mut has_paid = false;
     for order in leads
         .filter(|lead| lead.has_confirmed_outcome())
@@ -544,11 +551,11 @@ pub fn product_sales<'a>(
         .filter(|order| order.is_paid())
     {
         has_paid = true;
-        all_compositions_known &= order.items_complete;
         if !order.contains_product(product_id) {
             if !order.items_complete {
                 received = None;
                 result.unallocated_paid_orders += 1;
+                result.unknown_composition_orders += 1;
             }
             continue;
         }
@@ -567,14 +574,14 @@ pub fn product_sales<'a>(
             .zip(allocation)
             .map(|(total, allocation)| total + allocation);
     }
-    if paid_orders > 0 || (has_paid && all_compositions_known) {
+    if paid_orders > 0 || (has_paid && result.unknown_composition_orders == 0) {
         result.paid_orders = Some(paid_orders);
         result.quantity = Some(quantity);
         result.received = received;
     }
     result.paid_order_cost = acquisition_spend
-        .filter(|_| paid_orders > 0 && all_compositions_known)
-        .map(|spend| (spend / Decimal::from(paid_orders)).round_dp(2));
+        .zip(result.exact_paid_orders().filter(|count| *count > 0))
+        .map(|(spend, count)| (spend / Decimal::from(count)).round_dp(2));
     result
 }
 
@@ -644,6 +651,15 @@ mod tests {
         assert_eq!(hat_sales.paid_orders, Some(1));
         assert_eq!(hat_sales.received, Some(Decimal::from(100)));
         assert_eq!(hat_sales.paid_order_cost, None);
+        let mut legacy = before.clone();
+        legacy.lead_id = "L0".into();
+        legacy.orders[0].id = "O0".into();
+        legacy.orders[0].payments[0].id = "P0".into();
+        let mixed = product_sales([&legacy, &lead].into_iter(), hat, spend);
+        assert_eq!(mixed.paid_orders, Some(1));
+        assert_eq!(mixed.exact_paid_orders(), None);
+        assert_eq!(mixed.unknown_composition_orders, 1);
+        assert_eq!(mixed.paid_order_cost, None);
         assert_eq!(
             confirmed_conversion_for_product(std::iter::once(&lead), Some(goat)).ratio,
             Some(Decimal::ZERO)

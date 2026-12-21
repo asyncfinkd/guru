@@ -530,8 +530,7 @@ fn period_economics(
         )
     });
     let paid_orders = match product_sales {
-        Some(result) if result.paid_order_cost.is_some() => result.paid_orders,
-        Some(_) => None,
+        Some(result) => result.exact_paid_orders(),
         None => period.metrics.paid_orders,
     };
     let comparison = evaluation_business::economic_comparison(
