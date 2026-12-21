@@ -23383,6 +23383,37 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
     assert_eq!(bind.status, StatusCode::OK, "{:?}", bind.body);
     assert_eq!(bind.body["materials"].as_array().unwrap().len(), 9);
     assert_eq!(bind.body["historical"], json!([]));
+    let activity = call(
+        &app,
+        "POST",
+        &format!("{base}/plan/activities"),
+        c,
+        Some(json!({"row":"paid_search","topic":"search_ad"})),
+        None,
+    )
+    .await;
+    assert_eq!(activity.status, StatusCode::CREATED, "{:?}", activity.body);
+    let export = read(&format!("{root}/export/gates/implementation")).await;
+    let table = |name| {
+        export["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|table| table["table"] == name)
+            .unwrap()["rows"]
+            .as_array()
+            .unwrap()
+    };
+    assert_eq!(table("implementation_creative_versions").len(), 2);
+    assert_eq!(table("calendar_creative_materials").len(), 9);
+    assert_eq!(
+        table("content_plan_creative_links")[0]["activity_id"],
+        activity.body["id"]
+    );
+    assert_eq!(
+        table("content_plan_creative_links")[0]["creative_id"],
+        version.clone()
+    );
     let new_version = call(&app,"PUT",&creative,c,Some(json!({"expected_version":version,"source_revision":draft["source_revision"],"content":{"headline":"Пушинка новая","description":"Белая коза","call_to_action":"Выбрать","media_kind":"video","media_url":"https://shop.example/video.mp4","landing_url":"https://shop.example/pushinka"}})),None).await;
     assert_eq!(new_version.status, StatusCode::OK, "{:?}", new_version.body);
     let stale = read(&plan).await;

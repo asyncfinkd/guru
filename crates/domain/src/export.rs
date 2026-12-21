@@ -161,6 +161,7 @@ pub const TABLES: &[Table] = &[
     t("product_yandex_reviews", G2),
     // 3. Реализация (with the marketing calendar).
     t("implementation_messages", G3),
+    t("implementation_creative_versions", G3),
     t("implementation_tools", G3),
     t("blog_articles", G3),
     via("blog_article_fields", G3, "article_id", "blog_articles"),
@@ -168,6 +169,12 @@ pub const TABLES: &[Table] = &[
     via("blog_article_products", G3, "article_id", "blog_articles"),
     t("content_plans", G3),
     t("content_plan_activities", G3),
+    via(
+        "content_plan_creative_links",
+        G3,
+        "activity_id",
+        "content_plan_activities",
+    ),
     t("content_plan_article_dates", G3),
     t("content_plan_tool_docks", G3),
     t("company_search_groups", G3),
@@ -187,6 +194,12 @@ pub const TABLES: &[Table] = &[
     t("product_vk_targets", G3),
     t("calendar_settings", G3),
     t("calendar_events", G3),
+    via(
+        "calendar_creative_materials",
+        G3,
+        "event_id",
+        "calendar_events",
+    ),
     via("calendar_event_products", G3, "event_id", "calendar_events"),
     via("calendar_event_runs", G3, "event_id", "calendar_events"),
     t("calendar_template_plans", G3),
