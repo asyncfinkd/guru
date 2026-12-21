@@ -17843,6 +17843,8 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
         let filters = format!("(ym:s:productID=='{item}') AND ym:s:startURLDomain=='pizza.ru'");
         Mock::given(method("GET")).and(path("/stat/v1/data"))
             .and(query_param("filters",filters.clone()))
+            .and(query_param("date1",(today-chrono::TimeDelta::days(90)).to_string()))
+            .and(query_param("date2",today.to_string()))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "query":{"ids":[98765432],"dimensions":["ym:s:productID","ym:s:productName"],"metrics":["ym:s:visits"],
                     "date1":today-chrono::TimeDelta::days(90),"date2":today,"filters":filters},
@@ -17937,6 +17939,8 @@ async fn yandex_metrika_oauth_connect_discover_refresh_disconnect(pool: PgPool) 
             .collect();
         Mock::given(method("GET")).and(path("/stat/v1/data"))
             .and(query_param("filters",filter.clone()))
+            .and(query_param("date1","2026-11-01"))
+            .and(query_param("date2","2026-11-07"))
             .and(query_param("dimensions","ym:s:productID,ym:s:productName"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "query":{"ids":[98765432],"dimensions":["ym:s:productID","ym:s:productName"],"metrics":["ym:s:visits"],
