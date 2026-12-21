@@ -532,6 +532,7 @@ pub struct Gate2Input {
     pub lead: Option<Check>,
     /// The target action (product: «Основное действие»; company: not ported, empty) and its check.
     pub metric: Option<(String, Check)>,
+    pub metric_evidence: Option<String>,
 }
 
 /// Facts shared by both scopes.
@@ -734,7 +735,11 @@ fn common_facts(c: &CommonInput, product: bool) -> Vec<Fact> {
         facts.push(Fact::new(
             MetricCheck,
             "Проверка целевого действия в аналитике",
-            &[action, text],
+            &[
+                action,
+                text,
+                g2.metric_evidence.as_deref().unwrap_or_default(),
+            ],
             G2,
             status,
         ));
@@ -1786,6 +1791,7 @@ mod tests {
                     route: Some(Check::Passed),
                     lead: None,
                     metric: Some((String::new(), Check::Unconfirmed)),
+                    metric_evidence: None,
                 },
             },
             profile: ["Пиццерия".into(), String::new(), "Москва".into()],

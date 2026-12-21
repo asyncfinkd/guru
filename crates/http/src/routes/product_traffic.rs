@@ -176,6 +176,39 @@ pub struct ProductTrafficReadiness {
     pub yandex: ProductYandexGroup,
 }
 
+impl ProductTrafficReadiness {
+    /// Evidence of the effective conversion review, using exactly the status shown in Gate 2.
+    pub(super) fn conversion_evidence(&self, product_id: Uuid) -> Option<String> {
+        let step = self
+            .yandex
+            .services
+            .iter()
+            .find(|service| service.id == yandex::METRIKA_ID)?
+            .steps
+            .iter()
+            .find(|step| step.id == "conversion")?;
+        let review = step.review.as_ref().filter(|review| {
+            step.status == YandexStatus::Ready
+                && review.current
+                && review.result == YandexReview::Passed
+        })?;
+        let goal = self.yandex.goal.as_ref()?;
+        let source = if review.from_lead_test == Some(true) {
+            "Цель подтверждена сквозным тестом заявки"
+        } else {
+            "Цель подтверждена отдельной ручной сверкой Метрики"
+        };
+        Some(format!(
+            "{source} · {} UTC · продукт {product_id} · {} · счётчик № {} · цель {} (№ {})",
+            review.checked_at.format("%Y-%m-%d %H:%M"),
+            self.url,
+            goal.counter,
+            goal.name,
+            goal.id
+        ))
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProductYandexReview {
     pub result: YandexReview,

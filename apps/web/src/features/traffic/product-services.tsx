@@ -88,6 +88,7 @@ export function ProductServices({
           key={productId}
           projectId={projectId}
           productId={productId}
+          productName={name}
           data={data}
         />
       )}

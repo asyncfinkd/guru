@@ -23,6 +23,7 @@ pub struct ProductSources<'a> {
     pub delivery_ready: Option<bool>,
     /// Gate 2 «Яндекс Метрика · Продукт/Услуга» is «Готово».
     pub metrika_ready: bool,
+    pub metrika_evidence: Option<&'a str>,
     /// The segment the product uses (its own choice, else the company's), unified wording.
     pub segment: Option<&'a str>,
     /// The first JTBD sentence.
@@ -71,7 +72,11 @@ pub fn product_stages(s: &ProductSources<'_>) -> Vec<StageView> {
                     if let Some(ready) = s.delivery_ready {
                         v.push(entry(Source::ProductDelivery, ready, None));
                     }
-                    v.push(entry(Source::ProductMetrika, s.metrika_ready, None));
+                    v.push(entry(
+                        Source::ProductMetrika,
+                        s.metrika_ready,
+                        single(Certainty::Confirmed, s.metrika_evidence),
+                    ));
                     v.push(entry(Source::ProductCampaigns, false, None));
                     v
                 }

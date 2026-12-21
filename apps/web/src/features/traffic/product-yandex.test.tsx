@@ -307,3 +307,96 @@ describe('product Metrika goal list outcomes', () => {
     ).toHaveAttribute('href', 'https://metrika.yandex.ru/goals?id=10');
   });
 });
+
+describe('product Metrika conversion evidence', () => {
+  it.each([
+    {
+      status: 'ready',
+      fromLead: false,
+      text: /Цель подтверждена отдельной ручной сверкой Метрики/,
+    },
+    {
+      status: 'ready',
+      fromLead: true,
+      text: /Цель подтверждена сквозным тестом заявки/,
+    },
+    {
+      status: 'recheck',
+      fromLead: false,
+      text: /Нет действующего подтверждения достижения выбранной цели/,
+    },
+    {
+      status: 'in_progress',
+      fromLead: false,
+      text: /Нет действующего подтверждения достижения выбранной цели/,
+    },
+  ])(
+    'shows the effective $status review and its scope',
+    ({ status, fromLead, text }) => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { staleTime: Infinity } },
+      });
+      client.setQueryData(['project', 'p', 'ecommerce-item', 'koza'], {
+        counter_id: '10',
+        item_id: null,
+      });
+      const readiness = {
+        url: 'https://example.com/koza',
+        yandex: {
+          counter_id: '10',
+          goal: savedGoal,
+          lead_passed: true,
+          lead_metrika: { goal_reached: fromLead },
+          services: [
+            {
+              id: 'product-yandex-metrika',
+              steps: [
+                {
+                  id: 'conversion',
+                  status,
+                  review:
+                    status === 'in_progress'
+                      ? null
+                      : {
+                          current: status === 'ready',
+                          result: 'passed',
+                          checked_at: '2026-12-12T15:56:25Z',
+                          from_lead_test: fromLead,
+                        },
+                },
+              ],
+            },
+          ],
+        },
+      } as unknown as ProductTrafficReadiness;
+      render(
+        <QueryClientProvider client={client}>
+          <Sources
+            projectId='p'
+            productId='koza'
+            productName='Коза'
+            service='product-yandex-metrika'
+            step='conversion'
+            data={readiness}
+            webmasterPending={false}
+            onWebmasterCheck={() => {}}
+            disabled={false}
+            onValues={() => {}}
+          />
+        </QueryClientProvider>,
+      );
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.getByText('Коза', { exact: true })).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: /https:\/\/example.com\/koza/ }),
+      ).toBeInTheDocument();
+      if (status === 'ready' && !fromLead) {
+        expect(
+          screen.getByText(
+            /Подтверждение выбранной цели в этом тесте отсутствует/,
+          ),
+        ).toBeInTheDocument();
+      }
+    },
+  );
+});

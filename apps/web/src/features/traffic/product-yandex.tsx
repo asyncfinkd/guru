@@ -32,10 +32,12 @@ const k = 'traffic.productYandex';
 export function ProductYandexGroup({
   projectId,
   productId,
+  productName,
   data,
 }: {
   projectId: string;
   productId: string;
+  productName: string;
   data: ProductTrafficReadiness;
 }) {
   const { t } = useTranslation();
@@ -159,6 +161,7 @@ export function ProductYandexGroup({
               <Sources
                 projectId={projectId}
                 productId={productId}
+                productName={productName}
                 service={s.id}
                 step={step}
                 data={data}
@@ -534,6 +537,7 @@ export function WebmasterRecrawlControl({
 export function Sources({
   projectId,
   productId,
+  productName,
   service,
   step,
   data,
@@ -546,6 +550,7 @@ export function Sources({
 }: {
   projectId: string;
   productId: string;
+  productName?: string;
   service: string;
   step: string;
   data: ProductTrafficReadiness;
@@ -686,15 +691,76 @@ export function Sources({
       </div>
     );
   return (
+    <ConversionSources
+      projectId={projectId}
+      productId={productId}
+      productName={productName ?? productId}
+      data={data}
+      disabled={disabled}
+    />
+  );
+}
+
+function ConversionSources({
+  projectId,
+  productId,
+  productName,
+  data,
+  disabled,
+}: {
+  projectId: string;
+  productId: string;
+  productName: string;
+  data: ProductTrafficReadiness;
+  disabled: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const y = data.yandex;
+  const step = y.services
+    .find((service) => service.id === 'product-yandex-metrika')
+    ?.steps.find((step) => step.id === 'conversion');
+  const review =
+    step?.status === 'ready' &&
+    step.review?.current &&
+    step.review.result === 'passed'
+      ? step.review
+      : null;
+  const proof = review
+    ? t(
+        `${k}.${review.from_lead_test ? 'conversionLeadProof' : 'conversionManualProof'}`,
+        {
+          date: new Date(review.checked_at).toLocaleString(i18n.language),
+        },
+      )
+    : t(
+        `${k}.${step?.status === 'problem' ? 'conversionFailed' : 'conversionUnverified'}`,
+      );
+  return (
     <div className='flex flex-col gap-1'>
+      <Source label={t(`${k}.conversionProduct`)} value={productName} />
+      <Source
+        label={t(`${k}.url`)}
+        value={data.url}
+        href={data.url || undefined}
+      />
+      <Source
+        label={t(`${k}.counter`)}
+        value={y.counter_id}
+        href='#g2-company-yandex-metrika'
+      />
       <Source
         label={t(`${k}.chosenGoal`)}
         value={
           y.goal
             ? t(`${k}.goalOption`, { name: y.goal.name || '—', id: y.goal.id })
-            : noGoal
+            : t(`${k}.noGoal`)
         }
         href='#g2-product-yandex-metrika-goal'
+      />
+      <Source
+        label={t(`${k}.conversionEvidence`)}
+        value={proof}
+        href={review?.from_lead_test ? '#g2-product-lead' : undefined}
       />
       <Source
         label={t(`${k}.leadTest`)}
