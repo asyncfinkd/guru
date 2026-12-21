@@ -1038,6 +1038,23 @@ separately from a count of zero.
   a removed word keeps its metrics and gets them back when it returns: Объём
   показов/мес, Примерное количество запросов, Переходы/мес, Цена клика, руб.,
   Ставка, руб., Примерный бюджет, руб.
+- **Confirmed Wordstat frequency (company and product demand):** the same
+  normalized phrase key owns a separate manual observation (source = Wordstat,
+  nonnegative frequency, region, exact inclusive report dates, query type and
+  operator pattern, receipt date). The query type describes comparable report
+  settings, e.g. quoted queries with fixed words; use the same description for
+  equivalent operator settings. Existing «Примерное количество запросов» remains
+  the legacy estimate and is never automatically confirmed as Wordstat. No paid
+  API request is involved. Gate 1 and Gate 3 derive the band from the same
+  observations. Within each scope, group valid observations by region, exact
+  dates and query type; sort frequencies ascending. For \(n\) observations the
+  lower threshold is the zero-based element at floor((n − 1) / 3), and the upper
+  threshold is at ceil(2 × (n − 1) / 3). Values below the lower threshold and at
+  it when thresholds differ are НЧ; values above the upper threshold and at it
+  when thresholds differ are ВЧ; all others are СЧ. With equal thresholds, tied
+  values on the threshold are СЧ. Missing, invalid or no longer matching
+  observations are shown as unconfirmed. Always show cohort size and both
+  thresholds. Intent/JTBD and relevance remain independent of frequency.
 - **Status:** no words → «Не начато» («Добавьте ключевые слова»); every word has
   all six metrics (0 is a value) → «Готово»; else «В работе». Header: «Метрики
   заполнены: N из M слов».
