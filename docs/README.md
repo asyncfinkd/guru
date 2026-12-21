@@ -16,8 +16,7 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 
 ## Project planning
 
-- [Project prioritization](PROJECTS.md)
-- [Initial issue assessment (2026-12-21)](project-issues-2026-12-21.md)
+- [Issue prioritization](PROJECTS.md)
 
 ## Rules for AI agents
 

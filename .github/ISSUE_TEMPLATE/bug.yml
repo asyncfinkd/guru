@@ -37,3 +37,82 @@ body:
       label: რა უნდა მომხდარიყო
     validations:
       required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: პრიორიტეტი
+      description: რამდენად მნიშვნელოვანია ამ ამოცანის შესრულება GURU-სთვის?
+      options:
+        - P0 — კრიტიკული, მუშაობა შეჩერებულია ან მონაცემები მცდარია
+        - P1 — მაღალი, პირდაპირ გავლენას ახდენს ბიზნესმიზანზე
+        - P2 — საშუალო, აუმჯობესებს სამუშაო პროცესს ან ანალიტიკას
+        - P3 — დაბალი, სამომავლო გაუმჯობესება
+        - დასაზუსტებელია
+    validations:
+      required: true
+
+  - type: dropdown
+    id: business_impact
+    attributes:
+      label: ბიზნესზე გავლენა (1–5)
+      options:
+        - 1 — მცირე კომფორტი
+        - 2 — ერთი მცირე პროცესის გაუმჯობესება
+        - 3 — მნიშვნელოვანი ფუნქციის გაუმჯობესება
+        - 4 — მნიშვნელოვანია ბიზნესშედეგისთვის ან რამდენიმე ფუნქციისთვის
+        - 5 — კრიტიკულია ბიზნესმიზნისთვის ან მონაცემების სისწორისთვის
+        - დასაზუსტებელია
+    validations:
+      required: true
+
+  - type: dropdown
+    id: urgency
+    attributes:
+      label: გადაუდებლობა (1–5)
+      options:
+        - 1 — შეიძლება გადადება
+        - 2 — მოგვიანებით დასაგეგმია
+        - 3 — შემდეგ სამუშაო ციკლში გვჭირდება
+        - 4 — მიმდინარე სამუშაო ციკლში გვჭირდება
+        - 5 — დაუყოვნებლივ გვჭირდება
+        - დასაზუსტებელია
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact_reason
+    attributes:
+      label: რატომ აქვს ეს პრიორიტეტი?
+      description: ვინ ან რა ზიანდება, რა შეფერხება გვაქვს და რა შედეგს მივიღებთ გამოსწორების ან ცვლილების შემდეგ.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: effort
+    attributes:
+      label: სამუშაოს სავარაუდო სირთულე (Effort)
+      description: რეალიზაცია, ტესტირება და შემოწმება. თუ ჯერ უცნობია, შეარჩევს დეველოპერი შეფასებისას.
+      options:
+        - 1 — ძალიან მცირე
+        - 2 — მცირე
+        - 3 — საშუალო
+        - 5 — დიდი
+        - 8 — რთული
+        - დასაზუსტებელია
+    validations:
+      required: true
+
+  - type: input
+    id: dependencies
+    attributes:
+      label: დამოკიდებულებები
+      description: სხვა Issue-ის ნომერი ან ლინკი, საჭირო მონაცემი ან წინაპირობა.
+      placeholder: '#123, API-ზე წვდომა'
+
+  - type: input
+    id: target_date
+    attributes:
+      label: სასურველი ვადა
+      description: თუ არსებობს კონკრეტული ვადა, მიუთითე თარიღი და მიზეზი.
+      placeholder: 2026-12-25 — დაგეგმილი გამოშვება
