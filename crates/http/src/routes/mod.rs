@@ -49,6 +49,7 @@ pub mod metrika_goal;
 pub mod navigator;
 pub mod offers;
 pub mod passport_metrics;
+mod passport_page_facts;
 pub mod positioning;
 pub mod product_comparison;
 pub mod product_demand;

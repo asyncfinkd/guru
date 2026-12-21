@@ -14,7 +14,7 @@ import { Alert, Card } from '../../components/ui';
 import { api, catalogQuery, errorMessage } from '../../lib/api';
 import { catalogGroups } from './catalog-groups';
 import { Rows } from './passport-metric-rows';
-import { day } from './passport-metric-rows-model';
+import { day, time } from './passport-metric-rows-model';
 import { passportMetricsQuery } from './passport-metrics-model';
 
 const k = 'passportMetrics';
@@ -383,6 +383,30 @@ function Progress({ scope }: { scope: PassportScope }) {
           : ''}
         {t(`${k}.coverage`)}
       </div>
+      {scope.goal_evidence && (
+        <p className='text-xs text-ink-muted'>{scope.goal_evidence}</p>
+      )}
+      {!!scope.source_coverage?.length && (
+        <ul className='space-y-1 text-xs text-ink-muted'>
+          {scope.source_coverage.map((source) => (
+            <li key={source.provider}>
+              <span className='font-medium'>
+                {t(`${k}.provider.${source.provider}`)}
+              </span>
+              {' · '}
+              {t(`${k}.sourceCoverage`, {
+                baseline: source.baseline_days,
+                current: source.current_days,
+                expected: timing.n,
+              })}
+              {' · '}
+              {source.last_success_at
+                ? t(`${k}.sourceUpdated`, { at: time(source.last_success_at) })
+                : t(`${k}.sourceNeverUpdated`)}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

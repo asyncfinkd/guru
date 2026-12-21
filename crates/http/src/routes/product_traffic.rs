@@ -177,8 +177,8 @@ pub struct ProductTrafficReadiness {
 }
 
 impl ProductTrafficReadiness {
-    /// Evidence of the effective conversion review, using exactly the status shown in Gate 2.
-    pub(super) fn conversion_evidence(&self, product_id: Uuid) -> Option<String> {
+    /// The exact effective conversion review used by Gate 2 and its downstream consumers.
+    fn effective_conversion(&self) -> Option<(&ProductYandexGoal, &ProductYandexReview)> {
         let step = self
             .yandex
             .services
@@ -192,7 +192,18 @@ impl ProductTrafficReadiness {
                 && review.current
                 && review.result == YandexReview::Passed
         })?;
-        let goal = self.yandex.goal.as_ref()?;
+        Some((self.yandex.goal.as_ref()?, review))
+    }
+
+    pub(crate) fn confirmed_conversion_goal(&self, counter: &str, url: &str) -> Option<String> {
+        let (goal, _) = self.effective_conversion()?;
+        let current = guru_domain::metrika_landing::page_identity(&self.url)?;
+        (goal.counter == counter && current == url).then(|| goal.id.clone())
+    }
+
+    /// Evidence of the effective conversion review, using exactly the status shown in Gate 2.
+    pub(super) fn conversion_evidence(&self, product_id: Uuid) -> Option<String> {
+        let (goal, review) = self.effective_conversion()?;
         let source = if review.from_lead_test == Some(true) {
             "Цель подтверждена сквозным тестом заявки"
         } else {

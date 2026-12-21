@@ -541,7 +541,6 @@ pub fn rows(
             return (None, None);
         };
         if let Some(l) = landing
-            && p != Provider::Direct
             && !l.confirmed
         {
             return (
@@ -612,14 +611,6 @@ pub fn rows(
 /// The canonical landing URL: on the site's origin, without credentials or fragment, UTM tags dropped, not the
 /// home page; `None` otherwise.
 pub fn landing_url(raw: &str, site: &str) -> Option<String> {
-    const UTM: [&str; 6] = [
-        "utm_source",
-        "utm_medium",
-        "utm_campaign",
-        "utm_term",
-        "utm_content",
-        "utm_id",
-    ];
     let url = url::Url::parse(raw.trim()).ok()?;
     let target = url::Url::parse(site.trim()).ok()?;
     if url.origin() != target.origin()
@@ -630,24 +621,9 @@ pub fn landing_url(raw: &str, site: &str) -> Option<String> {
     {
         return None;
     }
-    let query: Vec<&str> = url
-        .query()
-        .unwrap_or("")
-        .split('&')
-        .filter(|pair| {
-            let name = pair.split('=').next().unwrap_or("").to_ascii_lowercase();
-            !pair.is_empty() && !(pair.contains('=') && UTM.contains(&name.as_str()))
-        })
-        .collect();
-    if url.path() == "/" && query.is_empty() {
-        return None;
-    }
-    let origin = url.origin().ascii_serialization();
-    Some(if query.is_empty() {
-        format!("{origin}{}", url.path())
-    } else {
-        format!("{origin}{}?{}", url.path(), query.join("&"))
-    })
+    let identity = crate::metrika_landing::page_identity(raw)?;
+    let canonical = url::Url::parse(&identity).ok()?;
+    (canonical.path() != "/" || canonical.query().is_some()).then_some(identity)
 }
 
 /// The status line of «Как предоставить доступ» while no Yandex account is connected (legacy

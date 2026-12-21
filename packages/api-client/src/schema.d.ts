@@ -11522,6 +11522,14 @@ export interface components {
             /** @description The control day (Moscow time). */
             today: string;
         };
+        PassportPageSourceCoverage: {
+            /** Format: int64 */
+            baseline_days: number;
+            /** Format: int64 */
+            current_days: number;
+            last_success_at?: string | null;
+            provider: components["schemas"]["PassportProvider"];
+        };
         PassportPeriodInput: {
             key: components["schemas"]["PassportPeriodKey"];
             /** @description `""` for the company, `category:<id>` or the product id. */
@@ -11577,6 +11585,7 @@ export interface components {
             covered: number;
             display_after?: components["schemas"]["PassportRange"] | null;
             display_before?: components["schemas"]["PassportRange"] | null;
+            goal_evidence?: string | null;
             landing?: components["schemas"]["PassportLanding"] | null;
             rows: components["schemas"]["PassportMetricRow"][];
             /** @description `""` for the company, `category:<id>` or the product id. */
@@ -11584,6 +11593,8 @@ export interface components {
             settings: components["schemas"]["PassportPeriodSettings"];
             /** @description The starts were moved by hand: «Уточнить периоды и методология» opens by itself. */
             shifted: boolean;
+            /** @description Per-source coverage on a page; each source has an independent update and period. */
+            source_coverage?: components["schemas"]["PassportPageSourceCoverage"][];
             /** @description The status after the data sources are taken into account. */
             status: components["schemas"]["PassportPeriodStatus"];
             timing: components["schemas"]["PassportTiming"];

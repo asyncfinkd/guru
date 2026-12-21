@@ -389,6 +389,23 @@ pub async fn load(
     })
 }
 
+/// The confirmed Direct landing reports needed by Passport. Query reports and other product rows are not loaded.
+pub async fn load_direct_landings(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    campaigns: &[Uuid],
+) -> Result<EvaluationData, sqlx::Error> {
+    let header = load_header(pool, user_id, project_id).await?;
+    let records=sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select r.import_id,r.campaign_id,r.record from evaluation_rows r join evaluation_imports i on i.id=r.import_id
+            where r.project_id=$1 and r.campaign_id=any($2) and i.status in ('imported','updated')
+            and i.tool in ('yandex_search','yandex_rsya') and i.report_type in ('perf','search_placement') and {} order by r.id",
+            project_access("r.project_id","$3")
+    ))).bind(project_id).bind(campaigns).bind(user_id).fetch_all(pool).await?;
+    Ok(EvaluationData { records, ..header })
+}
+
 /// A campaign an import adds to the registry (an existing one is kept as is).
 #[derive(Debug, Clone)]
 pub struct NewCampaign {

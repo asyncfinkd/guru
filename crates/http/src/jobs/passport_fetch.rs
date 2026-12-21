@@ -202,6 +202,7 @@ async fn save(
             source: source.key(),
             role: role.key(),
             resource_id: resource,
+            page_url: None,
             goal_id: goal,
             period_start: start,
             period_end: end,

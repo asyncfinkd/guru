@@ -727,6 +727,13 @@ pub fn assess(
                 .end
                 .cmp(&a.period.end)
                 .then(b.complete.cmp(&a.complete))
+                .then_with(|| {
+                    if page {
+                        a.period.start.cmp(&b.period.start)
+                    } else {
+                        std::cmp::Ordering::Equal
+                    }
+                })
                 .then(b.received_at.cmp(&a.received_at))
         });
         let after: Vec<Fact> = candidates
@@ -844,7 +851,7 @@ pub fn assess(
             .and_then(|p| sources.of(p))
             .is_some_and(|s| s.connected)
     });
-    let direct = !page && sources.direct.connected;
+    let direct = sources.direct.connected;
     if direct {
         tracked.extend([Metric::Impressions, Metric::Clicks]);
     }
@@ -855,7 +862,27 @@ pub fn assess(
             .map_or(0, |c| c.n)
     };
     let lengths: Vec<i64> = tracked.iter().map(|m| n_of(*m)).collect();
-    let covered = lengths.iter().copied().max().unwrap_or(0);
+    let compared = lengths.iter().copied().max().unwrap_or(0);
+    // Page reports can arrive for only one side. Show the actually available days without
+    // inventing a comparison or assigning a company-level total to the page.
+    let covered = if page {
+        rows.iter()
+            .filter(|row| tracked.contains(&row.metric))
+            .filter_map(|row| row.right.as_ref())
+            .filter(|fact| {
+                bounds(&fact.period)
+                    .zip(t.after.as_ref().and_then(bounds))
+                    .is_some_and(|((start, end), (from, to))| {
+                        start >= from && end <= to && end < today
+                    })
+            })
+            .map(|fact| length(&fact.period))
+            .max()
+            .unwrap_or(0)
+            .max(compared)
+    } else {
+        compared
+    };
     let fetching = [&sources.metrika, &sources.webmaster, &sources.direct]
         .iter()
         .any(|s| s.connected && s.fetching);
@@ -869,11 +896,10 @@ pub fn assess(
         Status::Fetching
     } else if t.planned && t.elapsed > 0 && tracked.is_empty() {
         Status::NoSources
-    } else if direct
-        && t.planned
+    } else if t.planned
         && t.elapsed == t.n
-        && n_of(Metric::Impressions) == t.n
-        && n_of(Metric::Clicks) == t.n
+        && (page && covered > 0
+            || direct && n_of(Metric::Impressions) == t.n && n_of(Metric::Clicks) == t.n)
     {
         Status::PartlyConfirmed
     } else {
@@ -885,11 +911,25 @@ pub fn assess(
                 .find(|r| r.change.as_ref().is_some_and(|c| c.n == covered))
                 .and_then(|r| r.right.as_ref().map(|f| f.period.clone()))
         })
-        .flatten();
-    let display_before = display_after.as_ref().and_then(|_| {
-        let (_, end) = bounds(t.before.as_ref()?)?;
-        Some(range(shift(end, 1 - covered), end))
-    });
+        .flatten()
+        .or_else(|| {
+            if page && covered > 0 {
+                rows.iter()
+                    .filter(|row| tracked.contains(&row.metric))
+                    .filter_map(|row| row.right.as_ref())
+                    .find(|fact| length(&fact.period) == covered)
+                    .map(|fact| fact.period.clone())
+            } else {
+                None
+            }
+        });
+    let display_before = (compared == covered)
+        .then_some(display_after.as_ref())
+        .flatten()
+        .and_then(|_| {
+            let (_, end) = bounds(t.before.as_ref()?)?;
+            Some(range(shift(end, 1 - covered), end))
+        });
     Assessed {
         covered,
         status,

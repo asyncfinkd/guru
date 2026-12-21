@@ -170,10 +170,26 @@ pub async fn get_evaluation_tools(
     };
     let (company_facts, company_loaded) = state_of(None);
     // Without a selected product the product card shows the empty state.
-    let (product_facts, product_loaded) = match q.product_id {
+    let (product_facts, mut product_loaded) = match q.product_id {
         Some(p) => state_of(Some(p)),
         None => (Facts::default(), BTreeSet::new()),
     };
+    if let Some(product) = q.product_id
+        && product_loaded.contains(&Tool::YandexMetrika)
+    {
+        let landings = super::evaluation_data::metrika_landings(
+            &state,
+            &user,
+            id,
+            Some(product),
+            &data,
+            false,
+        )
+        .await?;
+        if !super::evaluation_data::product_metrika_loaded(&data, product, &landings) {
+            product_loaded.remove(&Tool::YandexMetrika);
+        }
+    }
     Ok(Json(EvaluationTools {
         company: catalog_view(Scope::Company, &disabled, &company_facts, &company_loaded),
         product: catalog_view(Scope::Product, &disabled, &product_facts, &product_loaded),
