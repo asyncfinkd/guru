@@ -19168,7 +19168,14 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert_eq!(selected.status, StatusCode::OK, "{:?}", selected.body);
     let report = call(&app, "GET", &report_path, c, None, None).await;
     let bound = search_comparison(&report.body);
-    assert_eq!(bound["goal"]["schedule"]["total"], "10");
+    assert_eq!(
+        bound["goal"]["schedule"]["total"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        rust_decimal::Decimal::from(10)
+    );
     assert_eq!(bound["goal_binding"]["plan_id"], approved.to_string());
     let frozen_goal = bound["goal_binding"]["snapshot"]["goal"].clone();
     let changed = call(&app, "PUT", &format!("{root}/products/{product}/goal"), c,
@@ -19186,8 +19193,12 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     assert_eq!(reselected.status, StatusCode::OK, "{:?}", reselected.body);
     let report = call(&app, "GET", &report_path, c, None, None).await;
     assert_eq!(
-        search_comparison(&report.body)["goal"]["schedule"]["total"],
-        "10"
+        search_comparison(&report.body)["goal"]["schedule"]["total"]
+            .as_str()
+            .unwrap()
+            .parse::<rust_decimal::Decimal>()
+            .unwrap(),
+        rust_decimal::Decimal::from(10)
     );
     assert!(
         report.body["campaign_comparisons"]
