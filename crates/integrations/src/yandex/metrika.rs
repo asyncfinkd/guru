@@ -458,7 +458,7 @@ impl Yandex {
         token: &str,
         counter: &str,
         target: &str,
-    ) -> YandexResult<(bool, i64)> {
+    ) -> YandexResult<(bool, Option<i64>)> {
         let v = self
             .metrika_get(token, &format!("/management/v1/counter/{counter}"))
             .await?;
@@ -470,8 +470,7 @@ impl Yandex {
         let can_write = matches!(v["counter"]["permission"].as_str(), Some("own" | "edit"));
         let timeout = v["counter"]["visit_threshold"]
             .as_i64()
-            .filter(|n| (1800..=21600).contains(n))
-            .unwrap_or(21600);
+            .filter(|n| (1800..=21600).contains(n));
         Ok((can_write, timeout))
     }
 
