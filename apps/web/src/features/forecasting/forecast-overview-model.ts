@@ -92,3 +92,14 @@ export function overviewMessages(
     : 'openPeriod';
   return { action, basis, open: `forecasting.overview.${open}` };
 }
+
+/** The goal label supplies count units; money and percentages need their explicit unit. */
+export function goalUnit(metric: GoalMetric | null | undefined) {
+  if (metric === 'roi') return ' %';
+  return metric === 'revenue' ||
+    metric === 'profit' ||
+    metric === 'cpa' ||
+    metric === 'cpl'
+    ? ' ₽'
+    : '';
+}

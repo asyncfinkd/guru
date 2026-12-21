@@ -6,11 +6,12 @@ import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { fmt, fmtDate } from '../evaluation/import-api';
 import { StatusPill } from '../starting-point/status-pill';
-import { priorityTarget } from './priority-action';
+import { priorityTarget } from './priority-target';
 import {
   matchingPriority,
   overviewStatus,
   overviewMessages,
+  goalUnit,
 } from './forecast-overview-model';
 import { aladdinQuery, forecastQuery, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
@@ -53,6 +54,7 @@ export function ForecastOverviewCard({
   const estimate = current?.estimate;
   const metric = current?.schedule.metric ?? data.goal.metric;
   const deadline = current?.schedule.period.end ?? data.goal.deadline;
+  const unit = goalUnit(metric);
   const missingGoal = !data.goal.valid;
   const status = overviewStatus(data);
   const messages = overviewMessages(data, priority);
@@ -79,7 +81,7 @@ export function ForecastOverviewCard({
           {deadline
             ? t(`${k}.deadline`, { date: fmtDate(deadline) })
             : t(`${k}.noDeadline`)}
-          {metric && ` · ${t(`forecasting.goal.metric.${metric}`)}`}
+          {metric && ` · ${t(`forecasting.goal.metric.${metric}`)}${unit}`}
         </p>
         <dl className='grid min-w-0 grid-cols-3 gap-2 sm:gap-4'>
           <div className='min-w-0'>
