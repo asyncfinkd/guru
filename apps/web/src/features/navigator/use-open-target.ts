@@ -68,6 +68,7 @@ export function useOpenTarget(projectId: string) {
       await navigate({
         to: '/projects/$projectId/gates/$gateSlug',
         params: { projectId, gateSlug: target.page.gate },
+        hash: target.hash,
       });
     revealTarget(target);
   };

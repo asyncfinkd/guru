@@ -8,6 +8,8 @@ export type NavTarget = {
   page: { gate: GateSlug } | { passport: true };
   /** The element to open, scroll to and focus. */
   selector: string;
+  /** Optional route fragment for a source link. */
+  hash?: string;
   /** A lazily mounted ancestor to open first (e.g. «Структура сайта - аудит»). */
   parent?: string;
   /** The product the page must show (set in the shared «категория → позиция» selector before opening). */

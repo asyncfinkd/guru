@@ -10,12 +10,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api, errorMessage } from '../../lib/api';
+import { useOpenTarget } from '../navigator/use-open-target';
 
 type Scope = { projectId: string; productId: string };
 type Period = { start: string; end: string };
 const trafficOptions = ['all', 'search', 'network', 'organic'] as const;
 const number = new Intl.NumberFormat('ru-RU');
 const k = 'traffic.ecommerceEvidence';
+const CONVERSION = 'g2-product-yandex-metrika-conversion';
 const itemPath =
   '/api/projects/{id}/products/{product_id}/metrika/ecommerce-item';
 const visitsPath =
@@ -132,14 +134,7 @@ export function EcommerceEvidence({
       {binding.isError ? (
         <p role='alert'>{errorMessage(binding.error, t('errors.generic'))}</p>
       ) : !item || !counter ? (
-        <Link
-          to='/projects/$projectId/gates/$gateSlug'
-          params={{ projectId: scope.projectId, gateSlug: 'traffic-readiness' }}
-          hash='g2-product-lead'
-          className='text-accent underline'
-        >
-          {t(`${k}.bind`)}
-        </Link>
+        <EcommerceBindingLink scope={scope} />
       ) : !period ? (
         <p className='text-ink-muted'>{t(`${k}.periodRequired`)}</p>
       ) : (
@@ -151,6 +146,38 @@ export function EcommerceEvidence({
         />
       )}
     </div>
+  );
+}
+
+function EcommerceBindingLink({ scope }: { scope: Scope }) {
+  const { t } = useTranslation();
+  const openTarget = useOpenTarget(scope.projectId);
+  return (
+    <Link
+      to='/projects/$projectId/gates/$gateSlug'
+      params={{ projectId: scope.projectId, gateSlug: 'traffic-readiness' }}
+      hash={CONVERSION}
+      className='text-accent underline'
+      onClick={(event) => {
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        event.preventDefault();
+        void openTarget({
+          page: { gate: 'traffic-readiness' },
+          selector: `#${CONVERSION}`,
+          hash: CONVERSION,
+          productId: scope.productId,
+        });
+      }}
+    >
+      {t(`${k}.bind`)}
+    </Link>
   );
 }
 
