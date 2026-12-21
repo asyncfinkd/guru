@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { StatusPill } from '../starting-point/status-pill';
-import { directRegistryHash } from './active-tool';
+import { directRegistryHash, reportFactHash } from './active-tool';
 import {
   ConfirmedBusiness,
   ScopedEconomicDiagnostics,
@@ -145,7 +145,13 @@ export function AnalysisBlocks({
         <RememberedDetails
           preference={`analysis:${block.block}`}
           key={block.block}
-          id={block.block === 'registry' ? registry : undefined}
+          id={
+            block.block === 'registry'
+              ? registry
+              : direct && block.block === 'finance'
+                ? reportFactHash('yandex_rsya', productId, 'finance')
+                : undefined
+          }
           className='rounded-lg border border-line'
           data-evaluation-block={block.block}
         >
