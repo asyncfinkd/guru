@@ -23257,18 +23257,6 @@ async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
     assert_eq!(initial.body["write_permission"], true);
     assert_eq!(initial.body["visit_timeout_seconds"], 1800);
     assert_eq!(initial.body["counter"], "123");
-    let missing_timeout = Mock::given(method("GET"))
-        .and(path("/management/v1/counter/123"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "counter":{"id":123,"site":"shop.example","permission":"own"}
-        })))
-        .with_priority(1)
-        .mount_as_scoped(&stub)
-        .await;
-    let unknown = read().await;
-    assert_eq!(unknown.status, StatusCode::OK, "{:?}", unknown.body);
-    assert!(unknown.body["visit_timeout_seconds"].is_null());
-    drop(missing_timeout);
     assert_eq!(
         call(
             &app,
@@ -23399,6 +23387,19 @@ async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
             .as_deref(),
         Some("123")
     );
+    // Wiremock sorts mounts by priority, so add the overriding response only
+    // after the scoped OAuth identity mocks have been dropped.
+    Mock::given(method("GET"))
+        .and(path("/management/v1/counter/123"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "counter":{"id":123,"site":"shop.example","permission":"own"}
+        })))
+        .with_priority(1)
+        .mount(&stub)
+        .await;
+    let unknown = read().await;
+    assert_eq!(unknown.status, StatusCode::OK, "{:?}", unknown.body);
+    assert!(unknown.body["visit_timeout_seconds"].is_null());
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
