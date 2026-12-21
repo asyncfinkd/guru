@@ -581,6 +581,38 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
             .await
             .unwrap();
     assert!(stored_product.is_none());
+    // The same proof also keeps the product's latest API import timestamp when the campaign
+    // is already registered to the product but the API report itself is company-scoped.
+    sqlx::query("update evaluation_campaigns set product_id=$1 where id=$2")
+        .bind(product_id.parse::<uuid::Uuid>().unwrap())
+        .bind(campaign)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let assigned = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={product_id}"),
+        c,
+        None,
+    )
+    .await;
+    let assigned_search = assigned.body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tool"] == "yandex_search")
+        .unwrap();
+    assert_eq!(assigned_search["loaded"], true);
+    assert_eq!(
+        assigned_search["last_import_at"],
+        tool("yandex_search")["last_import_at"]
+    );
+    sqlx::query("update evaluation_campaigns set product_id=null where id=$1")
+        .bind(campaign)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     // «Обновить» again with the same rows: history entries «Импорт выполнен, изменений нет», nothing replaced.
     call(&app, "POST", &uri, c, None).await;

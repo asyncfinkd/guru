@@ -2635,7 +2635,7 @@ pub(crate) async fn product_report_attribution(
                 .await?;
         for campaign in data.campaigns.iter().filter(|c| {
             c.family == "yandex_direct"
-                && c.product_id.is_none()
+                && c.product_id.is_none_or(|id| id == product)
                 && !c.inventory_only
                 && (resource.owner.eq_ignore_ascii_case(&c.account_id)
                     || resource.id == c.account_id)
