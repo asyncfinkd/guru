@@ -116,7 +116,7 @@ pub(super) fn decide(
     let lifecycle_followup_on = lifecycle
         .filter(|row| row.kind == LifecycleAdviceKind::PrepareFollowup)
         .map(|advice| advice.review_on);
-    let choice = domain::choose(
+    let mut choice = domain::choose(
         &ActionSignals {
             goal: goal.valid,
             period: timing.planned,
@@ -153,6 +153,14 @@ pub(super) fn decide(
         evidence,
         today,
     );
+    if choice.kind == ActionKind::ReviewMarket {
+        use guru_domain::market::MarketUnit;
+        choice.metric = match current.and_then(|row| row.market_unit) {
+            Some(MarketUnit::Revenue) => Some(Metric::Revenue),
+            Some(MarketUnit::Customers) => None,
+            Some(MarketUnit::Orders) | None => Some(Metric::Sales),
+        };
+    }
     let signature = current
         .map(|current| {
             serde_json::to_string(&Snapshot {
