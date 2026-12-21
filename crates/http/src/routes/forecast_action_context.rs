@@ -128,8 +128,14 @@ async fn page_evidence(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
         None if input.current.page_key == "fixed:catalog" => "catalog".to_owned(),
         _ => return Ok(Vec::new()),
     };
-    let view = super::site_audit::published::response(input.state, input.user, input.project, &key)
-        .await?;
+    let view =
+        match super::site_audit::published::response(input.state, input.user, input.project, &key)
+            .await
+        {
+            Ok(view) => view,
+            Err(ApiError::NotFound) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
     if !published_content::same_page(&view.url, &input.current.page_url) {
         return Ok(Vec::new());
     }
@@ -389,6 +395,20 @@ async fn product_search(input: &Input<'_>, product: Uuid) -> ApiResult<Vec<Actio
     Ok(out)
 }
 
+fn empty_company_group(group: &guru_db::company_search::Group) -> Option<ActionEvidence> {
+    if !group.phrase_keys.is_empty() {
+        return None;
+    }
+    let mut row = evidence(
+        Kind::SearchGroupChanged,
+        Source::SearchGroup,
+        Certainty::Confirmed,
+        Vec::new(),
+    );
+    row.group_id = Some(group.id);
+    Some(row)
+}
+
 async fn company_context(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
     let placement = match input.current.tool {
         Tool::YandexSearch => "yandex_search",
@@ -500,6 +520,7 @@ async fn company_context(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
             super::demand::build(input.state, input.user, input.project)
         )?;
         if let Some(current) = groups.iter().find(|row| row.id == group) {
+            out.extend(empty_company_group(current));
             let assigned: BTreeSet<_> = groups
                 .iter()
                 .flat_map(|row| row.phrase_keys.iter().map(String::as_str))
@@ -646,6 +667,22 @@ async fn video_resource(input: &Input<'_>) -> ApiResult<ActionEvidence> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_the_last_company_phrase_requires_review_of_the_existing_group() {
+        let mut group = guru_db::company_search::Group {
+            id: Uuid::from_u128(2),
+            intent: "commercial".into(),
+            version: 1,
+            phrase_keys: vec!["sample".into()],
+        };
+        assert!(empty_company_group(&group).is_none());
+        group.phrase_keys.clear();
+        let evidence = empty_company_group(&group).unwrap();
+        assert_eq!(evidence.kind, Kind::SearchGroupChanged);
+        assert_eq!(evidence.certainty, ActionCertainty::Confirmed);
+        assert_eq!(evidence.group_id, Some(group.id));
+    }
 
     #[test]
     fn confirmed_page_fields_and_saved_exclusions_have_distinct_source_actions() {
