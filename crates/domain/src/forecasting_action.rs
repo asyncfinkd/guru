@@ -111,7 +111,7 @@ pub enum ActionReason {
 }
 
 /// A contextual fact lives in an existing source. A missing or hypothetical fact is explicit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceKind {
     PriceMismatch,
@@ -143,6 +143,7 @@ pub enum EvidenceSource {
     PublishedPage,
     Wordstat,
     SearchGroup,
+    Comparison,
     Gate0,
     Traffic,
     Marketing,
@@ -150,11 +151,30 @@ pub enum EvidenceSource {
     Article,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionCertainty {
+    Confirmed,
+    Hypothesis,
+    Unknown,
+    Conflict,
+}
+
+impl From<crate::forecasting_funnel::Certainty> for ActionCertainty {
+    fn from(value: crate::forecasting_funnel::Certainty) -> Self {
+        match value {
+            crate::forecasting_funnel::Certainty::Confirmed => Self::Confirmed,
+            crate::forecasting_funnel::Certainty::Hypothesis => Self::Hypothesis,
+            crate::forecasting_funnel::Certainty::Conflict => Self::Conflict,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ActionEvidence {
     pub kind: EvidenceKind,
     pub source: EvidenceSource,
-    pub certainty: crate::forecasting_funnel::Certainty,
+    pub certainty: ActionCertainty,
     pub items: Vec<String>,
     pub checked_on: Option<NaiveDate>,
     /// Existing reference identifiers, used to open the corresponding stored record.
@@ -220,12 +240,11 @@ pub struct ActionSignals {
 }
 
 fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(ActionKind, usize)> {
-    use crate::forecasting_funnel::Certainty;
     use EvidenceKind::*;
     let find = |kind| {
         evidence
             .iter()
-            .position(|row| row.kind == kind && row.certainty == Certainty::Confirmed)
+            .position(|row| row.kind == kind && row.certainty == ActionCertainty::Confirmed)
     };
     // A verified page or selected tool problem takes precedence over interpreting a low funnel ratio.
     for (kind, action) in [
@@ -236,8 +255,6 @@ fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(A
         (ContentMismatch, ActionKind::ReviewPageContent),
         (SearchGroupChanged, ActionKind::ReviewSearchGroup),
         (SearchPhraseExcluded, ActionKind::ReviewSearchGroup),
-        (MissingLanding, ActionKind::CheckLanding),
-        (MissingTracking, ActionKind::VerifyFact),
     ] {
         if let Some(index) = find(kind) {
             return Some((action, index));
@@ -249,6 +266,15 @@ fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(A
     if no_clicks || no_leads || signals.gap.is_some_and(|gap| gap > Decimal::ZERO) {
         if let Some(index) = find(SearchDemandOutsideGroup) {
             return Some((ActionKind::ReviewSearchDemand, index));
+        }
+        if let Some(index) = find(MissingLanding) {
+            return Some((ActionKind::CheckLanding, index));
+        }
+        if signals.impressions.is_none()
+            && signals.clicks.is_none()
+            && let Some(index) = find(MissingTracking)
+        {
+            return Some((ActionKind::VerifyFact, index));
         }
         if let Some(index) = find(MissingJtbd) {
             return Some((ActionKind::ReviewJtbd, index));
@@ -363,6 +389,14 @@ pub fn choose(
             ActionAlternative::Continue,
             if kind == ActionKind::Observe {
                 ActionReason::NoGap
+            } else if blocked
+                || finished
+                || limit
+                || signals.market_conflict
+                || kind == ActionKind::ReviewTool
+                || signals.bottleneck == Some(ForecastBottleneck::Market)
+            {
+                reason
             } else {
                 ActionReason::ConditionalForecast
             },
@@ -436,9 +470,10 @@ pub fn choose(
         ]
         .into_iter()
         .map(|(row, resource, action)| {
-            let available = evidence.iter().find(|e| e.kind == resource).and_then(|e| {
-                (e.certainty == crate::forecasting_funnel::Certainty::Confirmed).then_some(true)
-            });
+            let available = evidence
+                .iter()
+                .find(|e| e.kind == resource)
+                .and_then(|e| (e.certainty == ActionCertainty::Confirmed).then_some(true));
             FormatAssessment {
                 row,
                 available_resource: available,
@@ -655,6 +690,120 @@ mod tests {
         assert_eq!(row(Metric::Cpa).value, Decimal::from(50));
         assert!(row(Metric::Clicks).indirect);
         assert!(measured.iter().all(|row| row.metric != Metric::RepeatSales));
+    }
+
+    #[test]
+    fn identical_measured_gap_uses_distinct_context_and_does_not_invent_effect() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
+        let base = ActionSignals {
+            goal: true,
+            period: true,
+            selected: true,
+            actual: Some(5.into()),
+            gap: Some(10.into()),
+            projected: Some(15.into()),
+            impressions: Some(100.into()),
+            clicks: Some(20.into()),
+            leads: Some(5.into()),
+            days_left: Some(7),
+            remaining_budget: Some(200.into()),
+            ..ActionSignals::default()
+        };
+        let row = |kind, certainty| ActionEvidence {
+            kind,
+            certainty,
+            source: EvidenceSource::PublishedPage,
+            items: vec!["Expected".into(), "Observed".into()],
+            checked_on: Some(today),
+            field: Some("condition:delivery".into()),
+            section: Some("delivery".into()),
+            group_id: None,
+            observation: None,
+        };
+        for (kind, action) in [
+            (EvidenceKind::DeliveryMismatch, ActionKind::ReviewDelivery),
+            (EvidenceKind::ContentMismatch, ActionKind::ReviewPageContent),
+            (
+                EvidenceKind::SearchGroupChanged,
+                ActionKind::ReviewSearchGroup,
+            ),
+            (
+                EvidenceKind::SearchDemandOutsideGroup,
+                ActionKind::ReviewSearchDemand,
+            ),
+            (EvidenceKind::ToolUnavailable, ActionKind::ReviewTool),
+        ] {
+            let choice = choose(&base, vec![row(kind, ActionCertainty::Confirmed)], today);
+            assert_eq!(choice.kind, action);
+            assert_eq!(choice.decisive, Some(0));
+            assert_eq!(choice.evidence[0].kind, kind);
+            assert_eq!(choice.remaining_budget, Some(200.into()));
+            let adjust = choice
+                .alternatives
+                .iter()
+                .find(|row| row.kind == ActionAlternative::Adjust)
+                .unwrap();
+            assert!(adjust.selected);
+            assert_eq!(adjust.projected_result, None);
+            assert_eq!(adjust.additional_ad_spend, None);
+            assert_eq!(adjust.profit_change, None);
+        }
+        let demand = row(
+            EvidenceKind::InformationalDemand,
+            ActionCertainty::Confirmed,
+        );
+        let photos = row(EvidenceKind::PhotosAvailable, ActionCertainty::Confirmed);
+        let choice = choose(&base, vec![demand.clone(), photos.clone()], today);
+        assert_eq!(choice.kind, ActionKind::PrepareCarousel);
+        assert_eq!(choice.formats.iter().filter(|row| row.selected).count(), 1);
+        assert_eq!(
+            choose(
+                &base,
+                vec![
+                    demand,
+                    row(EvidenceKind::PhotosAvailable, ActionCertainty::Unknown)
+                ],
+                today
+            )
+            .kind,
+            ActionKind::ReviewSearchDemand
+        );
+        assert_eq!(
+            choose(
+                &ActionSignals {
+                    actual: None,
+                    ..base
+                },
+                vec![photos.clone()],
+                today
+            )
+            .kind,
+            ActionKind::VerifyFact
+        );
+        assert_eq!(
+            choose(
+                &ActionSignals {
+                    economics_over_limit: true,
+                    ..base
+                },
+                vec![photos],
+                today
+            )
+            .kind,
+            ActionKind::ReviewCost
+        );
+        assert_eq!(
+            choose(
+                &base,
+                vec![row(
+                    EvidenceKind::DeliveryMismatch,
+                    ActionCertainty::Hypothesis
+                )],
+                today
+            )
+            .kind,
+            ActionKind::CheckCause
+        );
     }
 
     #[test]

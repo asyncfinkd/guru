@@ -3,7 +3,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use guru_db::{evaluation_plans::IterationRow, forecast_confirmations};
 use guru_domain::{
     forecasting::GoalView,
-    forecasting_action::{self as domain, ActionChoice, ActionKind, ActionSignals},
+    forecasting_action::{self as domain, ActionChoice, ActionEvidence, ActionKind, ActionSignals},
     forecasting_funnel::Metric,
     passport_metrics::Timing,
     report_page_facts::ReportFactPeriod,
@@ -94,6 +94,7 @@ pub(super) fn decide(
     timing: &Timing,
     current: Option<&CurrentForecast>,
     plan_selected: bool,
+    evidence: Vec<ActionEvidence>,
     today: NaiveDate,
 ) -> ApiResult<Decision> {
     let metric = |wanted| {
@@ -110,6 +111,10 @@ pub(super) fn decide(
             selected: plan_selected,
             actual: current.and_then(|row| row.estimate.actual),
             gap: current.and_then(|row| row.estimate.gap),
+            projected: current.and_then(|row| row.estimate.projected),
+            remaining_budget: current
+                .and_then(|row| row.economics.as_ref())
+                .and_then(|economics| economics.remaining_approved_budget),
             bottleneck: current.map(|row| row.estimate.bottleneck),
             days_left: current.map(|row| row.estimate.days_left),
             economics_over_limit: current
@@ -122,6 +127,7 @@ pub(super) fn decide(
             leads: metric(Metric::Leads),
             sales: metric(Metric::Sales),
         },
+        evidence,
         today,
     );
     if let Some(advice) = current.and_then(|current| current.lifecycle_advice.as_ref()) {
@@ -162,26 +168,16 @@ pub(super) fn decide(
                 gap: current.estimate.gap,
                 evidence_revision: format!(
                     "{:x}",
-                    Sha256::digest(if let Some(advice) = &current.lifecycle_advice {
-                        serde_json::to_vec(&(
-                            &current.report_ids,
-                            &current.funnel_measurements,
-                            &current.market,
-                            &current.market_unit,
-                            &current.financial,
-                            &current.economics,
-                            advice,
-                        ))?
-                    } else {
-                        serde_json::to_vec(&(
-                            &current.report_ids,
-                            &current.funnel_measurements,
-                            &current.market,
-                            &current.market_unit,
-                            &current.financial,
-                            &current.economics,
-                        ))?
-                    })
+                    Sha256::digest(serde_json::to_vec(&(
+                        &current.report_ids,
+                        &current.funnel_measurements,
+                        &current.market,
+                        &current.market_unit,
+                        &current.financial,
+                        &current.economics,
+                        &current.lifecycle_advice,
+                        &choice.evidence,
+                    ))?)
                 ),
             })
         })
@@ -214,8 +210,16 @@ fn eligible(
 ) -> bool {
     let accepted = guru_domain::passport_metrics::control_day(row.confirmed_at);
     let metric_matches = match snapshot.kind {
-        ActionKind::CheckAd => iteration.target_metric.as_deref() == Some("ctr"),
-        ActionKind::CheckLanding => {
+        ActionKind::CheckAd
+        | ActionKind::ReviewOffer
+        | ActionKind::ReviewJtbd
+        | ActionKind::PrepareCarousel => iteration.target_metric.as_deref() == Some("ctr"),
+        ActionKind::CheckLanding
+        | ActionKind::ReviewPagePrice
+        | ActionKind::ReviewDelivery
+        | ActionKind::ReviewCheckout
+        | ActionKind::ReviewPageContent
+        | ActionKind::PrepareArticle => {
             matches!(iteration.target_metric.as_deref(), Some("leads" | "cr"))
         }
         ActionKind::ReviewCost => matches!(

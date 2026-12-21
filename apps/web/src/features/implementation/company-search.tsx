@@ -147,7 +147,11 @@ function SearchIntentCard({
       </summary>
       <div className='flex flex-col gap-3 border-t border-line p-3'>
         {intent.groups.map((group, index) => (
-          <article key={group.id} className='rounded-lg border border-line p-3'>
+          <article
+            key={group.id}
+            id={`company-search-group-${group.id}`}
+            className='rounded-lg border border-line p-3'
+          >
             <div className='flex flex-wrap items-center gap-2'>
               <h6 className='font-medium'>
                 {t(`${groupLabels}.group`, { number: index + 1 })}

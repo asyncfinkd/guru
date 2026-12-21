@@ -2,6 +2,7 @@ import type { CompanyAladdin, FunnelStage } from '@guru/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { forecastSources, recNameKey } from './targets';
+import { priorityTarget } from './priority-target';
 
 const stage = (
   key: FunnelStage['stage'],
@@ -24,6 +25,8 @@ const aladdin: CompanyAladdin = {
         stage: 'act',
         review_on: '2026-12-10',
         alternatives: [],
+        evidence: [],
+        formats: [],
       },
       can_confirm: false,
       accepted: false,
@@ -105,5 +108,43 @@ describe('forecastSources', () => {
     expect(
       recNameKey({ kind: 'set_budget', after: { start: '', end: '' } }),
     ).toBe('aladdin.rec.set_budget.name');
+  });
+});
+
+it('opens different exact saved sources for different contextual checks in the same scope', () => {
+  const scope = { projectId: 'company', product: { id: 'goat', name: 'Коза' } };
+  const evidence = { certainty: 'confirmed' as const, items: [] };
+  expect(
+    priorityTarget('review_delivery', scope, null, {
+      ...evidence,
+      kind: 'delivery_mismatch',
+      source: 'published_page',
+      field: 'delivery_description',
+    }),
+  ).toEqual({
+    gateSlug: 'analytics',
+    hash: 'product-card-field-delivery_description',
+  });
+  expect(
+    priorityTarget('review_page_content', scope, null, {
+      ...evidence,
+      kind: 'content_mismatch',
+      source: 'published_page',
+      field: 'short_description',
+    }),
+  ).toEqual({
+    gateSlug: 'analytics',
+    hash: 'product-card-field-short_description',
+  });
+  expect(
+    priorityTarget('review_search_group', scope, null, {
+      ...evidence,
+      kind: 'search_phrase_excluded',
+      source: 'wordstat',
+      group_id: 'group-1',
+    }),
+  ).toEqual({
+    gateSlug: 'implementation',
+    hash: 'product-search-group-group-1',
   });
 });

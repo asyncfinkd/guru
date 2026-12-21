@@ -19669,6 +19669,42 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     );
     assert_eq!(bound["goal_binding"]["plan_id"], approved.to_string());
     let frozen_goal = bound["goal_binding"]["snapshot"]["goal"].clone();
+    // A selected plan reads an existing confirmed published-page observation in the same scope.
+    let page = format!("{root}/site-audit/product-pages/{product}");
+    let added = call(&app, "POST", &page, c, None, None).await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let delivery = call(
+        &app,
+        "PATCH",
+        &format!("{page}/fields"),
+        c,
+        Some(json!({"key":"delivery_description","value":"Доставка за два дня"})),
+        None,
+    )
+    .await;
+    assert_eq!(delivery.status, StatusCode::OK, "{:?}", delivery.body);
+    let confirmed = call(
+        &app,
+        "PUT",
+        &format!("{page}/sections/delivery/decision"),
+        c,
+        Some(json!({"decision":"implemented"})),
+        None,
+    )
+    .await;
+    assert_eq!(confirmed.status, StatusCode::OK, "{:?}", confirmed.body);
+    let checked = chrono::Utc::now();
+    let observation = json!({
+        "requested_url":landing,"final_url":landing,"canonical":[],"http_status":200,
+        "error":null,"checked_at":checked,"fields":[{
+            "section":"delivery","key":"delivery_description","expected":"Доставка за два дня",
+            "observed":"Доставка за неделю","verdict":"different","critical":true,
+            "reason":null,"confirmed_at":checked
+        }]
+    });
+    sqlx::query("insert into published_content_checks(project_id,scope,checked_at,observation) values($1,$2,$3,$4)")
+        .bind(project_id).bind(format!("product:{product}")).bind(checked).bind(observation)
+        .execute(&pool).await.unwrap();
     let aladdin = format!("{root}/forecast/products/{product}/aladdin");
     let recommendation = call(&app, "GET", &aladdin, c, None, None).await;
     assert_eq!(
@@ -19679,6 +19715,17 @@ async fn evaluation_compares_approved_product_search_plan(pool: PgPool) {
     );
     let priority = &recommendation.body["forecast"]["priority"];
     assert_eq!(priority["can_confirm"], true, "{:?}", recommendation.body);
+    let context = priority["choice"]["evidence"].as_array().unwrap();
+    let delivery = context
+        .iter()
+        .find(|row| row["kind"] == "delivery_mismatch")
+        .expect("confirmed scoped delivery evidence");
+    assert_eq!(delivery["certainty"], "confirmed");
+    assert_eq!(delivery["field"], "delivery_description");
+    assert_eq!(
+        delivery["items"],
+        json!(["Доставка за два дня", "Доставка за неделю"])
+    );
     assert_eq!(priority["accepted"], false);
     assert_eq!(priority["history"], json!([]));
     let recommendation_id = priority["id"].as_str().unwrap();

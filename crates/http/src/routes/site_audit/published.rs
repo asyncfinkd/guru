@@ -214,7 +214,7 @@ async fn snapshots(
     )
 }
 
-async fn response(
+pub(crate) async fn response(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,

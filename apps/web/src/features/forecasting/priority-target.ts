@@ -7,6 +7,7 @@ export function priorityTarget(
   kind: Schemas['ActionKind'],
   scope: ForecastScope,
   current?: Schemas['CurrentForecast'] | null,
+  evidence?: Schemas['ActionEvidence'] | null,
 ): Target {
   const product = !!scope.product;
   const facts = current
@@ -33,6 +34,48 @@ export function priorityTarget(
       return {
         gateSlug: 'analytics',
         hash: `market-assessment-${scope.product?.id ?? 'company'}`,
+      };
+    case 'review_page_price':
+    case 'review_delivery':
+    case 'review_checkout':
+    case 'review_page_content':
+      return evidence
+        ? contextualTarget(evidence, scope)
+        : {
+            gateSlug: 'analytics',
+            hash: product ? 'product-card-block' : 'site-audit-catalog-hub',
+          };
+    case 'review_search_group':
+      return {
+        gateSlug: 'implementation',
+        hash: evidence?.group_id
+          ? `${product ? 'product' : 'company'}-search-group-${evidence.group_id}`
+          : product
+            ? 'g4-product-direct-search'
+            : 'g4-company-direct-search',
+      };
+    case 'review_search_demand':
+      return {
+        gateSlug: 'analytics',
+        hash: product ? 'product-demand-block' : 'analytics-company-demand',
+      };
+    case 'review_offer':
+      return {
+        gateSlug: 'starting-point',
+        hash: product ? 'gate0-product-foundation' : 'gate0-block-offer',
+      };
+    case 'review_jtbd':
+      return { gateSlug: 'starting-point', hash: 'gate0-block-product' };
+    case 'review_tool':
+      return {
+        gateSlug: 'starting-point',
+        hash: 'gate0-block-marketing-system',
+      };
+    case 'prepare_carousel':
+    case 'prepare_article':
+      return {
+        gateSlug: 'implementation',
+        hash: product ? 'g4-product-plan' : 'g4-company-plan',
       };
     case 'check_landing': {
       if (product)
@@ -69,10 +112,93 @@ export function priorityTarget(
       };
     case 'review_outcome':
     case 'verify_fact':
+      if (evidence) return contextualTarget(evidence, scope);
+      return { gateSlug: 'evaluation', hash: facts };
     case 'review_cost':
     case 'check_sales':
     case 'check_cause':
       return { gateSlug: 'evaluation', hash: facts };
+  }
+}
+
+/** Existing source anchors for the evidence that actually participated in the decision. */
+export function contextualTarget(
+  evidence: Schemas['ActionEvidence'],
+  scope: ForecastScope,
+): Target {
+  const product = !!scope.product;
+  switch (evidence.source) {
+    case 'published_page':
+      return {
+        gateSlug: 'analytics',
+        hash: product
+          ? evidence.field?.startsWith('condition:')
+            ? 'product-card-conditions'
+            : evidence.field
+              ? `product-card-field-${evidence.field}`
+              : 'product-card-block'
+          : evidence.field
+            ? `catalog-hub-field-${evidence.field}`
+            : 'site-audit-catalog-hub',
+      };
+    case 'wordstat':
+      return {
+        gateSlug: 'analytics',
+        hash: product ? 'product-demand-block' : 'analytics-company-demand',
+      };
+    case 'search_group':
+      return {
+        gateSlug: 'implementation',
+        hash: evidence.group_id
+          ? `${product ? 'product' : 'company'}-search-group-${evidence.group_id}`
+          : product
+            ? 'g4-product-direct-search'
+            : 'g4-company-direct-search',
+      };
+    case 'comparison':
+      return {
+        gateSlug: 'analytics',
+        hash: product
+          ? 'product-comparison-block'
+          : 'analytics-company-comparison',
+      };
+    case 'gate0':
+      return {
+        gateSlug: 'starting-point',
+        hash: product
+          ? evidence.kind === 'jtbd' || evidence.kind === 'missing_jtbd'
+            ? 'gate0-block-product'
+            : 'gate0-product-foundation'
+          : evidence.kind === 'audience'
+            ? 'gate0-block-segmentation'
+            : 'gate0-block-offer',
+      };
+    case 'traffic':
+      return {
+        gateSlug: 'traffic-readiness',
+        hash: product
+          ? evidence.kind === 'missing_tracking'
+            ? 'g2-group-yandex'
+            : 'g2-product-landing'
+          : 'g2-company-domain',
+      };
+    case 'marketing':
+      return {
+        gateSlug: 'starting-point',
+        hash: 'gate0-block-marketing-system',
+      };
+    case 'media':
+      return {
+        gateSlug: 'analytics',
+        hash: product ? 'product-card-block' : 'site-audit-catalog-hub',
+      };
+    case 'article':
+      return {
+        gateSlug: 'implementation',
+        hash: evidence.field
+          ? `blog-article-${evidence.field}`
+          : 'g4-company-blog',
+      };
   }
 }
 

@@ -9,6 +9,9 @@ import { expect, it, vi } from 'vitest';
 import { ForecastOverviewCard } from './forecast-overview';
 import { matchingPriority } from './forecast-overview-model';
 
+vi.mock('../navigator/use-open-target', () => ({
+  useOpenTarget: () => vi.fn(),
+}));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,
@@ -88,7 +91,10 @@ it.each([
     expect(metrics.getByText('4')).toBeVisible();
     expect(metrics.getByText('10')).toBeVisible();
     expect(metrics.getByText(projected ?? '—')).toBeVisible();
-    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(
+      screen.queryAllByRole('link').length +
+        screen.queryAllByRole('button').length,
+    ).toBe(1);
   },
 );
 
@@ -99,10 +105,7 @@ it('keeps known target visible and opens Gate 0 when a goal is incomplete', () =
   render(<ForecastOverviewCard scope={scope} data={d} />);
   expect(screen.getByText('10')).toBeVisible();
   expect(screen.getAllByText('—')).toHaveLength(2);
-  expect(screen.getByRole('link', { name: 'Открыть цель' })).toHaveAttribute(
-    'href',
-    '/gates/starting-point#gate0-block-product-goal',
-  );
+  expect(screen.getByRole('button', { name: 'Открыть цель' })).toBeVisible();
 });
 
 it('does not present a priority evaluated for an old fact or another campaign', () => {

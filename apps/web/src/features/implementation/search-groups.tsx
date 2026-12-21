@@ -209,7 +209,10 @@ function GroupCard({
 }) {
   const { t } = useTranslation();
   return (
-    <article className='rounded-lg border border-line'>
+    <article
+      id={`product-search-group-${g.id}`}
+      className='rounded-lg border border-line'
+    >
       <div className='flex flex-wrap items-center gap-2 px-3 py-2'>
         <span className='font-medium'>
           {t(`${kg}.group`, { number: g.number })}

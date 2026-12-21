@@ -14,7 +14,7 @@ import {
   goalUnit,
 } from './forecast-overview-model';
 import { aladdinQuery, forecastQuery, type ForecastScope } from './scope';
-import { TargetLink } from './target-link';
+import { PrioritySourceLink } from './priority-source-link';
 import { goalTarget, type Target } from './targets';
 
 const k = 'forecasting.overview';
@@ -41,6 +41,27 @@ export function ForecastOverview({ scope }: { scope: ForecastScope }) {
   return <ForecastOverviewCard scope={scope} data={data} priority={priority} />;
 }
 
+function overviewTarget(
+  scope: ForecastScope,
+  data: CompanyForecast,
+  choice?: Schemas['ActionChoice'],
+): Target {
+  if (!data.goal.valid) return goalTarget(!!scope.product);
+  if (!choice) return { gateSlug: 'forecasting', hash: 'command-goal' };
+  return priorityTarget(
+    choice.kind,
+    scope,
+    data.plan_context.current,
+    decisiveEvidence(choice),
+  );
+}
+
+function decisiveEvidence(choice?: Schemas['ActionChoice']) {
+  return choice?.decisive == null
+    ? undefined
+    : choice.evidence?.[choice.decisive];
+}
+
 export function ForecastOverviewCard({
   scope,
   data,
@@ -56,15 +77,11 @@ export function ForecastOverviewCard({
   const metric = current?.schedule.metric ?? data.goal.metric;
   const deadline = current?.schedule.period.end ?? data.goal.deadline;
   const unit = goalUnit(metric);
-  const missingGoal = !data.goal.valid;
   const status = overviewStatus(data);
   const messages = overviewMessages(data, priority);
   const choice = priority?.choice;
-  const target: Target = missingGoal
-    ? goalTarget(!!scope.product)
-    : choice
-      ? priorityTarget(choice.kind, scope, current)
-      : { gateSlug: 'forecasting', hash: 'command-goal' };
+  const decisive = decisiveEvidence(choice);
+  const target = overviewTarget(scope, data, choice);
   return (
     <Card id='summary' className='flex min-w-0 flex-col gap-3 p-4 sm:p-5'>
       <div aria-live='polite' className='flex min-w-0 flex-col gap-2'>
@@ -122,7 +139,9 @@ export function ForecastOverviewCard({
             {t(messages.action)}
           </p>
           <p className='mt-1 text-xs text-ink-muted sm:text-sm'>
-            {t(messages.basis)}
+            {decisive
+              ? t(`forecasting.priority.evidence.${decisive.kind}`)
+              : t(messages.basis)}
           </p>
           {choice && (
             <p className='mt-1 text-xs text-ink-muted'>
@@ -130,8 +149,8 @@ export function ForecastOverviewCard({
             </p>
           )}
         </div>
-        <TargetLink
-          projectId={scope.projectId}
+        <PrioritySourceLink
+          scope={scope}
           target={target}
           label={t(messages.open)}
           className='inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover'
