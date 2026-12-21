@@ -349,11 +349,12 @@ pub fn current_estimate(
     intervals: &[ForecastIntervalProgress],
 ) -> CurrentForecastEstimate {
     let overall = progress(1, schedule.period, schedule.total, today, fact);
+    let rate_metric = schedule.metric.kind() == product_goal::Kind::Rate;
     let at_pace = |actual: Decimal, rate: Decimal| {
         actual.checked_add(rate.checked_mul(Decimal::from(overall.days_left))?)
     };
     let time_projection = overall.actual.and_then(|actual| {
-        if overall.days_left == 0 {
+        if overall.days_left == 0 || rate_metric {
             return Some(actual);
         }
         let rate = actual.checked_div(Decimal::from(overall.completed_days))?;
@@ -361,7 +362,15 @@ pub fn current_estimate(
     });
     let bound = |estimate: Decimal| {
         budget_projection
-            .map_or(estimate, |budget| estimate.min(budget))
+            .map_or(estimate, |budget| {
+                if schedule.metric == Metric::Profit
+                    && overall.actual.is_some_and(|actual| actual < Decimal::ZERO)
+                {
+                    estimate.max(budget)
+                } else {
+                    estimate.min(budget)
+                }
+            })
             .round_dp(2)
             .normalize()
     };
@@ -377,7 +386,7 @@ pub fn current_estimate(
         .collect();
     let range = overall
         .actual
-        .filter(|_| complete.len() >= 2)
+        .filter(|_| !rate_metric && complete.len() >= 2)
         .and_then(|actual| {
             let low = at_pace(actual, *complete.iter().min()?)?;
             let high = at_pace(actual, *complete.iter().max()?)?;

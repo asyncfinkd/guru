@@ -49,6 +49,9 @@ pub enum ReportFactMetric {
     TargetVisits,
     QualifiedLeads,
     PaidOrders,
+    BusinessRevenue,
+    BusinessProfit,
+    BusinessRoi,
 }
 
 impl ReportFactMetric {
@@ -65,12 +68,16 @@ impl ReportFactMetric {
             Self::TargetVisits => "Целевые визиты",
             Self::QualifiedLeads => "Подтверждённые заявки",
             Self::PaidOrders => "Оплаченные заказы",
+            Self::BusinessRevenue => "Получено за вычетом возвратов",
+            Self::BusinessProfit => "Подтверждённая чистая прибыль",
+            Self::BusinessRoi => "Окупаемость рекламы",
         }
     }
 
     pub fn unit(self, currency: &str) -> String {
         match self {
-            Self::AdSpend => currency.to_owned(),
+            Self::AdSpend | Self::BusinessRevenue | Self::BusinessProfit => currency.to_owned(),
+            Self::BusinessRoi => "%".into(),
             Self::AdImpressions | Self::OrganicImpressions => "показы".into(),
             Self::PaidClicks | Self::OrganicClicks => "клики".into(),
             Self::EntryVisits | Self::TargetVisits => "визиты".into(),

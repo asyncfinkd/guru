@@ -134,7 +134,7 @@ pub(super) async fn samples_with_economics(
             )
             .await
         },
-        business_samples(state, user, project, product, &pages, disabled),
+        business_samples(state, user, project, product, &pages, disabled, window),
     )?;
     let mut economics = Vec::new();
     let business = business.into_iter().map(|(sample, diagnostic)| {
@@ -408,6 +408,7 @@ async fn business_samples(
     product: Option<Uuid>,
     pages: &BTreeMap<String, EvalLandingPage>,
     disabled: &BTreeSet<String>,
+    window: SampleWindow,
 ) -> ApiResult<
     Vec<(
         FactSample,
@@ -419,6 +420,8 @@ async fn business_samples(
     Ok(periods
         .into_iter()
         .filter_map(|period| {
+            let finance = matches!(window, SampleWindow::CurrentForecast)
+                .then(|| business_finance(&period, product));
             let c = period.context;
             if !period.accepts_new || !evaluation_tools::visible(c.target.placement, disabled) {
                 return None;
@@ -455,13 +458,16 @@ async fn business_samples(
                 complete_through: c.period_end,
                 checked_at,
                 source_detail: c.campaign,
-                currency: String::new(),
+                currency: c.currency.clone(),
                 basis,
                 metrics: metrics([
                     (
                         ReportFactMetric::QualifiedLeads,
                         period.metrics.qualified_leads.map(Decimal::from),
                     ),
+                    (ReportFactMetric::BusinessRevenue, finance.and_then(|v| v.0)),
+                    (ReportFactMetric::BusinessProfit, finance.and_then(|v| v.1)),
+                    (ReportFactMetric::BusinessRoi, finance.and_then(|v| v.2)),
                     (
                         ReportFactMetric::PaidOrders,
                         if product.is_some() {
@@ -479,4 +485,53 @@ async fn business_samples(
             Some((sample, period.economics))
         })
         .collect())
+}
+
+/// Reuse the closed campaign ledger and exact product allocation. A later financial
+/// event is part of the acquisition cohort, but cannot prove a result as of the
+/// earlier forecast reporting date.
+fn business_finance(
+    period: &super::evaluation_business::BusinessPeriod,
+    product: Option<Uuid>,
+) -> (Option<Decimal>, Option<Decimal>, Option<Decimal>) {
+    use guru_domain::evaluation_business::{BusinessRecordKind, Qualification};
+    if period.context.currency != "RUB" {
+        return (None, None, None);
+    }
+    let orders = || {
+        period
+            .records
+            .iter()
+            .filter(|row| {
+                row.lead.qualification == Qualification::Qualified
+                    || row.lead.record_kind == BusinessRecordKind::DirectOrder
+            })
+            .flat_map(|row| &row.lead.orders)
+    };
+    if orders().flat_map(|order| &order.payments).any(|payment| {
+        payment.date > period.context.period_end
+            || payment
+                .refunds
+                .iter()
+                .any(|refund| refund.date > period.context.period_end)
+    }) {
+        return (None, None, None);
+    }
+    let revenue = match product {
+        Some(_) => period.scope_sales.as_ref().and_then(|sales| sales.received),
+        None => period.metrics.received,
+    };
+    let profit = period.net_profit.filter(|_| {
+        product.is_none_or(|product| {
+            period.context.product_id == Some(product)
+                && orders().all(|order| {
+                    order.items_complete
+                        && order.items.iter().all(|item| item.product_id == product)
+                })
+        })
+    });
+    let roi = profit
+        .zip(period.spend.filter(|spend| *spend > Decimal::ZERO))
+        .and_then(|(profit, spend)| profit.checked_div(spend)?.checked_mul(Decimal::ONE_HUNDRED));
+    (revenue, profit, roi)
 }
