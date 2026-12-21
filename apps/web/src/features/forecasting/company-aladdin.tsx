@@ -35,7 +35,7 @@ import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
 import { PriorityActionCard } from './priority-action';
-import { matchingPriority } from './forecast-overview';
+import { matchingPriority } from './forecast-overview-model';
 import { goalTarget, recNameKey, recTarget } from './targets';
 
 const k = 'forecasting.aladdin';

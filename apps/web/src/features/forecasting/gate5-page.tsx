@@ -111,7 +111,6 @@ export function Gate5Page({
           <h1 className='mt-1 text-xl font-semibold sm:text-2xl'>
             {gate.title}
           </h1>
-          <GateExports gate={gate} projectId={projectId} />
         </div>
         <label className='flex flex-col gap-1 text-sm'>
           <span className='text-ink-muted'>{t(`${k}.scope.label`)}</span>
@@ -147,6 +146,7 @@ export function Gate5Page({
             className='flex min-w-0 flex-col gap-3'
           >
             <ForecastOverview scope={scope} />
+            <GateExports gate={gate} projectId={projectId} />
             <WorkflowGroup
               title={t('gates.workflow.forecastInputs')}
               scope={level}

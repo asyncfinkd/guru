@@ -1,8 +1,4 @@
-import type {
-  CompanyAladdin,
-  CompanyForecast,
-  Schemas,
-} from '@guru/api-client';
+import type { CompanyForecast, Schemas } from '@guru/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
@@ -10,39 +6,13 @@ import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { fmt, fmtDate } from '../evaluation/import-api';
 import { StatusPill } from '../starting-point/status-pill';
-import { priorityTarget } from './priority-target';
+import { priorityTarget } from './priority-action';
+import { matchingPriority } from './forecast-overview-model';
 import { aladdinQuery, forecastQuery, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
 import { goalTarget, type Target } from './targets';
 
 const k = 'forecasting.overview';
-
-/** A recommendation is displayed only with the same current plan, goal and fact it evaluated. */
-export function matchingPriority(
-  current: Schemas['CurrentForecast'] | null | undefined,
-  forecast: CompanyAladdin['forecast'],
-) {
-  const other = forecast.current;
-  if (!current && !other) return forecast.priority;
-  if (!current || !other) return undefined;
-  return current.plan_version === other.plan_version &&
-    current.campaign.external_id === other.campaign.external_id &&
-    current.page_key === other.page_key &&
-    current.tool === other.tool &&
-    current.schedule.version === other.schedule.version &&
-    current.schedule.metric === other.schedule.metric &&
-    current.schedule.period.start === other.schedule.period.start &&
-    current.schedule.period.end === other.schedule.period.end &&
-    current.checked_at === other.checked_at &&
-    current.estimate.actual === other.estimate.actual &&
-    current.estimate.projected === other.estimate.projected &&
-    current.estimate.gap === other.estimate.gap &&
-    current.estimate.bottleneck === other.estimate.bottleneck &&
-    current.report_ids.length === other.report_ids.length &&
-    current.report_ids.every((id) => other.report_ids.includes(id))
-    ? forecast.priority
-    : undefined;
-}
 
 export function ForecastOverview({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
@@ -76,6 +46,8 @@ export function ForecastOverviewCard({
   const deadline = current?.schedule.period.end ?? data.goal.deadline;
   const missingGoal = !data.goal.valid;
   const status =
+    missingGoal ||
+    current?.market_conflict ||
     estimate?.projected == null ||
     estimate.gap == null ||
     estimate.bottleneck === 'missing_fact' ||
@@ -134,14 +106,14 @@ export function ForecastOverviewCard({
             <dt className='text-xs text-ink-muted'>{t(`${k}.fact`)}</dt>
             <dd className='mt-1 break-words text-lg font-semibold sm:text-2xl'>
               {fmt(estimate?.actual)}
+              {estimate?.complete_through && (
+                <span className='block text-xs font-normal text-ink-muted'>
+                  {t(`${k}.through`, {
+                    date: fmtDate(estimate.complete_through),
+                  })}
+                </span>
+              )}
             </dd>
-            {estimate?.complete_through && (
-              <small className='text-xs text-ink-muted'>
-                {t(`${k}.through`, {
-                  date: fmtDate(estimate.complete_through),
-                })}
-              </small>
-            )}
           </div>
           <div className='min-w-0'>
             <dt className='text-xs text-ink-muted'>{t(`${k}.forecast`)}</dt>
@@ -151,18 +123,23 @@ export function ForecastOverviewCard({
           </div>
         </dl>
       </div>
-      <div className='flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between'>
+      <div
+        aria-live='polite'
+        className='flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between'
+      >
         <div className='min-w-0'>
           <p className='text-xs text-ink-muted'>{t(`${k}.next`)}</p>
           <p className='mt-0.5 break-words text-sm font-semibold'>{action}</p>
           <p className='mt-1 text-xs text-ink-muted sm:text-sm'>
             {missingGoal
               ? t(`${k}.goalMissing`)
-              : estimate
-                ? t(
-                    `forecasting.aladdin.current.bottleneck.${estimate.bottleneck}`,
-                  )
-                : t(`${k}.sourceMissing`)}
+              : current?.market_conflict
+                ? t('forecasting.aladdin.current.marketConflict')
+                : estimate
+                  ? t(
+                      `forecasting.aladdin.current.bottleneck.${estimate.bottleneck}`,
+                    )
+                  : t(`${k}.sourceMissing`)}
           </p>
           {choice && (
             <p className='mt-1 text-xs text-ink-muted'>

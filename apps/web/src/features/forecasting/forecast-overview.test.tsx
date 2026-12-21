@@ -6,7 +6,8 @@ import type {
 import { render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
-import { ForecastOverviewCard, matchingPriority } from './forecast-overview';
+import { ForecastOverviewCard } from './forecast-overview';
+import { matchingPriority } from './forecast-overview-model';
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
