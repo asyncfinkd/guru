@@ -1,7 +1,8 @@
 # Issue prioritization
 
-Fill in the prioritization section of the [bug](../.github/ISSUE_TEMPLATE/bug.yml)
-or [feature](../.github/ISSUE_TEMPLATE/feature.yml) form when opening an issue.
+Fill in the prioritization section of the
+[bug](../.github/ISSUE_TEMPLATE/bug.yml) or
+[feature](../.github/ISSUE_TEMPLATE/feature.yml) form when opening an issue.
 
 - Priority P0–P3 captures the severity and expected business value.
 - Business Impact and Urgency use a 1–5 scale.
