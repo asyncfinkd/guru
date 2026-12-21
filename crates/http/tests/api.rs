@@ -6685,8 +6685,18 @@ async fn site_audit_product_page(pool: PgPool) {
 
     // Only an explicit confirmation of the section captures its current fields.
     let r = call(
+        &app,
+        "PUT",
+        &format!("{base}/profile"),
+        c,
+        Some(json!({"website":"https://shop.test"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
         &app, "PUT", &format!("{base}/marketing-system"), c,
-        Some(json!({"platform": {"fixed": {"home": "https://shop.test"}, "products": {product.clone(): "https://shop.test/margarita"}}, "infra": [], "channels": []})), Some("0"),
+        Some(json!({"platform": {"products": {product.clone(): "https://shop.test/margarita"}}, "infra": [], "channels": []})), Some("0"),
     ).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let comparison = format!("{base}/traffic-readiness/page-content/{product}");
