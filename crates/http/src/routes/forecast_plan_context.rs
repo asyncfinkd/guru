@@ -813,8 +813,9 @@ fn add_progress(
                     && direct(wanted).is_some_and(|sample| {
                         comparable_spend(plan, sample)
                             && sample.basis.as_ref().is_some_and(|basis| {
-                                !plan.attribution.is_empty()
-                                    && basis.attribution == plan.attribution
+                                !basis.attribution.is_empty()
+                                    && (plan.attribution.is_empty()
+                                        || basis.attribution == plan.attribution)
                             })
                     })
             })
@@ -1263,7 +1264,7 @@ mod tests {
                 ]),
             ),
         ];
-        let run = |metric, target: i64, samples: &[FactSample]| {
+        let run_for = |plan: &ForecastCampaignPlan, metric, target: i64, samples: &[FactSample]| {
             let context = ForecastPlanContext {
                 period_source: ForecastPeriodSource::ApprovedPlan,
                 goal_schedule: Some(ForecastGoalSchedule {
@@ -1299,6 +1300,25 @@ mod tests {
             prepared.context
         };
         use product_goal::Metric;
+        let run = |metric, target, samples: &[FactSample]| run_for(&plan, metric, target, samples);
+        // Company and RSYA approvals do not freeze an attribution model. The exact
+        // confirmed Direct report still supplies it; a different report basis is not joined.
+        let mut company_plan = plan.clone();
+        company_plan.attribution.clear();
+        company_plan.page_key = "fixed:catalog".into();
+        let mut company_samples = samples.clone();
+        for row in &mut company_samples {
+            row.scope.product_id = None;
+            row.scope.page_key = company_plan.page_key.clone();
+        }
+        assert_eq!(
+            run_for(&company_plan, Metric::Revenue, 5000, &company_samples)
+                .current
+                .unwrap()
+                .estimate
+                .actual,
+            Some(2000.into())
+        );
         let mut current = run(Metric::Revenue, 5000, &samples).current.unwrap();
         assert_eq!(current.estimate.actual, Some(2000.into()));
         assert_eq!(current.estimate.projected, Some(4000.into()));
