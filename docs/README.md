@@ -14,6 +14,11 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 | 8   | [TECH.md](TECH.md)                                                         | Stack, crates, packages, rules, CI, deployment. **Binding.**                                                                                           |
 | 9   | [PLAN.md](PLAN.md)                                                         | Phased rewrite plan with deliverables and definition of done.                                                                                          |
 
+## Project planning
+
+- [Project prioritization](PROJECTS.md)
+- [Initial issue assessment (2026-12-21)](project-issues-2026-12-21.md)
+
 ## Rules for AI agents
 
 - **Port behaviours from `docs/domain`, never functions from `legacy/`.** If you
