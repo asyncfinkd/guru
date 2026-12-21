@@ -218,6 +218,7 @@ pub struct LifecycleRecord {
     pub link: CustomerLink,
     pub lead_date: Option<NaiveDate>,
     pub pending: bool,
+    pub scope_complete: bool,
     pub orders: Vec<LifecycleOrder>,
 }
 
@@ -245,7 +246,7 @@ fn distribution(mut days: Vec<i64>) -> Distribution {
     };
     // P75 is withheld until at least ten linked, completed observations.
     let p75 = (n >= 10).then(|| Decimal::from(days[(3 * n).div_ceil(4) - 1]));
-    let count = |min, max| days.iter().filter(|day| (min..=max).contains(day)).count();
+    let count = |min: i64, max: i64| days.iter().filter(|day| (min..=max).contains(*day)).count();
     Distribution {
         p50_days: median,
         p75_days: p75,
@@ -335,7 +336,8 @@ pub fn measure(
         let first = &group[0].link;
         let start = crate::passport_metrics::control_day(first.first_contact_at);
         if group.iter().any(|row| {
-            row.link.first_contact_at != first.first_contact_at
+            !row.scope_complete
+                || row.link.first_contact_at != first.first_contact_at
                 || row.link.segment_id != first.segment_id
                 || row.link.first_channel != first.first_channel
         }) {
@@ -460,5 +462,104 @@ pub fn measure(
         historical_revenue_ltv: average(revenue, observed),
         historical_contribution_ltv: average(contribution, observed),
         source_labels: sources.into_iter().collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decision_distribution_keeps_small_sample_p75_unknown() {
+        let measured = distribution(vec![0, 1, 3, 7, 10]);
+        assert_eq!(measured.p50_days, Some(Decimal::from(3)));
+        assert_eq!(measured.p75_days, None);
+        assert_eq!(
+            (
+                measured.same_day,
+                measured.days_1_to_3,
+                measured.days_4_to_7,
+                measured.days_8_to_30
+            ),
+            (1, 2, 1, 1)
+        );
+        let larger = distribution((0..10).collect());
+        assert_eq!(larger.p75_days, Some(Decimal::from(7)));
+        assert_eq!(distribution(Vec::new()).p50_days, None);
+    }
+
+    #[test]
+    fn cohort_uses_confirmed_customer_and_full_observation_horizon() {
+        let day = |day| NaiveDate::from_ymd_opt(2026, 8, day).unwrap();
+        let segment_id = Uuid::new_v4();
+        let research = LifecycleResearch {
+            segment_id,
+            jtbd_id: None,
+            trigger: "Confirmed need".into(),
+            need_to_purchase: None,
+            contact_to_purchase: None,
+            accelerators: String::new(),
+            barriers: String::new(),
+            season_or_deadline: String::new(),
+            source: "Study".into(),
+            source_date: day(1),
+            kind: ResearchKind::Study,
+            confidence: MarketConfidence::High,
+            actions: vec![],
+            cohort_start: day(1),
+            cohort_end: day(5),
+            horizon_days: 10,
+            forecast: None,
+        };
+        let link = CustomerLink {
+            anonymous_id: "anonymous-1".into(),
+            first_contact_at: day(1).and_hms_opt(12, 0, 0).unwrap().and_utc(),
+            first_channel: Tool::YandexSearch,
+            segment_id,
+            source: "Confirmed order history".into(),
+            observed_through: Some(day(20)),
+            contact_count: Some(3),
+            acquisition_cost: Some(Decimal::from(20)),
+            followup_cost: Some(Decimal::from(5)),
+        };
+        let order = |id: &str, date| LifecycleOrder {
+            id: id.into(),
+            date,
+            paid_date: Some(date),
+            received: Some(Decimal::from(100)),
+            contribution_before_customer_costs: Some(Decimal::from(40)),
+        };
+        let record = LifecycleRecord {
+            record_id: "first".into(),
+            link: link.clone(),
+            lead_date: Some(day(2)),
+            pending: false,
+            scope_complete: true,
+            orders: vec![order("order-1", day(3)), order("order-2", day(7))],
+        };
+        let result = measure(
+            &[record.clone(), record.clone()],
+            &research,
+            Tool::YandexSearch,
+            day(24),
+        );
+        assert_eq!(result.linked_customers, 1);
+        assert_eq!(
+            result.first_contact_to_payment.p50_days,
+            Some(Decimal::from(2))
+        );
+        assert_eq!(result.repeat_rate, Some(Decimal::ONE));
+        assert_eq!(result.historical_revenue_ltv, Some(Decimal::from(200)));
+        assert_eq!(result.historical_contribution_ltv, Some(Decimal::from(55)));
+        let mut incomplete = record.clone();
+        incomplete.link.observed_through = None;
+        let result = measure(&[incomplete], &research, Tool::YandexSearch, day(24));
+        assert_eq!(result.repeat_rate, None);
+        assert_eq!(result.historical_revenue_ltv, None);
+        let mut duplicate = record.clone();
+        duplicate.link.anonymous_id = "anonymous-2".into();
+        let result = measure(&[record, duplicate], &research, Tool::YandexSearch, day(24));
+        assert_eq!(result.first_contact_to_payment.sample_size, 0);
+        assert_eq!(result.incomplete_customers, 2);
     }
 }

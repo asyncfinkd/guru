@@ -1,3 +1,5 @@
+import { CustomerLinkEditor } from './customer-link';
+import { LifecycleSummary } from '../analytics/customer-lifecycle';
 import { type Schemas, unwrap } from '@guru/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -213,6 +215,12 @@ function PeriodBusinessContent({
   return (
     <>
       {acquisitionScope && <Outcomes period={current} />}
+      {editable && (
+        <LifecycleSummary
+          projectId={projectId}
+          productId={productId ?? undefined}
+        />
+      )}
       <SoldProducts
         period={current}
         productId={productId}
@@ -638,6 +646,9 @@ function BusinessEditor({
         client.invalidateQueries({
           queryKey: ['project', projectId, 'forecast'],
         }),
+        client.invalidateQueries({
+          queryKey: ['project', projectId, 'customer-lifecycle'],
+        }),
       ]);
     },
     onError: () =>
@@ -679,6 +690,15 @@ function BusinessEditor({
             lead={record.lead}
             currency={period.context.currency}
             products={products}
+          />
+        )}
+        {record && (
+          <CustomerLinkEditor
+            key={`${recordKey(record)}:${record.version}`}
+            projectId={projectId}
+            lead={record.lead}
+            pending={write.isPending}
+            save={write.mutate}
           />
         )}
         {record ? (

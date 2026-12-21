@@ -11,6 +11,7 @@ import { businessFactHash, reportFactHash } from '../evaluation/active-tool';
 import { formatChange, formatValue } from './adjusted-format';
 import { StatusPill } from '../starting-point/status-pill';
 import { StageAladdin } from './company-aladdin';
+import { LifecycleSummary } from '../analytics/customer-lifecycle';
 import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
 import { type ForecastScope, forecastQuery, funnelQuery } from './scope';
 import { TargetLink } from './target-link';
@@ -209,6 +210,9 @@ function StageCard({
         </div>
       </div>
       <ActBusinessEvidence scope={scope} stage={stage.stage} />
+      {stage.stage === 'advocate' && (
+        <LifecycleSummary projectId={projectId} productId={scope.product?.id} />
+      )}
       <StageAladdin
         scope={scope}
         stage={stage.stage}

@@ -25,6 +25,7 @@ import { ProductCardBlock } from './site-audit-product';
 import { ServicePageBlock } from './site-audit-service';
 import { ProductComparisonBlock } from './product-comparison';
 import { ProductDemandBlock } from './product-demand';
+import { LifecycleResearchBlock } from './customer-lifecycle';
 import { MarketAssessmentBlock } from './market-assessment';
 import { AUDIENCE_ANCHOR, TargetAudienceBlock } from './target-audience';
 import { targetAudienceQuery } from './target-audience-model';
@@ -110,6 +111,7 @@ export function Gate1Page({
               unratedRequest={unratedRequest}
             />
             <AudienceBlock projectId={projectId} />
+            <LifecycleResearchBlock projectId={projectId} />
           </WorkflowGroup>
           <WorkflowGroup title={t('gates.workflow.audit')} scope='company'>
             <AuditBlock projectId={projectId} />
@@ -149,6 +151,10 @@ export function Gate1Page({
                     productId={selected.id}
                   />
                   <MarketAssessmentBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                  />
+                  <LifecycleResearchBlock
                     projectId={projectId}
                     productId={selected.id}
                   />

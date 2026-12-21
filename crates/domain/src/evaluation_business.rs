@@ -53,6 +53,8 @@ pub struct BusinessLead {
     pub qualification: Qualification,
     #[serde(default)]
     pub closed_without_sale: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub customer_link: Option<crate::customer_lifecycle::CustomerLink>,
     pub orders: Vec<BusinessOrder>,
 }
 
@@ -193,7 +195,14 @@ fn positive_money(amount: Decimal) -> bool {
 
 impl BusinessLead {
     pub fn valid(&self, today: NaiveDate) -> bool {
-        if !external_id(&self.lead_id) || self.date > today || self.orders.len() > 100 {
+        if !external_id(&self.lead_id)
+            || self.date > today
+            || self.orders.len() > 100
+            || self
+                .customer_link
+                .as_ref()
+                .is_some_and(|link| !link.valid(today, self.date))
+        {
             return false;
         }
         if self.record_kind == BusinessRecordKind::DirectOrder
@@ -300,6 +309,89 @@ impl BusinessLead {
                         && order.payments == before.payments
                         && order.costs == before.costs
                 })
+    }
+
+    pub fn lifecycle_record(
+        &self,
+        product: Option<Uuid>,
+    ) -> Option<crate::customer_lifecycle::LifecycleRecord> {
+        use crate::customer_lifecycle::{LifecycleOrder, LifecycleRecord};
+        let link = self.customer_link.clone()?;
+        if !self.has_confirmed_outcome() && self.qualification != Qualification::Unverified {
+            return None;
+        }
+        let scope_complete = product.is_none()
+            || self
+                .orders
+                .iter()
+                .all(|order| order.items_complete || order.status == OrderStatus::Cancelled);
+        let orders: Vec<_> = self
+            .orders
+            .iter()
+            .filter(|_| self.has_confirmed_outcome())
+            .filter(|order| {
+                product
+                    .is_none_or(|product| order.items_complete && order.contains_product(product))
+            })
+            .map(|order| {
+                let paid_date = order
+                    .is_paid()
+                    .then(|| {
+                        order
+                            .payments
+                            .iter()
+                            .filter(|payment| {
+                                payment.amount
+                                    > payment
+                                        .refunds
+                                        .iter()
+                                        .map(|refund| refund.amount)
+                                        .sum::<Decimal>()
+                            })
+                            .map(|payment| payment.date)
+                            .min()
+                    })
+                    .flatten();
+                let received = paid_date.and_then(|_| {
+                    product.map_or_else(
+                        || Some(order.net_received()),
+                        |product| order.product_received(product),
+                    )
+                });
+                let full_order_cost = order
+                    .costs
+                    .amounts()
+                    .into_iter()
+                    .collect::<Option<Vec<_>>>()
+                    .map(|costs| costs.into_iter().sum::<Decimal>());
+                let contribution_before_customer_costs = received
+                    .zip(full_order_cost)
+                    .filter(|_| {
+                        product.is_none_or(|product| {
+                            order.items.iter().all(|item| item.product_id == product)
+                        })
+                    })
+                    .map(|(received, cost)| received - cost);
+                LifecycleOrder {
+                    id: order.id.clone(),
+                    date: order.date,
+                    paid_date,
+                    received,
+                    contribution_before_customer_costs,
+                }
+            })
+            .collect();
+        let lead_date = (self.record_kind == BusinessRecordKind::Lead).then_some(self.date);
+        let pending =
+            !self.closed_without_sale && orders.iter().all(|order| order.paid_date.is_none());
+        Some(LifecycleRecord {
+            record_id: format!("{:?}:{}", self.source, self.lead_id),
+            link,
+            lead_date,
+            pending,
+            scope_complete,
+            orders,
+        })
     }
 
     fn has_confirmed_outcome(&self) -> bool {
@@ -755,6 +847,7 @@ mod tests {
                 date,
                 qualification: Qualification::Qualified,
                 closed_without_sale: false,
+                customer_link: None,
                 orders: Vec::new(),
             })
             .collect();
@@ -803,6 +896,7 @@ mod tests {
             date,
             qualification: Qualification::Qualified,
             closed_without_sale: false,
+            customer_link: None,
             orders: vec![BusinessOrder {
                 id: "O1".into(),
                 date,

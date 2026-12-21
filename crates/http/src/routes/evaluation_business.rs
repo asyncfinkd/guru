@@ -680,6 +680,17 @@ pub async fn save_business(
     require_project(&state, &user, id).await?;
     let version = if_match_version(&headers)?;
     let lead = input.lead;
+    if let Some(link) = &lead.customer_link {
+        let segments = guru_db::segments::list(&state.pool, user.id, id).await?;
+        if link.first_contact_at > Utc::now()
+            || !segments.iter().any(|segment| segment.id == link.segment_id)
+        {
+            return Err(ApiError::validation(
+                "customer_link",
+                "Проверьте сегмент и время первого контакта.",
+            ));
+        }
+    }
     let candidates = available(&state, &user, id, query.product_id).await?;
 
     let mut tx = db::lock(&state.pool, user.id, id)

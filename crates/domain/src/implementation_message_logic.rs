@@ -582,6 +582,10 @@ pub struct DemandInput {
 #[derive(Debug, Clone, Default)]
 pub struct ProductInput {
     pub common: CommonInput,
+    pub lifecycle_ltv: Vec<String>,
+    pub lifecycle_repeat: Vec<String>,
+    pub lifecycle_ltv_confirmed: bool,
+    pub lifecycle_repeat_confirmed: bool,
     pub offers: Vec<OfferInput>,
     /// JTBD with text (the first is the main one).
     pub jobs: Vec<(Uuid, String)>,
@@ -1122,8 +1126,30 @@ pub fn product_facts(input: &ProductInput) -> Facts {
             CONFIRMED,
             Some(PRODUCT_OBSERVATIONS_SHOWN),
         ),
-        Fact::new(Ltv, "LTV · модель продукта", &[], G1, HYP),
-        Fact::new(Repeat, "Сценарий повторной покупки", &[], G1, HYP),
+        Fact::list(
+            Ltv,
+            "LTV · модель продукта",
+            input.lifecycle_ltv.clone(),
+            G1,
+            if input.lifecycle_ltv_confirmed {
+                CONFIRMED
+            } else {
+                HYP
+            },
+            None,
+        ),
+        Fact::list(
+            Repeat,
+            "Сценарий повторной покупки",
+            input.lifecycle_repeat.clone(),
+            G1,
+            if input.lifecycle_repeat_confirmed {
+                CONFIRMED
+            } else {
+                HYP
+            },
+            None,
+        ),
         Fact::new(
             Metric,
             "Целевой ориентир по стоимости действия",

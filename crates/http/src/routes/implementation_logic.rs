@@ -571,7 +571,56 @@ async fn product(
             })
         })
         .unwrap_or_default();
+    let lifecycle = super::customer_lifecycle::entries(state, user, pid, Some(product_id)).await?;
+    let mut lifecycle_ltv = Vec::new();
+    let mut lifecycle_repeat = Vec::new();
+    for entry in &lifecycle {
+        for measurement in &entry.measurements {
+            let scope = format!(
+                "{:?}, {} — {}, {} дней, N={}",
+                measurement.channel,
+                measurement.cohort_start,
+                measurement.cohort_end,
+                measurement.horizon_days,
+                measurement.observed_customers
+            );
+            if let Some(value) = measurement.historical_revenue_ltv {
+                lifecycle_ltv.push(format!("{scope}: LTV выручки {value}"));
+            }
+            if let Some(value) = measurement.repeat_rate {
+                lifecycle_repeat.push(format!(
+                    "{scope}: повторные покупатели {}%",
+                    value * rust_decimal::Decimal::from(100)
+                ));
+            }
+        }
+    }
+    let lifecycle_ltv_confirmed = !lifecycle_ltv.is_empty();
+    let lifecycle_repeat_confirmed = !lifecycle_repeat.is_empty();
+    if !lifecycle_ltv_confirmed {
+        lifecycle_ltv.extend(lifecycle.iter().filter_map(|entry| {
+            entry.forecast.as_ref().map(|forecast| {
+                format!(
+                    "Гипотеза: {} за {} дней · {}",
+                    forecast.expected_revenue, forecast.horizon_days, entry.research.source
+                )
+            })
+        }));
+    }
+    if !lifecycle_repeat_confirmed {
+        lifecycle_repeat.extend(lifecycle.iter().flat_map(|entry| {
+            entry
+                .research
+                .actions
+                .iter()
+                .map(|action| format!("{} · {} · {}", action.trigger, action.offer, action.channel))
+        }));
+    }
     let input = ProductInput {
+        lifecycle_ltv,
+        lifecycle_repeat,
+        lifecycle_ltv_confirmed,
+        lifecycle_repeat_confirmed,
         common: common(&company, competitors, gate2),
         offers,
         jobs: foundation
