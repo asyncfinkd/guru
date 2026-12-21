@@ -500,7 +500,7 @@ impl Yandex {
         let filter = format!("ym:s:startURLDomain=='{}'", filter_value(query.host));
         let fields = ["ym:s:visits".to_owned(), "ym:s:users".to_owned()];
         let response = self
-            .landing_statistics(token, query, &filter, &fields, true)
+            .landing_statistics(token, query, &filter, &fields, Some("ym:s:startURL"))
             .await?;
         let data = response["data"].as_array().ok_or(YandexError::ApiSchema)?;
         if response["total_rows_rounded"].as_bool() != Some(false)
@@ -564,7 +564,7 @@ impl Yandex {
             fields.push(format!("ym:s:goal{goal}visits"));
         }
         let response = self
-            .landing_statistics(token, query, &filter, &fields, false)
+            .landing_statistics(token, query, &filter, &fields, None)
             .await?;
         let totals = counts(&response["totals"], fields.len())?;
         if response["contains_sensitive_data"].as_bool() == Some(true) && totals[1] < 10 {
@@ -578,13 +578,216 @@ impl Yandex {
         })
     }
 
+    /// The entry sessions or actual URL hits for one canonical page. discover raw URL variants
+    /// first so a different functional query or path can never enter the page totals.
+    pub async fn metrika_page_metrics(
+        &self,
+        token: &str,
+        query: &MetrikaStatQuery<'_>,
+        page: &str,
+        hits: bool,
+    ) -> YandexResult<PageMetricRead> {
+        use guru_domain::metrika_landing::page_identity;
+        use guru_domain::passport_metrics::Metric;
+        let canonical = page_identity(page).ok_or(YandexError::ApiSchema)?;
+        let mut path = url::Url::parse(&canonical).map_err(|_| YandexError::ApiSchema)?;
+        let no_query = path.query().is_none();
+        path.set_query(None);
+        let (dimension, first, second, base_metrics) = if hits {
+            (
+                "ym:pv:URL",
+                Metric::Pageviews,
+                Metric::PageUsers,
+                ["ym:pv:pageviews", "ym:pv:users"],
+            )
+        } else {
+            (
+                "ym:s:startURL",
+                Metric::Traffic,
+                Metric::Visitors,
+                ["ym:s:visits", "ym:s:users"],
+            )
+        };
+        let path_pattern = format!("^{}([?#]|$)", regex::escape(path.as_str()));
+        let filter = format!("{dimension}=~'{}'", filter_value(&path_pattern));
+        let fields = base_metrics.map(str::to_owned);
+        let grouped = self
+            .landing_statistics(token, query, &filter, &fields, Some(dimension))
+            .await?;
+        let rows = grouped["data"].as_array().ok_or(YandexError::ApiSchema)?;
+        if grouped["total_rows_rounded"].as_bool() != Some(false)
+            || grouped["total_rows"].as_u64() != Some(rows.len() as u64)
+        {
+            return Err(YandexError::InventoryPartial);
+        }
+        let totals = counts(&grouped["totals"], 2)?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut urls = Vec::new();
+        let mut entire = 0u64;
+        let mut selected = 0u64;
+        let mut grouped_users = 0u64;
+        for row in rows {
+            let raw = row["dimensions"][0]["name"]
+                .as_str()
+                .ok_or(YandexError::InventoryPartial)?;
+            if !seen.insert(raw) {
+                return Err(YandexError::InventoryPartial);
+            }
+            let values = counts(&row["metrics"], 2)?;
+            entire = entire
+                .checked_add(values[0])
+                .ok_or(YandexError::ApiSchema)?;
+            if page_identity(raw).as_deref() == Some(canonical.as_str()) {
+                selected = selected
+                    .checked_add(values[0])
+                    .ok_or(YandexError::ApiSchema)?;
+                grouped_users = values[1];
+                urls.push(raw);
+            }
+        }
+        if entire != totals[0]
+            || grouped["contains_sensitive_data"].as_bool() == Some(true) && totals[1] < 10
+        {
+            return Err(YandexError::InventoryPartial);
+        }
+        let mut read = PageMetricRead {
+            metrics: vec![(first, selected as f64)],
+            data_lag: grouped["data_lag"].as_i64(),
+            incomplete: false,
+        };
+        if urls.is_empty() {
+            if grouped["contains_sensitive_data"].as_bool() != Some(false) {
+                return Err(YandexError::InventoryPartial);
+            }
+            read.metrics.push((second, 0.0));
+            if !hits && query.goal.is_some() {
+                read.metrics
+                    .extend([(Metric::TargetVisits, 0.0), (Metric::GoalReaches, 0.0)]);
+            }
+            return Ok(read);
+        }
+        if urls.len() == 1 {
+            read.metrics.push((second, grouped_users as f64));
+            if hits {
+                return Ok(read);
+            }
+        }
+        let exact = urls
+            .iter()
+            .map(|url| format!("{dimension}=='{}'", filter_value(url)))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let exact = if urls.len() <= 20 && exact.len() <= 10_000 {
+            exact
+        } else if no_query {
+            // Every allowed parameter is ignored by page_identity. Reconcile the total with the
+            // grouped rows before trusting a distinct-user or behaviour statistic.
+            let tracking = "(utm_[^=&?#]+|yclid)=[^&#]*";
+            let pattern = format!(
+                "^{}([?]({tracking})(&({tracking}))*)?(#.*)?$",
+                regex::escape(path.as_str())
+            );
+            format!("{dimension}=~'{}'", filter_value(&pattern))
+        } else {
+            read.incomplete = true;
+            return Ok(read);
+        };
+        let mut fields = fields.to_vec();
+        if !hits {
+            fields.extend(
+                [
+                    "ym:s:bounceRate",
+                    "ym:s:pageDepth",
+                    "ym:s:avgVisitDurationSeconds",
+                ]
+                .map(str::to_owned),
+            );
+        }
+        // Hits and entry users are separately deduplicated by the provider.
+        let response = self
+            .landing_statistics(token, query, &exact, &fields, None)
+            .await;
+        let Ok(response) = response else {
+            read.incomplete = true;
+            return Ok(read);
+        };
+        let values = response["totals"]
+            .as_array()
+            .filter(|v| v.len() == fields.len())
+            .ok_or(YandexError::ApiSchema)?;
+        let base = counts(&serde_json::json!(&values[..2]), 2)?;
+        if base[0] != selected
+            || response["contains_sensitive_data"].as_bool() == Some(true) && base[1] < 10
+        {
+            read.incomplete = true;
+            return Ok(read);
+        }
+        read.data_lag = read
+            .data_lag
+            .zip(response["data_lag"].as_i64())
+            .map(|(a, b)| a.max(b));
+        read.metrics.retain(|(metric, _)| *metric != second);
+        read.metrics.push((second, base[1] as f64));
+        if !hits && selected > 0 {
+            for (metric, value) in [
+                Metric::BounceRate,
+                Metric::VisitDepth,
+                Metric::VisitDuration,
+            ]
+            .into_iter()
+            .zip(&values[2..])
+            {
+                if let Some(value) = value.as_f64().filter(|v| {
+                    v.is_finite() && *v >= 0.0 && (metric != Metric::BounceRate || *v <= 100.0)
+                }) {
+                    read.metrics.push((metric, value));
+                } else {
+                    read.incomplete = true;
+                }
+            }
+        }
+        if !hits && let Some(goal) = query.goal {
+            let fields = [
+                format!("ym:s:goal{goal}visits"),
+                format!("ym:s:goal{goal}reaches"),
+            ];
+            let goal_data = self
+                .landing_statistics(token, query, &exact, &fields, None)
+                .await;
+            if let Ok(goal_data) = goal_data
+                && let Ok(counts) = counts(&goal_data["totals"], 2)
+                && counts[0] <= selected
+                && counts[1] >= counts[0]
+                && (goal_data["contains_sensitive_data"].as_bool() != Some(true) || base[1] >= 10)
+                && read
+                    .data_lag
+                    .zip(goal_data["data_lag"].as_i64())
+                    .is_some_and(|(base, goal)| goal <= base)
+            {
+                read.metrics.extend([
+                    (Metric::TargetVisits, counts[0] as f64),
+                    (Metric::GoalReaches, counts[1] as f64),
+                ]);
+                if selected > 0 {
+                    read.metrics.push((
+                        Metric::MetrikaConversion,
+                        100.0 * counts[0] as f64 / selected as f64,
+                    ));
+                }
+            } else {
+                read.incomplete = true;
+            }
+        }
+        Ok(read)
+    }
+
     async fn landing_statistics(
         &self,
         token: &str,
         q: &MetrikaStatQuery<'_>,
         filter: &str,
         fields: &[String],
-        grouped: bool,
+        dimension: Option<&str>,
     ) -> YandexResult<Value> {
         let query = {
             let mut query = url::form_urlencoded::Serializer::new(String::new());
@@ -597,9 +800,9 @@ impl Yandex {
                 .append_pair("attribution", "lastsign")
                 .append_pair("accuracy", "full")
                 .append_pair("lang", "ru");
-            if grouped {
+            if let Some(dimension) = dimension {
                 query
-                    .append_pair("dimensions", "ym:s:startURL")
+                    .append_pair("dimensions", dimension)
                     .append_pair("limit", "10000");
             }
             query.finish()
@@ -636,7 +839,8 @@ impl Yandex {
                         .collect::<Vec<_>>()
                         .as_slice(),
                 )
-            || grouped && echo["dimensions"] != serde_json::json!(["ym:s:startURL"])
+            || dimension
+                .is_some_and(|dimension| echo["dimensions"] != serde_json::json!([dimension]))
         {
             return Err(YandexError::ApiSchema);
         }
@@ -691,6 +895,13 @@ pub struct LandingTotals {
     pub visitors: u64,
     pub target_visits: Option<u64>,
     pub data_lag: Option<i64>,
+}
+
+#[derive(Debug)]
+pub struct PageMetricRead {
+    pub metrics: Vec<(guru_domain::passport_metrics::Metric, f64)>,
+    pub data_lag: Option<i64>,
+    pub incomplete: bool,
 }
 
 fn filter_value(value: &str) -> String {

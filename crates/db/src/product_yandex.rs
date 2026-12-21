@@ -100,6 +100,19 @@ pub struct Review {
     pub checked_at: DateTime<Utc>,
 }
 
+/// Products with a saved Metrika goal on the current counter. Gate 2 still verifies its evidence.
+pub async fn goal_products(
+    pool: &PgPool,
+    user: Uuid,
+    project: Uuid,
+    counter: &str,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select v.product_id from product_yandex v where v.project_id=$1 and v.goal_counter=$2 and v.goal_id is not null and {}",
+        project_access("v.project_id", "$3")
+    ))).bind(project).bind(counter).bind(user).fetch_all(pool).await
+}
+
 pub async fn values(
     pool: &PgPool,
     user_id: Uuid,

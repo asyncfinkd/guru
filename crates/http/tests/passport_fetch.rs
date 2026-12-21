@@ -2049,4 +2049,317 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     let (_, same, _) = call(&app, "GET", &format!("{root}/report"), c, None).await;
     assert_eq!(same["page_facts"], report["page_facts"]);
     assert_eq!(active_count().await, imports);
+    // The independently selected Passport period uses this exact URL's existing daily organic history.
+    let (status, _, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/passport-metrics/period"),
+        c,
+        Some(json!({"scope":product,"key":"duration","value":"7"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, passport, _) = call(
+        &app,
+        "PUT",
+        &format!("{root}/passport-metrics/period"),
+        c,
+        Some(
+            json!({"scope":product,"key":"change","value":(today()-Duration::days(9)).to_string()}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{passport:?}");
+    let scoped = passport["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["scope"] == product)
+        .unwrap();
+    let impressions = scoped["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["metric"] == "organic_impressions")
+        .unwrap();
+    assert_eq!(impressions["right"]["value"], 700.0, "{scoped:?}");
+    assert!(impressions["left"].is_null());
+    assert_eq!(scoped["covered"], 7);
+    assert!(matches!(
+        scoped["status"].as_str(),
+        Some("partly_confirmed" | "fetching")
+    ));
+    assert_eq!(active_count().await, imports);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_reads_exact_product_and_category_periods_without_company_totals(pool: PgPool) {
+    use std::collections::BTreeMap;
+    let stub = MockServer::start().await;
+    Mock::given(method("GET")).and(path("/management/v1/counter/12345678"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"counter":{"id":12345678,"name":"Pizza","site":"pizza.ru","time_zone_name":"Europe/Moscow"}}))).mount(&stub).await;
+    Mock::given(method("GET")).and(path("/stat/v1/data")).respond_with(|req:&WireRequest| {
+        let q=req.url.query_pairs().into_owned().collect::<BTreeMap<_,_>>();
+        let metrics=q["metrics"].split(',').collect::<Vec<_>>();
+        let hits=metrics[0]=="ym:pv:pageviews";
+        let koza=q["filters"].contains("koza");
+        let entry_or_hit=if hits {50} else {12};
+        let users=if hits {21} else {7};
+        let grouped=q.get("dimensions");
+        let mut echo=json!({"ids":[12345678],"date1":q["date1"],"date2":q["date2"],"filters":q["filters"],"metrics":metrics});
+        if let Some(dimension)=grouped {
+            echo["dimensions"]=json!([dimension]);
+            let rows=if koza {
+                vec![json!({"dimensions":[{"name":"https://pizza.ru/koza?shape=red&utm_source=yandex"}],"metrics":[entry_or_hit/2,users-2]}),
+                    json!({"dimensions":[{"name":"https://pizza.ru/koza?yclid=123&shape=red"}],"metrics":[entry_or_hit-entry_or_hit/2,users-1]}),
+                    json!({"dimensions":[{"name":"https://pizza.ru/koza?shape=blue"}],"metrics":[99,99]})]
+            } else {vec![json!({"dimensions":[{"name":"https://pizza.ru/catalog"}],"metrics":[3,2]})]};
+            return ResponseTemplate::new(200).set_body_json(json!({"query":echo,"data":rows,"total_rows":rows.len(),"total_rows_rounded":false,"totals":if koza {vec![entry_or_hit+99,users+99]} else {vec![3,2]},"sampled":false,"contains_sensitive_data":false,"data_lag":60}));
+        }
+        if q["filters"].contains("shape=blue") {return ResponseTemplate::new(400)}
+        let mut totals=if koza {vec![entry_or_hit as f64,users as f64]} else {vec![3.0,2.0]};
+        if !hits {totals.extend([25.0,2.5,42.0]);}
+        ResponseTemplate::new(200).set_body_json(json!({"query":echo,"totals":totals,"sampled":false,"contains_sensitive_data":false,"data_lag":60}))
+    }).mount(&stub).await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (_,_,cookie)=call(&app,"POST","/api/auth/register",None,Some(json!({"email":"passport-page-periods@example.com","name":"Test","password":"very-long-password"}))).await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (_, me, _) = call(&app, "GET", "/api/auth/me", c, None).await;
+    let user = me["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    let (_, project, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name":"Shop"})),
+    )
+    .await;
+    let project = project["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    let root = format!("/api/projects/{project}");
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &format!("{root}/profile"),
+            c,
+            Some(json!({"website":"https://pizza.ru/"}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, category, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Catalog"})),
+    )
+    .await;
+    let category = category["id"].as_str().unwrap();
+    let mut ids = Vec::new();
+    for name in ["Red goat", "Blue goat"] {
+        let (status, product, _) = call(
+            &app,
+            "POST",
+            &format!("{root}/products"),
+            c,
+            Some(json!({"name":name,"primary_category_id":category})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{product:?}");
+        ids.push(product["id"].as_str().unwrap().to_owned());
+    }
+    let product = &ids[0];
+    let other = &ids[1];
+    let (status,platform,_)=call(&app,"PUT",&format!("{root}/marketing-system"),c,Some(json!({"platform":{"categories":{category:"https://pizza.ru/catalog"},"products":{product:"https://pizza.ru/koza?shape=red",other:"https://pizza.ru/koza?shape=blue"}},"infra":[],"channels":[]}))).await;
+    assert_eq!(status, StatusCode::OK, "{platform:?}");
+    grant(
+        &pool,
+        project,
+        user,
+        "metrika",
+        "12345678",
+        "https://pizza.ru/",
+        &[],
+    )
+    .await;
+    let uri = format!("{root}/passport-metrics");
+    let category_scope = format!("category:{category}");
+    let period_uri = format!("{uri}/period");
+    for (scope, changed) in [
+        (product.as_str(), today() - Duration::days(15)),
+        (category_scope.as_str(), today() - Duration::days(4)),
+    ] {
+        for (key, value) in [
+            ("duration", "7".to_owned()),
+            ("change", changed.to_string()),
+        ] {
+            let (status, body, _) = call(
+                &app,
+                "PUT",
+                &period_uri,
+                c,
+                Some(json!({"scope":scope,"key":key,"value":value})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body:?}");
+        }
+    }
+    for _ in 0..4 {
+        if worker.run_due().await.unwrap() == 0 {
+            break;
+        }
+    }
+    let (_, data, _) = call(&app, "GET", &uri, c, None).await;
+    let find_scope = |id: &str| {
+        data["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|scope| scope["scope"] == id)
+            .unwrap()
+    };
+    let metric = |scope: &Value, name: &str| {
+        scope["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["metric"] == name)
+            .unwrap()
+            .clone()
+    };
+    let red = find_scope(product);
+    assert_eq!(red["covered"], 7, "{red:?}");
+    assert_eq!(red["status"], "final", "{red:?}");
+    for (name, value) in [
+        ("traffic", 12.0),
+        ("visitors", 7.0),
+        ("pageviews", 50.0),
+        ("page_users", 21.0),
+        ("bounce_rate", 25.0),
+        ("visit_depth", 2.5),
+        ("visit_duration", 42.0),
+    ] {
+        let row = metric(red, name);
+        assert_eq!(row["left"]["value"], value, "{row:?}");
+        assert_eq!(row["right"]["value"], value, "{row:?}");
+    }
+    assert_eq!(metric(red, "target_visits")["phase"], "no_goal");
+    let category = find_scope(&category_scope);
+    assert!(
+        category["covered"].as_i64().unwrap() > 0 && category["covered"].as_i64().unwrap() < 7,
+        "{category:?}"
+    );
+    assert_eq!(metric(category, "traffic")["right"]["value"], 3.0);
+    assert!(metric(find_scope(other), "traffic")["right"].is_null());
+    assert!(metric(&data["company"], "traffic")["right"].is_null());
+    let (_, gate4, _) = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={product}"),
+        c,
+        None,
+    )
+    .await;
+    let landing = gate4["metrika_landings"]
+        .as_array()
+        .unwrap()
+        .first()
+        .unwrap();
+    assert_eq!(landing["fact"]["visits"], 12, "{landing:?}");
+    let (_, other_gate4, _) = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={other}"),
+        c,
+        None,
+    )
+    .await;
+    let tool = other_gate4["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["tool"] == "yandex_metrika")
+        .unwrap();
+    assert_eq!(tool["loaded"], false);
+    let imports_before: i64 = sqlx::query_scalar(
+        "select count(*) from evaluation_imports where project_id=$1 and tool='yandex_metrika'",
+    )
+    .bind(project)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (refresh, _, _) = call(
+        &app,
+        "POST",
+        &format!("{uri}/fetch"),
+        c,
+        Some(json!({"source":"metrika"})),
+    )
+    .await;
+    assert_eq!(refresh, StatusCode::ACCEPTED);
+    for _ in 0..5 {
+        if worker.run_due().await.unwrap() == 0 {
+            break;
+        }
+    }
+    let imports_after: i64 = sqlx::query_scalar(
+        "select count(*) from evaluation_imports where project_id=$1 and tool='yandex_metrika'",
+    )
+    .bind(project)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        imports_before, imports_after,
+        "repeating identical scoped periods does not create new history"
+    );
+    // Gate 4 evidence already imported for the exact period remains visible in Passport.
+    sqlx::query("delete from passport_metric_facts where project_id=$1 and scope=$2")
+        .bind(project)
+        .bind(format!("product:{product}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, fallback, _) = call(&app, "GET", &uri, c, None).await;
+    let fallback = fallback["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|scope| scope["scope"] == product.as_str())
+        .unwrap();
+    assert_eq!(metric(fallback, "traffic")["right"]["value"], 12.0);
+    // A changed functional URL invalidates both current Passport facts and the Gate 4 loaded badge.
+    sqlx::query("update company_marketing_system set platform=jsonb_set(platform,array['products',$2],to_jsonb($3::text)) where project_id=$1").bind(project).bind(product).bind("https://pizza.ru/koza?shape=green").execute(&pool).await.unwrap();
+    let (_, changed, _) = call(&app, "GET", &uri, c, None).await;
+    let changed = changed["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|scope| scope["scope"] == product.as_str())
+        .unwrap();
+    assert!(metric(changed, "traffic")["right"].is_null());
+    let (_, changed_gate4, _) = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={product}"),
+        c,
+        None,
+    )
+    .await;
+    let tool = changed_gate4["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tool"] == "yandex_metrika")
+        .unwrap();
+    assert_eq!(tool["loaded"], false);
 }

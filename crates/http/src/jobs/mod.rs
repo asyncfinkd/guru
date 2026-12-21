@@ -6,6 +6,7 @@ pub(crate) mod direct_goal_report;
 pub mod direct_import;
 pub(crate) mod metrika_landing;
 pub mod passport_fetch;
+pub(crate) mod passport_page_fetch;
 pub(crate) mod webmaster_landing;
 pub mod webmaster_product_index;
 
@@ -35,6 +36,9 @@ pub fn handlers(state: AppState) -> Vec<Arc<dyn Handler>> {
         Arc::new(passport_fetch::PassportFetch {
             state: state.clone(),
             source: guru_domain::yandex::Source::Webmaster,
+        }),
+        Arc::new(passport_page_fetch::PageFetch {
+            state: state.clone(),
         }),
         Arc::new(webmaster_product_index::WebmasterProductIndex { state }),
     ]

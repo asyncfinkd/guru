@@ -9,7 +9,7 @@ import type {
 import { useTranslation } from 'react-i18next';
 
 import { actionText } from './passport-sources-model';
-import { day } from './passport-metric-rows-model';
+import { day, time } from './passport-metric-rows-model';
 
 const k = 'passportMetrics';
 
@@ -59,16 +59,6 @@ const sameRange = (
   a: PassportRange | null | undefined,
   b: PassportRange | null | undefined,
 ) => !!a && !!b && a.start === b.start && a.end === b.end;
-
-const time = (iso: string) =>
-  new Date(iso).toLocaleString('ru-RU', {
-    timeZone: 'Europe/Moscow',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 
 /** The text of a missing value or of «Динамика» when a side is missing. */
 function reasonText(t: T, r: PassportMetricRow, cell: boolean) {

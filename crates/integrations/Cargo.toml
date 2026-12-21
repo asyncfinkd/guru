@@ -8,6 +8,7 @@ description = "Outbound calls: the site check and the Yandex providers (OAuth, W
 
 [dependencies]
 guru-domain.workspace = true
+regex.workspace = true
 
 aes-gcm.workspace = true
 base64.workspace = true

@@ -31,12 +31,12 @@ use crate::routes::company_rsya::company_pages;
 use crate::routes::evaluation_import::{CommitOptions, STALE_IMPORT, commit_report, ledger_of};
 use crate::routes::yandex::with_token;
 
-struct Page {
-    key: String,
-    name: String,
-    url: String,
-    product: Option<Uuid>,
-    goal: Option<String>,
+pub(super) struct Page {
+    pub key: String,
+    pub name: String,
+    pub url: String,
+    pub product: Option<Uuid>,
+    pub goal: Option<String>,
 }
 
 pub(crate) async fn product_goal(
@@ -192,7 +192,7 @@ async fn failed(
     Ok(())
 }
 
-fn report(page: &Page, zone: &str, fact: MetrikaLandingFact) -> Report {
+pub(super) fn report(page: &Page, zone: &str, fact: MetrikaLandingFact) -> Report {
     let object = format!("entry:{}", page.key);
     let mut dimensions = BTreeMap::new();
     dimensions.insert("entry_url".into(), fact.url.clone());
@@ -247,7 +247,7 @@ fn report(page: &Page, zone: &str, fact: MetrikaLandingFact) -> Report {
     }
 }
 
-async fn save(
+pub(super) async fn save(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,

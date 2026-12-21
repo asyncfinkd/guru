@@ -909,7 +909,7 @@ impl<'a> Scoped<'a> {
     pub fn loaded_tools(&self) -> BTreeSet<Tool> {
         self.imports
             .iter()
-            .filter(|i| i.kind != "failed")
+            .filter(|i| i.kind != "failed" && matches!(i.status.as_str(), "imported" | "updated"))
             .filter_map(|i| i.tool.as_deref().and_then(tool_of))
             .collect()
     }
@@ -1538,7 +1538,9 @@ fn data_view(
                 .imports
                 .iter()
                 .filter(|i| {
-                    i.kind != "failed" && i.tool.as_deref().and_then(tool_of) == Some(d.tool)
+                    i.kind != "failed"
+                        && matches!(i.status.as_str(), "imported" | "updated")
+                        && i.tool.as_deref().and_then(tool_of) == Some(d.tool)
                 })
                 .collect();
             let found: Vec<view::Observation> = per
@@ -2124,6 +2126,23 @@ async fn validate_direct_goals(
     Ok(())
 }
 
+/// A product's loaded badge requires an active import of that product. API landing imports
+/// must refer to its current exact URL and counter; manual product reports keep their own history.
+pub(super) fn product_metrika_loaded(
+    data: &EvaluationData,
+    product: Uuid,
+    landings: &[EvalMetrikaLanding],
+) -> bool {
+    landings.iter().any(|landing| landing.fact.is_some())
+        || data.imports.iter().any(|row| {
+            row.product_id == Some(product)
+                && row.tool.as_deref() == Some("yandex_metrika")
+                && matches!(row.status.as_str(), "imported" | "updated")
+                && row.source != "api"
+                && row.meta.0.pointer("/evidence/metrika_landing").is_none()
+        })
+}
+
 pub(super) async fn metrika_landings(
     state: &AppState,
     user: &CurrentUser,
@@ -2559,6 +2578,16 @@ pub async fn get_evaluation_data(
     if evaluation_tools::visible(Tool::YandexMetrika, &disabled) {
         view.metrika_landings =
             metrika_landings(&state, &user, id, q.product_id, &data, false).await?;
+        if let Some(product) = q.product_id
+            && !product_metrika_loaded(&data, product, &view.metrika_landings)
+            && let Some(tool) = view
+                .tools
+                .iter_mut()
+                .find(|tool| tool.tool == Tool::YandexMetrika)
+        {
+            tool.loaded = false;
+            tool.last_import_at = None;
+        }
     }
     if evaluation_tools::visible(Tool::YandexOrganic, &disabled) {
         view.webmaster_landings =

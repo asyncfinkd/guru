@@ -9288,6 +9288,19 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
     let c = Some(cookie.as_str());
     let project = new_project(&app, &cookie).await;
     let root = format!("/api/projects/{project}");
+    assert_eq!(
+        call(
+            &app,
+            "PUT",
+            &format!("{root}/profile"),
+            c,
+            Some(json!({"website":"https://shop.example/"})),
+            Some("0")
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
     let create = |name| {
         let app = &app;
         let path = format!("{root}/products");
@@ -9429,6 +9442,44 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
     )
     .await;
     assert_ne!(step(&outsider.body, "conversion")["status"], "ready");
+    let passport = |id: &str| {
+        let app = &app;
+        let uri = format!("{root}/passport-metrics");
+        let id = id.to_owned();
+        async move {
+            let response = call(app, "GET", &uri, c, None, None).await;
+            let scope = response.body["scopes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|scope| scope["scope"] == id)
+                .unwrap();
+            scope["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|row| {
+                    matches!(
+                        row["metric"].as_str(),
+                        Some("target_visits" | "goal_reaches" | "metrika_conversion")
+                    )
+                })
+                .map(|row| row["phase"].clone())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert!(
+        passport(&product)
+            .await
+            .iter()
+            .all(|phase| phase != "no_goal")
+    );
+    assert!(
+        passport(&other)
+            .await
+            .iter()
+            .all(|phase| phase == "no_goal")
+    );
     assert_eq!(landing_action(&outsider.body)["ready"], false);
 
     let saved_reviews: i64 =
@@ -9468,6 +9519,12 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
     assert_eq!(step(&manual.body, "conversion")["status"], "ready");
     assert_eq!(manual.body["yandex"]["lead_metrika"]["goal_reached"], false);
     assert!(step(&manual.body, "conversion")["review"]["from_lead_test"].is_null());
+    assert!(
+        passport(&other)
+            .await
+            .iter()
+            .all(|phase| phase != "no_goal")
+    );
     let message_path = format!("{root}/products/{other}/implementation/message/logic");
     let funnel_path = format!("{root}/forecast/products/{other}/funnel");
     let message = call(&app, "GET", &message_path, c, None, None).await;
@@ -9509,6 +9566,12 @@ async fn traffic_readiness_product_reuses_the_exact_lead_metrika_proof(pool: PgP
         .unwrap();
     let changed = call(&app, "GET", &other_base, c, None, None).await;
     assert_ne!(step(&changed.body, "conversion")["status"], "ready");
+    assert!(
+        passport(&other)
+            .await
+            .iter()
+            .all(|phase| phase == "no_goal")
+    );
     let funnel = call(&app, "GET", &funnel_path, c, None, None).await;
     assert_eq!(metrika(&funnel.body)["ready"], false);
     assert!(metrika(&funnel.body)["fact"].is_null());
@@ -19551,6 +19614,46 @@ async fn evaluation_registry_landing_attribution(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    // Passport receives only the explicitly attributable product rows and their exact report dates.
+    for (key, value) in [("duration", "14"), ("change", "2026-10-31")] {
+        let period = call(
+            &app,
+            "PUT",
+            &format!("{root}/passport-metrics/period"),
+            c,
+            Some(json!({"scope":product,"key":key,"value":value})),
+            None,
+        )
+        .await;
+        assert_eq!(period.status, StatusCode::OK, "{:?}", period.body);
+    }
+    let passport = call(
+        &app,
+        "GET",
+        &format!("{root}/passport-metrics"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let scoped = passport.body["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["scope"] == product)
+        .unwrap();
+    let cost = scoped["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["metric"] == "cost")
+        .unwrap();
+    assert_eq!(cost["right"]["value"], 6000.0, "{scoped:?}");
+    assert!(cost["left"].is_null());
+    assert_eq!(
+        cost["right"]["period"],
+        json!({"start":"2026-11-01","end":"2026-11-14"})
+    );
     let rsya_view = read(rsya_status.clone()).await;
     assert_eq!(rsya_view.status, StatusCode::OK, "{:?}", rsya_view.body);
     assert_eq!(rsya_view.body["status"], "available");

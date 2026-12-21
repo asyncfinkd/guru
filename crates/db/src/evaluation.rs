@@ -389,6 +389,23 @@ pub async fn load(
     })
 }
 
+/// The confirmed Direct landing reports needed by Passport. Query reports and other product rows are not loaded.
+pub async fn load_direct_landings(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    campaigns: &[Uuid],
+) -> Result<EvaluationData, sqlx::Error> {
+    let header = load_header(pool, user_id, project_id).await?;
+    let records=sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select r.import_id,r.campaign_id,r.record from evaluation_rows r join evaluation_imports i on i.id=r.import_id
+            where r.project_id=$1 and r.campaign_id=any($2) and i.status in ('imported','updated')
+            and i.tool in ('yandex_search','yandex_rsya') and i.report_type in ('perf','search_placement') and {} order by r.id",
+            project_access("r.project_id","$3")
+    ))).bind(project_id).bind(campaigns).bind(user_id).fetch_all(pool).await?;
+    Ok(EvaluationData { records, ..header })
+}
+
 /// A campaign an import adds to the registry (an existing one is kept as is).
 #[derive(Debug, Clone)]
 pub struct NewCampaign {
@@ -886,10 +903,9 @@ pub async fn refresh_landing_import(
     let checked_at_path = ["evidence", evidence, "checked_at"];
     let updated = sqlx::query(
         "update evaluation_imports
-            set meta = jsonb_set(meta, $5, to_jsonb($3::timestamptz))
+            set meta = jsonb_set(meta, $5, to_jsonb(greatest((meta #>> $5)::timestamptz, $3::timestamptz)))
           where project_id = $1 and import_key = $2 and source = 'api' and kind = 'report'
-            and status in ('imported','updated') and digest = $4
-            and (meta #>> $5)::timestamptz <= $3",
+            and status in ('imported','updated') and digest = $4",
     )
     .bind(project)
     .bind(import_key)

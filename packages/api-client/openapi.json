@@ -46143,6 +46143,33 @@
           }
         }
       },
+      "PassportPageSourceCoverage": {
+        "type": "object",
+        "required": [
+          "provider",
+          "baseline_days",
+          "current_days"
+        ],
+        "properties": {
+          "baseline_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "current_days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_success_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "$ref": "#/components/schemas/PassportProvider"
+          }
+        }
+      },
       "PassportPeriodInput": {
         "type": "object",
         "required": [
@@ -46306,6 +46333,12 @@
               }
             ]
           },
+          "goal_evidence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "landing": {
             "oneOf": [
               {
@@ -46332,6 +46365,13 @@
           "shifted": {
             "type": "boolean",
             "description": "The starts were moved by hand: «Уточнить периоды и методология» opens by itself."
+          },
+          "source_coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PassportPageSourceCoverage"
+            },
+            "description": "Per-source coverage on a page; each source has an independent update and period."
           },
           "status": {
             "$ref": "#/components/schemas/PassportPeriodStatus",
