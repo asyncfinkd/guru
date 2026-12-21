@@ -508,6 +508,18 @@ async fn company_context(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
 
 async fn resources(input: &Input<'_>, product: Uuid) -> ApiResult<Vec<ActionEvidence>> {
     let mut out = Vec::new();
+    for row in [Row::Carousel, Row::Article, Row::ShortVideo] {
+        if content_plan::platforms(row, input.disabled).is_empty() {
+            let mut item = evidence(
+                Kind::FormatUnavailable,
+                Source::Marketing,
+                Certainty::Confirmed,
+                Vec::new(),
+            );
+            item.field = Some(row.key().to_owned());
+            out.push(item);
+        }
+    }
     if let Some(page) =
         guru_db::site_product_pages::get(&input.state.pool, input.user.id, input.project, product)
             .await?

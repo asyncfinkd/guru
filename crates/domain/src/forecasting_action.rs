@@ -135,6 +135,7 @@ pub enum EvidenceKind {
     PhotosAvailable,
     ArticleAvailable,
     VideoUnknown,
+    FormatUnavailable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -239,6 +240,14 @@ pub struct ActionSignals {
     pub sales: Option<Decimal>,
 }
 
+fn format_disabled(row: crate::content_plan::Row, evidence: &[ActionEvidence]) -> bool {
+    evidence.iter().any(|entry| {
+        entry.kind == EvidenceKind::FormatUnavailable
+            && entry.field.as_deref() == Some(row.key())
+            && entry.certainty == ActionCertainty::Confirmed
+    })
+}
+
 fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(ActionKind, usize)> {
     use EvidenceKind::*;
     let find = |kind| {
@@ -284,10 +293,14 @@ fn contextual(signals: &ActionSignals, evidence: &[ActionEvidence]) -> Option<(A
         }
         if let Some(index) = find(InformationalDemand) {
             // A confirmed resource and available format are required before preparing a specific experiment.
-            if find(PhotosAvailable).is_some() {
+            if find(PhotosAvailable).is_some()
+                && !format_disabled(crate::content_plan::Row::Carousel, evidence)
+            {
                 return Some((ActionKind::PrepareCarousel, index));
             }
-            if find(ArticleAvailable).is_some() {
+            if find(ArticleAvailable).is_some()
+                && !format_disabled(crate::content_plan::Row::Article, evidence)
+            {
                 return Some((ActionKind::PrepareArticle, index));
             }
             return Some((ActionKind::ReviewSearchDemand, index));
@@ -470,14 +483,21 @@ pub fn choose(
         ]
         .into_iter()
         .map(|(row, resource, action)| {
-            let available = evidence
-                .iter()
-                .find(|e| e.kind == resource)
-                .and_then(|e| (e.certainty == ActionCertainty::Confirmed).then_some(true));
+            let disabled = format_disabled(row, &evidence);
+            let available = if disabled {
+                Some(false)
+            } else {
+                evidence
+                    .iter()
+                    .find(|e| e.kind == resource)
+                    .and_then(|e| (e.certainty == ActionCertainty::Confirmed).then_some(true))
+            };
             FormatAssessment {
                 row,
                 available_resource: available,
-                reason: if available == Some(true) {
+                reason: if disabled {
+                    ActionReason::ToolUnavailable
+                } else if available == Some(true) {
                     ActionReason::UnprovenEffect
                 } else {
                     ActionReason::MissingResource
@@ -756,6 +776,18 @@ mod tests {
         let choice = choose(&base, vec![demand.clone(), photos.clone()], today);
         assert_eq!(choice.kind, ActionKind::PrepareCarousel);
         assert_eq!(choice.formats.iter().filter(|row| row.selected).count(), 1);
+        let mut disabled = row(EvidenceKind::FormatUnavailable, ActionCertainty::Confirmed);
+        disabled.field = Some(crate::content_plan::Row::Carousel.key().to_owned());
+        let blocked = choose(&base, vec![demand.clone(), photos.clone(), disabled], today);
+        assert_eq!(blocked.kind, ActionKind::ReviewSearchDemand);
+        let carousel = blocked
+            .formats
+            .iter()
+            .find(|row| row.row == crate::content_plan::Row::Carousel)
+            .unwrap();
+        assert_eq!(carousel.available_resource, Some(false));
+        assert_eq!(carousel.reason, ActionReason::ToolUnavailable);
+
         assert_eq!(
             choose(
                 &base,

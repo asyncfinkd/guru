@@ -58,6 +58,9 @@ function EvidenceRow({
       <p className='font-medium'>
         {primary && `${t(`${k}.decisionEvidence`)} · `}
         {t(`${k}.evidence.${item.kind}`)}
+        {item.kind === 'format_unavailable' &&
+          item.field &&
+          ` · ${t(`implementation.plan.rows.${item.field}.label`)}`}
       </p>
       <p className='text-ink-muted'>
         {t(`${k}.certainty.${item.certainty}`)}
