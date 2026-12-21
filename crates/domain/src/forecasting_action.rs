@@ -806,10 +806,48 @@ mod tests {
             assert_eq!(adjust.additional_ad_spend, None);
             assert_eq!(adjust.profit_change, None);
         }
+        let review_on = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+        let lifecycle = choose(
+            &ActionSignals {
+                gap: Some(0.into()),
+                lifecycle_followup_on: Some(review_on),
+                ..base
+            },
+            vec![row(
+                EvidenceKind::LifecycleFollowup,
+                ActionCertainty::Confirmed,
+            )],
+            today,
+        );
+        assert_eq!(lifecycle.kind, ActionKind::ReviewLifecycle);
+        assert_eq!(lifecycle.review_on, review_on);
+        assert_eq!(lifecycle.decisive, Some(0));
+        assert!(
+            lifecycle
+                .alternatives
+                .iter()
+                .all(|option| option.review_on == review_on)
+        );
+        assert!(
+            lifecycle
+                .alternatives
+                .iter()
+                .any(|option| option.selected && option.kind == ActionAlternative::Adjust)
+        );
         let demand = row(
             EvidenceKind::InformationalDemand,
             ActionCertainty::Confirmed,
         );
+        let video = choose(
+            &base,
+            vec![
+                demand.clone(),
+                row(EvidenceKind::VideoAvailable, ActionCertainty::Confirmed),
+            ],
+            today,
+        );
+        assert_eq!(video.kind, ActionKind::PrepareVideo);
+        assert!(video.formats.iter().any(|format| format.row == crate::content_plan::Row::ShortVideo && format.selected));
         let photos = row(EvidenceKind::PhotosAvailable, ActionCertainty::Confirmed);
         let choice = choose(&base, vec![demand.clone(), photos.clone()], today);
         assert_eq!(choice.kind, ActionKind::PrepareCarousel);
