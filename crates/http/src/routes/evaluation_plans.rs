@@ -22,8 +22,8 @@ use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
 use crate::extract::CurrentUser;
 use crate::routes::evaluation_data::{
-    EvalIterationView, EvalSearchCurrent, Scoped, plan_lines, search_import_kind, search_panel,
-    tool_name,
+    EvalIterationView, EvalSearchCurrent, Scoped, plan_lines, product_report_attribution,
+    search_import_kind, search_panel, tool_name,
 };
 use crate::routes::product_strategy::require_product;
 use crate::routes::starting_point::require_project;
@@ -297,7 +297,8 @@ pub async fn get_evaluation_search_report(
         .collect();
     let older =
         guru_db::evaluation_plans::import_records(&state.pool, user.id, id, &revisions).await?;
-    let mut scoped = Scoped::new(&data, q.product_id);
+    let attributed = product_report_attribution(&state, &user, id, q.product_id, &data).await?;
+    let mut scoped = Scoped::with_attribution(&data, q.product_id, &Default::default(), attributed);
     scoped.add_records(older);
     search_panel(&scoped, kind, Some((import_id, q.campaign_id)))
         .current

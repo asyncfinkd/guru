@@ -596,6 +596,7 @@ pub(crate) struct Scoped<'a> {
     pub iterations: Vec<&'a IterationRow>,
     /// `None` = the company.
     pub product: Option<Uuid>,
+    attributed: BTreeSet<(Uuid, Uuid)>,
 }
 
 fn report_visible(row: &ImportRow, disabled: &BTreeSet<String>) -> bool {
@@ -670,6 +671,7 @@ fn iteration_state(level: &str, status: &str) -> Option<(IterationLevel, Iterati
 }
 
 impl<'a> Scoped<'a> {
+    #[cfg(test)]
     pub fn new(data: &'a EvaluationData, product: Option<Uuid>) -> Self {
         Self::active(data, product, &BTreeSet::new())
     }
@@ -679,9 +681,23 @@ impl<'a> Scoped<'a> {
         product: Option<Uuid>,
         disabled: &BTreeSet<String>,
     ) -> Self {
+        Self::with_attribution(data, product, disabled, BTreeSet::new())
+    }
+
+    pub(crate) fn with_attribution(
+        data: &'a EvaluationData,
+        product: Option<Uuid>,
+        disabled: &BTreeSet<String>,
+        attributed: BTreeSet<(Uuid, Uuid)>,
+    ) -> Self {
         let report_visible = |row: &ImportRow| report_visible(row, disabled);
         let in_scope = |p: Option<Uuid>| product.is_none() || p == product;
         let campaigns = campaign_ids(data, product);
+        let includes = |import: Uuid, campaign: Uuid| {
+            campaigns.contains(&campaign) || attributed.contains(&(import, campaign))
+        };
+        let attributed_imports: BTreeSet<_> =
+            attributed.iter().map(|(import, _)| *import).collect();
         let names = data
             .campaigns
             .iter()
@@ -700,13 +716,17 @@ impl<'a> Scoped<'a> {
             .imports
             .iter()
             .filter(|i| report_visible(i))
-            .filter(|i| in_scope(i.product_id) || (product.is_some() && i.search_kind.is_some()))
+            .filter(|i| {
+                in_scope(i.product_id)
+                    || (product.is_some() && i.search_kind.is_some())
+                    || attributed_imports.contains(&i.id)
+            })
             .collect();
         let by_id: BTreeMap<Uuid, &ImportRow> = data.imports.iter().map(|i| (i.id, i)).collect();
         let snapshots = data
             .snapshots
             .iter()
-            .filter(|s| campaigns.contains(&s.campaign_id))
+            .filter(|s| includes(s.import_id, s.campaign_id))
             .filter_map(|s| {
                 let i = by_id.get(&s.import_id)?;
                 if !report_visible(i) || !Self::report_in_scope(i, product) {
@@ -765,7 +785,7 @@ impl<'a> Scoped<'a> {
         let records = data
             .records
             .iter()
-            .filter(|r| campaigns.contains(&r.campaign_id))
+            .filter(|r| includes(r.import_id, r.campaign_id))
             .filter(|r| {
                 by_id
                     .get(&r.import_id)
@@ -811,6 +831,7 @@ impl<'a> Scoped<'a> {
             structure,
             iterations,
             product,
+            attributed,
         }
     }
 
@@ -840,7 +861,10 @@ impl<'a> Scoped<'a> {
             .map(|c| c.id)
             .collect();
         for r in rows {
-            if !in_scope.contains(&r.campaign_id) || out_of_scope.contains(&r.import_id) {
+            if (!in_scope.contains(&r.campaign_id)
+                && !self.attributed.contains(&(r.import_id, r.campaign_id)))
+                || out_of_scope.contains(&r.import_id)
+            {
                 continue;
             }
             if let Ok(record) = serde_json::from_value(r.record.0) {
@@ -1291,8 +1315,9 @@ pub(crate) fn search_panel(
                 c.family == "yandex_direct"
                     && c.account_id == meta.account_id
                     && import.entity_ids.contains(&c.external_id)
-                    && s.product
-                        .is_none_or(|product| c.product_id == Some(product))
+                    && s.product.is_none_or(|product| {
+                        c.product_id == Some(product) || s.attributed.contains(&(import.id, c.id))
+                    })
             }) {
                 entries.push(SearchEntry {
                     import,
@@ -1503,8 +1528,9 @@ fn data_view(
     product: Option<Uuid>,
     product_url: Option<&str>,
     disabled: &BTreeSet<String>,
+    attributed: BTreeSet<(Uuid, Uuid)>,
 ) -> EvaluationDataView {
-    let s = Scoped::active(data, product, disabled);
+    let s = Scoped::with_attribution(data, product, disabled, attributed);
     let names: BTreeMap<String, String> = data
         .campaigns
         .iter()
@@ -1522,7 +1548,40 @@ fn data_view(
                 .is_none_or(|tool| evaluation_tools::visible(tool, disabled))
         })
         .filter_map(|i| {
-            let item = history_item(i, &names, product);
+            let mut item = history_item(i, &names, product);
+            if product.is_some() && s.attributed.iter().any(|(import, _)| *import == i.id) {
+                item.campaigns = data
+                    .campaigns
+                    .iter()
+                    .filter(|campaign| {
+                        i.entity_ids.contains(&campaign.external_id)
+                            && (campaign.product_id == product
+                                || s.attributed.contains(&(i.id, campaign.id)))
+                    })
+                    .map(|campaign| s.name(&campaign.id.to_string()))
+                    .collect();
+                let rows = s
+                    .records
+                    .iter()
+                    .filter(|(import, _, _)| *import == i.id)
+                    .map(|(_, _, row)| row);
+                let distinct = |field: fn(&Record) -> &str| {
+                    rows.clone()
+                        .map(field)
+                        .filter(|v| !v.is_empty())
+                        .collect::<BTreeSet<_>>()
+                        .len() as u64
+                };
+                item.groups = distinct(|row| &row.group_id);
+                item.ads = distinct(|row| &row.ad_id);
+                item.phrases = distinct(|row| {
+                    if row.query.is_empty() {
+                        &row.condition_name
+                    } else {
+                        &row.query
+                    }
+                });
+            }
             (scoped_imports.contains(&i.id) || !item.direct_goals.is_empty()).then_some(item)
         })
         .collect();
@@ -1993,7 +2052,7 @@ fn observation_view(
             guru_domain::evaluation_tools::Kind::Measurement => "measurement",
         }
         .to_owned(),
-        product_id: campaign.and_then(|c| c.product_id),
+        product_id: s.product.or_else(|| campaign.and_then(|c| c.product_id)),
         period_start: o.period_start,
         period_end: o.period_end,
         requested_period_end: o.requested_period_end,
@@ -2536,6 +2595,83 @@ pub(super) async fn webmaster_landings(
         .collect())
 }
 
+/// API reports of a company-registered campaign can belong to a confirmed product landing.
+/// Keep the persisted registry, other campaigns in the same report and old periods intact.
+pub(crate) async fn product_report_attribution(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &EvaluationData,
+) -> ApiResult<BTreeSet<(Uuid, Uuid)>> {
+    use super::evaluation_landings::{pages, whole_campaign_page};
+    use guru_domain::yandex::{ConnectionState, Source};
+    let mut attributed = BTreeSet::new();
+    let Some(product) = product else {
+        return Ok(attributed);
+    };
+    let pages = pages(state, user, project).await?;
+    let Some(page) = pages.iter().find(|page| page.product_id == Some(product)) else {
+        return Ok(attributed);
+    };
+    if pages
+        .iter()
+        .filter(|candidate| candidate.url == page.url)
+        .count()
+        != 1
+    {
+        return Ok(attributed);
+    }
+    let direct = super::yandex::reload_view(state, user, project, Source::Direct).await?;
+    let Some(resource) = direct
+        .resource
+        .filter(|_| direct.state == ConnectionState::Connected)
+    else {
+        return Ok(attributed);
+    };
+    for placement in ["yandex_search", "yandex_rsya"] {
+        let history =
+            guru_db::evaluation_landings::placement_history(&state.pool, project, placement)
+                .await?;
+        for campaign in data.campaigns.iter().filter(|c| {
+            c.family == "yandex_direct"
+                && c.product_id.is_none()
+                && !c.inventory_only
+                && (resource.owner.eq_ignore_ascii_case(&c.account_id)
+                    || resource.id == c.account_id)
+                && resource.campaigns.contains(&c.external_id)
+        }) {
+            let Some(links) = history.get(&campaign.id) else {
+                continue;
+            };
+            for import in data.imports.iter().filter(|i| {
+                i.source == "api"
+                    && i.tool.as_deref() == Some(placement)
+                    && matches!(
+                        i.report_type.as_deref(),
+                        Some("perf" | "query" | "search_placement")
+                    )
+                    && i.entity_ids.contains(&campaign.external_id)
+                    && i.meta.0["evidence"]["direct_original_account"].is_null()
+            }) {
+                let (meta, _) = stored_meta(&import.meta.0);
+                let (Some(from), Some(to)) = (meta.period_start, meta.period_end) else {
+                    continue;
+                };
+                if meta.confirmed
+                    && meta.account_id == campaign.account_id
+                    && whole_campaign_page(links, from, to).is_some_and(|link| {
+                        link.product_id == Some(product) && link.page_url == page.url
+                    })
+                {
+                    attributed.insert((import.id, campaign.id));
+                }
+            }
+        }
+    }
+    Ok(attributed)
+}
+
 /// Gate 4 imported data of the company or of one product.
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/data", tag = "evaluation",
     params(("id" = Uuid, Path), EvaluationScopeQuery),
@@ -2570,7 +2706,14 @@ pub async fn get_evaluation_data(
         }
     }
     let disabled = super::marketing::disabled_for_project(&state, &user, id).await?;
-    let mut view = data_view(&data, q.product_id, product_url.as_deref(), &disabled);
+    let attributed = product_report_attribution(&state, &user, id, q.product_id, &data).await?;
+    let mut view = data_view(
+        &data,
+        q.product_id,
+        product_url.as_deref(),
+        &disabled,
+        attributed,
+    );
     if evaluation_tools::visible(Tool::YandexRsya, &disabled) {
         view.iteration_comparisons =
             evaluation_change_comparison::load(&state, &user, id, q.product_id, &data).await?;

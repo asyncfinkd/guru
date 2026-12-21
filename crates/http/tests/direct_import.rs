@@ -430,6 +430,119 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
     assert_eq!(rsya["metrics"]["impressions"], "5000");
     assert!(rsya.get("direct_gallery").is_none());
 
+    // A company-registered campaign can have a proven whole-product landing. The product
+    // receives that campaign's actual performance and search rows, without registry rewrites.
+    let root = format!("/api/projects/{project}");
+    let cat = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Пицца"})),
+    )
+    .await;
+    assert_eq!(cat.status, StatusCode::CREATED, "{:?}", cat.body);
+    let product = call(&app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Маргарита","continuum":"pure_product","primary_category_id":cat.body["id"]}))).await;
+    assert_eq!(product.status, StatusCode::CREATED, "{:?}", product.body);
+    let product_id = product.body["id"].as_str().unwrap();
+    let other = call(&app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Пепперони","continuum":"pure_product","primary_category_id":cat.body["id"]}))).await;
+    let other_id = other.body["id"].as_str().unwrap();
+    let platform = call(&app, "PUT", &format!("{root}/marketing-system"), c,
+        Some(json!({"platform":{"products":{product_id:"https://pizza.ru/margarita",other_id:"https://pizza.ru/pepperoni"}},"infra":[],"channels":[]}))).await;
+    assert_eq!(platform.status, StatusCode::OK, "{:?}", platform.body);
+    let campaign: uuid::Uuid = sqlx::query_scalar("select id from evaluation_campaigns where project_id=$1 and external_id='72057594037927937'")
+        .bind(project.parse::<uuid::Uuid>().unwrap()).fetch_one(&pool).await.unwrap();
+    assert!(
+        guru_db::evaluation_landings::confirm(
+            &pool,
+            project.parse().unwrap(),
+            campaign,
+            guru_db::evaluation_landings::Confirm {
+                placement: "yandex_search",
+                entity_kind: "campaign",
+                entity_id: "",
+                page_key: &format!("product:{product_id}"),
+                page_url: "https://pizza.ru/margarita",
+                product_id: Some(product_id.parse().unwrap()),
+                confirmed_url: "https://pizza.ru/margarita",
+                parent_group: "",
+                child_ads: &[]
+            }
+        )
+        .await
+        .unwrap()
+    );
+    let product_view = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={product_id}"),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(
+        product_view.status,
+        StatusCode::OK,
+        "{:?}",
+        product_view.body
+    );
+    let search_tool = product_view.body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tool"] == "yandex_search")
+        .unwrap();
+    assert_eq!(search_tool["loaded"], true);
+    assert_eq!(
+        search_tool["observations"][0]["metrics"]["impressions"],
+        "2000"
+    );
+    assert_eq!(search_tool["observations"][0]["product_id"], product_id);
+    let query_panel = product_view.body["search"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["kind"] == "queries")
+        .unwrap();
+    assert!(query_panel["current"].is_object(), "{query_panel:?}");
+    let import = query_panel["current"]["import"]["id"].as_str().unwrap();
+    let revision = call(
+        &app,
+        "GET",
+        &format!(
+            "{root}/evaluation/search/{import}?product_id={product_id}&campaign_id={campaign}"
+        ),
+        c,
+        None,
+    )
+    .await;
+    assert_eq!(revision.status, StatusCode::OK, "{:?}", revision.body);
+    let other_view = call(
+        &app,
+        "GET",
+        &format!("{root}/evaluation/data?product_id={other_id}"),
+        c,
+        None,
+    )
+    .await;
+    let other_search = other_view.body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["tool"] == "yandex_search")
+        .unwrap();
+    assert_eq!(other_search["loaded"], false);
+    assert!(other_search["observations"].as_array().unwrap().is_empty());
+    let stored_product: Option<uuid::Uuid> =
+        sqlx::query_scalar("select product_id from evaluation_campaigns where id=$1")
+            .bind(campaign)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(stored_product.is_none());
+
     // «Обновить» again with the same rows: history entries «Импорт выполнен, изменений нет», nothing replaced.
     call(&app, "POST", &uri, c, None).await;
     worker.run_due().await.unwrap();
