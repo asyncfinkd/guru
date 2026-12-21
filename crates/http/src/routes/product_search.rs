@@ -114,6 +114,12 @@ pub enum SearchPhraseSlot {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchPhraseRow {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<guru_domain::wordstat_semantics::FrequencyClassification>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<guru_domain::intent::Intent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relevance: Option<guru_domain::comparison::Relevance>,
     pub key: String,
     pub text: String,
     /// «Спрос (показы/мес.)».
@@ -284,6 +290,8 @@ pub struct SearchGroupAddInput {
 pub struct SearchGroupPhraseInput {
     pub key: String,
     pub included: bool,
+    #[serde(default)]
+    pub move_from: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -308,6 +316,11 @@ pub(crate) struct Loaded {
     pub(super) not_relevant: HashSet<String>,
     /// Phrase text and metrics by key.
     pub(crate) phrases: HashMap<String, domain::Phrase>,
+    pub(crate) frequencies: std::collections::BTreeMap<
+        String,
+        guru_domain::wordstat_semantics::FrequencyClassification,
+    >,
+    pub(crate) relevance: HashMap<String, guru_domain::comparison::Relevance>,
     pub(crate) build: BuildRow,
     pub(crate) groups: Vec<GroupRow>,
     pub(crate) search_goal: Option<SearchPlanGoal>,
@@ -426,8 +439,10 @@ impl Loaded {
                 })
                 .collect(),
             jtbd,
-            not_relevant: demand.not_relevant,
+            not_relevant: demand.not_relevant.clone(),
             phrases,
+            frequencies: demand.frequencies(),
+            relevance: demand.relevance_by_key(),
             build: guru_db::product_search::build(pool, user.id, pid, product)
                 .await?
                 .unwrap_or_default(),
@@ -558,6 +573,11 @@ impl Loaded {
                     let row = |p: domain::Phrase, slot: SearchPhraseSlot, other: Option<u32>| {
                         SearchPhraseRow {
                             cost: domain::phrase_cost(&p, cpc),
+                            frequency: self.frequencies.get(&p.key).cloned(),
+                            intent: guru_domain::implementation_message_logic::query_intent(
+                                &p.text,
+                            ),
+                            relevance: self.relevance.get(&p.key).copied(),
                             key: p.key,
                             text: p.text,
                             impressions: p.impressions,
@@ -919,31 +939,12 @@ pub async fn set_search_exclusion(
     Path((id, product_id)): Path<(Uuid, Uuid)>,
     Json(input): Json<SearchExclusionInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    let mut attempt = 0;
-    let excluded = 'retry: loop {
-        attempt += 1;
-        let l = load(&state, &user, id, product_id).await?;
-        let mut excluded = l.build.excluded_phrases.clone();
-        if input.excluded {
-            if !l.phrases.contains_key(&input.key) {
-                return Err(ApiError::validation("key", "Фраза не найдена."));
-            }
-            if !excluded.contains(&input.key) {
-                excluded.push(input.key.clone());
-            }
-            for prev in l.groups.iter().filter(|g| g.phrases.contains(&input.key)) {
-                let mut g = prev.clone();
-                g.phrases.retain(|k| k != &input.key);
-                if !save_group(&state, id, product_id, prev, &g, attempt).await? {
-                    continue 'retry;
-                }
-            }
-        } else {
-            excluded.retain(|k| k != &input.key);
-        }
-        break excluded;
-    };
-    guru_db::product_search::save_excluded(&state.pool, id, product_id, &excluded).await?;
+    let l = load(&state, &user, id, product_id).await?;
+    if input.excluded && !l.phrases.contains_key(&input.key) {
+        return Err(ApiError::validation("key", "Фраза не найдена."));
+    }
+    guru_db::product_search::set_excluded(&state.pool, id, product_id, &input.key, input.excluded)
+        .await?;
     respond(&state, &user, id, product_id).await
 }
 
@@ -1016,41 +1017,58 @@ pub async fn set_search_group_phrase(
     Path((id, product_id, group)): Path<(Uuid, Uuid, Uuid)>,
     Json(input): Json<SearchGroupPhraseInput>,
 ) -> ApiResult<Json<ProductPaidTools>> {
-    for attempt in 1.. {
-        let l = load(&state, &user, id, product_id).await?;
-        let prev = editable(&l, group)?;
-        let mut g = prev.clone();
-        if input.included {
-            let in_jtbd = l
-                .jtbd
-                .iter()
-                .any(|(k, .., keys)| *k == g.jtbd_key && keys.contains(&input.key));
-            if !in_jtbd {
+    let l = load(&state, &user, id, product_id).await?;
+    let g = editable(&l, group)?;
+    if input.included && g.phrases.contains(&input.key) {
+        return respond(&state, &user, id, product_id).await;
+    }
+    if input.included {
+        let in_jtbd = l
+            .jtbd
+            .iter()
+            .any(|(k, .., keys)| *k == g.jtbd_key && keys.contains(&input.key));
+        if !in_jtbd {
+            return Err(ApiError::validation(
+                "key",
+                "Фраза не относится к этому JTBD.",
+            ));
+        }
+        let mut held = taken(&l, group);
+        if let Some(source) = input.move_from {
+            let from = editable(&l, source)?;
+            if from.jtbd_key != g.jtbd_key || !from.phrases.contains(&input.key) {
                 return Err(ApiError::validation(
                     "key",
-                    "Фраза не относится к этому JTBD.",
+                    "Фраза не найдена в исходной группе этого JTBD.",
                 ));
             }
-            g.phrases = domain::add_phrase(
-                &g.phrases,
-                &input.key,
-                &l.build.excluded_phrases,
-                &taken(&l, group),
-            )
-            .map_err(|e| {
-                let message = match e {
-                    PhraseError::Excluded => "Фраза исключена для всей кампании.",
-                    PhraseError::Taken => "Фраза уже в другой группе.",
-                    PhraseError::Limit => "Не более 200 фраз в группе.",
-                };
-                ApiError::validation("key", message)
-            })?;
-        } else {
-            g.phrases.retain(|k| k != &input.key);
+            held.remove(&input.key);
         }
-        if save_group(&state, id, product_id, &prev, &g, attempt).await? {
-            break;
-        }
+        domain::add_phrase(&g.phrases, &input.key, &l.build.excluded_phrases, &held).map_err(
+            |e| {
+                ApiError::validation(
+                    "key",
+                    match e {
+                        PhraseError::Excluded => "Фраза исключена для всей кампании.",
+                        PhraseError::Taken => "Фраза уже в другой группе.",
+                        PhraseError::Limit => "Не более 200 фраз в группе.",
+                    },
+                )
+            },
+        )?;
+    }
+    if !guru_db::product_search::assign_phrase(
+        &state.pool,
+        id,
+        product_id,
+        group,
+        &input.key,
+        input.included,
+        input.move_from,
+    )
+    .await?
+    {
+        return Err(ApiError::Conflict(serde_json::Value::Null));
     }
     respond(&state, &user, id, product_id).await
 }

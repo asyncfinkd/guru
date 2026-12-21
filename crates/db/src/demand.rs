@@ -13,6 +13,7 @@ pub struct MetricsRow {
     pub key: String,
     pub vol: String,
     pub query_count: String,
+    pub wordstat: Option<Json<serde_json::Value>>,
     pub forecast_clicks: String,
     pub click_price: String,
     pub bid: String,
@@ -50,7 +51,7 @@ pub async fn list(
     project_id: Uuid,
 ) -> Result<Vec<MetricsRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select m.key, m.vol, m.query_count, m.forecast_clicks, m.click_price, m.bid, m.forecast_budget
+        "select m.key, m.vol, m.query_count, m.wordstat, m.forecast_clicks, m.click_price, m.bid, m.forecast_budget
            from company_demand_metrics m where m.project_id = $1 and {}",
         project_access("m.project_id", "$2")
     )))
@@ -58,6 +59,22 @@ pub async fn list(
     .bind(user_id)
     .fetch_all(pool)
     .await
+}
+
+/// Save the observation independently of the legacy forecast query-count cell.
+pub async fn set_wordstat(
+    pool: &PgPool,
+    user: Uuid,
+    project: Uuid,
+    key: &str,
+    observation: Option<serde_json::Value>,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
+        "insert into company_demand_metrics(project_id, key, wordstat) select $1, $3, $4 where {}
+         on conflict (project_id, key) do update set wordstat = excluded.wordstat, updated_at = now()",
+        project_access("$1", "$2")
+    )))
+    .bind(project).bind(user).bind(key).bind(observation.map(Json)).execute(pool).await?.rows_affected() == 1)
 }
 
 /// Set one metric (`index` into the table order, < 6) of a phrase. `false` when the project is not accessible.

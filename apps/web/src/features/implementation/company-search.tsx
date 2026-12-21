@@ -12,6 +12,15 @@ import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
 import { CompanyRsyaCard } from './company-rsya';
 import { companySearchQuery } from './company-search-model';
 import { DirectSearchGroup } from './direct-search-group';
+import { SearchGroupBudget } from './search-group-budget';
+import {
+  FrequencyReadout,
+  WordstatFilters,
+} from '../analytics/wordstat-frequency';
+import {
+  type FrequencyFilter,
+  matchesFrequency,
+} from '../analytics/wordstat-model';
 
 const k = 'implementation.companySearch';
 const groupLabels = 'implementation.paidTools.groups';
@@ -33,11 +42,14 @@ export function CompanyPaidTools({
   });
 
   const groups = search.data?.intents.flatMap((intent) =>
-    intent.groups.map((group, index) => ({
-      id: group.id,
-      name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: index + 1 })}`,
-      phrases: group.phrases.map((phrase) => phrase.text),
-    })),
+    intent.groups
+      .filter((group) => group.phrases.length > 0)
+      .map((group) => ({
+        id: group.id,
+        name: `${t(`startingPoint.intent.names.${intent.intent}`)} · ${t(`${groupLabels}.group`, { number: intent.groups.indexOf(group) + 1 })}`,
+        phrases: group.phrases.map((phrase) => phrase.text),
+        forecast: group.forecast,
+      })),
   );
   return (
     <section className='flex flex-col gap-2'>
@@ -73,6 +85,9 @@ export function CompanyPaidTools({
               intent={intent}
             />
           ))}
+          {search.data?.forecast && (
+            <SearchGroupBudget assessment={search.data.forecast} campaign />
+          )}
           {groups && (
             <CompanyLaunchPanel
               projectId={projectId}
@@ -160,9 +175,19 @@ function SearchIntentCard({
             ) : (
               <ul className='mt-1 list-disc pl-5 text-ink-muted'>
                 {group.phrases.map((phrase) => (
-                  <li key={phrase.key}>{phrase.text}</li>
+                  <li key={phrase.key}>
+                    {phrase.text}
+                    <FrequencyReadout
+                      frequency={phrase.frequency}
+                      intent={intent.intent}
+                      relevance={phrase.relevance}
+                    />
+                  </li>
                 ))}
               </ul>
+            )}
+            {group.forecast && (
+              <SearchGroupBudget assessment={group.forecast} />
             )}
           </article>
         ))}
@@ -176,7 +201,17 @@ function SearchIntentCard({
           <button
             type='button'
             className={`${smallBtn} self-start`}
-            disabled={editing !== null || !!intent.unavailable}
+            disabled={
+              editing !== null ||
+              (!!intent.unavailable &&
+                !intent.groups.some((group) =>
+                  group.phrases.some(
+                    (phrase) =>
+                      phrase.relevance === 'high' ||
+                      phrase.relevance === 'medium',
+                  ),
+                ))
+            }
             onClick={() => setEditing('new')}
           >
             {t(`${groupLabels}.create`)}
@@ -220,13 +255,44 @@ function DraftEditor({
         (group?.phrases ?? intent.candidates).map((phrase) => phrase.key),
       ),
   );
+  const [band, setBand] = useState<FrequencyFilter>('all');
   const choices = [
-    ...saved,
-    ...intent.candidates.filter((phrase) => !savedKeys.has(phrase.key)),
+    ...saved.map((phrase) => ({
+      phrase,
+      source: undefined,
+      number: undefined,
+    })),
+    ...intent.candidates
+      .filter((phrase) => !savedKeys.has(phrase.key))
+      .map((phrase) => ({ phrase, source: undefined, number: undefined })),
+    ...intent.groups.flatMap((source, index) =>
+      source.id === group?.id
+        ? []
+        : source.phrases
+            .filter(
+              (phrase) =>
+                phrase.relevance === 'high' || phrase.relevance === 'medium',
+            )
+            .map((phrase) => ({ phrase, source, number: index + 1 })),
+    ),
   ];
+  const visible = choices.filter(({ phrase }) =>
+    matchesFrequency(phrase.frequency, band),
+  );
   const phraseKeys = choices
-    .filter((phrase) => selected.has(phrase.key))
-    .map((phrase) => phrase.key);
+    .filter(({ phrase }) => selected.has(phrase.key))
+    .map(({ phrase }) => phrase.key);
+  const moves = intent.groups.flatMap((source) => {
+    const phrase_keys = choices
+      .filter(
+        (choice) =>
+          choice.source?.id === source.id && selected.has(choice.phrase.key),
+      )
+      .map((choice) => choice.phrase.key);
+    return phrase_keys.length
+      ? [{ group: source.id, version: source.version, phrase_keys }]
+      : [];
+  });
   const save = useMutation({
     mutationFn: (phrase_keys: string[]) =>
       group
@@ -235,7 +301,11 @@ function DraftEditor({
               '/api/projects/{id}/implementation/company-search/groups/{group}',
               {
                 params: { path: { id: projectId, group: group.id } },
-                body: { phrase_keys, version: group.version },
+                body: {
+                  phrase_keys,
+                  version: group.version,
+                  ...(moves.length ? { moves } : {}),
+                },
               },
             ),
           )
@@ -244,7 +314,11 @@ function DraftEditor({
               '/api/projects/{id}/implementation/company-search/groups',
               {
                 params: { path: { id: projectId } },
-                body: { phrase_keys, intent: intent.intent },
+                body: {
+                  phrase_keys,
+                  intent: intent.intent,
+                  ...(moves.length ? { moves } : {}),
+                },
               },
             ),
           ),
@@ -270,10 +344,38 @@ function DraftEditor({
       )}
       <fieldset disabled={save.isPending} className='flex flex-col gap-1'>
         <legend className='pb-1 font-medium'>{t(`${k}.review`)}</legend>
-        {choices.map((phrase) => (
+        <WordstatFilters band={band} onBand={setBand} />
+        <p className='text-xs text-ink-muted'>
+          {t('analytics.demand.wordstat.hold')}
+        </p>
+        <div className='flex flex-wrap gap-2 text-xs'>
+          <button
+            type='button'
+            className={smallBtn}
+            onClick={() =>
+              setSelected(new Set(visible.map(({ phrase }) => phrase.key)))
+            }
+          >
+            {t('analytics.demand.wordstat.select_visible')}
+          </button>
+          <button
+            type='button'
+            className={smallBtn}
+            onClick={() => setSelected(new Set())}
+          >
+            {t('analytics.demand.wordstat.clear_selection')}
+          </button>
+          <span>
+            {t('analytics.demand.wordstat.selected', {
+              count: phraseKeys.length,
+            })}
+          </span>
+        </div>
+        {visible.map(({ phrase, number }) => (
           <label key={phrase.key} className='flex items-start gap-2'>
             <input
               type='checkbox'
+              aria-label={phrase.text}
               className='mt-1'
               checked={selected.has(phrase.key)}
               onChange={(e) => {
@@ -283,7 +385,19 @@ function DraftEditor({
                 setSelected(next);
               }}
             />
-            {phrase.text}
+            <span>
+              {phrase.text}
+              {number && (
+                <span className='block text-status-work text-xs'>
+                  {t('analytics.demand.wordstat.move_from', { number })}
+                </span>
+              )}
+              <FrequencyReadout
+                frequency={phrase.frequency}
+                intent={intent.intent}
+                relevance={phrase.relevance}
+              />
+            </span>
           </label>
         ))}
       </fieldset>

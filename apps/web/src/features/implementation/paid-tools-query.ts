@@ -157,17 +157,23 @@ export function useSearchMutations(scope: ToolsScope) {
       group,
       key,
       included,
+      moveFrom,
     }: {
       group: string;
       key: string;
       included: boolean;
+      moveFrom?: string;
     }) =>
       unwrap(
         api.PUT(
           '/api/projects/{id}/products/{product_id}/implementation/search/groups/{group}/phrase',
           {
             params: groupPath(scope, group),
-            body: { key, included },
+            body: {
+              key,
+              included,
+              ...(moveFrom ? { move_from: moveFrom } : {}),
+            },
           },
         ),
       ),

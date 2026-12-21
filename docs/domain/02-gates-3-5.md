@@ -816,6 +816,20 @@ per JTBD); API
   sitelinks ≤ 8 (title ≤ 30, description ≤ 60). «Дублировать» makes an editing
   copy without phrases; «Удалить» only for an editing group (its launch checks
   go with it); a fixed group refuses edits until «Вернуть в редактирование».
+- **Frequency and intent grouping (company and product):** read the confirmed
+  Wordstat observation and cohort band by the original Gate 1 phrase key (see
+  «Спрос · Компания»). Frequency and query intent filters expose unconfirmed
+  values explicitly; relevance and the JTBD remain independent. An explicit
+  phrase move between editing groups is atomic, keeping one membership per
+  phrase while preserving the original demand metrics. An empty company source
+  draft keeps its identity and settings; its launch preparation is unavailable
+  until phrases are assigned again. For company search the existing group
+  forecast assessment also reads Gate 1 impressions, clicks and budget. The
+  campaign forecast aggregates the distinct assigned phrases. Scenario leads are
+  hypotheses at the existing scenario rates, with coverage shown for partial
+  metrics and no Wordstat frequency treated as conversion evidence. The 30-day
+  group budget is the forecast; a separate enforced Direct spending limit needs
+  a separate campaign.
 - **Copy group phrases:** copy the current group’s phrases in order, one per
   line. Show «Скопировано» for two seconds after the browser confirms the
   clipboard write. On a rejected or unavailable write, show the error and keep

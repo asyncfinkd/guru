@@ -110,3 +110,5 @@ pub mod webmaster_queries;
 pub mod yandex;
 
 pub use gate::{GateDefinition, GateSlug, LegacyGateId};
+
+pub mod wordstat_semantics;

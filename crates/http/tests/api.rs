@@ -3926,6 +3926,69 @@ async fn company_search_groups(pool: PgPool) {
         .await;
         assert_eq!(mark.status, StatusCode::OK, "{:?}", mark.body);
     }
+    for (phrase, vol, clicks, budget) in [(first, "100", "10", "50"), (third, "200", "20", "100")] {
+        for (metric, value) in [
+            ("vol", vol),
+            ("forecast_clicks", clicks),
+            ("forecast_budget", budget),
+        ] {
+            let saved = call(
+                &app,
+                "PUT",
+                &format!("{demand}/metric"),
+                c,
+                Some(json!({"key":phrase,"metric":metric,"value":value})),
+                None,
+            )
+            .await;
+            assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        }
+    }
+    let today = chrono::Utc::now().date_naive();
+    let observation = |phrase: &str, count| {
+        json!({"key":phrase,"observation":{
+            "source":"wordstat","phrase_key":phrase,"count":count,"region":"Москва",
+            "period_start":today - chrono::Duration::days(30),"period_end":today,"query_type":"точный","received_on":today
+        }})
+    };
+    let legacy = call(
+        &app,
+        "PUT",
+        &format!("{demand}/metric"),
+        c,
+        Some(json!({"key":first,"metric":"query_count","value":"77"})),
+        None,
+    )
+    .await;
+    assert_eq!(legacy.status, StatusCode::OK);
+    for (phrase, count) in [(first, 500), (second, 10)] {
+        let response = call(
+            &app,
+            "PUT",
+            &format!("{demand}/wordstat"),
+            c,
+            Some(observation(phrase, count)),
+            None,
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::OK, "{:?}", response.body);
+    }
+    let demand_rows = get(&demand).await.body;
+    let first_demand = demand_rows["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["key"] == first)
+        .unwrap();
+    assert_eq!(first_demand["values"][1], "77");
+    assert_eq!(first_demand["frequency"]["band"], "high");
+    assert_eq!(first_demand["frequency"]["observation"]["count"], 500);
+    let intent_before = intent(read().await.body);
+    assert_eq!(
+        intent_before["candidates"][0]["frequency"],
+        first_demand["frequency"]
+    );
+    assert!(intent_before["candidates"][2]["frequency"].is_null());
     let before_comparison = get(&comparison).await.body;
     let before_demand = get(&demand).await.body;
     assert_eq!(
@@ -3975,6 +4038,59 @@ async fn company_search_groups(pool: PgPool) {
             .unwrap()
             .len(),
         2
+    );
+    let latest = intent(read().await.body);
+    let source = latest["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| keys(&g["phrases"]) == [first])
+        .unwrap();
+    let destination = latest["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| keys(&g["phrases"]) == [third])
+        .unwrap();
+    let move_url = format!("{groups}/{}", destination["id"].as_str().unwrap());
+    let move_body = json!({"version":destination["version"],"phrase_keys":[third,first],
+        "moves":[{"group":source["id"],"version":source["version"],"phrase_keys":[first]}]});
+    let moved = call(&app, "PUT", &move_url, c, Some(move_body.clone()), None).await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    assert_eq!(moved.body["forecast"]["forecast"]["budget"], 150.0);
+    assert_eq!(moved.body["forecast"]["forecast"]["clicks"], 30.0);
+    let moved = intent(moved.body);
+    let source_now = moved["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == source["id"])
+        .unwrap();
+    assert_eq!(source_now["phrases"], json!([]));
+    let empty_launch = format!(
+        "{root}/implementation/company-launch/search/{}",
+        source["id"].as_str().unwrap()
+    );
+    assert_eq!(get(&empty_launch).await.status, StatusCode::NOT_FOUND);
+
+    let dest_now = moved["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == destination["id"])
+        .unwrap();
+    assert_eq!(keys(&dest_now["phrases"]), [third, first]);
+    assert_eq!(dest_now["forecast"]["forecast"]["budget"], 150.0);
+    assert_eq!(dest_now["forecast"]["forecast"]["clicks"], 30.0);
+    assert_eq!(
+        dest_now["phrases"][1]["frequency"]["observation"]["count"],
+        500
+    );
+    assert_eq!(
+        call(&app, "PUT", &move_url, c, Some(move_body), None)
+            .await
+            .status,
+        StatusCode::CONFLICT
     );
     assert_eq!(get(&comparison).await.body, before_comparison);
     assert_eq!(get(&demand).await.body, before_demand);
@@ -13997,6 +14113,14 @@ async fn product_search_build(pool: PgPool) {
         }
     }
 
+    let today = chrono::Utc::now().date_naive();
+    for (phrase, count) in [("пицца на ужин", 250), ("пицца маргарита", 25)]
+    {
+        let saved = call(&app, "PUT", &format!("{base}/products/{p}/demand/wordstat"), c,
+            Some(json!({"key":phrase, "observation":{"source":"wordstat","phrase_key":phrase,"count":count,"region":"Москва","period_start":today - chrono::Duration::days(30),"period_end":today,"query_type":"точный","received_on":today}})), None).await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    }
+
     // «+ Создать группу объявлений»: an editing group with the JTBD's phrases.
     let r = call(
         &app,
@@ -14029,6 +14153,66 @@ async fn product_search_build(pool: PgPool) {
     assert_eq!(overpaid["slot"], "own");
     assert_eq!(g["readiness"]["ready"], false);
     assert_eq!(g["can_fix"], false);
+
+    assert_eq!(overpaid["frequency"]["band"], "low");
+    assert_eq!(overpaid["frequency"]["observation"]["count"], 25);
+    let extra = call(
+        &app,
+        "POST",
+        &format!("{search}/groups"),
+        c,
+        Some(json!({"jtbd":"primary"})),
+        None,
+    )
+    .await;
+    assert_eq!(extra.status, StatusCode::OK, "{:?}", extra.body);
+    let new_group = extra.body["search"]["jtbd"][0]["groups"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let move_to = |target: &str| format!("{search}/groups/{target}/phrase");
+    let moved = call(
+        &app,
+        "PUT",
+        &move_to(&new_group),
+        c,
+        Some(json!({"key":"пицца маргарита","included":true,"move_from":group})),
+        None,
+    )
+    .await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    let moved_groups = &moved.body["search"]["jtbd"][0]["groups"];
+    assert_eq!(moved_groups[0]["phrase_count"], 1);
+    assert_eq!(moved_groups[1]["phrase_count"], 1);
+    assert_eq!(moved_groups[0]["assessment"]["forecast"]["budget"], 1000.0);
+    assert_eq!(moved_groups[1]["assessment"]["forecast"]["budget"], 500.0);
+    let back = call(
+        &app,
+        "PUT",
+        &move_to(&group),
+        c,
+        Some(json!({"key":"пицца маргарита","included":true,"move_from":new_group})),
+        None,
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    assert_eq!(
+        back.body["search"]["jtbd"][0]["groups"][0]["phrase_count"],
+        2
+    );
+    assert_eq!(
+        call(
+            &app,
+            "DELETE",
+            &format!("{search}/groups/{new_group}"),
+            c,
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
 
     // Not ready: fixation refused.
     let gu = format!("{search}/groups/{group}");

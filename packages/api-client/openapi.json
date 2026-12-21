@@ -1869,6 +1869,64 @@
         }
       }
     },
+    "/api/projects/{id}/company-demand/wordstat": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_company_wordstat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WordstatInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/company-foundation": {
       "get": {
         "tags": [
@@ -10563,6 +10621,73 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProductDemandRelevanceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDemand"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/products/{product_id}/demand/wordstat": {
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "set_product_wordstat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WordstatInput"
               }
             }
           },
@@ -30188,6 +30313,16 @@
           "intents"
         ],
         "properties": {
+          "forecast": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "intents": {
             "type": "array",
             "items": {
@@ -30206,6 +30341,12 @@
           "intent": {
             "$ref": "#/components/schemas/Intent"
           },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanySearchMove"
+            }
+          },
           "phrase_keys": {
             "type": "array",
             "items": {
@@ -30222,6 +30363,16 @@
           "phrases"
         ],
         "properties": {
+          "forecast": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -30273,6 +30424,30 @@
           }
         }
       },
+      "CompanySearchMove": {
+        "type": "object",
+        "required": [
+          "group",
+          "version",
+          "phrase_keys"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phrase_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CompanySearchPhrase": {
         "type": "object",
         "required": [
@@ -30280,6 +30455,16 @@
           "text"
         ],
         "properties": {
+          "frequency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyClassification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key": {
             "type": "string"
           },
@@ -30314,6 +30499,12 @@
           "phrase_keys"
         ],
         "properties": {
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanySearchMove"
+            }
+          },
           "phrase_keys": {
             "type": "array",
             "items": {
@@ -31837,12 +32028,42 @@
           "values"
         ],
         "properties": {
+          "frequency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyClassification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Intent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key": {
             "type": "string",
             "description": "Normalized phrase; identifies the row."
           },
           "phrase": {
             "type": "string"
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Relevance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "values": {
             "type": "array",
@@ -40562,6 +40783,97 @@
             "type": "string"
           }
         }
+      },
+      "FrequencyBand": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "FrequencyClassification": {
+        "type": "object",
+        "required": [
+          "observation",
+          "band",
+          "low_threshold",
+          "high_threshold",
+          "comparable_phrases"
+        ],
+        "properties": {
+          "band": {
+            "$ref": "#/components/schemas/FrequencyBand"
+          },
+          "comparable_phrases": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "high_threshold": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "low_threshold": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "observation": {
+            "$ref": "#/components/schemas/FrequencyObservation"
+          }
+        }
+      },
+      "FrequencyObservation": {
+        "type": "object",
+        "required": [
+          "source",
+          "phrase_key",
+          "count",
+          "region",
+          "period_start",
+          "period_end",
+          "query_type",
+          "received_on"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date"
+          },
+          "phrase_key": {
+            "type": "string"
+          },
+          "query_type": {
+            "type": "string",
+            "description": "Query type and operators as used in the original Wordstat report."
+          },
+          "received_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "region": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FrequencySource"
+          }
+        }
+      },
+      "FrequencySource": {
+        "type": "string",
+        "enum": [
+          "wordstat"
+        ]
       },
       "FunnelCertainty": {
         "type": "string",
@@ -50837,6 +51149,26 @@
             "type": "string",
             "description": "`primary`, `additional:<jtbd id>`, `pending` («Вне JTBD») or `company`."
           },
+          "frequency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyClassification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Intent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "key": {
             "type": "string",
             "description": "Normalized phrase; identifies the row."
@@ -57935,6 +58267,13 @@
           },
           "key": {
             "type": "string"
+          },
+          "move_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -58449,6 +58788,16 @@
             "$ref": "#/components/schemas/SearchPhraseCost",
             "description": "CPC, index and status against this group."
           },
+          "frequency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyClassification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "impressions": {
             "type": [
               "number",
@@ -58456,6 +58805,16 @@
             ],
             "format": "double",
             "description": "«Спрос (показы/мес.)»."
+          },
+          "intent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Intent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "key": {
             "type": "string"
@@ -58468,6 +58827,16 @@
             "format": "int32",
             "description": "The group holding it («Группа N»), for `other`.",
             "minimum": 0
+          },
+          "relevance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Relevance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "slot": {
             "$ref": "#/components/schemas/SearchPhraseSlot"
@@ -64927,6 +65296,27 @@
           },
           "state": {
             "$ref": "#/components/schemas/StepState"
+          }
+        }
+      },
+      "WordstatInput": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "observation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyObservation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

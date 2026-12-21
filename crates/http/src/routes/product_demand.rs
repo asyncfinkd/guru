@@ -39,6 +39,7 @@ pub fn router() -> Router<AppState> {
         .merge(crate::routes::product_demand_import::router())
         .route(base, get(get_product_demand))
         .route(&format!("{base}/metric"), put(set_product_demand_metric))
+        .route(&format!("{base}/wordstat"), put(set_product_wordstat))
         .route(&format!("{base}/phrases"), post(add_product_demand_phrase))
         .route(
             &format!("{base}/phrases/rename"),
@@ -157,6 +158,10 @@ pub struct ProductDemandImport {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProductDemandPhrase {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<guru_domain::wordstat_semantics::FrequencyClassification>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intent: Option<guru_domain::intent::Intent>,
     /// Normalized phrase; identifies the row.
     pub key: String,
     pub phrase: String,
@@ -625,6 +630,22 @@ impl Loaded {
         &self.relevance
     }
 
+    pub(crate) fn relevance_by_key(&self) -> HashMap<String, Relevance> {
+        self.relevance.clone()
+    }
+
+    pub(crate) fn frequencies(
+        &self,
+    ) -> std::collections::BTreeMap<String, guru_domain::wordstat_semantics::FrequencyClassification>
+    {
+        super::demand::frequency_by_key(self.entries.iter().filter_map(|entry| {
+            entry
+                .stored
+                .as_ref()
+                .map(|row| (entry.key.as_str(), &row.wordstat))
+        }))
+    }
+
     /// The effective metrics of every phrase by key (`g1pdEffectiveRowV2`).
     pub(crate) fn values(&self) -> HashMap<String, Values> {
         self.entries
@@ -744,6 +765,7 @@ impl Loaded {
 
     fn view(&self, product: Uuid) -> ProductDemand {
         let buckets = self.buckets();
+        let frequencies = self.frequencies();
         let values: Vec<Values> = self.entries.iter().map(effective).collect();
         let main = self.main_jtbd();
         let stored: Vec<Values> = self
@@ -809,6 +831,8 @@ impl Loaded {
                 .zip(values)
                 .zip(&buckets)
                 .map(|((e, v), b)| ProductDemandPhrase {
+                    frequency: frequencies.get(&e.key).cloned(),
+                    intent: guru_domain::implementation_message_logic::query_intent(&e.phrase),
                     key: e.key.clone(),
                     phrase: e
                         .stored
@@ -994,6 +1018,25 @@ pub async fn get_product_demand(
     Path((id, product)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductDemand>> {
     guard(&state, &user, id, product).await?;
+    Ok(Json(build(&state, &user, id, product).await?))
+}
+
+#[utoipa::path(put, path = "/api/projects/{id}/products/{product_id}/demand/wordstat", tag = "analytics", params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = super::demand::WordstatInput, responses((status = 200, body = ProductDemand), (status = 404, body = ErrorBody), (status = 422, body = ErrorBody)))]
+pub async fn set_product_wordstat(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product)): Path<(Uuid, Uuid)>,
+    Json(input): Json<super::demand::WordstatInput>,
+) -> ApiResult<Json<ProductDemand>> {
+    guard(&state, &user, id, product).await?;
+    let loaded = load(&state, &user, id, product).await?;
+    let key = loaded.key_of(&input.key)?;
+    let entry = loaded.entry(&key)?;
+    let observation = super::demand::validated_observation(input, &key)?;
+    ensure(&state, id, product, entry).await?;
+    if !guru_db::product_demand::set_wordstat(&state.pool, id, product, &key, observation).await? {
+        return Err(ApiError::NotFound);
+    }
     Ok(Json(build(&state, &user, id, product).await?))
 }
 

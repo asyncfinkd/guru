@@ -19,6 +19,15 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { StatusPill } from '../starting-point/status-pill';
+import {
+  FrequencyReadout,
+  WordstatFilters,
+} from '../analytics/wordstat-frequency';
+import {
+  type FrequencyFilter,
+  type IntentFilter,
+  matchesFrequency,
+} from '../analytics/wordstat-model';
 import { smallBtn } from './blog-parts';
 import { DirectSearchGroup } from './direct-search-group';
 import {
@@ -414,6 +423,9 @@ function GroupEditor({
         excluded={excluded}
         copyPhrases={copyPhrases}
       />
+      <p className='text-xs text-ink-muted'>
+        {t('analytics.demand.wordstat.budget_note')}
+      </p>
       <Forecast
         assessment={g.assessment}
         group={g}
@@ -646,6 +658,14 @@ function SearchGroupPhrases({
   copyPhrases: string[];
 }) {
   const { t } = useTranslation();
+  const [band, setBand] = useState<FrequencyFilter>('all');
+  const [intent, setIntent] = useState<IntentFilter>('all');
+  const visible = g.phrases.filter(
+    (p) =>
+      matchesFrequency(p.frequency, band) &&
+      (intent === 'all' ||
+        (intent === 'unknown' ? !p.intent : p.intent === intent)),
+  );
   return (
     <Section
       title={t(`${ke}.phrasesTitle`)}
@@ -654,6 +674,15 @@ function SearchGroupPhrases({
         own: g.phrase_count,
       })}
     >
+      <WordstatFilters
+        band={band}
+        onBand={setBand}
+        intent={intent}
+        onIntent={setIntent}
+      />
+      <p className='text-xs text-ink-muted'>
+        {t('analytics.demand.wordstat.hold')}
+      </p>
       <div className='overflow-x-auto'>
         <table className='w-full text-xs'>
           <thead className='text-left text-ink-muted'>
@@ -677,10 +706,15 @@ function SearchGroupPhrases({
             </tr>
           </thead>
           <tbody>
-            {g.phrases.map((p) => (
+            {visible.map((p) => (
               <tr key={p.key} className='border-t border-line'>
                 <td className='px-1 py-1'>
                   {p.text}
+                  <FrequencyReadout
+                    frequency={p.frequency}
+                    intent={p.intent}
+                    relevance={p.relevance}
+                  />
                   <span className='block text-ink-faint'>
                     {t(`${ke}.slot.${p.slot}`, { number: p.other_group })}
                   </span>
@@ -699,7 +733,7 @@ function SearchGroupPhrases({
                       <button
                         type='button'
                         className={smallBtn}
-                        disabled={locked}
+                        disabled={locked || mutations.phrase.isPending}
                         onClick={() =>
                           mutations.phrase.mutate({
                             group: g.id,
@@ -711,6 +745,13 @@ function SearchGroupPhrases({
                         {t(`${ke}.add`)}
                       </button>
                     )}
+                    <PhraseMovement
+                      group={g}
+                      jtbd={jtbd}
+                      phrase={p}
+                      locked={locked}
+                      mutations={mutations}
+                    />
                     {(p.slot === 'own' || p.slot === 'free') && (
                       <button
                         type='button'
@@ -733,6 +774,9 @@ function SearchGroupPhrases({
           </tbody>
         </table>
       </div>
+      {mutations.phrase.isError && (
+        <p className='text-xs text-status-problem'>{t('errors.generic')}</p>
+      )}
       {overpaid.map((p) => (
         <p key={p.key} className='text-xs text-status-problem'>
           {t(`${ke}.overpayNote`, {
@@ -776,6 +820,64 @@ function SearchGroupPhrases({
       />
     </Section>
   );
+}
+
+function PhraseMovement({
+  group,
+  jtbd,
+  phrase,
+  locked,
+  mutations,
+}: {
+  group: SearchGroupView;
+  jtbd: SearchJtbdView;
+  phrase: SearchGroupView['phrases'][number];
+  locked: boolean;
+  mutations: SearchMutations;
+}) {
+  const { t } = useTranslation();
+  const source = jtbd.groups.find(
+    (item) =>
+      item.id !== group.id &&
+      item.phrases.some((p) => p.key === phrase.key && p.slot === 'own'),
+  );
+  const busy = locked || mutations.phrase.isPending;
+  if (phrase.slot === 'own')
+    return (
+      <button
+        type='button'
+        className={smallBtn}
+        disabled={busy}
+        onClick={() =>
+          mutations.phrase.mutate({
+            group: group.id,
+            key: phrase.key,
+            included: false,
+          })
+        }
+      >
+        {t('analytics.demand.wordstat.unassign')}
+      </button>
+    );
+  if (phrase.slot === 'other' && source && !source.fixed)
+    return (
+      <button
+        type='button'
+        className={smallBtn}
+        disabled={busy}
+        onClick={() =>
+          mutations.phrase.mutate({
+            group: group.id,
+            key: phrase.key,
+            included: true,
+            moveFrom: source.id,
+          })
+        }
+      >
+        {t('analytics.demand.wordstat.move_here')}
+      </button>
+    );
+  return null;
 }
 
 function Forecast({

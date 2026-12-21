@@ -15,9 +15,9 @@ pub struct Group {
 
 pub async fn groups(pool: &PgPool, user: Uuid, project: Uuid) -> Result<Vec<Group>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select g.id, g.intent, g.version, array_agg(p.phrase_key order by p.position) as phrase_keys
+        "select g.id, g.intent, g.version, coalesce(array_agg(p.phrase_key order by p.position) filter (where p.phrase_key is not null), '{{}}'::text[]) as phrase_keys
          from company_search_groups g
-         join company_search_group_phrases p on (p.project_id, p.group_id) = (g.project_id, g.id)
+         left join company_search_group_phrases p on (p.project_id, p.group_id) = (g.project_id, g.id)
          where g.project_id = $1 and {}
          group by g.project_id, g.id order by g.id",
         project_access("g.project_id", "$2")
@@ -28,6 +28,12 @@ pub async fn groups(pool: &PgPool, user: Uuid, project: Uuid) -> Result<Vec<Grou
     .await
 }
 
+pub struct PhraseMove {
+    pub group: Uuid,
+    pub version: i64,
+    pub phrase_keys: Vec<String>,
+}
+
 /// Atomically replace one draft's selections. The project/key uniqueness constraint
 /// prevents different drafts from claiming the same phrase in concurrent requests.
 pub async fn save(
@@ -36,8 +42,42 @@ pub async fn save(
     intent: &str,
     phrases: &[String],
     current: Option<(Uuid, i64)>,
+    moves: &[PhraseMove],
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("company-search:{project}"))
+        .execute(&mut *tx)
+        .await?;
+    for movement in moves {
+        let changed = sqlx::query(
+            "update company_search_groups set version = version + 1
+            where project_id = $1 and id = $2 and version = $3 and intent = $4",
+        )
+        .bind(project)
+        .bind(movement.group)
+        .bind(movement.version)
+        .bind(intent)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if changed != 1 {
+            return Ok(false);
+        }
+        let removed = sqlx::query(
+            "delete from company_search_group_phrases
+            where project_id = $1 and group_id = $2 and phrase_key = any($3)",
+        )
+        .bind(project)
+        .bind(movement.group)
+        .bind(&movement.phrase_keys)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if removed != movement.phrase_keys.len() as u64 {
+            return Ok(false);
+        }
+    }
     let id = match current {
         Some((id, version)) => {
             let updated = sqlx::query(

@@ -16,6 +16,7 @@ pub struct DemandRow {
     pub phrase: String,
     pub vol: String,
     pub query_count: String,
+    pub wordstat: Option<Json<serde_json::Value>>,
     pub forecast_clicks: String,
     pub click_price: String,
     pub bid: String,
@@ -58,7 +59,7 @@ pub async fn list(
     product_id: Uuid,
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
+        "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.wordstat, d.forecast_clicks, d.click_price, d.bid,
                 d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new, d.parked
            from product_demand_rows d where d.project_id = $1 and d.product_id = $3 and {}
           order by d.position",
@@ -78,7 +79,7 @@ pub async fn list_all(
     project_id: Uuid,
 ) -> Result<Vec<DemandRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.forecast_clicks, d.click_price, d.bid,
+        "select d.product_id, d.key, d.phrase, d.vol, d.query_count, d.wordstat, d.forecast_clicks, d.click_price, d.bid,
                 d.forecast_budget, d.target, d.additional_jtbd_id, d.imported_new, d.parked
            from product_demand_rows d where d.project_id = $1 and {}
           order by d.product_id, d.position",
@@ -184,6 +185,18 @@ pub async fn ensure(
     .await?
     .rows_affected()
         == 1)
+}
+
+/// Update only the confirmed frequency on an existing phrase row.
+pub async fn set_wordstat(
+    pool: &PgPool,
+    project: Uuid,
+    product: Uuid,
+    key: &str,
+    observation: Option<serde_json::Value>,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query("update product_demand_rows set wordstat = $4, updated_at = now() where project_id = $1 and product_id = $2 and key = $3")
+        .bind(project).bind(product).bind(key).bind(observation.map(Json)).execute(pool).await?.rows_affected() == 1)
 }
 
 /// One metric (`column` from `METRIC_COLUMNS`).

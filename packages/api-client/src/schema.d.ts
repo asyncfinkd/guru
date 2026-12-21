@@ -499,6 +499,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/company-demand/wordstat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_company_wordstat"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/company-foundation": {
         parameters: {
             query?: never;
@@ -2482,6 +2498,22 @@ export interface paths {
         get?: never;
         /** «Релевантность» of a phrase (shared with «Сравнение проектов · Продукт/Услуга»), or «Не релевантна». */
         put: operations["set_product_demand_relevance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/demand/wordstat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_product_wordstat"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7084,13 +7116,16 @@ export interface components {
             version: number;
         };
         CompanySearch: {
+            forecast?: components["schemas"]["SearchAssessment"] | null;
             intents: components["schemas"]["CompanySearchIntent"][];
         };
         CompanySearchCreate: {
             intent: components["schemas"]["Intent"];
+            moves?: components["schemas"]["CompanySearchMove"][];
             phrase_keys: string[];
         };
         CompanySearchGroup: {
+            forecast?: components["schemas"]["SearchAssessment"] | null;
             /** Format: uuid */
             id: string;
             phrases: components["schemas"]["CompanySearchPhrase"][];
@@ -7103,7 +7138,15 @@ export interface components {
             intent: components["schemas"]["Intent"];
             unavailable?: components["schemas"]["CompanySearchUnavailable"] | null;
         };
+        CompanySearchMove: {
+            /** Format: uuid */
+            group: string;
+            phrase_keys: string[];
+            /** Format: int64 */
+            version: number;
+        };
         CompanySearchPhrase: {
+            frequency?: components["schemas"]["FrequencyClassification"] | null;
             key: string;
             relevance?: components["schemas"]["Relevance"] | null;
             text: string;
@@ -7111,6 +7154,7 @@ export interface components {
         /** @enum {string} */
         CompanySearchUnavailable: "needs_relevance" | "already_assigned" | "low_relevance" | "no_confirmed_phrases";
         CompanySearchUpdate: {
+            moves?: components["schemas"]["CompanySearchMove"][];
             phrase_keys: string[];
             /** Format: int64 */
             version: number;
@@ -7548,9 +7592,12 @@ export interface components {
             key: string;
         };
         DemandRow: {
+            frequency?: components["schemas"]["FrequencyClassification"] | null;
+            intent?: components["schemas"]["Intent"] | null;
             /** @description Normalized phrase; identifies the row. */
             key: string;
             phrase: string;
+            relevance?: components["schemas"]["Relevance"] | null;
             /** @description Metric values in [`Metric`] order: vol, query_count, forecast_clicks, click_price, bid, forecast_budget. */
             values: string[];
         };
@@ -9746,6 +9793,34 @@ export interface components {
             status: components["schemas"]["BlockStatus"];
             value: string;
         };
+        /** @enum {string} */
+        FrequencyBand: "low" | "medium" | "high";
+        FrequencyClassification: {
+            band: components["schemas"]["FrequencyBand"];
+            comparable_phrases: number;
+            /** Format: int64 */
+            high_threshold: number;
+            /** Format: int64 */
+            low_threshold: number;
+            observation: components["schemas"]["FrequencyObservation"];
+        };
+        FrequencyObservation: {
+            /** Format: int64 */
+            count: number;
+            /** Format: date */
+            period_end: string;
+            /** Format: date */
+            period_start: string;
+            phrase_key: string;
+            /** @description Query type and operators as used in the original Wordstat report. */
+            query_type: string;
+            /** Format: date */
+            received_on: string;
+            region: string;
+            source: components["schemas"]["FrequencySource"];
+        };
+        /** @enum {string} */
+        FrequencySource: "wordstat";
         /**
          * @description How sure a fact is («Гипотеза» / «Противоречие» / «Подтверждённый источник»).
          * @enum {string}
@@ -12889,6 +12964,8 @@ export interface components {
             anomaly: boolean;
             /** @description `primary`, `additional:<jtbd id>`, `pending` («Вне JTBD») or `company`. */
             bucket: string;
+            frequency?: components["schemas"]["FrequencyClassification"] | null;
+            intent?: components["schemas"]["Intent"] | null;
             /** @description Normalized phrase; identifies the row. */
             key: string;
             /** @description «Принадлежность»: JTBD, «Семантика страницы», «Оба» or neither. */
@@ -14949,6 +15026,8 @@ export interface components {
         SearchGroupPhraseInput: {
             included: boolean;
             key: string;
+            /** Format: uuid */
+            move_from?: string | null;
         };
         SearchGroupView: {
             /**
@@ -15128,17 +15207,20 @@ export interface components {
             clicks?: number | null;
             /** @description CPC, index and status against this group. */
             cost: components["schemas"]["SearchPhraseCost"];
+            frequency?: components["schemas"]["FrequencyClassification"] | null;
             /**
              * Format: double
              * @description «Спрос (показы/мес.)».
              */
             impressions?: number | null;
+            intent?: components["schemas"]["Intent"] | null;
             key: string;
             /**
              * Format: int32
              * @description The group holding it («Группа N»), for `other`.
              */
             other_group?: number | null;
+            relevance?: components["schemas"]["Relevance"] | null;
             slot: components["schemas"]["SearchPhraseSlot"];
             text: string;
         };
@@ -17055,6 +17137,10 @@ export interface components {
             result?: components["schemas"]["StepResult"] | null;
             state: components["schemas"]["StepState"];
         };
+        WordstatInput: {
+            key: string;
+            observation?: components["schemas"]["FrequencyObservation"] | null;
+        };
         YandexAccount: {
             id: string;
             /** @description The Yandex login; empty when the API gave only an id (Webmaster). */
@@ -18451,6 +18537,47 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DemandMetricInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_company_wordstat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordstatInput"];
             };
         };
         responses: {
@@ -24253,6 +24380,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProductDemandRelevanceInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDemand"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_product_wordstat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordstatInput"];
             };
         };
         responses: {
