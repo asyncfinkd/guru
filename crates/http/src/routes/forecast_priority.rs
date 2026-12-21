@@ -135,7 +135,16 @@ pub(super) fn decide(
                 .and_then(|row| row.economics.as_ref())
                 .is_some_and(|economics| economics.over_limit),
             market_conflict: current.is_some_and(|row| row.market_conflict),
-            sales_goal: goal.metric == Some(guru_domain::goal::Metric::Sales),
+            sales_goal: matches!(
+                goal.metric,
+                Some(
+                    guru_domain::goal::Metric::Sales
+                        | guru_domain::goal::Metric::Revenue
+                        | guru_domain::goal::Metric::Profit
+                        | guru_domain::goal::Metric::Cpa
+                        | guru_domain::goal::Metric::Roi
+                )
+            ),
             impressions: metric(Metric::Impressions),
             clicks: metric(Metric::Clicks),
             leads: metric(Metric::Leads),

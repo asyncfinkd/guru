@@ -209,10 +209,10 @@ fn product_foundation(input: &Input<'_>) -> Vec<ActionEvidence> {
             ),
             _ => continue,
         };
-        if let Some(fact) = &entry.fact {
-            if !matches!(kind, Kind::MissingLanding | Kind::MissingTracking) {
-                out.push(evidence(kind, source, fact.certainty, fact.items.clone()));
-            }
+        if let Some(fact) = &entry.fact
+            && !matches!(kind, Kind::MissingLanding | Kind::MissingTracking)
+        {
+            out.push(evidence(kind, source, fact.certainty, fact.items.clone()));
         }
         if !entry.ready
             && let Some(missing) = missing
