@@ -7,12 +7,21 @@ import { errorMessage } from '../../lib/api';
 import { fmt, fmtDate } from '../evaluation/import-api';
 import { StatusPill } from '../starting-point/status-pill';
 import { priorityTarget } from './priority-action';
-import { matchingPriority } from './forecast-overview-model';
+import {
+  matchingPriority,
+  overviewStatus,
+  overviewMessages,
+} from './forecast-overview-model';
 import { aladdinQuery, forecastQuery, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
 import { goalTarget, type Target } from './targets';
 
 const k = 'forecasting.overview';
+const pillStatus = {
+  ready: 'ready',
+  behind: 'problem',
+  unknown: 'in_progress',
+} as const;
 
 export function ForecastOverview({ scope }: { scope: ForecastScope }) {
   const { t } = useTranslation();
@@ -45,28 +54,14 @@ export function ForecastOverviewCard({
   const metric = current?.schedule.metric ?? data.goal.metric;
   const deadline = current?.schedule.period.end ?? data.goal.deadline;
   const missingGoal = !data.goal.valid;
-  const status =
-    missingGoal ||
-    current?.market_conflict ||
-    estimate?.projected == null ||
-    estimate.gap == null ||
-    estimate.bottleneck === 'missing_fact' ||
-    estimate.bottleneck === 'missing_budget'
-      ? 'unknown'
-      : Number(estimate.gap) > 0 || current?.missed_intervals
-        ? 'behind'
-        : 'ready';
+  const status = overviewStatus(data);
+  const messages = overviewMessages(data, priority);
   const choice = priority?.choice;
   const target: Target = missingGoal
     ? goalTarget(!!scope.product)
     : choice
       ? priorityTarget(choice.kind, scope, current)
       : { gateSlug: 'forecasting', hash: 'command-goal' };
-  const action = missingGoal
-    ? t(`${k}.setGoal`)
-    : choice
-      ? t(`forecasting.priority.kind.${choice.kind}`)
-      : t(`${k}.checkSource`);
   return (
     <Card id='summary' className='flex min-w-0 flex-col gap-3 p-4 sm:p-5'>
       <div aria-live='polite' className='flex min-w-0 flex-col gap-2'>
@@ -74,16 +69,7 @@ export function ForecastOverviewCard({
           <h2 className='text-base font-semibold sm:text-lg'>
             {t('forecasting.aladdin.forecastTitle')}
           </h2>
-          <StatusPill
-            status={
-              status === 'ready'
-                ? 'ready'
-                : status === 'behind'
-                  ? 'problem'
-                  : 'in_progress'
-            }
-            label={t(`${k}.${status}`)}
-          />
+          <StatusPill status={pillStatus[status]} label={t(`${k}.${status}`)} />
         </div>
         <p className='break-words text-xs text-ink-muted sm:text-sm'>
           {scope.product?.name ?? t('forecasting.company')}
@@ -129,17 +115,11 @@ export function ForecastOverviewCard({
       >
         <div className='min-w-0'>
           <p className='text-xs text-ink-muted'>{t(`${k}.next`)}</p>
-          <p className='mt-0.5 break-words text-sm font-semibold'>{action}</p>
+          <p className='mt-0.5 break-words text-sm font-semibold'>
+            {t(messages.action)}
+          </p>
           <p className='mt-1 text-xs text-ink-muted sm:text-sm'>
-            {missingGoal
-              ? t(`${k}.goalMissing`)
-              : current?.market_conflict
-                ? t('forecasting.aladdin.current.marketConflict')
-                : estimate
-                  ? t(
-                      `forecasting.aladdin.current.bottleneck.${estimate.bottleneck}`,
-                    )
-                  : t(`${k}.sourceMissing`)}
+            {t(messages.basis)}
           </p>
           {choice && (
             <p className='mt-1 text-xs text-ink-muted'>
@@ -150,7 +130,7 @@ export function ForecastOverviewCard({
         <TargetLink
           projectId={scope.projectId}
           target={target}
-          label={missingGoal ? t(`${k}.openGoal`) : t(`${k}.openStep`)}
+          label={t(messages.open)}
           className='inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover'
         />
       </div>

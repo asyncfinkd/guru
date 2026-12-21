@@ -1,4 +1,8 @@
-import type { CompanyAladdin, Schemas } from '@guru/api-client';
+import type {
+  CompanyAladdin,
+  CompanyForecast,
+  Schemas,
+} from '@guru/api-client';
 
 /** A recommendation is displayed only with the same current plan, goal and fact it evaluated. */
 export function matchingPriority(
@@ -8,6 +12,7 @@ export function matchingPriority(
   const other = forecast.current;
   if (!current && !other) return forecast.priority;
   if (!current || !other) return undefined;
+  const reportIds = new Set(other.report_ids);
   return current.plan_version === other.plan_version &&
     current.company_goal_id === other.company_goal_id &&
     current.campaign.external_id === other.campaign.external_id &&
@@ -30,7 +35,47 @@ export function matchingPriority(
     current.budget_projection === other.budget_projection &&
     current.market_conflict === other.market_conflict &&
     current.report_ids.length === other.report_ids.length &&
-    current.report_ids.every((id) => other.report_ids.includes(id))
+    current.report_ids.every((id) => reportIds.has(id))
     ? forecast.priority
     : undefined;
+}
+
+/** Presentation status from the server result and its documented limitations. */
+export function overviewStatus(data: CompanyForecast) {
+  const current = data.plan_context.current;
+  const estimate = current?.estimate;
+  if (
+    !data.goal.valid ||
+    current?.market_conflict ||
+    estimate?.projected == null ||
+    estimate.gap == null ||
+    estimate.bottleneck === 'missing_fact' ||
+    estimate.bottleneck === 'missing_budget'
+  )
+    return 'unknown';
+  return Number(estimate.gap) > 0 || (current?.missed_intervals ?? 0) > 0
+    ? 'behind'
+    : 'ready';
+}
+
+export function overviewMessages(
+  data: CompanyForecast,
+  priority?: Schemas['PriorityAction'],
+) {
+  if (!data.goal.valid)
+    return {
+      action: 'forecasting.overview.setGoal',
+      basis: 'forecasting.overview.goalMissing',
+      open: 'forecasting.overview.openGoal',
+    };
+  const current = data.plan_context.current;
+  const action = priority
+    ? `forecasting.priority.kind.${priority.choice.kind}`
+    : 'forecasting.overview.checkSource';
+  const basis = current?.market_conflict
+    ? 'forecasting.aladdin.current.marketConflict'
+    : current
+      ? `forecasting.aladdin.current.bottleneck.${current.estimate.bottleneck}`
+      : 'forecasting.overview.sourceMissing';
+  return { action, basis, open: 'forecasting.overview.openStep' };
 }
