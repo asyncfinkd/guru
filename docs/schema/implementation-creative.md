@@ -1,0 +1,23 @@
+# Gate 3 approved creatives
+
+Schema version 1.
+
+`implementation_creative_versions` is append-only. The ID identifies the
+approved revision of the company or one catalogue position. `scope` has the
+existing implementation-message format `company` or `product:<uuid>`.
+`source_revision` identifies the scoped Gate 0–2 evidence used during approval.
+Approvals compare the preceding version and the reviewed source revision.
+
+`content` contains `headline`, `description`, `call_to_action`, `media_kind`
+(`photo` or `video`), `media_url`, and `landing_url`. The media reference is a
+prepared asset URL, independent of publication.
+
+`calendar_creative_materials` associates an existing calendar event with an
+approved creative. `material` contains the selected `row` and `platform`, edited
+`headline`, `description`, `call_to_action`, `media_kind`, `media_url` and
+`landing_url`. Calendar date, scope, status and preparation stay on the original
+event. A saved material retains its source version even when the next creative
+version is approved.
+
+`content_plan_creative_links` associates an existing promotion activity with an
+approved version without replacing the activity's old text, date or tool.

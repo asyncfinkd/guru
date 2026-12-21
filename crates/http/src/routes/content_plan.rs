@@ -4,7 +4,7 @@
 //! «Контент-план · Продукт/Услуга») is the same plan for one catalog product under `/products/{product_id}/…`: its
 //! own settings and activities (paid only), the product's final message, the whole base norm, no tool docking.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -50,6 +50,8 @@ pub fn router() -> Router<AppState> {
             "/projects/{id}/implementation/plan/activities/{activity}",
             delete(delete_plan_activity).patch(set_plan_activity_date),
         )
+        .route("/projects/{id}/implementation/plan/activities/{activity}/creative", put(bind_company_activity_creative))
+        .route("/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}/creative", put(bind_product_activity_creative))
         .route(
             "/projects/{id}/implementation/plan/tools",
             put(set_plan_tool_dock),
@@ -157,6 +159,10 @@ pub struct PlanActivityView {
     pub visible: bool,
     /// «Открыть инструмент»: the tool group this activity can dock.
     pub tool: Option<Group>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creative_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub creative_stale: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -193,6 +199,8 @@ pub struct ContentPlan {
     pub directions: Vec<PlanDirectionView>,
     /// Tool groups docked under activities; the others are parked (a product plan docks none).
     pub docks: Vec<PlanDockView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub creative_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -239,6 +247,9 @@ pub(crate) struct Context {
     pub(crate) settings: Option<guru_db::content_plan::Settings>,
     pub(crate) activities: Vec<Activity>,
     pub(crate) messages: Vec<(Stage, Option<String>)>,
+    creative_id: Option<Uuid>,
+    creative_current: bool,
+    creative_links: BTreeMap<Uuid, Uuid>,
 }
 
 /// The plan's inputs: Gate 0 visibility, the settings and activities of the scope, its final messages.
@@ -254,8 +265,12 @@ pub(crate) async fn context(
     let disabled = disabled_tools(&infra_rows(&infra), &channel_rows(&channels));
     let product = product_of(scope);
     let settings = guru_db::content_plan::settings(pool, user.id, pid, product).await?;
-    let activities = guru_db::content_plan::activities(pool, user.id, pid, product)
-        .await?
+    let stored_activities = guru_db::content_plan::activities(pool, user.id, pid, product).await?;
+    let creative_links = stored_activities
+        .iter()
+        .filter_map(|row| row.creative_id.map(|version| (row.id, version)))
+        .collect();
+    let activities = stored_activities
         .into_iter()
         .filter_map(|a| {
             Some(Activity {
@@ -268,6 +283,19 @@ pub(crate) async fn context(
         })
         .collect();
     let stored = guru_db::implementation_message::list(pool, user.id, pid, &scope.key()).await?;
+    let approved =
+        guru_db::implementation_creative::latest(pool, user.id, pid, &scope.key()).await?;
+    let creative_current = if let Some(creative) = &approved {
+        creative.source_revision
+            == super::implementation_creative::source_revision(state, user, pid, scope).await?
+    } else {
+        false
+    };
+    let creative_id = approved.as_ref().map(|row| row.id);
+    let headline = approved
+        .as_ref()
+        .and_then(|row| row.content.0.get("headline"))
+        .and_then(serde_json::Value::as_str);
     let messages = Stage::ALL
         .into_iter()
         .map(|stage| {
@@ -279,7 +307,7 @@ pub(crate) async fn context(
                     r.variants.get(slot).cloned()
                 })
                 .filter(|t| !t.trim().is_empty());
-            (stage, text)
+            (stage, headline.map(str::to_owned).or(text))
         })
         .collect();
     Ok(Context {
@@ -287,6 +315,9 @@ pub(crate) async fn context(
         settings,
         activities,
         messages,
+        creative_id,
+        creative_current,
+        creative_links,
     })
 }
 
@@ -332,6 +363,9 @@ async fn view(
         settings,
         activities,
         messages,
+        creative_id,
+        creative_current,
+        creative_links,
     } = context(state, user, pid, scope).await?;
     let (period, base) = period_and_base(settings.as_ref(), &disabled);
     let level = plan_scope(scope);
@@ -400,6 +434,10 @@ async fn view(
                     planned: a.scheduled.is_some(),
                     visible: domain::visible(a.row, base, priority),
                     tool: a.row.tool_group().filter(|g| group_visible(*g, &disabled)),
+                    creative_id: creative_links.get(&a.id).copied(),
+                    creative_stale: creative_links
+                        .get(&a.id)
+                        .is_some_and(|id| Some(*id) != creative_id || !creative_current),
                 })
                 .collect();
             PlanDirectionView {
@@ -439,6 +477,7 @@ async fn view(
         progress,
         directions,
         docks,
+        creative_id: creative_id.filter(|_| creative_current),
     })
 }
 
@@ -520,6 +559,12 @@ async fn add_activity(
 ) -> ApiResult<(StatusCode, Json<PlanActivityCreated>)> {
     require_scope(state, user, pid, scope).await?;
     let ctx = context(state, user, pid, scope).await?;
+    if ctx.creative_id.is_some() && !ctx.creative_current {
+        return Err(ApiError::validation(
+            "creative",
+            "Проверьте изменившиеся источники креатива.",
+        ));
+    }
     let message = ctx
         .messages
         .iter()
@@ -537,12 +582,15 @@ async fn add_activity(
     let activity = Uuid::now_v7();
     guru_db::content_plan::add_activity(
         &state.pool,
-        pid,
-        product_of(scope),
-        activity,
-        input.row.key(),
-        input.topic.key(),
-        &message,
+        guru_db::content_plan::NewActivity {
+            project_id: pid,
+            product: product_of(scope),
+            id: activity,
+            row: input.row.key(),
+            topic: input.topic.key(),
+            message: &message,
+            creative: ctx.creative_id,
+        },
     )
     .await?;
     Ok((
@@ -779,4 +827,61 @@ pub async fn set_plan_tool_dock(
     }
     guru_db::content_plan::set_dock(&state.pool, id, key, input.activity).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ActivityCreativeInput {
+    pub creative_id: Uuid,
+}
+
+async fn bind_activity_creative(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    scope: Scope,
+    activity: Uuid,
+    input: ActivityCreativeInput,
+) -> ApiResult<StatusCode> {
+    require_scope(state, user, project, scope).await?;
+    let creative = super::implementation_creative::view(state, user, project, scope)
+        .await?
+        .approved;
+    if creative.is_none_or(|version| version.id != input.creative_id || version.stale) {
+        return Err(ApiError::validation(
+            "creative_id",
+            "Утвердите текущий креатив.",
+        ));
+    }
+    if !guru_db::content_plan::bind_creative(
+        &state.pool,
+        project,
+        product_of(scope),
+        activity,
+        input.creative_id,
+    )
+    .await?
+    {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(put,path="/api/projects/{id}/implementation/plan/activities/{activity}/creative",tag="implementation",params(("id"=Uuid,Path),("activity"=Uuid,Path)),request_body=ActivityCreativeInput,responses((status=204),(status=401,body=ErrorBody),(status=404,body=ErrorBody),(status=422,body=ErrorBody)))]
+pub async fn bind_company_activity_creative(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, activity)): Path<(Uuid, Uuid)>,
+    Json(input): Json<ActivityCreativeInput>,
+) -> ApiResult<StatusCode> {
+    bind_activity_creative(&state, &user, id, Scope::Company, activity, input).await
+}
+
+#[utoipa::path(put,path="/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}/creative",tag="implementation",params(("id"=Uuid,Path),("product_id"=Uuid,Path),("activity"=Uuid,Path)),request_body=ActivityCreativeInput,responses((status=204),(status=401,body=ErrorBody),(status=404,body=ErrorBody),(status=422,body=ErrorBody)))]
+pub async fn bind_product_activity_creative(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, product, activity)): Path<(Uuid, Uuid, Uuid)>,
+    Json(input): Json<ActivityCreativeInput>,
+) -> ApiResult<StatusCode> {
+    bind_activity_creative(&state, &user, id, Scope::Product(product), activity, input).await
 }

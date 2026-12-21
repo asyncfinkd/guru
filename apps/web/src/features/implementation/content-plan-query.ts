@@ -63,7 +63,11 @@ export function usePlanMutations(scope: PlanScope) {
   const productPath = {
     params: { path: { id: projectId, product_id: productId ?? '' } },
   };
-  const onSuccess = () => qc.invalidateQueries({ queryKey: planKey(scope) });
+  const onSuccess = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: planKey(scope) }),
+      qc.invalidateQueries({ queryKey: ['project', projectId, 'calendar'] }),
+    ]);
   const period = useMutation({
     scope: { id: JSON.stringify(planKey(scope)) },
     mutationFn: (body: { count: number; unit: PlanPeriodUnit }) =>
@@ -177,7 +181,36 @@ export function usePlanMutations(scope: PlanScope) {
       ),
     onSuccess,
   });
-  return { period, base, add, date, remove, dock };
+  const bindCreative = useMutation({
+    mutationFn: ({
+      activity,
+      creative_id,
+    }: {
+      activity: string;
+      creative_id: string;
+    }) =>
+      unwrap(
+        productId
+          ? api.PUT(
+              '/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}/creative',
+              {
+                params: {
+                  path: { id: projectId, product_id: productId, activity },
+                },
+                body: { creative_id },
+              },
+            )
+          : api.PUT(
+              '/api/projects/{id}/implementation/plan/activities/{activity}/creative',
+              {
+                params: { path: { id: projectId, activity } },
+                body: { creative_id },
+              },
+            ),
+      ),
+    onSuccess,
+  });
+  return { period, base, add, date, remove, dock, bindCreative };
 }
 
 export const visualizationKey = (scope: PlanScope) => [

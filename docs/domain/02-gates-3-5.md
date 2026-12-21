@@ -43,6 +43,32 @@ campaigns per 5A stage, then confirm «can we go to paid traffic».
   paid-social forms are not product blocks on live.
 - Inventory: [04-live-inventory.md](04-live-inventory.md).
 
+### Единый креатив и его материалы (#223)
+
+The current Gate 3 message block approves one complete creative for the company
+or the selected product/service. Its headline, description, CTA, prepared photo
+or video link and landing link are saved as an immutable version, together with
+its scoped Gate 0–2 source revision. The proposal is a hypothesis pending
+comparable results. Missing LTV or repeat-purchase data does not prevent
+approval of a first-order creative. A changed source marks the related version
+and its materials for review. Reapproval creates a new version and never
+replaces manually edited material text.
+
+The earlier three stage choices remain available as alternatives. Existing
+activities and calendar publications retain their text, date, status and media.
+The user may explicitly associate an older activity or calendar publication with
+the approved version. Newly prepared format/platform materials are backed by the
+original marketing calendar event, so a date change is reflected in both
+calendar views without another publication. Prepared campaign materials are
+shown apart from owned publication coverage. Company and product scope are
+explicit and the shared calendar includes scheduled activities across all
+owners. The company РСЯ launch can store references for three prepared video
+ratios without changing the images or the launch/publication status.
+
+The legacy controls described below remain for reviewing the saved alternatives
+and existing plan records. Selecting all three alternatives does not approve the
+full creative.
+
 ### Что мы доносим до клиента · Компания (live 2.3.526)
 
 Storage: `implementation_messages` (project, scope `company` | `product:<uuid>`,

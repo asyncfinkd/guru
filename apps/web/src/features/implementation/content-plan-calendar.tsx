@@ -5,6 +5,7 @@ import type {
   PlanCalendarSource,
   PlanVisualization,
 } from '@guru/api-client';
+import { revealMaterial } from './content-plan-reveal';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -77,6 +78,7 @@ export function WeekCalendar({
       sub: t(`${kv}.bankSub`),
       items: viz.bank,
       publications: [],
+      preparedAds: [],
     },
     ...viz.days.map((d, i) => ({
       key: d.date,
@@ -84,6 +86,7 @@ export function WeekCalendar({
       sub: dayLabel(d.date),
       items: d.items,
       publications: d.publications ?? [],
+      preparedAds: d.prepared_ads ?? [],
     })),
   ];
   return (
@@ -182,6 +185,7 @@ export function WeekCalendar({
             sub={col.sub}
             items={col.items}
             publications={col.publications}
+            preparedAds={col.preparedAds}
             filter={filter}
             drag={drag}
             move={move}
@@ -200,6 +204,7 @@ function Day({
   sub,
   items,
   publications,
+  preparedAds,
   filter,
   drag,
   move,
@@ -211,6 +216,7 @@ function Day({
   sub: string;
   items: PlanCalendarItem[];
   publications: PlanCalendarPublication[];
+  preparedAds: PlanCalendarPublication[];
   filter: PlanActivityKind | '';
   drag: string;
   move: Move;
@@ -220,7 +226,8 @@ function Day({
   const [over, setOver] = useState(false);
   const shown = items.filter((i) => !filter || i.kind === filter);
   const shownPublications = !filter || filter === 'owned' ? publications : [];
-  const total = shown.length + shownPublications.length;
+  const shownAds = !filter || filter === 'paid' ? preparedAds : [];
+  const total = shown.length + shownPublications.length + shownAds.length;
   const count = total
     ? t(`${kv}.ideasCount`, { count: total })
     : t(`${kv}.${bank ? 'bankEmpty' : 'noActivities'}`);
@@ -264,6 +271,9 @@ function Day({
       {shownPublications.map((publication) => (
         <PublicationCard key={publication.id} publication={publication} />
       ))}
+      {shownAds.map((ad) => (
+        <PublicationCard key={ad.id} publication={ad} />
+      ))}
       {!total && <p className='text-xs text-ink-muted'>{t(`${kv}.empty`)}</p>}
     </section>
   );
@@ -282,14 +292,24 @@ function PublicationCard({
         {publication.format || t(`${kv}.publicationFormatUnknown`)}
       </span>
       <span>{t(`${kc}.status.${publication.status}`)}</span>
-      {!publication.row && (
+      {!publication.row && !publication.creative_material && (
         <small className='text-ink-muted'>
           {t(`${kv}.publicationUnmapped`)}
         </small>
       )}
-      <a className='text-brand underline' href={`#${CALENDAR_ANCHOR}`}>
-        {t(`${kv}.publicationSource`)}
-      </a>
+      {publication.creative_material ? (
+        <button
+          type='button'
+          className='text-brand underline text-left'
+          onClick={() => revealMaterial(publication.id)}
+        >
+          {t('implementation.message.creative.openMaterial')}
+        </button>
+      ) : (
+        <a className='text-brand underline' href={`#${CALENDAR_ANCHOR}`}>
+          {t(`${kv}.publicationSource`)}
+        </a>
+      )}
     </article>
   );
 }

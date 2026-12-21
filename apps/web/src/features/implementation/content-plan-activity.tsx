@@ -19,6 +19,7 @@ const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
 export function PlanActivityCard({
   projectId,
   activity,
+  creativeId,
   product,
   platforms,
   docked,
@@ -27,6 +28,7 @@ export function PlanActivityCard({
 }: {
   projectId: string;
   activity: PlanActivityView;
+  creativeId?: string | null;
   /** An activity of a product plan. */
   product: boolean;
   platforms: import('@guru/api-client').PlanRowView['platforms'];
@@ -106,6 +108,26 @@ export function PlanActivityCard({
               }
             />
           </label>
+          {activity.creative_stale && (
+            <p className='text-status-problem'>
+              {t('implementation.message.creative.stale')}
+            </p>
+          )}
+          {creativeId && activity.creative_id !== creativeId && (
+            <button
+              type='button'
+              className={`${smallBtn} self-start`}
+              disabled={mutations.bindCreative.isPending}
+              onClick={() =>
+                mutations.bindCreative.mutate({
+                  activity: activity.id,
+                  creative_id: creativeId,
+                })
+              }
+            >
+              {t('implementation.message.creative.bind')}
+            </button>
+          )}
           {paid && (
             <>
               <p className='text-ink-muted'>{t(`${kp}.paidNote`)}</p>

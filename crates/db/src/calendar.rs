@@ -177,6 +177,16 @@ pub async fn insert_event(
     v: &EventValues<'_>,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
+    insert_event_in(&mut tx, project_id, id, v).await?;
+    tx.commit().await
+}
+
+pub(crate) async fn insert_event_in(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    id: Uuid,
+    v: &EventValues<'_>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "insert into calendar_events (id, project_id, title, event_date, preparation_date, event_type, tool, format,
              details, yearly, source_href, source_checked, source_geography)
@@ -195,15 +205,14 @@ pub async fn insert_event(
     .bind(v.source_href)
     .bind(v.source_checked)
     .bind(v.source_geography)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
-    set_products(&mut tx, id, v.product_ids).await?;
-    tx.commit().await
+    set_products(conn, id, v.product_ids).await
 }
 
 /// Claim the event at the revision the page read and move its revision on. `false`: it changed meanwhile (or is
 /// gone).
-async fn claim(
+pub(crate) async fn claim(
     conn: &mut PgConnection,
     project_id: Uuid,
     id: Uuid,

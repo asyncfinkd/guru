@@ -3427,6 +3427,32 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
         StatusCode::CONFLICT
     );
 
+    let mut with_videos = old_client.body["settings"].clone();
+    with_videos["ad_videos"] = json!({"vertical":"https://shop.example/vertical.mp4","square":"https://shop.example/square.mp4","wide":"https://shop.example/wide.mp4"});
+    let mut unsafe_video = with_videos.clone();
+    unsafe_video["ad_videos"]["wide"] = json!("javascript:alert(1)");
+    assert_eq!(
+        save_images(4, unsafe_video).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let videos = save_images(4, with_videos.clone()).await;
+    assert_eq!(videos.status, StatusCode::OK, "{:?}", videos.body);
+    assert_eq!(
+        videos.body["settings"]["ad_videos"],
+        with_videos["ad_videos"]
+    );
+    assert_eq!(
+        videos.body["settings"]["ad_images"],
+        old_client.body["settings"]["ad_images"]
+    );
+    assert_eq!(read(&rsya_url).await.body, videos.body);
+    let legacy_save = save_images(5, old_client.body["settings"].clone()).await;
+    assert_eq!(legacy_save.status, StatusCode::OK);
+    assert_eq!(
+        legacy_save.body["settings"]["ad_videos"],
+        with_videos["ad_videos"]
+    );
+
     let mut search_with_image = setup.clone();
     search_with_image["ad_images"] = creative["ad_images"].clone();
     assert_eq!(
@@ -10788,12 +10814,12 @@ async fn implementation_company_message(pool: PgPool) {
     let r = variant("discover", 1, "Пицца за 30 минут").await;
     assert_eq!(r.body["stages"][0]["selected"], 1);
 
-    // All three stages chosen: ready.
+    // All three old stage choices remain variants until a full creative is explicitly approved.
     variant("consider", 0, "Сравните состав").await;
     variant("return", 2, "Закажите снова").await;
     choice("consider", json!(0)).await;
     let r = choice("return", json!(2)).await;
-    assert_eq!(r.body["status"], "ready");
+    assert_eq!(r.body["status"], "in_progress");
     assert_eq!(r.body["chosen"], 3);
 
     // «Снять выбор».
@@ -23216,4 +23242,216 @@ async fn metrika_write_upgrade_preserves_existing_bound_counter(pool: PgPool) {
             .as_deref(),
         Some("123")
     );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
+    use chrono::{Datelike, Duration};
+    let app = app(pool, true);
+    let cookie = register(&app, "creative-approval@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}");
+    let read = async |url: &str| {
+        let response = call(&app, "GET", url, c, None, None).await;
+        assert_eq!(response.status, StatusCode::OK, "{:?}", response.body);
+        response.body
+    };
+    let product = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Пушинка"})),
+        None,
+    )
+    .await;
+    assert_eq!(product.status, StatusCode::CREATED);
+    let product = product.body["id"].as_str().unwrap();
+    let base = format!("{root}/products/{product}/implementation");
+    let company = format!("{root}/implementation");
+    let creative = format!("{base}/message/creative");
+    let company_creative = format!("{company}/message/creative");
+    let plan = format!("{base}/plan/materials");
+    let today = chrono::Utc::now().date_naive();
+    let monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let date = |days| (monday + Duration::days(days)).to_string();
+    let old = call(&app,"POST",&format!("{root}/calendar/events"),c,Some(json!({"title":"Старая статья","date":date(0),"type":"content","product_ids":[product],"format":"Блог / SEO-статья","details":"Ранее сохранённый текст"})),None).await;
+    assert_eq!(old.status, StatusCode::CREATED);
+    let old_id = &old.body["id"];
+    let draft = read(&creative).await;
+    assert!(draft["approved"].is_null());
+    let content = json!({"headline":"Пушинка", "description":"Белая коза", "call_to_action":"Выбрать", "media_kind":"video", "media_url":"https://shop.example/video.mp4", "landing_url":"https://shop.example/pushinka"});
+    let approval = json!({"source_revision":draft["source_revision"],"content":content});
+    let approved = call(&app, "PUT", &creative, c, Some(approval.clone()), None).await;
+    assert_eq!(approved.status, StatusCode::OK, "{:?}", approved.body);
+    let version = &approved.body["approved"]["id"];
+    assert_eq!(approved.body["approved"]["stale"], false);
+    assert_eq!(read(&format!("{base}/message")).await["status"], "ready");
+    let retry = call(&app, "PUT", &creative, c, Some(approval), None).await;
+    assert_eq!(retry.status, StatusCode::OK);
+    assert_eq!(retry.body["approved"]["id"], version.clone());
+    assert!(read(&company_creative).await["approved"].is_null());
+    let company_draft = read(&company_creative).await;
+    let company_approval = call(
+        &app,
+        "PUT",
+        &company_creative,
+        c,
+        Some(json!({"source_revision": company_draft["source_revision"],"content": content})),
+        None,
+    )
+    .await;
+    assert_eq!(company_approval.status, StatusCode::OK);
+    let company_version = &company_approval.body["approved"]["id"];
+    let mut last = read(&plan).await;
+    assert_eq!(last["historical"][0]["id"], old_id.clone());
+    let mut ids = Vec::new();
+    for (index, (row, platform)) in [
+        ("short_video", "rutube_shorts"),
+        ("short_video", "tiktok"),
+        ("case", "max"),
+        ("article", "tilda_blog"),
+        ("article", "dzen"),
+        ("article", "telegram"),
+        ("paid_search", "yandex_search"),
+        ("paid_search", "yandex_rsya"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = uuid::Uuid::new_v4();
+        let body = json!({"id":id,"creative_id":version,"date":date(index as i64 % 7),"content":{"row":row,"platform":platform,"headline":format!("Версия {index}"),"description":"Ручной текст","call_to_action":"Выбрать","media_kind":"video","media_url":"https://shop.example/video.mp4","landing_url":"https://shop.example/pushinka"}});
+        let response = call(&app, "PUT", &plan, c, Some(body), None).await;
+        assert_eq!(response.status, StatusCode::OK, "{:?}", response.body);
+        ids.push(id);
+        last = response.body;
+    }
+    assert_eq!(last["materials"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        read(&format!("{company}/plan/materials")).await["materials"],
+        json!([])
+    );
+    let mut body = json!({"id":ids[0],"creative_id":version,"date":date(4),"content":last["materials"].as_array().unwrap().iter().find(|item| item["id"]==json!(ids[0])).unwrap()["content"]});
+    let material = last["materials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == json!(ids[0]))
+        .unwrap();
+    body["revision"] = material["revision"].clone();
+    let mut wrong = body.clone();
+    wrong["creative_id"] = company_version.clone();
+    assert_eq!(
+        call(&app, "PUT", &plan, c, Some(wrong), None).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let moved = call(&app, "PUT", &plan, c, Some(body.clone()), None).await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    assert_eq!(moved.body["materials"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        call(&app, "PUT", &plan, c, Some(body), None).await.status,
+        StatusCode::CONFLICT
+    );
+    let view = read(&format!("{base}/plan/visualization?week={}", date(0))).await;
+    let days = view["days"].as_array().unwrap();
+    let publications = days
+        .iter()
+        .flat_map(|day| day["publications"].as_array().into_iter().flatten())
+        .collect::<Vec<_>>();
+    assert_eq!(publications.len(), 7);
+    assert_eq!(
+        publications
+            .iter()
+            .find(|item| item["id"] == json!(ids[0]))
+            .unwrap()["date"],
+        date(4)
+    );
+    assert_eq!(
+        days.iter()
+            .flat_map(|day| day["prepared_ads"].as_array().into_iter().flatten())
+            .count(),
+        2
+    );
+    let calendar = read(&format!("{root}/calendar?scope=all&date={}", date(0))).await;
+    assert_eq!(
+        calendar["creative_material_ids"].as_array().unwrap().len(),
+        8
+    );
+    let historical = &moved.body["historical"][0];
+    let bind = call(&app,"PUT",&plan,c,Some(json!({"id":old_id,"creative_id":version,"revision": historical["revision"],"bind_existing":true,"date":date(0),"content":{"row":"article","platform":"tilda_blog","headline":"Старая статья","description":"Ранее сохранённый текст","call_to_action":"Выбрать","media_kind":"photo","media_url":"https://shop.example/article.png","landing_url":"https://shop.example/pushinka"}})),None).await;
+    assert_eq!(bind.status, StatusCode::OK, "{:?}", bind.body);
+    assert_eq!(bind.body["materials"].as_array().unwrap().len(), 9);
+    assert_eq!(bind.body["historical"], json!([]));
+    let activity = call(
+        &app,
+        "POST",
+        &format!("{base}/plan/activities"),
+        c,
+        Some(json!({"row":"paid_search","topic":"search_ad"})),
+        None,
+    )
+    .await;
+    assert_eq!(activity.status, StatusCode::CREATED, "{:?}", activity.body);
+    let export = read(&format!("{root}/export/gates/implementation")).await;
+    let table = |name| {
+        export["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|table| table["table"] == name)
+            .unwrap()["rows"]
+            .as_array()
+            .unwrap()
+    };
+    assert_eq!(table("implementation_creative_versions").len(), 2);
+    assert_eq!(table("calendar_creative_materials").len(), 9);
+    assert_eq!(
+        table("content_plan_creative_links")[0]["activity_id"],
+        activity.body["id"]
+    );
+    assert_eq!(
+        table("content_plan_creative_links")[0]["creative_id"],
+        version.clone()
+    );
+    let new_version = call(&app,"PUT",&creative,c,Some(json!({"expected_version":version,"source_revision":draft["source_revision"],"content":{"headline":"Пушинка новая","description":"Белая коза","call_to_action":"Выбрать","media_kind":"video","media_url":"https://shop.example/video.mp4","landing_url":"https://shop.example/pushinka"}})),None).await;
+    assert_eq!(new_version.status, StatusCode::OK, "{:?}", new_version.body);
+    let stale = read(&plan).await;
+    assert!(
+        stale["materials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["stale"] == true)
+    );
+    assert!(
+        stale["materials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["content"]["description"] == "Ручной текст")
+    );
+    let offer = call(
+        &app,
+        "POST",
+        &format!("{root}/products/{product}/offers"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(offer.status, StatusCode::CREATED);
+    let offer_id = offer.body["id"].as_str().unwrap();
+    let change = call(
+        &app,
+        "PATCH",
+        &format!("{root}/product-offers/{offer_id}"),
+        c,
+        Some(json!({"unified":"Новое предложение","rational":"Новая выгода"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(change.status, StatusCode::OK, "{:?}", change.body);
+    assert_eq!(read(&creative).await["approved"]["stale"], true);
+    assert_eq!(read(&company_creative).await["approved"]["stale"], false);
 }

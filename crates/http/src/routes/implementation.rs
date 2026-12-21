@@ -183,9 +183,24 @@ pub(crate) async fn view(
     let current_price = product_price(state, user, pid, scope).await?;
     let stages = Stage::ALL.map(|stage| rows.iter().find(|row| row.stage == stage.key()));
     let plain = stages.map(record);
-    let (status, label) = domain::status(&plain);
+    let (legacy_status, label) = domain::status(&plain);
+    let approved =
+        guru_db::implementation_creative::latest(&state.pool, user.id, pid, &scope.key()).await?;
+    let status = if let Some(creative) = approved {
+        if creative.source_revision
+            == super::implementation_creative::source_revision(state, user, pid, scope).await?
+        {
+            BlockStatus::Ready
+        } else {
+            BlockStatus::InProgress
+        }
+    } else if legacy_status == guru_domain::gate0::BlockStatus::Ready {
+        BlockStatus::InProgress
+    } else {
+        legacy_status.into()
+    };
     Ok(Message {
-        status: status.into(),
+        status,
         label,
         chosen: domain::chosen(&plain) as u8,
         offer_ready: offer_ready(state, user, pid, scope).await?,

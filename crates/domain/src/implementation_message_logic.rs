@@ -602,6 +602,7 @@ pub struct ProductInput {
     pub card_description: String,
     pub card_result: String,
     pub card_conditions: Vec<String>,
+    pub allowed_cost: String,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1126,7 +1127,7 @@ pub fn product_facts(input: &ProductInput) -> Facts {
         Fact::new(
             Metric,
             "Целевой ориентир по стоимости действия",
-            &[],
+            &[&input.allowed_cost],
             G1,
             HYP,
         ),

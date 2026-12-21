@@ -1439,6 +1439,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/implementation/message/creative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_creative"];
+        put: operations["approve_company_creative"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/message/logic": {
         parameters: {
             query?: never;
@@ -1525,6 +1541,22 @@ export interface paths {
         patch: operations["set_plan_activity_date"];
         trace?: never;
     };
+    "/api/projects/{id}/implementation/plan/activities/{activity}/creative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["bind_company_activity_creative"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/implementation/plan/articles/{article}": {
         parameters: {
             query?: never;
@@ -1552,6 +1584,22 @@ export interface paths {
         get?: never;
         /** «Состав базового плана»: «Формат для этапа «Выбор»» and «Основная реклама». */
         put: operations["set_plan_base"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/implementation/plan/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_company_materials"];
+        put: operations["save_company_material"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2685,6 +2733,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/message/creative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_creative"];
+        put: operations["approve_product_creative"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/implementation/message/logic": {
         parameters: {
             query?: never;
@@ -2791,6 +2855,22 @@ export interface paths {
         patch: operations["set_product_plan_activity_date"];
         trace?: never;
     };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/activities/{activity}/creative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["bind_product_activity_creative"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/products/{product_id}/implementation/plan/base": {
         parameters: {
             query?: never;
@@ -2801,6 +2881,22 @@ export interface paths {
         get?: never;
         /** «Состав базового плана» of the product's plan. */
         put: operations["set_product_plan_base"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/products/{product_id}/implementation/plan/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_product_materials"];
+        put: operations["save_product_material"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5622,6 +5718,10 @@ export interface components {
         };
         /** @enum {string} */
         ActionReason: "conditional_forecast" | "verify_source" | "limited_economics" | "limited_market" | "limited_time" | "unproven_effect" | "confirmed_gap" | "no_gap";
+        ActivityCreativeInput: {
+            /** Format: uuid */
+            creative_id: string;
+        };
         /**
          * @description What «Добавить конкурента» did.
          * @enum {string}
@@ -5781,6 +5881,14 @@ export interface components {
             field: components["schemas"]["AladdinFoundationField"];
             /** @enum {string} */
             kind: "foundation";
+        };
+        ApprovedCreative: {
+            /** Format: date-time */
+            approved_at: string;
+            content: components["schemas"]["CreativeContent"];
+            /** Format: uuid */
+            id: string;
+            stale: boolean;
         };
         /** @enum {string} */
         Audience: "b2c" | "b2b" | "mixed" | "none";
@@ -6952,6 +7060,7 @@ export interface components {
         CompanyLaunchSettings: {
             ad_images?: components["schemas"]["CompanyLaunchImages"] | null;
             ad_text: string;
+            ad_videos?: components["schemas"]["CompanyLaunchVideos"] | null;
             budget: string;
             headline: string;
             /** Format: uuid */
@@ -6965,6 +7074,11 @@ export interface components {
             strategy: string;
             /** @description Omit for the placement template. An empty string keeps only the landing's existing parameters. */
             utm_template?: string | null;
+        };
+        CompanyLaunchVideos: {
+            square?: string | null;
+            vertical?: string | null;
+            wide?: string | null;
         };
         CompanyOffer: {
             /** @description «Альтернативный CTA». */
@@ -7416,6 +7530,8 @@ export interface components {
             base_ad: components["schemas"]["PlanBaseAd"];
             /** @description «Формат для этапа «Выбор»». */
             base_format: components["schemas"]["PlanBaseFormat"];
+            /** Format: uuid */
+            creative_id?: string | null;
             directions: components["schemas"]["PlanDirectionView"][];
             /** @description Tool groups docked under activities; the others are parked (a product plan docks none). */
             docks: components["schemas"]["PlanDockView"][];
@@ -7559,6 +7675,33 @@ export interface components {
         };
         CreateProjectRequest: {
             name: string;
+        };
+        CreativeApproval: {
+            content: components["schemas"]["CreativeContent"];
+            /** Format: uuid */
+            expected_version?: string | null;
+            source_revision: string;
+        };
+        CreativeContent: {
+            call_to_action: string;
+            description: string;
+            headline: string;
+            landing_url: string;
+            media_kind: components["schemas"]["CreativeMediaKind"];
+            media_url: string;
+        };
+        /** @enum {string} */
+        CreativeMediaKind: "photo" | "video";
+        CreativeProposal: {
+            call_to_action: string;
+            description: string;
+            headline: string;
+            landing_url: string;
+        };
+        CreativeView: {
+            approved?: components["schemas"]["ApprovedCreative"] | null;
+            proposal: components["schemas"]["CreativeProposal"];
+            source_revision: string;
         };
         /** @description A CTA a page field can take from «Стратегическая основа · Компания». */
         CtaChoice: {
@@ -10173,6 +10316,17 @@ export interface components {
             period: components["schemas"]["ReportFactPeriod"];
             predicted: string;
         };
+        HistoricalMaterial: {
+            /** Format: date */
+            date: string;
+            details: string;
+            format: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            revision: string;
+            title: string;
+        };
         HomeAudit: {
             cases: components["schemas"]["Case"][];
             /** @description «Навигация по сегментам»: the category registry in order. */
@@ -11289,8 +11443,10 @@ export interface components {
         };
         /** @description The calendar as the page shows it. */
         MarketingCalendar: {
+            creative_material_ids?: string[];
             /** @description «Примечание о периоде». */
             note: string;
+            plan_activity_ids?: string[];
             products: components["schemas"]["CalendarProduct"][];
             /** @description «Сегодня … в HH:MM · <zone> (часовой пояс проекта)». */
             time: string;
@@ -11379,6 +11535,52 @@ export interface components {
         MasterCampaignTargeting: {
             field: components["schemas"]["MasterCampaignField"];
             value: string;
+        };
+        MaterialContent: {
+            call_to_action: string;
+            description: string;
+            headline: string;
+            landing_url: string;
+            media_kind: components["schemas"]["CreativeMediaKind"];
+            media_url: string;
+            platform: string;
+            row: components["schemas"]["PlanRow"];
+        };
+        MaterialInput: {
+            bind_existing?: boolean;
+            content: components["schemas"]["MaterialContent"];
+            /** Format: uuid */
+            creative_id: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            revision?: string | null;
+        };
+        MaterialOption: {
+            platform: string;
+            row: components["schemas"]["PlanRow"];
+            stage: components["schemas"]["MessageStage"];
+        };
+        MaterialPlan: {
+            creative?: components["schemas"]["ApprovedCreative"] | null;
+            historical: components["schemas"]["HistoricalMaterial"][];
+            materials: components["schemas"]["MaterialView"][];
+            options: components["schemas"]["MaterialOption"][];
+        };
+        MaterialView: {
+            content: components["schemas"]["MaterialContent"];
+            /** Format: uuid */
+            creative_id: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            revision: string;
+            stale: boolean;
+            status: string;
         };
         Me: {
             email: string;
@@ -12288,6 +12490,9 @@ export interface components {
         PlanActivityKind: "owned" | "paid" | "external";
         PlanActivityView: {
             /** Format: uuid */
+            creative_id?: string | null;
+            creative_stale?: boolean;
+            /** Format: uuid */
             id: string;
             kind?: components["schemas"]["PlanActivityKind"] | null;
             /** @description The final message the activity was planned with. */
@@ -12342,6 +12547,7 @@ export interface components {
             /** Format: date */
             date: string;
             items: components["schemas"]["PlanCalendarItem"][];
+            prepared_ads?: components["schemas"]["PlanCalendarPublication"][];
             publications?: components["schemas"]["PlanCalendarPublication"][];
         };
         PlanCalendarItem: {
@@ -12364,6 +12570,7 @@ export interface components {
         };
         /** @description A publication from the project's shared marketing calendar. Its date and status remain owned by that calendar. */
         PlanCalendarPublication: {
+            creative_material?: boolean;
             /** Format: date */
             date: string;
             format: string;
@@ -21625,6 +21832,100 @@ export interface operations {
             };
         };
     };
+    get_company_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_company_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreativeApproval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_company_message_logic: {
         parameters: {
             query?: never;
@@ -21876,6 +22177,54 @@ export interface operations {
             };
         };
     };
+    bind_company_activity_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                activity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityCreativeInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_plan_article_date: {
         parameters: {
             query?: never;
@@ -21946,6 +22295,100 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_company_materials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_company_material: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25191,6 +25634,102 @@ export interface operations {
             };
         };
     };
+    get_product_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_product_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreativeApproval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreativeView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_product_message_logic: {
         parameters: {
             query?: never;
@@ -25486,6 +26025,55 @@ export interface operations {
             };
         };
     };
+    bind_product_activity_creative: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+                activity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityCreativeInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_product_plan_base: {
         parameters: {
             query?: never;
@@ -25517,6 +26105,102 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_product_materials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_product_material: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

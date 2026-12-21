@@ -15,6 +15,8 @@ import { errorMessage } from '../../lib/api';
 import { StatusPill } from '../starting-point/status-pill';
 import { planKey } from './content-plan-query';
 import { MessageLogicPanel } from './message-logic';
+import { CreativeEditor } from './creative-editor';
+import { creativeQuery } from './creative-query';
 import {
   type MessageScope,
   messageQuery,
@@ -52,7 +54,7 @@ export function MessageBlock({
     anchor: productId ? 'g4-product-message' : 'g4-company-message',
   };
   const query = useQuery(messageQuery(scope));
-  const [editing, setEditing] = useState<Editing>(null);
+  const creative = useQuery(creativeQuery(scope));
   const data = query.data;
   const product = productId !== undefined;
 
@@ -66,19 +68,7 @@ export function MessageBlock({
         <span className='text-sm font-medium'>
           {t(product ? `${k}.productTitle` : `${k}.title`)}
         </span>
-        {data && (
-          <StatusPill
-            status={data.status}
-            label={t(`${k}.label.${data.label}`)}
-          />
-        )}
-        {data && (
-          <span className='ml-auto text-xs text-ink-muted'>
-            {product
-              ? t(`${k}.productProgress`, { name: productName, n: data.chosen })
-              : t(`${k}.progress`, { n: data.chosen })}
-          </span>
-        )}
+        {creative.data && <CreativeStatus approved={creative.data.approved} />}
       </summary>
       <div className='flex flex-col gap-5 border-t border-line px-5 py-4 text-sm'>
         {query.isPending && <Skeleton className='h-40' />}
@@ -88,46 +78,100 @@ export function MessageBlock({
         {data && (
           <>
             <MessageLogicPanel scope={scope} />
-            <section
-              aria-label={t(`${k}.final`)}
-              className='flex flex-col gap-4'
-            >
-              <h3 className='text-base font-semibold'>{t(`${k}.final`)}</h3>
-              {!data.offer_ready && (
-                <section aria-label={t(`${k}.sources`)}>
-                  <strong>{t(`${k}.sources`)}</strong>
-                  <p className='mt-1 text-ink-muted'>
-                    {t(`${k}.needOffer`)}{' '}
-                    <Link
-                      to='/projects/$projectId/gates/$gateSlug'
-                      params={{ projectId, gateSlug: 'starting-point' }}
-                      hash={
-                        product ? 'gate0-block-product' : 'gate0-block-offer'
-                      }
-                      className={linkCls}
-                    >
-                      {t(product ? `${k}.productOfferLink` : `${k}.offerLink`)}
-                    </Link>
-                  </p>
-                </section>
-              )}
-              {data.stages.map((stage, i) => (
-                <Stage
-                  key={stage.stage}
-                  scope={scope}
-                  number={i + 1}
-                  view={stage}
-                  editing={
-                    editing?.stage === stage.stage ? editing.variant : null
-                  }
-                  setEditing={setEditing}
-                />
-              ))}
-            </section>
+            <FinalCreative scope={scope} data={data} />
           </>
         )}
       </div>
     </RememberedDetails>
+  );
+}
+
+function CreativeStatus({
+  approved,
+}: {
+  approved?: import('@guru/api-client').Schemas['ApprovedCreative'] | null;
+}) {
+  const { t } = useTranslation();
+  const status = !approved
+    ? 'not_started'
+    : approved.stale
+      ? 'in_progress'
+      : 'ready';
+  const label = !approved ? 'draft' : approved.stale ? 'stale' : 'approved';
+  return <StatusPill status={status} label={t(`${k}.creative.${label}`)} />;
+}
+function FinalCreative({
+  scope,
+  data,
+}: {
+  scope: Shown;
+  data: ImplementationMessage;
+}) {
+  const { t } = useTranslation();
+  const creative = useQuery(creativeQuery(scope));
+  const product = !!scope.productId;
+  return (
+    <section aria-label={t(`${k}.final`)} className='flex flex-col gap-4'>
+      <h3 className='text-base font-semibold'>{t(`${k}.final`)}</h3>
+      {!data.offer_ready && (
+        <section aria-label={t(`${k}.sources`)}>
+          <strong>{t(`${k}.sources`)}</strong>
+          <p className='mt-1 text-ink-muted'>
+            {t(`${k}.needOffer`)}{' '}
+            <Link
+              to='/projects/$projectId/gates/$gateSlug'
+              params={{
+                projectId: scope.projectId,
+                gateSlug: 'starting-point',
+              }}
+              hash={product ? 'gate0-block-product' : 'gate0-block-offer'}
+              className={linkCls}
+            >
+              {t(product ? `${k}.productOfferLink` : `${k}.offerLink`)}
+            </Link>
+          </p>
+        </section>
+      )}
+      {creative.data && (
+        <CreativeEditor
+          key={`${scope.productId ?? 'company'}:${creative.data.approved?.id ?? 'draft'}`}
+          scope={scope}
+          data={creative.data}
+          legacy={data.stages}
+        />
+      )}
+      {creative.isError && (
+        <Alert>{errorMessage(creative.error, t('errors.generic'))}</Alert>
+      )}
+      <LegacyStages scope={scope} data={data} />
+    </section>
+  );
+}
+function LegacyStages({
+  scope,
+  data,
+}: {
+  scope: Shown;
+  data: ImplementationMessage;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState<Editing>(null);
+  return (
+    <details>
+      <summary className='cursor-pointer text-sm'>
+        {t(`${k}.creative.alternatives`)}
+      </summary>
+      {data.stages.map((stage, i) => (
+        <Stage
+          key={stage.stage}
+          scope={scope}
+          number={i + 1}
+          view={stage}
+          editing={editing?.stage === stage.stage ? editing.variant : null}
+          setEditing={setEditing}
+        />
+      ))}
+    </details>
   );
 }
 

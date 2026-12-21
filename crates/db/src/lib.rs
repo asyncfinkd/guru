@@ -22,6 +22,7 @@ pub mod forecast_learning;
 pub mod forecast_periods;
 pub mod goals;
 pub mod implementation_blog;
+pub mod implementation_creative;
 pub mod implementation_message;
 pub mod implementation_tools;
 pub mod jobs;
