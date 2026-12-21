@@ -20,14 +20,16 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::error::{ApiError, ApiResult};
+use crate::error::ApiResult;
 use crate::extract::CurrentUser;
 
 use super::evaluation_approved::{
     self, EvalApprovedComparison, EvalApprovedMetric, EvalApprovedQuery, EvalApprovedReason,
 };
 use super::forecast_campaign_lock::{self, CampaignForecastLock};
+use super::forecast_goal_binding::{self, SavedGoalBinding};
 use super::forecasting;
+use super::report_forecast_changes::{self, ForecastReportChange};
 use super::report_page_facts::{self, SampleWindow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -38,6 +40,7 @@ pub enum ForecastComparisonReason {
     NoMetric,
     NoFact,
     BasisMismatch,
+    GoalMismatch,
 }
 
 impl ForecastComparisonReason {
@@ -48,6 +51,7 @@ impl ForecastComparisonReason {
             Self::NoMetric => "Показатель отсутствует в прогнозе",
             Self::NoFact => "Нет полного факта по этому показателю",
             Self::BasisMismatch => "Условия отчёта и прогноза различаются",
+            Self::GoalMismatch => "Версия цели отличается",
         }
     }
 }
@@ -70,6 +74,16 @@ pub struct CampaignReportMetric {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct GoalIntervalSource {
+    pub period: ReportFactPeriod,
+    pub report_id: Uuid,
+    pub source: String,
+    pub checked_at: DateTime<Utc>,
+    pub complete_through: NaiveDate,
+    pub basis: FactBasis,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct CampaignReportComparison {
     pub scope: ReportFactScope,
     pub campaign_name: String,
@@ -83,6 +97,9 @@ pub struct CampaignReportComparison {
     pub forecast_plan_id: Option<Uuid>,
     pub metrics: Vec<CampaignReportMetric>,
     pub goal: Option<ForecastGoalAssessment>,
+    pub goal_binding: Option<SavedGoalBinding>,
+    pub goal_sources: Vec<GoalIntervalSource>,
+    pub changes: Vec<ForecastReportChange>,
 }
 
 pub(super) async fn load(
@@ -93,28 +110,16 @@ pub(super) async fn load(
     disabled: &BTreeSet<String>,
     data: &EvaluationData,
 ) -> ApiResult<Vec<CampaignReportComparison>> {
-    let (saved, current_goal) = tokio::try_join!(
-        async {
-            Ok::<_, ApiError>(
-                forecast_learning::campaign_locks(&state.pool, user.id, project, product).await?,
-            )
-        },
-        async {
-            let Some(id) = product else {
-                return Ok::<_, ApiError>(None);
-            };
-            let row = guru_db::product_goal::get(&state.pool, user.id, project, id).await?;
-            Ok(row.and_then(|row| {
-                let schedule = ForecastGoalSchedule::from_product(
-                    &super::product_goal::domain_of(Some(&row)),
-                    row.row.version,
-                )?;
-                (guru_domain::passport_metrics::control_day(row.row.updated_at)
-                    < schedule.period.start)
-                    .then_some(schedule)
-            }))
-        },
+    let scope_key = forecasting::scope_key(product);
+    let (saved, bindings, change_links) = tokio::try_join!(
+        forecast_learning::campaign_locks(&state.pool, user.id, project, product),
+        guru_db::forecast_periods::goal_bindings(&state.pool, user.id, project, &scope_key),
+        guru_db::forecast_periods::report_changes(&state.pool, user.id, project),
     )?;
+    let bindings: Vec<_> = bindings
+        .into_iter()
+        .map(forecast_goal_binding::decode)
+        .collect::<ApiResult<_>>()?;
     if data.imports.is_empty() && saved.is_empty() && data.campaigns.is_empty() {
         return Ok(Vec::new());
     }
@@ -152,7 +157,7 @@ pub(super) async fn load(
             evaluation_approved::comparison_rows(state, project, &query, data, Some(&saved))
                 .await?;
         for row in compared {
-            let report = compare(row, tool, &samples, &saved, current_goal.as_ref(), today);
+            let report = compare(row, tool, &samples, &saved, &bindings, today);
             if report.plan_id.is_some()
                 || report.forecast_id.is_some()
                 || report.metrics.iter().any(|metric| metric.fact.is_some())
@@ -171,7 +176,12 @@ pub(super) async fn load(
             }) {
                 continue;
             }
-            output.push(from_snapshot(saved, today));
+            output.push(from_snapshot(saved, &bindings, today));
+        }
+    }
+    for row in &mut output {
+        if let Some(lock) = saved.iter().find(|saved| Some(saved.id) == row.forecast_id) {
+            row.changes = report_forecast_changes::choices(lock, &data.iterations, &change_links);
         }
     }
     output.sort_by_key(|row| {
@@ -261,7 +271,7 @@ fn compare(
     tool: Tool,
     samples: &[FactSample],
     saved: &[CampaignForecastLock],
-    current_goal: Option<&ForecastGoalSchedule>,
+    bindings: &[SavedGoalBinding],
     today: NaiveDate,
 ) -> CampaignReportComparison {
     let period = ReportFactPeriod {
@@ -291,7 +301,18 @@ fn compare(
             .report_id
             .and_then(|id| sample_for(samples, &scope, period, ReportFactSource::Business, id)),
     };
-    let forecast = matched_forecast(&scope, period, row.linked_version_id, saved);
+    let goal_binding = matching_binding(bindings, &scope, period, row.linked_version_id).cloned();
+    let forecast =
+        matched_forecast(&scope, period, row.linked_version_id, saved).and_then(|lock| {
+            if goal_binding
+                .as_ref()
+                .is_some_and(|binding| !same_goal(binding, lock))
+            {
+                Err(ForecastComparisonReason::GoalMismatch)
+            } else {
+                Ok(lock)
+            }
+        });
     if let Some(sample) = evidence.paid {
         scope.page_name.clone_from(&sample.scope.page_name);
     } else if let Ok(saved) = forecast {
@@ -299,25 +320,15 @@ fn compare(
     }
     let basis = evidence.paid.and_then(|s| s.basis.as_ref());
     let currency = basis.map_or(row.currency.as_str(), |basis| basis.currency.as_str());
-    let goal = match forecast {
-        Ok(saved) => saved
-            .snapshot
-            .goal
-            .as_ref()
-            .and_then(|goal| goal.schedule.as_ref()),
-        Err(_) if row.linked_version_id.is_some() => current_goal,
-        Err(_) => None,
-    }
-    .filter(|schedule| schedule.period == period)
-    .and_then(|schedule| {
-        goal_assessment(
-            schedule,
-            &scope,
-            today,
-            samples,
-            forecast.ok().map(|s| &s.snapshot.basis).or(basis),
-        )
-    });
+    let (goal, goal_sources) = historical_goal(
+        goal_binding.as_ref(),
+        forecast.ok(),
+        &scope,
+        period,
+        today,
+        samples,
+        basis,
+    );
     let metrics = row
         .metrics
         .iter()
@@ -356,6 +367,9 @@ fn compare(
         forecast_plan_id: forecast.ok().map(|saved| saved.snapshot.plan_id),
         metrics,
         goal,
+        goal_binding,
+        goal_sources,
+        changes: Vec::new(),
     }
 }
 
@@ -413,17 +427,71 @@ fn metric_row(
     }
 }
 
+fn same_goal(binding: &SavedGoalBinding, lock: &CampaignForecastLock) -> bool {
+    let bound = &binding.snapshot.goal;
+    lock.snapshot.goal.as_ref().is_some_and(|saved| {
+        saved.company_goal_id == bound.company_goal_id
+            && saved.version == bound.version
+            && saved.metric == bound.metric
+            && saved.target == bound.target
+            && saved.deadline == bound.deadline
+            && (bound.company_goal_id.is_some() || saved.schedule == bound.schedule)
+    })
+}
+
+fn matching_binding<'a>(
+    bindings: &'a [SavedGoalBinding],
+    scope: &ReportFactScope,
+    period: ReportFactPeriod,
+    plan: Option<Uuid>,
+) -> Option<&'a SavedGoalBinding> {
+    let plan = plan?;
+    bindings.iter().find(|row| {
+        row.plan_id == plan
+            && row.snapshot.period == period
+            && same_scope(&row.snapshot.scope, scope)
+    })
+}
+
+fn historical_goal(
+    binding: Option<&SavedGoalBinding>,
+    forecast: Option<&CampaignForecastLock>,
+    scope: &ReportFactScope,
+    period: ReportFactPeriod,
+    today: NaiveDate,
+    samples: &[FactSample],
+    basis: Option<&FactBasis>,
+) -> (Option<ForecastGoalAssessment>, Vec<GoalIntervalSource>) {
+    let schedule = match binding {
+        Some(binding) => binding.snapshot.goal.schedule.as_ref(),
+        None => forecast
+            .and_then(|row| row.snapshot.goal.as_ref())
+            .and_then(|goal| goal.schedule.as_ref()),
+    }
+    .filter(|schedule| schedule.period == period);
+    let Some(schedule) = schedule else {
+        return (None, Vec::new());
+    };
+    goal_assessment(
+        schedule,
+        scope,
+        today,
+        samples,
+        forecast.map(|row| &row.snapshot.basis).or(basis),
+    )
+}
+
 fn goal_assessment(
     schedule: &ForecastGoalSchedule,
     scope: &ReportFactScope,
     today: NaiveDate,
     samples: &[FactSample],
     basis: Option<&FactBasis>,
-) -> Option<ForecastGoalAssessment> {
+) -> (Option<ForecastGoalAssessment>, Vec<GoalIntervalSource>) {
     let metric = match schedule.metric {
         product_goal::Metric::Leads => Metric::QualifiedLeads,
         product_goal::Metric::Sales => Metric::PaidOrders,
-        _ => return None,
+        _ => return (None, Vec::new()),
     };
     let valid_paid = |row: &&FactSample| {
         row.scope.source == ReportFactSource::Direct
@@ -439,7 +507,7 @@ fn goal_assessment(
         let first = bases.next()?;
         bases.all(|basis| basis == first).then_some(first)
     });
-    let result = assess(schedule.clone(), today, |period| {
+    let evidence = |period| {
         let source = paid
             .iter()
             .filter(|row| {
@@ -453,25 +521,58 @@ fn goal_assessment(
             ReportFactSource::Business,
             source.report_id?,
         )?;
-        business.metrics.get(&metric).copied()
+        let actual = business.metrics.get(&metric).copied()?;
+        let source = GoalIntervalSource {
+            period,
+            report_id: source.report_id?,
+            source: business.source_detail.clone(),
+            checked_at: business.checked_at,
+            complete_through: business.complete_through,
+            basis: source.basis.clone()?,
+        };
+        Some((actual, source))
+    };
+    let result = assess(schedule.clone(), today, |period| {
+        evidence(period).map(|(value, _)| value)
     });
-    Some(result)
+    let sources = result
+        .intervals
+        .iter()
+        .filter_map(|row| {
+            let period = guru_domain::forecasting_pace::complete_period(row.period, today)?;
+            evidence(period).map(|(_, source)| source)
+        })
+        .collect();
+    (Some(result), sources)
 }
 
-fn from_snapshot(saved: &CampaignForecastLock, today: NaiveDate) -> CampaignReportComparison {
+fn from_snapshot(
+    saved: &CampaignForecastLock,
+    bindings: &[SavedGoalBinding],
+    today: NaiveDate,
+) -> CampaignReportComparison {
     let snapshot = &saved.snapshot;
     let evidence = Evidence {
         paid: None,
         business: None,
     };
-    let goal = snapshot
-        .goal
-        .as_ref()
-        .and_then(|goal| goal.schedule.as_ref())
-        .filter(|schedule| schedule.period == snapshot.period)
-        .and_then(|schedule| {
-            goal_assessment(schedule, &snapshot.scope, today, &[], Some(&snapshot.basis))
-        });
+    let goal_binding = matching_binding(
+        bindings,
+        &snapshot.scope,
+        snapshot.period,
+        Some(snapshot.plan_id),
+    )
+    .filter(|binding| same_goal(binding, saved))
+    .cloned();
+    let (goal, goal_sources) = historical_goal(
+        goal_binding.as_ref(),
+        Some(saved),
+        &snapshot.scope,
+        snapshot.period,
+        today,
+        &[],
+        Some(&snapshot.basis),
+    );
     CampaignReportComparison {
         scope: snapshot.scope.clone(),
         campaign_name: snapshot.campaign_name.clone(),
@@ -498,6 +599,9 @@ fn from_snapshot(saved: &CampaignForecastLock, today: NaiveDate) -> CampaignRepo
             })
             .collect(),
         goal,
+        goal_binding,
+        goal_sources,
+        changes: Vec::new(),
     }
 }
 
@@ -604,8 +708,80 @@ pub(super) fn append_export(rows: &mut Vec<Vec<String>>, reports: &[CampaignRepo
                 origin.clone(),
             ]);
         }
+        if let Some(binding) = &report.goal_binding {
+            let goal = &binding.snapshot.goal;
+            rows.push(vec![
+                SECTION.to_owned(),
+                format!("Версия цели {}", goal.version),
+                display(goal.target),
+                "Цель привязана к плану".to_owned(),
+                "—".to_owned(),
+                scope.clone(),
+                format!(
+                    "{} · {} · Бюджет {} · Допустимая стоимость результата {} · План продаж {}",
+                    binding.selected_at.to_rfc3339(),
+                    binding.snapshot.description.as_deref().unwrap_or("—"),
+                    display(binding.snapshot.budget),
+                    display(binding.snapshot.allowed_cost),
+                    display(binding.snapshot.planned_sales)
+                ),
+                format!(
+                    "{origin} · Цель {} · Кампания {}",
+                    uuid_label(goal.company_goal_id),
+                    binding.campaign_id
+                ),
+            ]);
+        }
+        for change in report.changes.iter().filter(|change| change.linked) {
+            rows.push(vec![
+                SECTION.to_owned(),
+                match change.metric.as_str() {
+                    "leads" => "Лиды",
+                    "spend" => "Расход",
+                    "cpa" => "CPA",
+                    "cpl" => "CPL",
+                    "ctr" => "CTR",
+                    "cr" => "CR",
+                    other => other,
+                }
+                .to_owned(),
+                change.after.clone(),
+                match change.status.as_str() {
+                    "planned" => "Запланировано",
+                    "applied" => "Внесено",
+                    "checking" => "Проверяется",
+                    "worked" => "Сработало",
+                    "not_worked" => "Не сработало",
+                    "rollback" => "Откатить",
+                    "fixed" => "Зафиксировано",
+                    other => other,
+                }
+                .to_owned(),
+                change.outcome.clone(),
+                scope.clone(),
+                format!(
+                    "Изменение {} · Проверка {}",
+                    change.change_date,
+                    change
+                        .check_date
+                        .map_or("—".into(), |date| date.to_string())
+                ),
+                format!("{origin} · Изменение {}", change.id),
+            ]);
+        }
         if let Some(goal) = &report.goal {
-            append_goal(rows, goal, &scope, &origin);
+            append_goal(rows, goal, &scope, &origin, &report.goal_sources);
+        } else {
+            rows.push(vec![
+                SECTION.to_owned(),
+                "Цель".to_owned(),
+                "—".to_owned(),
+                "Нет подтверждённой оценки цели".to_owned(),
+                "—".to_owned(),
+                scope.clone(),
+                "—".to_owned(),
+                origin.clone(),
+            ]);
         }
     }
 }
@@ -619,6 +795,7 @@ fn append_goal(
     goal: &ForecastGoalAssessment,
     scope: &str,
     origin: &str,
+    sources: &[GoalIntervalSource],
 ) {
     use guru_domain::forecasting_pace::{
         ForecastGoalResult as Result, ForecastIntervalStatus as Status,
@@ -669,8 +846,107 @@ fn append_goal(
             ),
             display(row.actual),
             scope.to_owned(),
-            format!("{version} · Данные по {through}"),
+            sources
+                .iter()
+                .find(|source| {
+                    source.period.start == row.period.start
+                        && Some(source.period.end) == row.complete_through
+                })
+                .map_or_else(
+                    || format!("{version} · Данные по {through}"),
+                    |source| {
+                        format!(
+                            "{version} · {} · {} · {} · {} · Данные по {through}",
+                            source.source,
+                            source.report_id,
+                            source.basis.coverage,
+                            source.checked_at.to_rfc3339()
+                        )
+                    },
+                ),
             origin.to_owned(),
         ]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guru_domain::forecasting_pace::ForecastGoalResult;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn weekly_goal_retains_the_exact_source_for_each_interval() {
+        let date = |day| NaiveDate::from_ymd_opt(2026, 11, day).unwrap();
+        let period = ReportFactPeriod {
+            start: date(1),
+            end: date(14),
+        };
+        let schedule = ForecastGoalSchedule {
+            version: 3,
+            metric: product_goal::Metric::Leads,
+            mode: product_goal::Mode::Weekly,
+            period,
+            minimum: Decimal::from(10),
+            total: Decimal::from(20),
+            interval_days: Some(7),
+            intervals: 2,
+            budget: None,
+        };
+        let scope = ReportFactScope {
+            product_id: Some(Uuid::new_v4()),
+            page_key: "product:koza".into(),
+            page_name: "Коза".into(),
+            page_url: "https://shop.test/koza".into(),
+            source: ReportFactSource::Direct,
+            tool: Tool::YandexSearch,
+            source_id: Uuid::new_v4().to_string(),
+            campaign_id: Some("101".into()),
+            account: Some("test".into()),
+        };
+        let basis = FactBasis {
+            time_zone: "Europe/Moscow".into(),
+            currency: "RUB".into(),
+            vat: "without".into(),
+            coverage: "Search".into(),
+            attribution: "last".into(),
+            conversion: "lead".into(),
+        };
+        let at = Utc::now();
+        let first = Uuid::new_v4();
+        let second = Uuid::new_v4();
+        let sample = |id, start, end, value, kind| FactSample {
+            scope: ReportFactScope {
+                source: kind,
+                ..scope.clone()
+            },
+            report_id: Some(id),
+            period: ReportFactPeriod {
+                start: date(start),
+                end: date(end),
+            },
+            complete_through: date(end),
+            checked_at: at,
+            source_detail: format!("report {id}"),
+            currency: "RUB".into(),
+            basis: Some(basis.clone()),
+            metrics: BTreeMap::from([(Metric::QualifiedLeads, Decimal::from(value))]),
+        };
+        let samples = vec![
+            sample(first, 1, 7, 5, ReportFactSource::Direct),
+            sample(first, 1, 7, 5, ReportFactSource::Business),
+            sample(second, 8, 14, 15, ReportFactSource::Direct),
+            sample(second, 8, 14, 15, ReportFactSource::Business),
+        ];
+        let (goal, sources) = goal_assessment(&schedule, &scope, date(15), &samples, Some(&basis));
+        let goal = goal.unwrap();
+        assert_eq!(goal.total_actual, Some(Decimal::from(20)));
+        assert_eq!(goal.total_result, ForecastGoalResult::Achieved);
+        assert_eq!(goal.interval_result, ForecastGoalResult::Missed);
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[0].report_id, first);
+        assert_eq!(sources[1].report_id, second);
+        assert_eq!(sources[0].period.end, date(7));
+        assert_eq!(sources[1].period.end, date(14));
     }
 }

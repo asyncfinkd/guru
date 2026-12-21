@@ -209,6 +209,8 @@ pub const TABLES: &[Table] = &[
     t("evaluation_iterations", G4),
     // 5. Стратегия и прогнозирование.
     t("forecast_periods", G5),
+    t("forecast_plan_goal_bindings", G5),
+    t("forecast_report_changes", G6),
     t("forecast_recommendation_confirmations", G5),
     t("forecast_learning_locks", G5),
     via(

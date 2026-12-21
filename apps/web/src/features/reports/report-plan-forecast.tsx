@@ -1,4 +1,7 @@
-import type { Schemas } from '@guru/api-client';
+import { type Schemas, unwrap } from '@guru/api-client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { api, errorMessage } from '../../lib/api';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
@@ -115,7 +118,18 @@ function CampaignComparison({
         )}
       </div>
       <ComparisonMetrics metrics={row.metrics} />
-      {row.goal && <GoalIntervals goal={row.goal} />}
+      <GoalSummary row={row} />
+      {row.goal && (
+        <GoalIntervals
+          goal={row.goal}
+          sources={row.goal_sources}
+          projectId={projectId}
+          scope={row.scope}
+        />
+      )}
+      {!!row.changes.length && (
+        <DecisionHistory row={row} projectId={projectId} />
+      )}
     </article>
   );
 }
@@ -192,7 +206,62 @@ function ComparisonMetrics({ metrics }: { metrics: Comparison['metrics'] }) {
   );
 }
 
-function GoalIntervals({ goal }: { goal: Goal }) {
+function GoalSummary({ row }: { row: Comparison }) {
+  const { t } = useTranslation();
+  const binding = row.goal_binding;
+  if (!binding)
+    return row.goal ? null : (
+      <p className='text-ink-muted'>{t('evaluation.directGoal.noSelection')}</p>
+    );
+  const { snapshot, selected_at } = binding;
+  const saved = snapshot.goal;
+  return (
+    <section className='border-t border-line pt-2'>
+      <p>
+        {t(`${k}.goalVersion`, {
+          metric: t(`forecasting.goal.metric.${saved.metric}`),
+          version: saved.version,
+        })}{' '}
+        · <time dateTime={selected_at}>{fmtDateTime(selected_at)}</time>
+      </p>
+      {snapshot.description && <p>{snapshot.description}</p>}
+      {(
+        [
+          ['budget', snapshot.budget],
+          ['allowedCost', snapshot.allowed_cost],
+          ['plannedSales', snapshot.planned_sales],
+        ] as const
+      )
+        .filter(([, value]) => value != null)
+        .map(([field, value]) => (
+          <p key={field}>
+            {t(`startingPoint.productGoal.fields.${field}`)}: {fmt(value)}
+          </p>
+        ))}
+      {!row.goal && (
+        <p>
+          {t(`${k}.whole`, {
+            plan: fmt(saved.target),
+            fact: '—',
+            result: t(`${k}.reason.no_fact`),
+          })}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function GoalIntervals({
+  goal,
+  sources,
+  projectId,
+  scope,
+}: {
+  goal: Goal;
+  sources: Comparison['goal_sources'];
+  projectId: string;
+  scope: Comparison['scope'];
+}) {
   const { t } = useTranslation();
   return (
     <section className='flex min-w-0 flex-col gap-1 border-t border-line pt-2'>
@@ -227,9 +296,12 @@ function GoalIntervals({ goal }: { goal: Goal }) {
                 'change',
                 'complete',
                 'status',
+                'source',
               ].map((column) => (
                 <th scope='col' key={column} className={cell}>
-                  {t(`${k}.columns.${column}`)}
+                  {column === 'source'
+                    ? t(`${k}.factSource`)
+                    : t(`${k}.columns.${column}`)}
                 </th>
               ))}
             </tr>
@@ -247,11 +319,142 @@ function GoalIntervals({ goal }: { goal: Goal }) {
                 <td className={cell}>
                   {t(`forecasting.planContext.status.${row.status}`)}
                 </td>
+                <td className={cell}>
+                  <IntervalEvidence
+                    projectId={projectId}
+                    scope={scope}
+                    source={sources.find(
+                      (source) =>
+                        source.period.start === row.period.start &&
+                        source.period.end === row.complete_through,
+                    )}
+                  />
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+function IntervalEvidence({
+  source,
+  projectId,
+  scope,
+}: {
+  source?: Comparison['goal_sources'][number];
+  projectId: string;
+  scope: Comparison['scope'];
+}) {
+  if (!source) return '—';
+  return (
+    <div title={source.report_id}>
+      <Link
+        to='/projects/$projectId/gates/$gateSlug'
+        params={{ projectId, gateSlug: 'evaluation' }}
+        hash={reportFactHash(scope.tool, scope.product_id, scope.page_key)}
+        className={links}
+      >
+        {source.source}
+      </Link>
+      <div>{source.basis.coverage}</div>
+      <div>{fmtDateTime(source.checked_at)}</div>
+    </div>
+  );
+}
+
+function DecisionHistory({
+  row,
+  projectId,
+}: {
+  row: Comparison;
+  projectId: string;
+}) {
+  const { t } = useTranslation();
+  const open = useOpenTarget(projectId);
+  const client = useQueryClient();
+  const [picked, setPicked] = useState('');
+  const key = 'evaluation.blocks.journal';
+  const link = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        api.POST('/api/projects/{id}/report/forecast-changes', {
+          params: { path: { id: projectId } },
+          body: {
+            forecast_id: row.forecast_id!,
+            iteration_id: id,
+            product_id: row.scope.product_id,
+          },
+        }),
+      ),
+    onSuccess: () => {
+      setPicked('');
+      return client.invalidateQueries({
+        queryKey: ['project', projectId, 'report', 'sections'],
+      });
+    },
+  });
+  const linked = row.changes.filter((change) => change.linked);
+  const available = row.changes.filter((change) => !change.linked);
+  return (
+    <section className='border-t border-line pt-2 flex flex-col gap-2'>
+      <h6 className='font-semibold'>{t(`${key}.title`)}</h6>
+      {linked.map((change) => (
+        <div key={change.id} className='flex flex-col gap-1'>
+          <button
+            type='button'
+            className={links}
+            onClick={() =>
+              void open({
+                page: { gate: 'evaluation' },
+                selector: `#evaluation-iteration-${change.id}`,
+                parent: `section[data-gate-scope="${row.scope.product_id ? 'product' : 'company'}"] [data-evaluation-block="journal"]`,
+                productId: row.scope.product_id ?? undefined,
+              })
+            }
+          >
+            {fmtDate(change.change_date)} · {change.after}
+          </button>
+          <p>
+            {t(`${key}.targetMetrics.${change.metric}`)} ·{' '}
+            {t(`${key}.iterationStatuses.${change.status}`)} ·{' '}
+            {change.check_date ? fmtDate(change.check_date) : '—'}
+          </p>
+          {change.outcome && <p>{change.outcome}</p>}
+        </div>
+      ))}
+      {available.length > 0 && (
+        <div className='flex flex-wrap gap-2'>
+          <select
+            aria-label={t(`${key}.form.title`)}
+            className='min-w-0 max-w-full rounded border border-line bg-surface p-1'
+            value={picked}
+            onChange={(e) => setPicked(e.target.value)}
+          >
+            <option value=''>{t('evaluation.approved.unlinked')}</option>
+            {available.map((change) => (
+              <option key={change.id} value={change.id}>
+                {fmtDate(change.change_date)} · {change.after.slice(0, 120)}
+              </option>
+            ))}
+          </select>
+          <button
+            className='text-brand underline'
+            type='button'
+            disabled={!picked || link.isPending}
+            onClick={() => link.mutate(picked)}
+          >
+            {t(`${key}.form.save`)}
+          </button>
+        </div>
+      )}
+      {link.isError && (
+        <p className='text-status-problem'>
+          {errorMessage(link.error, t('errors.generic'))}
+        </p>
+      )}
     </section>
   );
 }

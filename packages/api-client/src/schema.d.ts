@@ -3838,6 +3838,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/report/forecast-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["link_forecast_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/segments": {
         parameters: {
             query?: never;
@@ -6462,6 +6478,7 @@ export interface components {
         };
         CampaignReportComparison: {
             campaign_name: string;
+            changes: components["schemas"]["ForecastReportChange"][];
             /** Format: date-time */
             forecast_at?: string | null;
             /** Format: uuid */
@@ -6469,6 +6486,8 @@ export interface components {
             /** Format: uuid */
             forecast_plan_id?: string | null;
             goal?: components["schemas"]["ForecastGoalAssessment"] | null;
+            goal_binding?: components["schemas"]["SavedGoalBinding"] | null;
+            goal_sources: components["schemas"]["GoalIntervalSource"][];
             metrics: components["schemas"]["CampaignReportMetric"][];
             period: components["schemas"]["ReportFactPeriod"];
             /** Format: date-time */
@@ -9401,7 +9420,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ForecastComparisonReason: "no_forecast" | "several_forecasts" | "no_metric" | "no_fact" | "basis_mismatch";
+        ForecastComparisonReason: "no_forecast" | "several_forecasts" | "no_metric" | "no_fact" | "basis_mismatch" | "goal_mismatch";
         /** @description «Цель»: the primary company goal of Gate 0 as the forecast reads it. */
         ForecastGoal: {
             /** @description The deadline is the last day of the forecast period and not past. */
@@ -9531,6 +9550,19 @@ export interface components {
             id?: string | null;
             name: string;
             placements: components["schemas"]["EvaluationTool"][];
+        };
+        ForecastReportChange: {
+            after: string;
+            /** Format: date */
+            change_date: string;
+            /** Format: date */
+            check_date?: string | null;
+            /** Format: uuid */
+            id: string;
+            linked: boolean;
+            metric: string;
+            outcome: string;
+            status: string;
         };
         ForecastSearchGroups: {
             draft: number;
@@ -9731,6 +9763,26 @@ export interface components {
             /** @description «Не нужна» / «Не нужен» on a legal page. */
             off: boolean;
             status: components["schemas"]["BlockStatus"];
+        };
+        GoalBindingSnapshot: {
+            allowed_cost?: string | null;
+            budget?: string | null;
+            description?: string | null;
+            goal: components["schemas"]["ForecastSnapshotGoal"];
+            period: components["schemas"]["ReportFactPeriod"];
+            planned_sales?: string | null;
+            scope: components["schemas"]["ReportFactScope"];
+        };
+        GoalIntervalSource: {
+            basis: components["schemas"]["FactBasis"];
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: date */
+            complete_through: string;
+            period: components["schemas"]["ReportFactPeriod"];
+            /** Format: uuid */
+            report_id: string;
+            source: string;
         };
         /**
          * @description «Основной показатель».
@@ -10808,6 +10860,14 @@ export interface components {
          * @enum {string}
          */
         Level: "insufficient" | "ready" | "attention" | "problem" | "info";
+        LinkForecastChange: {
+            /** Format: uuid */
+            forecast_id: string;
+            /** Format: uuid */
+            iteration_id: string;
+            /** Format: uuid */
+            product_id?: string | null;
+        };
         /**
          * @description The picker group of a page.
          * @enum {string}
@@ -14345,6 +14405,15 @@ export interface components {
             /** @description Omitted: Europe/Moscow. */
             timezone?: string | null;
             website?: string | null;
+        };
+        SavedGoalBinding: {
+            /** Format: uuid */
+            campaign_id: string;
+            /** Format: uuid */
+            plan_id: string;
+            /** Format: date-time */
+            selected_at: string;
+            snapshot: components["schemas"]["GoalBindingSnapshot"];
         };
         /** @description One ad of a group. */
         SearchAd: {
@@ -28463,6 +28532,53 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    link_forecast_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkForecastChange"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
