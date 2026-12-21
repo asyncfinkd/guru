@@ -70,23 +70,27 @@ export function HubCard({
     look: SiteLook = 'area',
     extra: { cta?: boolean; className?: string } = {},
   ) => (
-    <SiteLocField
-      base={`${hb}.fields`}
-      name={name}
-      fields={hub.fields}
-      setField={setField}
-      look={look}
-      {...extra}
-    />
+    <div id={`catalog-hub-field-${name}`}>
+      <SiteLocField
+        base={`${hb}.fields`}
+        name={name}
+        fields={hub.fields}
+        setField={setField}
+        look={look}
+        {...extra}
+      />
+    </div>
   );
   const page = (name: string) => (
-    <LocField
-      base={`${k}.home.fields`}
-      name={name}
-      fields={hub.fields}
-      setField={setField}
-      multiline={name !== 'page_title'}
-    />
+    <div id={`catalog-hub-field-${name}`}>
+      <LocField
+        base={`${k}.home.fields`}
+        name={name}
+        fields={hub.fields}
+        setField={setField}
+        multiline={name !== 'page_title'}
+      />
+    </div>
   );
   const section = (
     s: Exclude<HubSection, 'page_heading' | 'seo'>,

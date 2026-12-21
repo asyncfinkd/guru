@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useDisclosurePreference } from '../../components/disclosure';
 import { api, errorMessage } from '../../lib/api';
+import { useOpenTarget } from '../navigator/use-open-target';
 import { directRegistryHash } from '../evaluation/active-tool';
 import { smallBtn } from './blog-parts';
 import { DirectAdComparison } from './direct-ad-comparison';
@@ -32,6 +33,7 @@ export function DirectAdLinks({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const openTarget = useOpenTarget(scope.projectId);
   return (
     <div className='flex flex-col gap-2 text-xs'>
       <button
@@ -42,7 +44,27 @@ export function DirectAdLinks({
       >
         {t(`${k}.title`)}
       </button>
-      {open && <LinkEditor scope={scope} context={context} />}
+      {open && (
+        <>
+          <LinkEditor scope={scope} context={context} />{' '}
+          {scope.productId && (
+            <button
+              type='button'
+              className='text-accent underline'
+              onClick={() =>
+                void openTarget({
+                  page: { gate: 'traffic-readiness' },
+                  selector: '#g2-product-content-comparison',
+                  parent: '#g2-product-landing',
+                  productId: scope.productId,
+                })
+              }
+            >
+              {t('traffic.content.title')}
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }

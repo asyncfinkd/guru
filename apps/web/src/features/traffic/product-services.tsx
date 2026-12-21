@@ -16,6 +16,7 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { Alert, Skeleton } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { reveal } from '../gates/sidebar-anchors';
+import { PublishedContent } from './published-content';
 import { ProductYandexGroup } from './product-yandex';
 import { Pill, ReadinessGroupSummary } from './traffic-ui';
 import { productHint, productNumbers } from './traffic-view';
@@ -81,6 +82,7 @@ export function ProductServices({
               service={service}
             />
           ))}
+          <PublishedContent projectId={projectId} productId={productId} />
         </div>
       </RememberedDetails>
       {showYandex && (

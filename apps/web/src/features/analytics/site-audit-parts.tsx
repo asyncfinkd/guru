@@ -117,6 +117,7 @@ export function PageTop({
 }
 
 export function SectionFrame({
+  id,
   title,
   tilda,
   status,
@@ -127,6 +128,7 @@ export function SectionFrame({
   caps = site,
   children,
 }: {
+  id?: string;
   title: string;
   tilda: string;
   status: BlockStatus;
@@ -154,6 +156,7 @@ export function SectionFrame({
     : tilda;
   return (
     <RememberedDetails
+      id={id}
       preference={`site-section:${block ?? title}`}
       open={open}
       className={
@@ -647,6 +650,7 @@ export function Group({
 }
 
 export function Text({
+  id,
   label,
   hint,
   title,
@@ -659,6 +663,7 @@ export function Text({
   site = false,
   onSave,
 }: {
+  id?: string;
   label: string;
   hint?: string;
   title?: string;
@@ -689,6 +694,7 @@ export function Text({
   };
   return (
     <label
+      id={id}
       className={
         site ? 'flex min-w-0 flex-col gap-[5px]' : 'flex flex-col gap-1'
       }

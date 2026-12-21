@@ -5022,6 +5022,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/traffic-readiness/page-content/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_comparison"];
+        put?: never;
+        post: operations["check_comparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/traffic-readiness/services/{service_id}/layout": {
         parameters: {
             query?: never;
@@ -7177,6 +7193,22 @@ export interface components {
             kind?: components["schemas"]["Kind"] | null;
             value?: string;
         };
+        ContentComparison: {
+            fields: components["schemas"]["FieldResult"][];
+            latest?: components["schemas"]["ContentObservation"] | null;
+            url: string;
+        };
+        ContentObservation: {
+            canonical: string[];
+            /** Format: date-time */
+            checked_at: string;
+            error?: string | null;
+            fields: components["schemas"]["FieldResult"][];
+            final_url: string;
+            /** Format: int32 */
+            http_status?: number | null;
+            requested_url: string;
+        };
         ContentPlan: {
             /** @description «Основная реклама». */
             base_ad: components["schemas"]["PlanBaseAd"];
@@ -9193,6 +9225,17 @@ export interface components {
          * @enum {string}
          */
         Field: "name" | "domain" | "serp_title" | "serp_description" | "positioning" | "strengths" | "weaknesses" | "takeaway" | "differentiate";
+        FieldResult: {
+            /** Format: date-time */
+            confirmed_at?: string | null;
+            critical: boolean;
+            expected?: string | null;
+            key: string;
+            observed?: string | null;
+            reason?: string | null;
+            section: string;
+            verdict: components["schemas"]["Verdict"];
+        };
         FinishInput: {
             key: string;
         };
@@ -16110,6 +16153,8 @@ export interface components {
             unified?: string | null;
             uniqueness?: string | null;
         };
+        /** @enum {string} */
+        Verdict: "match" | "different" | "unverifiable" | "not_confirmed" | "not_checked" | "stale";
         /** @description The «VK Реклама» row of «Платные инструменты продукта». */
         VkAds: {
             context: components["schemas"]["VkAdsContext"];
@@ -31758,6 +31803,90 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_comparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentComparison"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_comparison: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentComparison"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

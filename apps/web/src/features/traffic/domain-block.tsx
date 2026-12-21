@@ -20,6 +20,7 @@ import {
   fact,
   issueMessages,
 } from './domain-view';
+import { PublishedContent } from './published-content';
 import { RelatedSettings } from './related-settings';
 import { trafficReadinessQuery } from './traffic-query';
 
@@ -168,6 +169,7 @@ export function DomainBlock({
             <p className='text-xs text-ink-muted'>{t(`${k}.sslNote`)}</p>
           </div>
         </RememberedDetails>
+        <PublishedContent projectId={projectId} />
         <RelatedSettings projectId={projectId} rows={related} />
       </section>
     </RememberedDetails>

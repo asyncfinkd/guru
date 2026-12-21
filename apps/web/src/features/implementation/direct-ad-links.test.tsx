@@ -7,11 +7,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ProjectDisclosureScope } from '../../components/disclosure';
 import { DirectAdLinks } from './direct-ad-links';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+const { get, openTarget } = vi.hoisted(() => ({
+  get: vi.fn(),
+  openTarget: vi.fn(),
+}));
 
 vi.mock('../../lib/api', () => ({
   api: { GET: get },
   errorMessage: () => 'Ошибка соединения',
+}));
+vi.mock('../navigator/use-open-target', () => ({
+  useOpenTarget: () => openTarget,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -42,6 +48,7 @@ const current: Schemas['DirectAdLinkView'] = {
 afterEach(() => {
   cleanup();
   get.mockReset();
+  openTarget.mockReset();
 });
 
 it('withdraws a current Direct comparison after transport failure until a successful refresh', async () => {
@@ -79,6 +86,13 @@ it('withdraws a current Direct comparison after transport failure until a succes
     name: 'Связь с объявлением Директа',
   });
   fireEvent.click(editor);
+  fireEvent.click(screen.getByRole('button', { name: 'Сверка страницы' }));
+  expect(openTarget).toHaveBeenCalledWith(
+    expect.objectContaining({
+      productId: 'goat',
+      selector: '#g2-product-content-comparison',
+    }),
+  );
   fireEvent.click(await screen.findByText('Сверка с объявлением № 20'));
   expect(await screen.findByText('Совпадает')).toBeVisible();
 

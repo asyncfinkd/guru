@@ -51,7 +51,7 @@ use crate::routes::{direct_import, product_ecommerce, yandex};
         audience::get_target_audience, audience::add_audience_segment, audience::update_audience_segment,
         audience::duplicate_audience_segment, audience::remove_audience_segment, audience::link_audience_segment,
         audience::approve_audience_offer,
-        site_audit::get_site_audit, site_audit::set_site_audit_decision, site_audit::set_site_audit_page_needed,
+        site_audit::published::get_comparison, site_audit::published::check_comparison, site_audit::get_site_audit, site_audit::set_site_audit_decision, site_audit::set_site_audit_page_needed,
         site_audit::set_site_audit_field, site_audit::add_site_audit_case, site_audit::update_site_audit_case,
         site_audit::remove_site_audit_case, site_audit::set_site_audit_category_description,
         site_audit::move_site_audit_category, site_audit::approve_site_audit_cookie, site_audit::set_site_audit_links, site_audit::approve_site_audit_links,
