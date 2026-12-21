@@ -1,4 +1,4 @@
-import ru from '@guru/content/locales/ru.json';
+import ru from 'virtual:guru-locale/base';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 

@@ -47,6 +47,7 @@ pub mod journal;
 pub mod keyword;
 pub mod legal_check;
 pub mod legal_protection;
+pub mod market;
 pub mod marketing;
 pub mod marketing_calendar;
 pub mod marketing_view;

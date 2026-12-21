@@ -3704,3 +3704,14 @@ consumed by Implementation's launch checks.
 The 16 Metrika guides, 8 Webmaster guides and 2 Direct guides exist as `.md`
 files (verbatim user-provided copy) duplicated into `*-copy.js`. **Keep the
 `.md` as the single source; load as content in the new app.**
+
+### Market size and boundaries (Gate 1, #244)
+
+Each company and product can store one independently sourced market assessment.
+The category, segment/JTBD, geography, inclusive period, unit and
+offering/service conditions define the population. TAM and SAM each have an
+optional nonnegative range, source/date, method, assumptions and fact/hypothesis
+status. Missing values stay unknown. Company market values must describe the
+deduplicated population; product rows and search phrases are never aggregated
+into market sales. Search frequency remains separate evidence about search
+demand, not buyers or orders.

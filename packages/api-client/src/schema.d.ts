@@ -1857,6 +1857,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/market-assessment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_market"];
+        put: operations["save_market"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/marketing-system": {
         parameters: {
             query?: never;
@@ -10896,6 +10912,42 @@ export interface components {
          * @enum {string}
          */
         Marker: "pd" | "operator" | "company" | "inn" | "ogrn" | "regno" | "email" | "phone" | "address" | "purposes" | "rights" | "retention" | "cookies" | "law152" | "consent" | "withdraw" | "legal_basis" | "recipients" | "complaint" | "offer" | "price" | "payment" | "delivery" | "returns" | "period" | "site_rules" | "user_duties" | "moderation_rules" | "user_appeals" | "days14" | "withdrawal_right" | "refund";
+        MarketAssessment: {
+            capacity?: components["schemas"]["MarketEstimate"] | null;
+            category: string;
+            /** Format: date */
+            end: string;
+            /** @description User-confirmed match of the forecast's sales scope to these market boundaries. */
+            forecast_matches_market: boolean;
+            geography: string;
+            sam?: components["schemas"]["MarketEstimate"] | null;
+            segment: string;
+            service_conditions: string;
+            /** Format: date */
+            start: string;
+            tam?: components["schemas"]["MarketEstimate"] | null;
+            unit: components["schemas"]["MarketUnit"];
+        };
+        /** @enum {string} */
+        MarketConfidence: "low" | "medium" | "high";
+        MarketEstimate: {
+            assumptions: string;
+            confidence: components["schemas"]["MarketConfidence"];
+            evidence: components["schemas"]["MarketEvidence"];
+            high: string;
+            low: string;
+            method: string;
+            source: string;
+            /** Format: date */
+            source_date: string;
+        };
+        /** @enum {string} */
+        MarketEvidence: "fact" | "hypothesis";
+        /** @enum {string} */
+        MarketUnit: "orders" | "customers" | "revenue";
+        MarketView: {
+            assessment?: components["schemas"]["MarketAssessment"] | null;
+        };
         /** @description The calendar as the page shows it. */
         MarketingCalendar: {
             /** @description «Примечание о периоде». */
@@ -22223,6 +22275,80 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_market: {
+        parameters: {
+            query?: {
+                product_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_market: {
+        parameters: {
+            query?: {
+                product_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketAssessment"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

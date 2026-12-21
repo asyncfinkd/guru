@@ -22405,3 +22405,66 @@ async fn company_advertising_page_checks_follow_the_current_page_counter_and_goa
         StatusCode::CONFLICT
     );
 }
+
+#[sqlx::test(migrations = "../../db/migrations")]
+async fn market_assessment_scope_and_evidence(pool: PgPool) {
+    let app = app(pool, true);
+    let owner = register(&app, "market-owner@example.com").await;
+    let other = register(&app, "market-other@example.com").await;
+    let project = new_project(&app, &owner).await;
+    let c = Some(owner.as_str());
+    let base = format!("/api/projects/{project}");
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name":"Product"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let product = r.body["id"].as_str().unwrap();
+    let company_uri = format!("{base}/market-assessment");
+    let product_uri = format!("{company_uri}?product_id={product}");
+    let payload = json!({"category":"Gifts", "segment":"Holiday gifts", "geography":"Region", "service_conditions":"Delivery", "start":"2026-12-01", "end":"2026-12-31", "unit":"orders", "tam":null, "sam":null, "capacity":null, "forecast_matches_market":false});
+    let r = call(&app, "GET", &company_uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body["assessment"].is_null());
+    let r = call(&app, "PUT", &company_uri, c, Some(payload.clone()), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &product_uri, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body["assessment"].is_null());
+    let mut product_payload = payload.clone();
+    product_payload["sam"] = json!({"low":"100","high":"200","source":"Survey","source_date":"2026-12-01","method":"Estimate","assumptions":"No overlap","evidence":"hypothesis","confidence":"low"});
+    let r = call(
+        &app,
+        "PUT",
+        &product_uri,
+        c,
+        Some(product_payload.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &product_uri, c, None, None).await;
+    assert_eq!(r.body["assessment"]["sam"]["evidence"], "hypothesis");
+    let r = call(&app, "GET", &company_uri, c, None, None).await;
+    assert!(r.body["assessment"]["sam"].is_null());
+    product_payload["sam"]["low"] = json!("300");
+    let r = call(&app, "PUT", &product_uri, c, Some(product_payload), None).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = call(&app, "GET", &company_uri, Some(other.as_str()), None, None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = call(
+        &app,
+        "PUT",
+        &company_uri,
+        Some(other.as_str()),
+        Some(payload),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
