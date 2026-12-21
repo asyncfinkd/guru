@@ -1,6 +1,7 @@
 import type {
   PlanActivityKind,
   PlanCalendarItem,
+  PlanCalendarPublication,
   PlanCalendarSource,
   PlanVisualization,
 } from '@guru/api-client';
@@ -20,6 +21,7 @@ import {
   weekParts,
 } from './content-plan-query';
 import { revealActivity, revealArticle } from './content-plan-reveal';
+import { CALENDAR_ANCHOR, kc } from './marketing-calendar-query';
 
 const field = 'rounded-lg border border-line bg-surface px-2 py-1 text-sm';
 const KINDS: PlanActivityKind[] = ['owned', 'paid', 'external'];
@@ -55,26 +57,33 @@ export function WeekCalendar({
   // Activities drag only within their own plan's calendar.
   const drag = `application/x-guru-activity-${planAnchor(scope)}`;
   const { week } = viz;
+  const publicationCount = viz.days
+    .flatMap((day) => day.publications ?? [])
+    .filter((publication) => publication.status !== 'cancelled').length;
   const label = (start: string, end: string) => {
     const parts = weekParts(start, end);
     return t(`${kv}.${parts.key}`, parts);
   };
-  const move: Move = (source, id, value) =>
-    source === 'activity'
-      ? date.mutate({ activity: id, scheduled_date: value })
-      : articleDate.mutate({ article: id, scheduled_date: value });
+  const move: Move = (source, id, value) => {
+    if (source === 'activity')
+      date.mutate({ activity: id, scheduled_date: value });
+    else if (source === 'article')
+      articleDate.mutate({ article: id, scheduled_date: value });
+  };
   const columns = [
     {
       key: BANK,
       title: t(`${kv}.bank`),
       sub: t(`${kv}.bankSub`),
       items: viz.bank,
+      publications: [],
     },
     ...viz.days.map((d, i) => ({
       key: d.date,
       title: t(`${kv}.weekdays.${i}`),
       sub: dayLabel(d.date),
       items: d.items,
+      publications: d.publications ?? [],
     })),
   ];
   return (
@@ -84,6 +93,9 @@ export function WeekCalendar({
           <h5 className='font-semibold'>{t(`${kv}.calendar`)}</h5>
           <p className='text-ink-muted'>
             {t(`${kv}.weekMeta`, { week: label(week.start, week.end) })}
+          </p>
+          <p className='text-ink-muted'>
+            {t(`${kv}.weeklyPublications`, { count: publicationCount })}
           </p>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
@@ -161,6 +173,7 @@ export function WeekCalendar({
             title={col.title}
             sub={col.sub}
             items={col.items}
+            publications={col.publications}
             filter={filter}
             drag={drag}
             move={move}
@@ -178,6 +191,7 @@ function Day({
   title,
   sub,
   items,
+  publications,
   filter,
   drag,
   move,
@@ -188,6 +202,7 @@ function Day({
   title: string;
   sub: string;
   items: PlanCalendarItem[];
+  publications: PlanCalendarPublication[];
   filter: PlanActivityKind | '';
   drag: string;
   move: Move;
@@ -196,8 +211,10 @@ function Day({
   const { t } = useTranslation();
   const [over, setOver] = useState(false);
   const shown = items.filter((i) => !filter || i.kind === filter);
-  const count = shown.length
-    ? t(`${kv}.ideasCount`, { count: shown.length })
+  const shownPublications = !filter || filter === 'owned' ? publications : [];
+  const total = shown.length + shownPublications.length;
+  const count = total
+    ? t(`${kv}.ideasCount`, { count: total })
     : t(`${kv}.${bank ? 'bankEmpty' : 'noActivities'}`);
   return (
     <section
@@ -236,10 +253,36 @@ function Day({
           onShowAll={onShowAll}
         />
       ))}
-      {!shown.length && (
-        <p className='text-xs text-ink-muted'>{t(`${kv}.empty`)}</p>
-      )}
+      {shownPublications.map((publication) => (
+        <PublicationCard key={publication.id} publication={publication} />
+      ))}
+      {!total && <p className='text-xs text-ink-muted'>{t(`${kv}.empty`)}</p>}
     </section>
+  );
+}
+
+function PublicationCard({
+  publication,
+}: {
+  publication: PlanCalendarPublication;
+}) {
+  const { t } = useTranslation();
+  return (
+    <article className='flex flex-col gap-1 rounded-lg border border-line bg-surface p-2 text-xs'>
+      <strong className='text-sm'>{publication.title}</strong>
+      <span className='text-ink-muted'>
+        {publication.format || t(`${kv}.publicationFormatUnknown`)}
+      </span>
+      <span>{t(`${kc}.status.${publication.status}`)}</span>
+      {!publication.row && (
+        <small className='text-ink-muted'>
+          {t(`${kv}.publicationUnmapped`)}
+        </small>
+      )}
+      <a className='text-brand underline' href={`#${CALENDAR_ANCHOR}`}>
+        {t(`${kv}.publicationSource`)}
+      </a>
+    </article>
   );
 }
 

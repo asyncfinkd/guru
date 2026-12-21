@@ -305,6 +305,7 @@ export type PlanProgressLine = Schemas['PlanProgressLine'];
 export type PlanVisualization = Schemas['PlanVisualization'];
 export type PlanSummaryRowView = Schemas['PlanSummaryRowView'];
 export type PlanCalendarItem = Schemas['PlanCalendarItem'];
+export type PlanCalendarPublication = Schemas['PlanCalendarPublication'];
 export type PlanCalendarDay = Schemas['PlanCalendarDay'];
 export type PlanCalendarSource = Schemas['PlanCalendarSource'];
 export type PlanCampaignCoverage = Schemas['PlanCampaignCoverage'];

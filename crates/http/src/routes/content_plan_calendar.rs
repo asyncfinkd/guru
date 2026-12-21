@@ -19,6 +19,7 @@ use guru_domain::content_plan_calendar::{
 };
 use guru_domain::implementation_blog::ArticleField;
 use guru_domain::implementation_message::Scope;
+use guru_domain::marketing_calendar::{EventType, Status as CalendarStatus};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -104,10 +105,23 @@ pub struct PlanCalendarItem {
     pub options: Vec<DateOption>,
 }
 
+/// A publication from the project's shared marketing calendar. Its date and status remain owned by that calendar.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PlanCalendarPublication {
+    pub id: Uuid,
+    pub title: String,
+    pub format: String,
+    pub row: Option<Row>,
+    pub status: CalendarStatus,
+    pub date: NaiveDate,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PlanCalendarDay {
     pub date: NaiveDate,
     pub items: Vec<PlanCalendarItem>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub publications: Vec<PlanCalendarPublication>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -285,6 +299,51 @@ async fn visualization(
         });
     }
 
+    // The shared calendar is the source of truth for saved publications. Never copy them into plan activities.
+    let events = super::calendar::events(state, user, id).await?;
+    let publication_start = period.start.min(start);
+    let publication_end = period.end.max(week[6]);
+    let publications: Vec<_> = events
+        .iter()
+        .filter(|event| {
+            event.kind == EventType::Content
+                && match scope {
+                    Scope::Company => event.product_ids.is_empty(),
+                    Scope::Product(product) => event.product_ids.contains(&product),
+                }
+        })
+        .flat_map(|event| {
+            let row = domain::publication_row(&event.format);
+            event
+                .days(publication_start, publication_end)
+                .into_iter()
+                .map(move |date| PlanCalendarPublication {
+                    id: event.id,
+                    title: event.title.clone(),
+                    format: event.format.clone(),
+                    row,
+                    status: event.status_on(date),
+                    date,
+                })
+        })
+        .collect();
+    let mut counted = items.clone();
+    counted.extend(publications.iter().filter_map(|publication| {
+        if publication.status == CalendarStatus::Cancelled
+            || !domain::in_period(Some(publication.date), &period)
+        {
+            return None;
+        }
+        let row = publication.row?;
+        Some(Item {
+            source: Source::CalendarEvent,
+            id: publication.id,
+            row,
+            kind: Kind::Owned,
+            date: Some(publication.date),
+        })
+    }));
+
     let view = |item: &Item| PlanCalendarItem {
         source: item.source,
         id: item.id,
@@ -309,6 +368,11 @@ async fn visualization(
                 .filter(|i| i.date == Some(*day) && !domain::in_bank(i, &period))
                 .map(view)
                 .collect(),
+            publications: publications
+                .iter()
+                .filter(|publication| publication.date == *day)
+                .cloned()
+                .collect(),
         })
         .collect();
     let (quarter, year) = domain::quarter(start);
@@ -316,7 +380,7 @@ async fn visualization(
     // Publications are not ported: nothing is published yet.
     let published = 0;
 
-    let mut coverage = domain::coverage(&items, base, &period);
+    let mut coverage = domain::coverage(&counted, base, &period);
     if product_paid.is_some() && coverage.campaign == Campaign::NotConfirmed {
         coverage.campaign = Campaign::ByPlacement;
     }
@@ -325,7 +389,7 @@ async fn visualization(
         ideas: 0,
         coverage,
         product_paid,
-        summary: domain::summary(&items, base, priority, &period, level, &ctx.disabled)
+        summary: domain::summary(&counted, base, priority, &period, level, &ctx.disabled)
             .into_iter()
             .map(|r| PlanSummaryRowView {
                 row: r.row,

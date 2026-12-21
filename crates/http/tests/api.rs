@@ -11870,6 +11870,165 @@ async fn implementation_content_plan_visualization(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn content_plan_calendar_shared_publications(pool: PgPool) {
+    use chrono::{Datelike, Duration};
+    let app = app(pool, true);
+    let cookie = register(&app, "publications@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let create_product = async |name: &str| {
+        let r = call(
+            &app,
+            "POST",
+            &format!("{p}/products"),
+            c,
+            Some(json!({"name": name})),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::CREATED);
+        r.body["id"].as_str().unwrap().to_owned()
+    };
+    let product = create_product("Коза").await;
+    let other = create_product("Кошка").await;
+    let calendar = format!("{p}/calendar");
+    let events = format!("{calendar}/events");
+    let plan = format!("{p}/products/{product}/implementation/plan");
+    let viz = format!("{plan}/visualization");
+    let today = chrono::Utc::now().date_naive();
+    let monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let date = |n: i64| (monday + Duration::days(n)).to_string();
+    let formats = [
+        "Короткое вертикальное видео · RUTUBE Shorts / TikTok",
+        "Блог / SEO-статья · Tilda Потоки / Дзен / MAX",
+        "Фото / кейс · MAX",
+        "Короткое вертикальное видео · RUTUBE Shorts / TikTok",
+        "Блог / SEO-статья · Tilda Потоки / Дзен / MAX",
+        "Блог / SEO-статья · Tilda Потоки / Дзен / MAX",
+    ];
+    let add = async |body: Value| {
+        let r = call(&app, "POST", &events, c, Some(body), None).await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        r.body["id"].as_str().unwrap().to_owned()
+    };
+    let mut ids = Vec::new();
+    for (index, format) in formats.iter().enumerate() {
+        ids.push(
+            add(
+                json!({"title": format!("Публикация {index}"), "date": date(index as i64 + 1),
+            "type": "content", "product_ids": [product], "format": format}),
+            )
+            .await,
+        );
+    }
+    let other_id = add(
+        json!({"title": "Другой продукт", "date": date(1), "type": "content",
+        "product_ids": [other], "format": formats[0]}),
+    )
+    .await;
+    let company_id = add(
+        json!({"title": "Компания", "date": date(1), "type": "content",
+        "format": formats[0]}),
+    )
+    .await;
+    let read = async |url: &str| {
+        let r = call(&app, "GET", url, c, None, None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    let body = read(&viz).await;
+    assert_eq!(body["coverage"]["covered"], 6);
+    assert_eq!(body["coverage"]["total"], 6);
+    assert_eq!(body["quarter"]["published"], 0);
+    assert_eq!(body["bank_total"], 0);
+    for (index, id) in ids.iter().enumerate() {
+        let day = &body["days"][index + 1];
+        assert_eq!(day["publications"].as_array().unwrap().len(), 1);
+        assert_eq!(day["publications"][0]["id"], id.as_str());
+        assert_eq!(day["publications"][0]["format"], formats[index]);
+        assert_eq!(day["publications"][0]["status"], "planned");
+        assert_eq!(day["publications"][0]["date"], day["date"]);
+    }
+    for (row, count) in [("short_video", 2), ("case", 1), ("article", 3)] {
+        let summary = body["summary"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["row"] == row)
+            .unwrap();
+        assert_eq!(summary["planned"], count);
+    }
+    assert_eq!(read(&plan).await["progress"]["product"]["created"], 0);
+    for (url, id) in [
+        (
+            format!("{p}/products/{other}/implementation/plan/visualization"),
+            other_id,
+        ),
+        (format!("{p}/implementation/plan/visualization"), company_id),
+    ] {
+        let other_body = read(&url).await;
+        assert_eq!(
+            other_body["days"][1]["publications"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(other_body["days"][1]["publications"][0]["id"], id);
+    }
+    let card = read(&format!("{calendar}?range=day&date={}", date(1))).await;
+    let event = card["view"]["day"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["event"]["id"] == ids[0])
+        .unwrap();
+    let uri = format!("{events}/{}", ids[0]);
+    let r = call(
+        &app,
+        "PUT",
+        &uri,
+        c,
+        Some(json!({"title": "Перенос", "date": date(8),
+        "revision": event["event"]["revision"], "type": "content", "format": formats[0],
+        "product_ids": [product]})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let body = read(&viz).await;
+    assert_eq!(body["coverage"]["covered"], 5);
+    assert!(body["days"][1]["publications"].is_null());
+    let next = format!("{viz}?week={}", date(8));
+    let body = read(&next).await;
+    assert_eq!(body["days"][1]["publications"].as_array().unwrap().len(), 1);
+    assert_eq!(body["days"][1]["publications"][0]["id"], ids[0]);
+    let card = read(&format!("{calendar}?range=day&date={}", date(2))).await;
+    let event = card["view"]["day"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["event"]["id"] == ids[1])
+        .unwrap();
+    let r = call(
+        &app,
+        "POST",
+        &format!("{events}/{}/actions", ids[1]),
+        c,
+        Some(
+            json!({"action": "cancelled", "date": date(2), "revision": event["event"]["revision"]}),
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let body = read(&viz).await;
+    assert_eq!(body["coverage"]["covered"], 4);
+    assert_eq!(body["days"][2]["publications"][0]["status"], "cancelled");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn evaluation_tool_groups(pool: PgPool) {
     let app = app(pool, true);
     let cookie = register(&app, "owner@example.com").await;

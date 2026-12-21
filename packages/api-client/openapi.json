@@ -46640,6 +46640,12 @@
             "items": {
               "$ref": "#/components/schemas/PlanCalendarItem"
             }
+          },
+          "publications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCalendarPublication"
+            }
           }
         }
       },
@@ -46696,12 +46702,53 @@
           }
         }
       },
+      "PlanCalendarPublication": {
+        "type": "object",
+        "description": "A publication from the project's shared marketing calendar. Its date and status remain owned by that calendar.",
+        "required": [
+          "id",
+          "title",
+          "format",
+          "status",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "row": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/CalendarEventStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PlanCalendarSource": {
         "type": "string",
         "description": "Where a calendar item comes from.",
         "enum": [
           "activity",
-          "article"
+          "article",
+          "calendar_event"
         ]
       },
       "PlanCampaignCoverage": {

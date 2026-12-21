@@ -89,6 +89,13 @@ export function useCalendarMutations(projectId: string) {
   const onSuccess = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ['project', projectId, 'calendar'] }),
+      qc.invalidateQueries({
+        queryKey: ['project', projectId],
+        predicate: ({ queryKey }) =>
+          queryKey.includes('implementation') &&
+          queryKey.includes('plan') &&
+          queryKey.includes('visualization'),
+      }),
       qc.invalidateQueries({ queryKey: ['project', projectId, 'forecast'] }),
       qc.invalidateQueries({ queryKey: ['project', projectId, 'journal'] }),
     ]);
