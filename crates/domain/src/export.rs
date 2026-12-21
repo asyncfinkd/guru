@@ -210,7 +210,6 @@ pub const TABLES: &[Table] = &[
     // 5. Стратегия и прогнозирование.
     t("forecast_periods", G5),
     t("forecast_plan_goal_bindings", G5),
-    t("forecast_report_changes", G6),
     t("forecast_recommendation_confirmations", G5),
     t("forecast_learning_locks", G5),
     via(
@@ -229,6 +228,7 @@ pub const TABLES: &[Table] = &[
     t("journal_tasks", G6),
     t("report_events", G6),
     t("report_checkpoints", G6),
+    t("forecast_report_changes", G6),
 ];
 
 /// Tables that are never exported: accounts and sessions (not project data), the per-user product selection (UI
@@ -414,7 +414,8 @@ mod tests {
                 "passport_periods",
                 "journal_tasks",
                 "report_events",
-                "report_checkpoints"
+                "report_checkpoints",
+                "forecast_report_changes"
             ]
         );
         assert!(own_table_names(GateSlug::Evaluation).contains(&"evaluation_imports"));
