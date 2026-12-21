@@ -677,29 +677,47 @@ pub fn product_sales<'a>(
     let mut quantity = Decimal::ZERO;
     let mut received = Some(Decimal::ZERO);
     let mut paid_orders = 0;
-    let mut has_paid = false;
+    let mut has_sale_evidence = false;
+    let mut has_receipts = false;
     for order in leads
         .filter(|lead| lead.has_confirmed_outcome())
         .flat_map(|lead| &lead.orders)
-        .filter(|order| order.is_paid())
+        .filter(|order| {
+            order.net_received() > Decimal::ZERO
+                || (order.status == OrderStatus::Cancelled
+                    && order.items_complete
+                    && !order.payments.is_empty())
+        })
     {
-        has_paid = true;
+        let paid = order.is_paid();
+        has_sale_evidence |= paid || order.items_complete;
+        has_receipts = true;
         if !order.contains_product(product_id) {
             if !order.items_complete {
                 received = None;
                 result.unallocated_paid_orders += 1;
-                result.unknown_composition_orders += 1;
+                if paid {
+                    result.unknown_composition_orders += 1;
+                }
             }
             continue;
         }
-        paid_orders += 1;
-        quantity += order
-            .items
-            .iter()
-            .filter(|item| item.product_id == product_id)
-            .map(|item| item.quantity)
-            .sum::<Decimal>();
-        let allocation = order.product_received(product_id);
+        if paid {
+            paid_orders += 1;
+            quantity += order
+                .items
+                .iter()
+                .filter(|item| item.product_id == product_id)
+                .map(|item| item.quantity)
+                .sum::<Decimal>();
+        }
+        // Cancellation changes the sale outcome, while only dated payments and
+        // refunds change the known amount received for a confirmed product.
+        let allocation = if order.items_complete && order.net_received().is_zero() {
+            Some(Decimal::ZERO)
+        } else {
+            order.product_received(product_id)
+        };
         if allocation.is_none() {
             result.unallocated_paid_orders += 1;
         }
@@ -707,9 +725,11 @@ pub fn product_sales<'a>(
             .zip(allocation)
             .map(|(total, allocation)| total + allocation);
     }
-    if paid_orders > 0 || (has_paid && result.unknown_composition_orders == 0) {
+    if paid_orders > 0 || (has_sale_evidence && result.unknown_composition_orders == 0) {
         result.paid_orders = Some(paid_orders);
         result.quantity = Some(quantity);
+    }
+    if has_receipts {
         result.received = received;
     }
     result.paid_order_cost = acquisition_spend
@@ -749,6 +769,81 @@ pub fn net_profit<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelled_sold_product_keeps_dated_receipts_but_no_sale() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let goat = Uuid::from_u128(1);
+        let hat = Uuid::from_u128(2);
+        let mut lead: BusinessLead = serde_json::from_value(serde_json::json!({
+            "source":"workshop", "lead_id":"L1", "date":date, "qualification":"qualified",
+            "orders":[{"id":"O1","date":date,"status":"confirmed","costs":{},
+                "items_complete":true,"items":[{"id":"I1","product_id":hat,"quantity":"1","amount":"2000"}],
+                "payments":[{"id":"P1","date":date,"amount":"2000","refunds":[]}]}]
+        }))
+        .unwrap();
+        let spend = Some(Decimal::from(100));
+        let before = product_sales(std::iter::once(&lead), hat, None);
+        assert_eq!(before.paid_orders, Some(1));
+        assert_eq!(before.received, Some(2000.into()));
+        lead.orders[0].status = OrderStatus::Cancelled;
+        let cancelled = product_sales(std::iter::once(&lead), hat, None);
+        assert_eq!(cancelled.paid_orders, Some(0));
+        assert_eq!(cancelled.quantity, Some(Decimal::ZERO));
+        assert_eq!(cancelled.received, Some(2000.into()));
+        assert_eq!(cancelled.paid_order_cost, None);
+        assert_eq!(
+            metrics(std::iter::once(&lead), spend).received,
+            Some(2000.into())
+        );
+        lead.orders[0].payments[0].refunds.push(BusinessRefund {
+            id: "R1".into(),
+            date,
+            amount: 300.into(),
+        });
+        let refunded = product_sales(std::iter::once(&lead), hat, None);
+        assert_eq!(refunded.paid_orders, Some(0));
+        assert_eq!(refunded.received, Some(1700.into()));
+        assert_eq!(refunded.paid_order_cost, None);
+        let acquired = product_sales(std::iter::once(&lead), goat, spend);
+        assert_eq!(acquired.received, Some(Decimal::ZERO));
+        assert_eq!(acquired.paid_order_cost, None);
+        assert_eq!(
+            metrics(std::iter::once(&lead), spend).received,
+            Some(1700.into())
+        );
+        lead.orders[0].items_complete = false;
+        assert_eq!(
+            product_sales(std::iter::once(&lead), hat, None).received,
+            None
+        );
+        assert_eq!(
+            product_sales(std::iter::once(&lead), goat, spend).received,
+            None
+        );
+        lead.orders[0].items_complete = true;
+        lead.orders[0].items.push(BusinessOrderItem {
+            id: "I2".into(),
+            product_id: goat,
+            quantity: Decimal::ONE,
+            amount: None,
+            received: None,
+        });
+        assert_eq!(
+            product_sales(std::iter::once(&lead), hat, None).received,
+            None
+        );
+        lead.orders[0].items[0].received = Some(1200.into());
+        lead.orders[0].items[1].received = Some(500.into());
+        assert_eq!(
+            product_sales(std::iter::once(&lead), hat, None).received,
+            Some(1200.into())
+        );
+        assert_eq!(
+            product_sales(std::iter::once(&lead), goat, spend).received,
+            Some(500.into())
+        );
+    }
 
     #[test]
     fn sold_products_and_direct_orders_keep_acquisition_finance_separate() {

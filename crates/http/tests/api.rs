@@ -19288,7 +19288,10 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         save(target.clone(), lead.clone(), "1").await.status,
         StatusCode::CONFLICT
     );
-    assert_eq!(save(target.clone(), lead, "3").await.status, StatusCode::OK);
+    assert_eq!(
+        save(target.clone(), lead.clone(), "3").await.status,
+        StatusCode::OK
+    );
     let revised = call(&app, "GET", &scoped, c, None, None).await;
     assert_eq!(revised.body[0]["metrics"]["received"], "1600");
     assert_eq!(revised.body[0]["net_profit"], Value::Null);
@@ -19432,6 +19435,52 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         "yandex_search"
     );
     assert_eq!(hats.body[0]["scope_sales"]["paid_orders"], 1);
+    // Cancellation removes a sold order, never the retained payment. The existing
+    // acquisition and sold-product views still use the same ledger revision.
+    lead["orders"][0]["status"] = json!("cancelled");
+    let cancelled = save(target.clone(), lead.clone(), "4").await;
+    assert_eq!(cancelled.status, StatusCode::OK, "{:?}", cancelled.body);
+    let hat_cancelled = call(&app, "GET", &hat_scope, c, None, None).await;
+    assert_eq!(hat_cancelled.body[0]["scope_sales"]["received"], "1600");
+    assert_eq!(hat_cancelled.body[0]["scope_sales"]["paid_orders"], 0);
+    assert_eq!(hat_cancelled.body[0]["scope_sales"]["quantity"], "0");
+    assert_eq!(
+        hat_cancelled.body[0]["scope_sales"]["paid_order_cost"],
+        Value::Null
+    );
+    lead["orders"][0]["payments"][0]["refunds"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"R3","date":"2026-11-14","amount":"300"}));
+    lead["orders"][0]["items"][0]["received"] = json!("1300");
+    let refunded = save(target, lead, "5").await;
+    assert_eq!(refunded.status, StatusCode::OK, "{:?}", refunded.body);
+    let hat_refunded = call(&app, "GET", &hat_scope, c, None, None).await;
+    assert_eq!(hat_refunded.body[0]["scope_sales"]["received"], "1300");
+    assert_eq!(hat_refunded.body[0]["scope_sales"]["paid_orders"], 0);
+    let company = call(&app, "GET", &business, c, None, None).await;
+    let company = company
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["context"]["target"]["placement"] == "yandex_search")
+        .unwrap();
+    assert_eq!(company["metrics"]["received"], "1300");
+    assert_eq!(company["metrics"]["paid_orders"], Value::Null);
+    assert_eq!(company["sold_products"][hat]["received"], "1300");
+    assert_eq!(company["sold_products"][hat]["paid_orders"], 0);
+    let goat = call(&app, "GET", &scoped, c, None, None).await;
+    let goat = goat
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["context"]["target"]["placement"] == "yandex_search")
+        .unwrap();
+    assert_eq!(goat["metrics"], company["metrics"]);
+    assert_eq!(goat["scope_sales"]["received"], "0");
+    assert_eq!(goat["scope_sales"]["paid_order_cost"], Value::Null);
     let outsider = register(&app, "other-business-evidence@example.com").await;
     assert_eq!(
         call(&app, "GET", &scoped, Some(&outsider), None, None)
