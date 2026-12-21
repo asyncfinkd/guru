@@ -26,6 +26,7 @@ pub(super) enum SampleWindow {
     Report,
     Exact(ReportFactPeriod),
     PaidProgress,
+    CurrentForecast,
     PaidEvidence,
 }
 
@@ -51,6 +52,16 @@ pub(super) async fn load(
     ))
 }
 
+pub(super) struct ScopedBusinessEconomics {
+    pub sample: FactSample,
+    pub economics: super::evaluation_business::BusinessEconomics,
+}
+
+pub(super) struct ScopedSamples {
+    pub samples: Vec<FactSample>,
+    pub economics: Vec<ScopedBusinessEconomics>,
+}
+
 pub(super) async fn samples(
     state: &AppState,
     user: &CurrentUser,
@@ -60,8 +71,27 @@ pub(super) async fn samples(
     disabled: &BTreeSet<String>,
     window: SampleWindow,
 ) -> ApiResult<Vec<FactSample>> {
+    Ok(
+        samples_with_economics(state, user, project, product, data, disabled, window)
+            .await?
+            .samples,
+    )
+}
+
+pub(super) async fn samples_with_economics(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &EvaluationData,
+    disabled: &BTreeSet<String>,
+    window: SampleWindow,
+) -> ApiResult<ScopedSamples> {
     if data.imports.is_empty() {
-        return Ok(Vec::new());
+        return Ok(ScopedSamples {
+            samples: Vec::new(),
+            economics: Vec::new(),
+        });
     }
     let pages = landings::pages(state, user, project)
         .await?
@@ -71,9 +101,15 @@ pub(super) async fn samples(
         .collect();
     let exact_period = match window {
         SampleWindow::Exact(period) => Some(period),
-        SampleWindow::Report | SampleWindow::PaidProgress | SampleWindow::PaidEvidence => None,
+        SampleWindow::Report
+        | SampleWindow::PaidProgress
+        | SampleWindow::PaidEvidence
+        | SampleWindow::CurrentForecast => None,
     };
-    let paid_progress = matches!(window, SampleWindow::PaidProgress);
+    let paid_progress = matches!(
+        window,
+        SampleWindow::PaidProgress | SampleWindow::CurrentForecast
+    );
     let paid_only = paid_progress || matches!(window, SampleWindow::PaidEvidence);
     let (direct, metrika, webmaster, business) = tokio::try_join!(
         direct_samples(state, project, data, &pages, disabled, paid_progress),
@@ -100,7 +136,19 @@ pub(super) async fn samples(
         },
         business_samples(state, user, project, product, &pages, disabled),
     )?;
-    Ok(direct
+    let mut economics = Vec::new();
+    let business = business.into_iter().map(|(sample, diagnostic)| {
+        if matches!(window, SampleWindow::CurrentForecast)
+            && let Some(diagnostic) = diagnostic
+        {
+            economics.push(ScopedBusinessEconomics {
+                sample: sample.clone(),
+                economics: diagnostic,
+            });
+        }
+        sample
+    });
+    let samples = direct
         .into_iter()
         .chain(
             metrika
@@ -114,7 +162,8 @@ pub(super) async fn samples(
         )
         .chain(business)
         .filter(|sample| exact_period.is_none_or(|period| period == sample.period))
-        .collect())
+        .collect();
+    Ok(ScopedSamples { samples, economics })
 }
 
 fn metrics(values: impl IntoIterator<Item = (ReportFactMetric, Option<Decimal>)>) -> Metrics {
@@ -359,7 +408,12 @@ async fn business_samples(
     product: Option<Uuid>,
     pages: &BTreeMap<String, EvalLandingPage>,
     disabled: &BTreeSet<String>,
-) -> ApiResult<Vec<FactSample>> {
+) -> ApiResult<
+    Vec<(
+        FactSample,
+        Option<super::evaluation_business::BusinessEconomics>,
+    )>,
+> {
     let periods =
         super::evaluation_business::periods_for_scope(state, user, project, product).await?;
     Ok(periods
@@ -381,7 +435,7 @@ async fn business_samples(
                 &c.attribution,
                 "qualified",
             );
-            Some(FactSample {
+            let sample = FactSample {
                 scope: ReportFactScope {
                     product_id: page.product_id,
                     page_key: page.key.clone(),
@@ -413,7 +467,8 @@ async fn business_samples(
                         period.metrics.paid_orders.map(Decimal::from),
                     ),
                 ]),
-            })
+            };
+            Some((sample, period.economics))
         })
         .collect())
 }

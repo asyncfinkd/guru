@@ -97,6 +97,7 @@ pub struct CurrentForecast {
     pub historical_errors: Vec<super::report_plan_forecast::HistoricalForecastError>,
     pub market: Option<guru_domain::market::MarketResult>,
     pub market_conflict: bool,
+    pub economics: Option<super::evaluation_business::BusinessEconomics>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -382,17 +383,46 @@ pub(super) async fn prepare(
         context,
     };
     if prepared.has_progress_campaign() {
-        let samples = super::report_page_facts::samples(
+        let evidence = super::report_page_facts::samples_with_economics(
             state,
             user,
             project,
             product,
             data,
             disabled,
-            super::report_page_facts::SampleWindow::PaidProgress,
+            super::report_page_facts::SampleWindow::CurrentForecast,
         )
         .await?;
+        let samples = evidence.samples;
         prepared.measure(&samples, settings.plan_version_id.is_some(), today);
+        if let Some(current) = prepared.context.current.as_mut()
+            && let Some(period) = complete_period(current.schedule.period, today)
+        {
+            current.economics = evidence
+                .economics
+                .into_iter()
+                .filter(|row| {
+                    let sample = &row.sample;
+                    sample.scope.product_id == product
+                        && sample.period == period
+                        && sample.scope.tool == current.tool
+                        && sample.scope.page_key == current.page_key
+                        && sample.scope.page_url == current.page_url
+                        && sample.scope.source_id == current.campaign.id.to_string()
+                        && sample.scope.account.as_ref() == Some(&current.campaign.account)
+                        && sample.scope.campaign_id.as_ref() == Some(&current.campaign.external_id)
+                        && sample
+                            .report_id
+                            .is_some_and(|id| current.report_ids.contains(&id))
+                        && row
+                            .economics
+                            .approved_plan
+                            .is_none_or(|plan| plan == current.plan_version)
+                })
+                .max_by_key(|row| row.sample.checked_at)
+                .map(|row| row.economics);
+        }
+
         if let Some(current) = prepared.context.current.as_mut()
             && let Some(basis) = current.basis.as_ref()
             && let Some(sample) = samples.iter().find(|sample| {
@@ -430,6 +460,17 @@ pub(super) async fn prepare(
                 super::market::assessment(state, user, project, product).await?
         {
             apply_market(current, &assessment);
+        }
+        if current.estimate.actual.is_some()
+            && current
+                .economics
+                .as_ref()
+                .is_some_and(|economics| economics.over_limit)
+            && current.estimate.bottleneck
+                != guru_domain::forecasting_pace::ForecastBottleneck::MissedInterval
+        {
+            current.estimate.bottleneck =
+                guru_domain::forecasting_pace::ForecastBottleneck::Economics;
         }
     }
     Ok(prepared)
@@ -780,6 +821,7 @@ fn add_progress(
             historical_errors: Vec::new(),
             market: None,
             market_conflict: false,
+            economics: None,
             missed_intervals: intervals
                 .iter()
                 .filter(|row| {

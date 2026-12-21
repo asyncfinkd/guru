@@ -362,6 +362,34 @@ function CurrentForecastDetails({
             : t(`${c}.noRange`, { n: estimate.comparable_intervals })}
         </p>
         <p>{t(`${c}.limits`)}</p>
+        {current.economics && (
+          <div>
+            <p>
+              {t(`${c}.economics`, {
+                cpa: fmt(current.economics.cpa_difference),
+                cpl: fmt(current.economics.cpl_difference),
+                allowedCpl: fmt(current.economics.allowed_cpl),
+                version: current.economics.source?.model_version ?? '—',
+              })}
+            </p>
+            {current.economics.approved_source && (
+              <p>
+                {t(`${c}.approvedEconomics`, {
+                  version: current.economics.approved_source.model_version,
+                })}
+              </p>
+            )}
+            <Link
+              to='/projects/$projectId/gates/$gateSlug'
+              params={{ projectId: scope.projectId, gateSlug: 'analytics' }}
+              hash='unit-economics-block'
+              className='text-xs underline'
+            >
+              {t('forecasting.inputs.unitLink')}
+            </Link>
+          </div>
+        )}
+
         <p>{t(`${c}.history`, { n: current.historical_errors.length })}</p>
         {current.historical_errors.map((row) => (
           <p key={row.forecast_id}>
