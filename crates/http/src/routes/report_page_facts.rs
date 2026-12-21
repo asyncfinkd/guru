@@ -593,8 +593,12 @@ fn business_finance(
         }
     } else {
         let metrics = evaluation_business::metrics(leads.iter().copied(), period.spend);
+        let proved_zero = metrics.payments.is_some() && metrics.received == Some(Decimal::ZERO);
         (
-            metrics.paid_orders.filter(|_| !ambiguous_cancellation),
+            metrics
+                .paid_orders
+                .or(proved_zero.then_some(0))
+                .filter(|_| !ambiguous_cancellation),
             metrics.received,
         )
     };
@@ -704,5 +708,6 @@ mod financial_tests {
         assert_eq!(zero.orders, Some(Decimal::ZERO));
         assert_eq!(zero.revenue, Some(Decimal::ZERO));
         assert_eq!(business_finance(&period, None).revenue, Some(Decimal::ZERO));
+        assert_eq!(business_finance(&period, None).orders, Some(Decimal::ZERO));
     }
 }
