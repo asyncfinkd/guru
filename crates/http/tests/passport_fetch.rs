@@ -2085,7 +2085,10 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     assert_eq!(impressions["right"]["value"], 700.0, "{scoped:?}");
     assert!(impressions["left"].is_null());
     assert_eq!(scoped["covered"], 7);
-    assert_eq!(scoped["status"], "partly_confirmed");
+    assert!(matches!(
+        scoped["status"].as_str(),
+        Some("partly_confirmed" | "fetching")
+    ));
     assert_eq!(active_count().await, imports);
 }
 

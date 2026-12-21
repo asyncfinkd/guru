@@ -903,10 +903,9 @@ pub async fn refresh_landing_import(
     let checked_at_path = ["evidence", evidence, "checked_at"];
     let updated = sqlx::query(
         "update evaluation_imports
-            set meta = jsonb_set(meta, $5, to_jsonb($3::timestamptz))
+            set meta = jsonb_set(meta, $5, to_jsonb(greatest((meta #>> $5)::timestamptz, $3::timestamptz)))
           where project_id = $1 and import_key = $2 and source = 'api' and kind = 'report'
-            and status in ('imported','updated') and digest = $4
-            and (meta #>> $5)::timestamptz <= $3",
+            and status in ('imported','updated') and digest = $4",
     )
     .bind(project)
     .bind(import_key)
