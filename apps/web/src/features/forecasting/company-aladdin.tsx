@@ -277,6 +277,10 @@ function CurrentForecastDetails({
         })}
       </p>
       <p>{t(`${c}.bottleneck.${estimate.bottleneck}`)}</p>
+      {!scope.product && (
+        <p className='text-xs text-ink-muted'>{t(`${c}.companyCoverage`)}</p>
+      )}
+
       {current.market_conflict && (
         <p className='text-status-work'>
           {t(`${c}.marketConflict`)}{' '}
@@ -369,7 +373,17 @@ function CurrentForecastDetails({
                 cpa: fmt(current.economics.cpa_difference),
                 cpl: fmt(current.economics.cpl_difference),
                 allowedCpl: fmt(current.economics.allowed_cpl),
-                version: current.economics.source?.model_version ?? '—',
+                allowedCpa: formatValue(
+                  current.economics.source.limits.allowed_cpa,
+                  'rub',
+                  '—',
+                ),
+                breakEven: formatValue(
+                  current.economics.source.limits.break_even_cpa,
+                  'rub',
+                  '—',
+                ),
+                version: current.economics.source.model_version,
               })}
             </p>
             {current.economics.approved_source && (
