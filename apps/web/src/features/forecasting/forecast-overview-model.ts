@@ -1,6 +1,7 @@
 import type {
   CompanyAladdin,
   CompanyForecast,
+  GoalMetric,
   Schemas,
 } from '@guru/api-client';
 
