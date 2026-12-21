@@ -51,6 +51,7 @@ pub mod product_vk;
 pub mod product_yandex;
 pub mod profiles;
 pub mod projects;
+pub mod published_content;
 pub mod report_checkpoints;
 pub mod report_events;
 pub mod segments;

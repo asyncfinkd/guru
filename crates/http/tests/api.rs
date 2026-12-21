@@ -4986,6 +4986,52 @@ async fn site_audit_hub(pool: PgPool) {
     assert_eq!(r.body["home"]["categories"][0]["image"], "");
     let r = call(
         &app,
+        "PATCH",
+        &format!("{hub}/fields"),
+        c,
+        Some(json!({"key":"h1","value":"Каталог"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{hub}/decision"),
+        c,
+        Some(json!({"decision":"implemented"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{p}/traffic-readiness/page-content/catalog"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let fields = r.body["fields"].as_array().unwrap();
+    assert_eq!(
+        fields.iter().find(|f| f["key"] == "h1").unwrap()["expected"],
+        "Каталог"
+    );
+    assert!(!fields.iter().any(|f| f["key"] == "price"));
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{hub}/decision"),
+        c,
+        Some(json!({"decision":null})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
         "PUT",
         &format!("{hub}/page-needed"),
         c,
@@ -6636,6 +6682,73 @@ async fn site_audit_product_page(pool: PgPool) {
         let r = call(&app, "PATCH", &format!("{page}/fields"), c, Some(bad), None).await;
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     }
+
+    // Only an explicit confirmation of the section captures its current fields.
+    let r = call(
+        &app, "PUT", &format!("{base}/marketing-system"), c,
+        Some(json!({"platform": {"fixed": {"home": "https://shop.test"}, "products": {product.clone(): "https://shop.test/margarita"}}, "infra": [], "channels": []})), Some("0"),
+    ).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let comparison = format!("{base}/traffic-readiness/page-content/{product}");
+    for (key, value) in [
+        ("price", "500 ₽"),
+        ("seo_title", "Пицца"),
+        ("seo_description", "Описание"),
+    ] {
+        let r = call(
+            &app,
+            "PATCH",
+            &format!("{page}/fields"),
+            c,
+            Some(field(key, value)),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = call(
+        &app,
+        "PUT",
+        &format!("{page}/sections/seo/decision"),
+        c,
+        Some(json!({"decision":"implemented"})),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &comparison, c, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let fields = r.body["fields"].as_array().unwrap();
+    let get = |key| fields.iter().find(|f| f["key"] == key).unwrap();
+    assert_eq!(get("price")["verdict"], "not_confirmed");
+    assert_eq!(get("seo_title")["expected"], "Пицца");
+    assert_eq!(get("seo_title")["verdict"], "not_checked");
+    // A reserved .test site is rejected before any external network access. The failed observation is saved.
+    for _ in 0..2 {
+        let r = call(&app, "POST", &comparison, c, None, None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        assert_eq!(r.body["latest"]["error"], "InvalidDomain");
+        let fields = r.body["fields"].as_array().unwrap();
+        assert_eq!(
+            fields.iter().find(|f| f["key"] == "seo_title").unwrap()["verdict"],
+            "unverifiable"
+        );
+    }
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{page}/fields"),
+        c,
+        Some(field("seo_title", "Новый заголовок")),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(&app, "GET", &comparison, c, None, None).await;
+    let fields = r.body["fields"].as_array().unwrap();
+    let get = |key| fields.iter().find(|f| f["key"] == key).unwrap();
+    assert_eq!(get("seo_title")["verdict"], "stale");
+    assert_eq!(get("seo_description")["verdict"], "unverifiable");
 
     // «Реализовано» / «Не учитывать» per section; the card is ready when every counted section is.
     let decide = |section: &str| format!("{page}/sections/{section}/decision");

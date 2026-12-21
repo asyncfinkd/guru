@@ -397,7 +397,13 @@ pub async fn set_product_page_decision(
     Json(input): Json<SiteAuditDecisionInput>,
 ) -> ApiResult<Json<SiteAudit>> {
     require_project(&state, &user, id).await?;
-    if !guru_db::site_product_pages::set_decision(
+    if input.decision == Some(Decision::Implemented) {
+        if !super::published::confirm_product(&state, &user, id, product, section).await? {
+            return Err(ApiError::Busy(
+                "Страница изменилась. Обновите её и подтвердите заново.",
+            ));
+        }
+    } else if !guru_db::site_product_pages::set_decision(
         &state.pool,
         id,
         product,

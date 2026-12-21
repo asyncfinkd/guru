@@ -49,6 +49,20 @@ impl PageFetch for Net {
     }
 }
 
+/// A single public page read for content comparison, using the same pinned public-address and redirect policy.
+pub async fn read_public_page(home: &str, page: &str) -> Result<Response, FailureCode> {
+    let target = site::target(home)?;
+    let run = Run {
+        fetch: &Net::new(),
+        target: &target,
+        started: Instant::now(),
+        total: Duration::from_millis(TOTAL_MS),
+        hop: Duration::from_millis(HOP_MS),
+        requests: AtomicU32::new(0),
+    };
+    Ok(run.walk(page).await)
+}
+
 /// Checks `urls` (already on the site of `home`, the passport website). Fails only when `home` is unusable.
 pub async fn check(home: &str, urls: &[String]) -> Result<Vec<(String, PageCheck)>, FailureCode> {
     check_with(

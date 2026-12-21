@@ -71,6 +71,7 @@ pub mod product_utm;
 pub mod product_yandex;
 pub mod profile;
 pub mod project;
+pub mod published_content;
 pub mod report_baseline;
 pub mod report_history;
 pub mod report_page_facts;

@@ -24,6 +24,7 @@ use crate::routes::starting_point::{BlockStatus, require_project};
 mod categories;
 mod landing;
 pub(crate) mod products;
+pub(crate) mod published;
 pub(crate) mod semantics;
 mod services;
 mod tilda;
@@ -38,6 +39,7 @@ pub fn router() -> Router<AppState> {
     categories::router()
         .merge(landing::router())
         .merge(products::router())
+        .merge(published::router())
         .merge(semantics::router())
         .merge(services::router())
         .merge(tilda::router())
@@ -1661,9 +1663,18 @@ pub async fn set_site_audit_decision(
         }
     }
     let decision = input.decision.map(Decision::key);
-    found(
-        guru_db::site_audit::set_decision(&state.pool, user.id, id, card.key(), decision).await?,
-    )?;
+    if card == AuditCard::CatalogHub && input.decision == Some(Decision::Implemented) {
+        if !published::confirm_catalog(&state, &user, id).await? {
+            return Err(ApiError::Busy(
+                "Страница изменилась. Обновите её и подтвердите заново.",
+            ));
+        }
+    } else {
+        found(
+            guru_db::site_audit::set_decision(&state.pool, user.id, id, card.key(), decision)
+                .await?,
+        )?;
+    }
     if card == AuditCard::LegalUserAgreement && input.decision == Some(Decision::Implemented) {
         // Remember the rule «Реализовано» confirms (`siteAuditAgreementKey`).
         let (_, key) = Loaded::load(&state, &user, id).await?.agreement();

@@ -186,6 +186,7 @@ function ProductPage({
     const base = opts.base ?? `${pk}.fields`;
     return (
       <Text
+        id={`product-card-field-${key}`}
         key={key}
         label={t(`${base}.${key}.label`)}
         hint={t(`${base}.${key}.hint`)}
@@ -276,6 +277,7 @@ function ProductPage({
     return (
       <SectionFrame
         key={s}
+        id={`product-card-section-${s}`}
         title={heading}
         tilda={tilda ?? (st?.tilda ? `Tilda: ${st.tilda}` : '')}
         status={status}
@@ -597,6 +599,7 @@ function ProductPageHero({
         />
         <div className='flex min-w-0 flex-col gap-[15px]'>
           <Text
+            id='product-card-field-h1'
             label={t(`${pk}.fields.h1.label`)}
             hint={t(`${pk}.fields.h1.hint`)}
             value={value('h1')}
