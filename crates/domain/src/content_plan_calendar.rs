@@ -60,6 +60,8 @@ pub enum Source {
     Activity,
     /// An article of «Блог · Компания».
     Article,
+    /// A publication already scheduled in the shared marketing calendar.
+    CalendarEvent,
 }
 
 /// An item of the calendar: a planned activity or a blog article.
@@ -71,6 +73,29 @@ pub struct Item {
     pub kind: Kind,
     /// The day it is placed on (activities: «Дата планирования»; articles: see [`article_date`]).
     pub date: Option<NaiveDate>,
+}
+
+/// The marketing calendar has a free-text format, optionally followed by platform names.
+pub fn publication_row(format: &str) -> Option<Row> {
+    let label = format
+        .split('·')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    Row::parse(&label)
+        .filter(|row| row.is_format())
+        .or(match label.as_str() {
+            "короткое вертикальное видео" => Some(Row::ShortVideo),
+            "фото / кейс" => Some(Row::Case),
+            "карусель / подборка" => Some(Row::Carousel),
+            "блог / seo-статья" | "экспертный текст / статья" => {
+                Some(Row::Article)
+            }
+            "stories" => Some(Row::Stories),
+            "длинное видео" => Some(Row::LongVideo),
+            _ => None,
+        })
 }
 
 /// The day a blog article is planned on: its own calendar day once one was chosen here (`Some(None)` = moved to the

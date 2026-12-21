@@ -11698,6 +11698,7 @@ export interface components {
             /** Format: date */
             date: string;
             items: components["schemas"]["PlanCalendarItem"][];
+            publications?: components["schemas"]["PlanCalendarPublication"][];
         };
         PlanCalendarItem: {
             /** Format: date */
@@ -11717,11 +11718,22 @@ export interface components {
             /** @description Articles: «Главный заголовок статьи» (empty = «Статья без названия»). */
             title: string;
         };
+        /** @description A publication from the project's shared marketing calendar. Its date and status remain owned by that calendar. */
+        PlanCalendarPublication: {
+            /** Format: date */
+            date: string;
+            format: string;
+            /** Format: uuid */
+            id: string;
+            row?: components["schemas"]["PlanRow"] | null;
+            status: components["schemas"]["CalendarEventStatus"];
+            title: string;
+        };
         /**
          * @description Where a calendar item comes from.
          * @enum {string}
          */
-        PlanCalendarSource: "activity" | "article";
+        PlanCalendarSource: "activity" | "article" | "calendar_event";
         /**
          * @description The paid campaign line under the coverage.
          * @enum {string}
@@ -12047,6 +12059,7 @@ export interface components {
             start: string;
         };
         PlanWeekView: {
+            coverage?: components["schemas"]["PlanCoverage"] | null;
             /** Format: date */
             end: string;
             /** Format: date */

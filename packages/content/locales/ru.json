@@ -6342,6 +6342,10 @@
       "ideasCount_other": "{{count}} идей",
       "todo": "Что нужно сделать",
       "todoMeta": "{{period}} · {{priority}}",
+      "weeklyPublications": "Запланированные публикации в общем календаре за неделю: {{count}}",
+      "publicationSource": "Маркетинговый календарь событий",
+      "publicationFormatUnknown": "Формат не указан",
+      "publicationUnmapped": "Формат не сопоставлен со строкой контент-плана",
       "coverage": "Запланировано в базовом объёме: {{covered}} из {{total}} публикаций",
       "campaign": {
         "no_paid": "Без платного запуска",
