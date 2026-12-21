@@ -899,7 +899,13 @@ mod tests {
         );
         r.code = Some(503);
         assert_eq!(
-            compare(&snapshot.url, &r, &[snapshot.clone()], Utc::now()).fields[0]
+            compare(
+                &snapshot.url,
+                &r,
+                std::slice::from_ref(&snapshot),
+                Utc::now()
+            )
+            .fields[0]
                 .reason
                 .as_deref(),
             Some("http_status")
