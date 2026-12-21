@@ -117,7 +117,25 @@ function Comparison({
             </div>
           )}
           {!data.fields.some((f) => f.expected) && (
-            <p>{t(`${k}.not_confirmed`)}</p>
+            <div className='flex flex-wrap items-center gap-2'>
+              <p>{t(`${k}.not_confirmed`)}</p>
+              <button
+                type='button'
+                className='text-accent underline'
+                onClick={() =>
+                  void open({
+                    page: { gate: 'analytics' },
+                    selector: productId
+                      ? '#product-card-block > details'
+                      : '#site-audit-catalog-hub > details',
+                    parent: productId ? '#product-card-block' : '#site-audit',
+                    productId,
+                  })
+                }
+              >
+                {t(`${k}.open_reference`)}
+              </button>
+            </div>
           )}
           <ul className='flex flex-col gap-2'>
             {data.fields.map((field) => (
