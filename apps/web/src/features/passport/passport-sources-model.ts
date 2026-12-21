@@ -22,11 +22,28 @@ export function cardLine(
   return null;
 }
 
+export function needsMetrikaAccountChoice(view: YandexSourceView) {
+  return (
+    view.source === 'metrika' &&
+    view.state === 'authorized' &&
+    (view.metrika_read_scope === false ||
+      view.error === 'permission_missing' ||
+      view.error === 'resource_mismatch')
+  );
+}
+
 export function actionText(
   t: (key: string, o?: Record<string, unknown>) => string,
   code: string,
   s: YandexSource,
+  metrikaReadScope?: boolean | null,
 ) {
+  if (
+    s === 'metrika' &&
+    code === 'permission_missing' &&
+    metrikaReadScope === true
+  )
+    return t(`${k}.feedback.metrikaResourceDenied`);
   const text = t(`${k}.actions.${code}`, {
     defaultValue: t(`${k}.feedback.fallback`),
   });

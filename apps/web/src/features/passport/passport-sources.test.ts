@@ -2,7 +2,11 @@ import type { YandexSourceView } from '@guru/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { resourceLabel } from './passport-source-panels-model';
-import { cardLine } from './passport-sources-model';
+import {
+  actionText,
+  cardLine,
+  needsMetrikaAccountChoice,
+} from './passport-sources-model';
 
 const view = (over: Partial<YandexSourceView>): YandexSourceView => ({
   source: 'metrika',
@@ -38,6 +42,45 @@ describe('passport sources (docs/integrations/yandex.md «Passport cards»)', ()
         site: 'https://k-apple.ru/',
       }),
     ).toBe('https://k-apple.ru/ · k-apple-ru · №316033729');
+  });
+
+  it('offers choosing a Metrika account and distinguishes API denial from missing OAuth scope', () => {
+    const denied = view({
+      state: 'authorized',
+      error: 'permission_missing',
+      metrika_read_scope: true,
+    });
+    expect(needsMetrikaAccountChoice(denied)).toBe(true);
+    expect(
+      needsMetrikaAccountChoice(
+        view({ state: 'authorized', metrika_read_scope: false }),
+      ),
+    ).toBe(true);
+    expect(
+      needsMetrikaAccountChoice(
+        view({
+          state: 'authorized',
+          error: 'binding_mismatch',
+          metrika_read_scope: true,
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      needsMetrikaAccountChoice(
+        view({
+          source: 'direct',
+          state: 'authorized',
+          error: 'permission_missing',
+        }),
+      ),
+    ).toBe(false);
+    const t = (key: string) => key;
+    expect(actionText(t, 'permission_missing', 'metrika', true)).toBe(
+      'passportSources.feedback.metrikaResourceDenied',
+    );
+    expect(actionText(t, 'permission_missing', 'metrika', false)).toContain(
+      'passportSources.feedback.metrikaScope',
+    );
   });
 
   it('shows the explicit feedback first, then the grant state, then the last error', () => {
