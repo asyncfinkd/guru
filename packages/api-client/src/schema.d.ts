@@ -5709,13 +5709,33 @@ export interface components {
         };
         /** @enum {string} */
         ActionAlternative: "continue" | "adjust" | "pause" | "add" | "observe";
+        /** @enum {string} */
+        ActionCertainty: "confirmed" | "hypothesis" | "unknown" | "conflict";
         ActionChoice: {
             alternatives: components["schemas"]["ActionOption"][];
+            decisive?: number | null;
+            evidence: components["schemas"]["ActionEvidence"][];
+            formats: components["schemas"]["FormatAssessment"][];
             kind: components["schemas"]["ActionKind"];
             metric?: components["schemas"]["FunnelMetric"] | null;
+            remaining_budget?: string | null;
             /** Format: date */
             review_on: string;
             stage: components["schemas"]["FunnelStageKey"];
+        };
+        ActionEvidence: {
+            certainty: components["schemas"]["ActionCertainty"];
+            /** Format: date */
+            checked_on?: string | null;
+            /** @description Existing reference identifiers, used to open the corresponding stored record. */
+            field?: string | null;
+            /** Format: uuid */
+            group_id?: string | null;
+            items: string[];
+            kind: components["schemas"]["EvidenceKind"];
+            observation?: components["schemas"]["FrequencyObservation"] | null;
+            section?: string | null;
+            source: components["schemas"]["EvidenceSource"];
         };
         ActionIteration: {
             after: string;
@@ -5727,13 +5747,24 @@ export interface components {
             status: string;
         };
         /** @enum {string} */
-        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "check_sales" | "check_cause" | "review_outcome" | "review_lifecycle" | "observe";
+        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "review_page_price" | "review_delivery" | "review_checkout" | "review_page_content" | "review_search_group" | "review_search_demand" | "review_offer" | "review_jtbd" | "review_tool" | "prepare_carousel" | "prepare_article" | "prepare_video" | "check_sales" | "check_cause" | "review_outcome" | "review_lifecycle" | "observe";
         ActionOption: {
+            /**
+             * @description No new ad spending is proposed for observation or continued unchanged strategy.
+             *     Costs of staff time and potential changes remain unknown.
+             */
+            additional_ad_spend?: string | null;
             kind: components["schemas"]["ActionAlternative"];
+            profit_change?: string | null;
+            /** @description Current forecast under existing conditions, only for unchanged strategy/observation. */
+            projected_result?: string | null;
             reason: components["schemas"]["ActionReason"];
+            /** Format: date */
+            review_on: string;
+            selected: boolean;
         };
         /** @enum {string} */
-        ActionReason: "conditional_forecast" | "verify_source" | "limited_economics" | "limited_market" | "limited_time" | "unproven_effect" | "confirmed_gap" | "no_gap";
+        ActionReason: "conditional_forecast" | "verify_source" | "limited_economics" | "limited_market" | "limited_time" | "unproven_effect" | "confirmed_gap" | "no_gap" | "confirmed_context" | "tool_unavailable" | "missing_resource";
         ActivityCreativeInput: {
             /** Format: uuid */
             creative_id: string;
@@ -9644,6 +9675,13 @@ export interface components {
             product: components["schemas"]["EvaluationCatalog"];
         };
         /**
+         * @description A contextual fact lives in an existing source. A missing or hypothetical fact is explicit.
+         * @enum {string}
+         */
+        EvidenceKind: "price_mismatch" | "delivery_mismatch" | "checkout_mismatch" | "content_mismatch" | "search_group_changed" | "search_phrase_excluded" | "search_demand_outside_group" | "informational_demand" | "tool_unavailable" | "missing_offer" | "missing_jtbd" | "missing_landing" | "missing_tracking" | "audience" | "jtbd" | "offer" | "positioning" | "competitor" | "photos_available" | "article_available" | "video_available" | "video_unknown" | "format_unavailable" | "lifecycle_decision_window" | "lifecycle_followup";
+        /** @enum {string} */
+        EvidenceSource: "published_page" | "wordstat" | "search_group" | "comparison" | "gate0" | "traffic" | "marketing" | "media" | "article" | "creative" | "lifecycle";
+        /**
          * @description «Экспорт структуры и контента»: one gate's structure (its sidebar entry: block count, progress, the blocks with
          *     their statuses) and content (the project tables, then the gate's own).
          */
@@ -10087,6 +10125,12 @@ export interface components {
             target?: string | null;
             /** Format: int64 */
             version: number;
+        };
+        FormatAssessment: {
+            available_resource?: boolean | null;
+            reason: components["schemas"]["ActionReason"];
+            row: components["schemas"]["PlanRow"];
+            selected: boolean;
         };
         FoundInput: {
             /** Format: uuid */
