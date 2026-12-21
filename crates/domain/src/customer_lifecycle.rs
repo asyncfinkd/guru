@@ -445,9 +445,14 @@ pub fn measure(
         let Some((first_paid, _)) = paid.first() else {
             continue;
         };
-        latest_first_paid = Some(
-            latest_first_paid.map_or(*first_paid, |latest: NaiveDate| latest.max(*first_paid)),
-        );
+        if paid
+            .iter()
+            .any(|(_, order)| order.received.is_some_and(|amount| amount > Decimal::ZERO))
+        {
+            latest_first_paid = Some(
+                latest_first_paid.map_or(*first_paid, |latest: NaiveDate| latest.max(*first_paid)),
+            );
+        }
         let Some(end) =
             first_paid.checked_add_days(chrono::Days::new(u64::from(research.horizon_days)))
         else {
@@ -761,6 +766,25 @@ mod tests {
             advise(&research, Some(&result), day(24)).kind,
             LifecycleAdviceKind::DecisionWindow
         );
+        let mut refunded = record.clone();
+        refunded.orders[0].received = Some(Decimal::ZERO);
+        refunded.orders[0].net_events = Some(vec![
+            (day(3), Decimal::from(100)),
+            (day(20), Decimal::from(-100)),
+        ]);
+        refunded.orders[0].last_financial_event = Some(day(20));
+        let result = measure(&[refunded], &research, Tool::YandexSearch, day(24));
+        assert_eq!(result.historical_revenue_ltv, Some(Decimal::from(200)));
+        assert_eq!(result.repeat_rate, Some(Decimal::ONE));
+        assert_eq!(result.historical_contribution_ltv, None);
+        let mut unknown_scope = record.clone();
+        unknown_scope.scope_complete = false;
+        unknown_scope.pending = true;
+        unknown_scope.orders.clear();
+        let result = measure(&[unknown_scope], &research, Tool::YandexSearch, day(24));
+        assert_eq!(result.pending_customers, 1);
+        assert_eq!(result.first_contact_to_lead.sample_size, 1);
+        assert_eq!(result.historical_revenue_ltv, None);
         let mut incomplete = record.clone();
         incomplete.link.observed_through = None;
         let result = measure(&[incomplete], &research, Tool::YandexSearch, day(24));
