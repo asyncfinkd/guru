@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 import { evaluationDataQuery } from '../evaluation/import-api';
 import { CompanyAladdinParts } from './company-aladdin';
-import { aladdinQuery } from './scope';
+import { aladdinQuery, funnelQuery } from './scope';
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
@@ -71,7 +71,23 @@ it('shows a conditional result from the chosen placement, and clears the old res
     defaultOptions: { queries: { staleTime: Infinity } },
   });
   const aladdin: CompanyAladdin = {
-    forecast: { metric: 'leads', missing: { kind: 'measurement' }, current },
+    forecast: {
+      metric: 'leads',
+      missing: { kind: 'measurement' },
+      current,
+      priority: {
+        id: 'priority',
+        choice: {
+          kind: 'check_cause',
+          stage: 'act',
+          review_on: '2026-12-10',
+          alternatives: [],
+        },
+        can_confirm: true,
+        accepted: false,
+        history: [],
+      },
+    },
     recommendations: [],
     command: [],
     after: {
@@ -82,6 +98,7 @@ it('shows a conditional result from the chosen placement, and clears the old res
     },
   };
   client.setQueryData(aladdinQuery(scope).queryKey, aladdin);
+  client.setQueryData(funnelQuery(scope).queryKey, { stages: [] });
   client.setQueryData(
     [...evaluationDataQuery(scope.projectId, scope.product.id).queryKey],
     {

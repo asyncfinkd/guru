@@ -23,6 +23,7 @@ pub(super) struct Snapshot {
     kind: ActionKind,
     plan: Uuid,
     campaign: Uuid,
+    tool: guru_domain::evaluation_tools::Tool,
     goal_version: i64,
     company_goal_id: Option<Uuid>,
     period: ReportFactPeriod,
@@ -30,6 +31,7 @@ pub(super) struct Snapshot {
     reports: Vec<Uuid>,
     actual: Option<Decimal>,
     gap: Option<Decimal>,
+    evidence_revision: String,
 }
 
 #[derive(Debug)]
@@ -65,7 +67,10 @@ impl From<&IterationRow> for ActionIteration {
 pub struct AcceptedAction {
     pub id: String,
     pub kind: ActionKind,
+    pub tool: guru_domain::evaluation_tools::Tool,
     pub accepted_at: DateTime<Utc>,
+    pub withdrawn_at: Option<DateTime<Utc>>,
+    pub invalid_iteration: bool,
     pub previous_actual: Option<Decimal>,
     pub previous_gap: Option<Decimal>,
     pub iteration: Option<ActionIteration>,
@@ -121,6 +126,7 @@ pub(super) fn decide(
                 kind: choice.kind,
                 plan: current.plan_version,
                 campaign: current.campaign.id,
+                tool: current.tool,
                 goal_version: current.schedule.version,
                 company_goal_id: current.company_goal_id,
                 period: current.schedule.period,
@@ -128,6 +134,10 @@ pub(super) fn decide(
                 reports: current.report_ids.clone(),
                 actual: current.estimate.actual,
                 gap: current.estimate.gap,
+                evidence_revision: format!(
+                    "{:x}",
+                    Sha256::digest(serde_json::to_vec(&current.funnel_measurements)?)
+                ),
             })
         })
         .transpose()
@@ -179,14 +189,14 @@ fn eligible(
 
 pub(super) fn history(
     decision: Decision,
-    active: &[forecast_confirmations::Row],
+    accepted_rows: &[forecast_confirmations::Row],
     product: Option<Uuid>,
     iterations: &[IterationRow],
 ) -> PriorityAction {
-    let accepted = active
+    let accepted = accepted_rows
         .iter()
-        .any(|row| row.recommendation_id == decision.id);
-    let history = active
+        .any(|row| row.recommendation_id == decision.id && row.withdrawn_at.is_none());
+    let history = accepted_rows
         .iter()
         .filter_map(|row| {
             let snapshot = snapshot(row)?;
@@ -197,14 +207,15 @@ pub(super) fn history(
                         && eligible(row, &snapshot, product, iteration)
                 })
                 .map(ActionIteration::from);
-            let available_iterations = if row.iteration_id.is_some() {
+            let invalid_iteration = row.iteration_id.is_some() && iteration.is_none();
+            let available_iterations = if row.iteration_id.is_some() || row.withdrawn_at.is_some() {
                 Vec::new()
             } else {
                 iterations
                     .iter()
                     .filter(|iteration| {
                         eligible(row, &snapshot, product, iteration)
-                            && !active
+                            && !accepted_rows
                                 .iter()
                                 .any(|accepted| accepted.iteration_id == Some(iteration.id))
                     })
@@ -214,7 +225,10 @@ pub(super) fn history(
             Some(AcceptedAction {
                 id: row.recommendation_id.clone(),
                 kind: snapshot.kind,
+                tool: snapshot.tool,
                 accepted_at: row.confirmed_at,
+                withdrawn_at: row.withdrawn_at,
+                invalid_iteration,
                 previous_actual: snapshot.actual,
                 previous_gap: snapshot.gap,
                 iteration,

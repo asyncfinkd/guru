@@ -17,6 +17,19 @@ const aladdin: CompanyAladdin = {
   forecast: {
     metric: null,
     missing: { kind: 'period', why: 'days' },
+    priority: {
+      id: 'priority',
+      choice: {
+        kind: 'set_goal',
+        stage: 'act',
+        review_on: '2026-12-10',
+        alternatives: [],
+      },
+      can_confirm: false,
+      accepted: false,
+      history: [],
+    },
+
     next: 'set-period',
   },
   command: ['set-period', 'set-goal'],

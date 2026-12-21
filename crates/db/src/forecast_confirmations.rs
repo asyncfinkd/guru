@@ -14,6 +14,7 @@ pub struct Row {
     pub signature: String,
     pub recommendation_id: String,
     pub confirmed_at: DateTime<Utc>,
+    pub withdrawn_at: Option<DateTime<Utc>>,
     pub iteration_id: Option<Uuid>,
 }
 
@@ -25,7 +26,7 @@ pub async fn active(
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select c.id, c.signature, c.recommendation_id, c.confirmed_at, link.iteration_id
+        "select c.id, c.signature, c.recommendation_id, c.confirmed_at, c.withdrawn_at, link.iteration_id
            from forecast_recommendation_confirmations c
            left join forecast_recommendation_changes link on link.project_id = c.project_id and link.confirmation_id = c.id
           where c.project_id = $1 and c.scope = $3 and c.withdrawn_at is null and {}
@@ -37,6 +38,24 @@ pub async fn active(
     .bind(scope)
     .fetch_all(pool)
     .await
+}
+
+/// Keep accepted priority decisions visible as history, including withdrawn ones.
+pub async fn priority_history(
+    pool: &PgPool,
+    user_id: Uuid,
+    project_id: Uuid,
+    scope: &str,
+) -> Result<Vec<Row>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select c.id, c.signature, c.recommendation_id, c.confirmed_at, c.withdrawn_at, link.iteration_id
+           from forecast_recommendation_confirmations c
+           left join forecast_recommendation_changes link on link.project_id = c.project_id and link.confirmation_id = c.id
+          where c.project_id = $1 and c.scope = $3 and c.recommendation_id like 'priority-%' and {}
+          order by c.confirmed_at desc, c.id desc",
+        project_access("c.project_id", "$2")
+    )))
+    .bind(project_id).bind(user_id).bind(scope).fetch_all(pool).await
 }
 
 /// What «Подтвердить» stores.

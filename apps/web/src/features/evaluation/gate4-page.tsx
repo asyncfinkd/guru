@@ -12,6 +12,7 @@ import {
   type ActiveView,
   directRegistryView,
   reportFactHash,
+  recommendationIterationId,
   reportFactView,
   resolveActive,
   sameView,
@@ -64,8 +65,11 @@ export function Gate4Page({
       return;
     const parent = reportFactHash(source.tool, source.productId);
     const fragment = window.location.hash.slice(1);
+    const iteration = recommendationIterationId(hash);
     revealTarget({
-      selector: `#${CSS.escape(fragment || hash)}, #${CSS.escape(hash)}`,
+      selector: iteration
+        ? `#${CSS.escape(`evaluation-iteration-${iteration}`)}`
+        : `#${CSS.escape(fragment || hash)}, #${CSS.escape(hash)}`,
       parent: `#${CSS.escape(parent)}`,
     });
   }, [hash, selectedProduct]);

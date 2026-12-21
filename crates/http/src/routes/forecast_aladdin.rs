@@ -275,7 +275,10 @@ async fn view(
     product: Option<Uuid>,
 ) -> ApiResult<CompanyAladdin> {
     let m = model(state, user, pid, product).await?;
-    let active = store::active(&state.pool, user.id, pid, &m.scope).await?;
+    let (active, priority_history) = tokio::try_join!(
+        store::active(&state.pool, user.id, pid, &m.scope),
+        store::priority_history(&state.pool, user.id, pid, &m.scope)
+    )?;
     let command = domain::command_links(&m.recommendations);
     let next = domain::next(&m.recommendations).map(|r| r.id.clone());
     let recommendations = m
@@ -301,7 +304,7 @@ async fn view(
             current: m.current,
             priority: super::forecast_priority::history(
                 m.priority,
-                &active,
+                &priority_history,
                 product,
                 &m.iterations,
             ),
