@@ -58,6 +58,16 @@ export function overviewStatus(data: CompanyForecast) {
     : 'ready';
 }
 
+const actionLinks: Record<string, string> = {
+  set_goal: 'openGoal',
+  set_period: 'openPeriod',
+  select_plan: 'openPeriod',
+  verify_budget: 'openPlan',
+  check_landing: 'openLanding',
+  review_market: 'openMarket',
+  observe: 'openEvidence',
+};
+
 export function overviewMessages(
   data: CompanyForecast,
   priority?: Schemas['PriorityAction'],
@@ -77,5 +87,8 @@ export function overviewMessages(
     : current
       ? `forecasting.aladdin.current.bottleneck.${current.estimate.bottleneck}`
       : 'forecasting.overview.sourceMissing';
-  return { action, basis, open: 'forecasting.overview.openStep' };
+  const open = priority
+    ? (actionLinks[priority.choice.kind] ?? 'openEvaluation')
+    : 'openPeriod';
+  return { action, basis, open: `forecasting.overview.${open}` };
 }
