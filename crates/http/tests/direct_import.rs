@@ -310,6 +310,30 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
     // Second run: both reports ready → three Gate 4 imports from the API.
     make_due(&pool).await;
     assert_eq!(worker.run_due().await.unwrap(), 1);
+    let requests = stub.received_requests().await.unwrap();
+    let reports: Vec<Value> = requests
+        .iter()
+        .filter(|request| request.url.path() == "/json/v501/reports")
+        .map(|request| serde_json::from_slice::<Value>(&request.body).unwrap())
+        .collect();
+    let query_requests = reports
+        .iter()
+        .filter(|request| request["params"]["ReportType"] == "SEARCH_QUERY_PERFORMANCE_REPORT")
+        .count();
+    assert_eq!(
+        query_requests, 1,
+        "a completed report is not requested again while another is pending"
+    );
+    let perf_names: Vec<_> = reports
+        .iter()
+        .filter(|request| request["params"]["ReportType"] == "AD_PERFORMANCE_REPORT")
+        .map(|request| request["params"]["ReportName"].as_str().unwrap())
+        .collect();
+    assert_eq!(perf_names.len(), 2);
+    assert_eq!(
+        perf_names[0], perf_names[1],
+        "the pending report keeps an identical name"
+    );
     let r = call(&app, "GET", &uri, c, None).await;
     let job = &r.body["job"];
     assert_eq!(job["status"], "done", "{job:?}");
@@ -505,11 +529,100 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool) {
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(PERF))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .mount(&stub)
+        .await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+        )
+        .mount(&stub)
+        .await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-new-campaigns@example.com").await;
+    let c = Some(cookie.as_str());
+    let root = format!("/api/projects/{project}/yandex/direct");
+    let r = call(&app, "POST", &format!("{root}/import"), c, None).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let before = imports(&pool).await;
+    assert_eq!(before.len(), 3);
+    let campaigns = Mock::given(method("POST")).and(path("/json/v501/campaigns"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "result": {"Campaigns": [
+                {"Id":72057594037927937u64,"Name":"Пицца · Поиск","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"},
+                {"Id":717673264,"Name":"Новый поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+                {"Id":717673822,"Name":"Новые сети","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+                {"Id":717673999,"Name":"Другой сайт","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}
+            ]}
+        }))).with_priority(1).mount_as_scoped(&stub).await;
+    let ads = Mock::given(method("POST")).and(path("/json/v501/ads"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "result":{"Ads":[
+                {"Id":1,"CampaignId":72057594037927937u64,"AdGroupId":5,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/"}},
+                {"Id":2,"CampaignId":717673264,"AdGroupId":6,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/menu"}},
+                {"Id":3,"CampaignId":717673822,"AdGroupId":7,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/season"}},
+                {"Id":4,"CampaignId":717673999,"AdGroupId":8,"Type":"TEXT_AD","TextAd":{"Href":"https://other.ru/"}}
+            ]}
+        }))).with_priority(1).mount_as_scoped(&stub).await;
+    let r = call(&app, "POST", &format!("{root}/discover"), c, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(
+        r.body["view"]["resource"]["campaigns"],
+        json!(["717673264", "717673822", "72057594037927937"])
+    );
+    assert_eq!(r.body["view"]["state"], "connected");
+    assert_eq!(r.body["view"]["resource"]["unverified_campaign_count"], 1);
+    let r = call(&app, "POST", &format!("{root}/discover"), c, None).await;
+    assert_eq!(
+        r.body["view"]["resource"]["campaigns"],
+        json!(["717673264", "717673822", "72057594037927937"])
+    );
+    assert_eq!(
+        imports(&pool).await,
+        before,
+        "discovery preserves imported history and does not invent impressions"
+    );
+    let requests = stub.received_requests().await.unwrap();
+    let last_inventory = requests
+        .iter()
+        .rev()
+        .find(|request| request.url.path() == "/json/v501/campaigns")
+        .unwrap();
+    let body: Value = serde_json::from_slice(&last_inventory.body).unwrap();
+    assert_eq!(body["params"]["SelectionCriteria"], json!({}));
+    drop(ads);
+    drop(campaigns);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(pool: PgPool) {
     use chrono::{Days, NaiveDate, Utc};
 
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+        )
+        .mount(&stub)
+        .await;
     let state = state(pool.clone(), &stub.uri());
     let app = guru_http::router(state.clone());
     let worker = guru_jobs::Worker::new(
@@ -884,7 +997,7 @@ async fn product_tracking_reads_only_linked_campaigns_from_the_bound_account(poo
     Mock::given(method("POST"))
         .and(wiremock::matchers::path("/json/v501/campaigns"))
         .and(body_partial_json(json!({
-            "params":{"SelectionCriteria":{"Ids":[7200,72057594037927937_u64,7300]}}
+            "params":{"SelectionCriteria":{},"Page":{"Limit":500,"Offset":0}}
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Campaigns":[
             {"Id":7200,"Name":"РСЯ","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
@@ -1115,6 +1228,16 @@ async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: P
 
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .and(body_partial_json(json!({"params":{"FieldNames":[
+            "CampaignId","AdNetworkType","Slot","Impressions","Clicks","Cost"
+        ]}})))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+        )
+        .mount(&stub)
+        .await;
     let state = state(pool.clone(), &stub.uri());
     let app = guru_http::router(state.clone());
     let worker = guru_jobs::Worker::new(

@@ -44,11 +44,13 @@ export function directImportLine(
   const j = s?.job;
   if (!j || importBusy(s)) return null;
   if (j.status === 'queued') {
-    if (j.note === 'report_pending')
-      return { key: 'directImport.pending', error: false };
     if (j.error === 'rate_limit')
       return { key: 'directImport.rateLimit', error: false };
-    return { key: 'directImport.failed', code: j.error ?? '', error: true };
+    if (j.error)
+      return { key: 'directImport.retry', code: j.error, error: true };
+    if (j.note === 'report_pending')
+      return { key: 'directImport.pending', error: false };
+    return { key: 'directImport.retry', error: true };
   }
   if (j.status === 'failed')
     return {
@@ -56,6 +58,10 @@ export function directImportLine(
       code: j.error ?? '',
       error: true,
     };
+  if (j.imports.length && j.imports.every((i) => i.failed))
+    return { key: 'directImport.failed', code: '', error: true };
+  if (j.imports.some((i) => i.failed) || j.note === 'partial_auxiliary')
+    return { key: 'directImport.partial', error: true };
   if (j.note === 'no_statistics')
     return { key: 'actions.no_statistics', error: false };
   if (j.note === 'awaiting_period')
@@ -63,8 +69,6 @@ export function directImportLine(
   if (j.note === 'reused') return { key: 'directImport.reused', error: false };
   if (j.note === 'legacy_account_overlap')
     return { key: 'directImport.legacyAccountOverlap', error: false };
-  if (j.imports.length && j.imports.every((i) => i.failed))
-    return { key: 'directImport.failed', code: '', error: true };
   return requestedHere ? { key: 'directImport.updated', error: false } : null;
 }
 

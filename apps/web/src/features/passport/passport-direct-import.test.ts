@@ -43,8 +43,13 @@ describe('passport Direct «Обновить» (docs/integrations/yandex.md «Di
     expect(directImportLine(job({ error: 'rate_limit' }), false)?.key).toBe(
       'directImport.rateLimit',
     );
-    expect(directImportLine(job({ error: 'api_unavailable' }), false)).toEqual({
-      key: 'directImport.failed',
+    expect(
+      directImportLine(
+        job({ note: 'report_pending', error: 'api_unavailable' }),
+        false,
+      ),
+    ).toEqual({
+      key: 'directImport.retry',
       code: 'api_unavailable',
       error: true,
     });
@@ -83,6 +88,18 @@ describe('passport Direct «Обновить» (docs/integrations/yandex.md «Di
       error: false,
     });
     expect(directImportLine(done, false)).toBeNull();
+    expect(
+      directImportLine(
+        job({
+          status: 'done',
+          imports: [
+            ...done.job!.imports,
+            { slice: 'rsya_perf', import_id: null, failed: true },
+          ],
+        }),
+        true,
+      )?.key,
+    ).toBe('directImport.partial');
     const refused = job({
       status: 'done',
       imports: [

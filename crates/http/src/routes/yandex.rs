@@ -94,6 +94,9 @@ pub struct ResourceView {
     pub client_login: String,
     /// Direct: the project campaigns proven by their ad URLs.
     pub campaigns: Vec<String>,
+    /// Campaigns inspected but without a confirmed ad link to the current project domain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unverified_campaign_count: Option<usize>,
     #[serde(skip)]
     campaign_status: Option<DirectCampaignSnapshot>,
 }
@@ -104,6 +107,8 @@ pub(super) struct DirectCampaignSnapshot {
     #[serde(default)]
     pub currency: Option<String>,
     pub campaigns: Vec<Campaign>,
+    #[serde(default)]
+    pub unverified_campaign_count: Option<usize>,
 }
 
 impl ResourceView {
@@ -115,6 +120,7 @@ impl ResourceView {
             site,
             client_login: String::new(),
             campaigns: Vec::new(),
+            unverified_campaign_count: None,
             campaign_status: None,
         }
     }
@@ -343,9 +349,11 @@ pub(crate) fn yerr(e: YandexError) -> ApiError {
         YandexError::RateLimit { .. }
         | YandexError::ReportPending { .. }
         | YandexError::RecrawlQuotaExceeded => StatusCode::TOO_MANY_REQUESTS,
-        YandexError::ApiSchema | YandexError::ApiUnavailable | YandexError::NetworkUnavailable => {
-            StatusCode::BAD_GATEWAY
-        }
+        YandexError::ApiSchema
+        | YandexError::ApiUnavailable
+        | YandexError::NetworkUnavailable
+        | YandexError::DirectRequestRejected
+        | YandexError::ResponseTooLarge => StatusCode::BAD_GATEWAY,
         _ => StatusCode::CONFLICT,
     };
     ApiError::Yandex {
@@ -454,6 +462,11 @@ fn view(
             site: a.resource_target.clone().unwrap_or_default(),
             client_login: a.resource_client_login.clone().unwrap_or_default(),
             campaigns: a.resource_campaigns.clone(),
+            unverified_campaign_count: a
+                .direct_campaign_status
+                .as_ref()
+                .and_then(|snapshot| snapshot.0["unverified_campaign_count"].as_u64())
+                .and_then(|count| usize::try_from(count).ok()),
             campaign_status: None,
         }),
         access: bound.and_then(|a| a.access.clone()),
@@ -664,7 +677,7 @@ async fn find_resources(
             })
             .await?;
             match out {
-                DirectOutcome::Found(r) => Ok((vec![r], "")),
+                DirectOutcome::Found(r) => Ok((vec![*r], "")),
                 DirectOutcome::Reason(code) => Ok((Vec::new(), code)),
             }
         }
@@ -673,15 +686,15 @@ async fn find_resources(
 }
 
 enum DirectOutcome {
-    Found(ResourceView),
+    Found(Box<ResourceView>),
     Reason(&'static str),
 }
 
 /// The Direct advertiser of the project and its campaigns (legacy `directDiscover` / `discoverDirectProject`):
 /// the token's own account, an agency sub-client (`AgencyClients.get`) or an advertiser that invited the `CHIEF`
 /// representative to manage it (`Clients.get` with `Client-Login`); then the named registry campaigns
-/// (a current binding can refresh with a verified subset) or the whole inventory (`direct_cabinet_empty`, more
-/// than 50 → `inventory_partial`); then the ad-URL proof: only campaigns whose ads link to the project site count
+/// on first binding, or the whole inventory on discovery for an already bound advertiser
+/// (`direct_cabinet_empty`, more than 50 → `inventory_partial`); then the ad-URL proof: only campaigns whose ads link to the project site count
 /// (`direct_project_campaigns_not_found`). Every call for another advertiser sends its `Client-Login`.
 async fn direct_project(
     y: &guru_integrations::yandex::Yandex,
@@ -739,9 +752,9 @@ async fn direct_project(
     registry_ids.dedup();
     let strict = !registry_ids.is_empty();
     let refresh = bound_advertiser == Some(advertiser.client_id.as_str());
-    let (selected, inventory): (Vec<String>, Vec<Campaign>) = if strict {
+    let (selected, inventory): (Vec<String>, Vec<Campaign>) = if strict && !refresh {
         let found = y.direct_campaigns_by_ids(token, &registry_ids, cl).await?;
-        if found.is_empty() || (!refresh && found.len() != registry_ids.len()) {
+        if found.len() != registry_ids.len() {
             return Ok(DirectOutcome::Reason("campaign_access_missing"));
         }
         (
@@ -749,6 +762,8 @@ async fn direct_project(
             found,
         )
     } else {
+        // The registry contains historical report campaigns only. A proved advertiser
+        // must be checked against its current inventory to discover newly created campaigns.
         let all = y.direct_campaigns(token, cl).await?;
         tracing::info!(campaigns = all.len(), "yandex direct inventory");
         if all.is_empty() {
@@ -777,23 +792,26 @@ async fn direct_project(
     if project.len() > domain::DIRECT_PROJECT_CAMPAIGNS {
         return Err(YandexError::InventoryPartial);
     }
+    let unverified_campaign_count = Some(inventory.len().saturating_sub(project.len()));
     let campaign_status = DirectCampaignSnapshot {
         checked_at: Utc::now(),
         currency: Some(advertiser.currency),
+        unverified_campaign_count,
         campaigns: inventory
             .into_iter()
             .filter(|campaign| project.contains(&campaign.id))
             .collect(),
     };
-    Ok(DirectOutcome::Found(ResourceView {
+    Ok(DirectOutcome::Found(Box::new(ResourceView {
         id: advertiser.client_id,
         name: String::new(),
         owner: advertiser.login,
         site: target.to_owned(),
         client_login: client_login.unwrap_or_default(),
         campaigns: project,
+        unverified_campaign_count,
         campaign_status: Some(campaign_status),
-    }))
+    })))
 }
 
 async fn bind(state: &AppState, acc: &Account, r: &ResourceView, target: &str) -> ApiResult<()> {

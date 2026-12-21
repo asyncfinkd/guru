@@ -14,6 +14,7 @@
 //! Every token read goes through `routes::yandex::with_token` (refresh before expiry, one retry on 401, a refused
 //! refresh marks the grant «Авторизовать заново»). Tokens are never logged.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -154,6 +155,10 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         return Ok(Outcome::Done(json!({ "note": "awaiting_period" })));
     }
     let cache_complete = window.requested_to == Some(to);
+    let mut campaigns = acc.resource_campaigns.clone();
+    campaigns.sort_unstable();
+    campaigns.dedup();
+    let campaign_basis = ledger::digest(&campaigns);
     let expected_login = acc
         .resource_client_login
         .as_deref()
@@ -182,6 +187,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         .map_err(db)?
         && receipt.0["goal_basis"].as_str() == goal_basis.as_deref()
         && receipt.0["gallery_basis"] == 1
+        && receipt.0["campaign_basis"].as_str() == Some(campaign_basis.as_str())
     {
         if receipt.0["note"].is_null() {
             receipt.0["note"] = json!("reused");
@@ -223,11 +229,19 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         return Err(JobError::fatal("binding_mismatch"));
     }
 
+    // A report downloaded while another report is pending must not be requested
+    // again. The checkpoint belongs to this job and this exact OAuth grant.
+    let mut progress: BTreeMap<String, String> = job
+        .result
+        .as_ref()
+        .filter(|result| result.0["grant_id"] == json!(acc.id))
+        .and_then(|result| serde_json::from_value(result.0["ready_reports"].clone()).ok())
+        .unwrap_or_default();
     let mut ready = Vec::new();
     let mut pending = 0u64;
     for kind in DirectApiReport::ALL {
         let request = ReportRequest {
-            name: kind.name(&bound, from, to),
+            name: format!("{}_{}", kind.name(&bound, from, to), job.id.simple()),
             report_type: kind.report_type().into(),
             fields: kind.fields().iter().map(|f| (*f).to_owned()).collect(),
             date_from: from.to_string(),
@@ -243,6 +257,13 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         {
             return Err(JobError::fatal("binding_mismatch"));
         }
+        if let Some(text) = progress
+            .get(&request.name)
+            .filter(|text| direct_tsv(text, kind).is_ok())
+        {
+            ready.push((kind, text.clone()));
+            continue;
+        }
         let outcome = with_token(state, &current, |t| {
             let (y, r) = (y.clone(), request.clone());
             async move { y.direct_report(&t, &r).await }
@@ -250,7 +271,24 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         .await
         .map_err(job_error)?;
         match outcome {
-            ReportOutcome::Ready(text) => ready.push((kind, text)),
+            ReportOutcome::Ready(text) => {
+                direct_tsv(&text, kind).map_err(|error| JobError::retry(error.code()))?;
+                progress.insert(request.name, text.clone());
+                let saved = guru_jobs::checkpoint(
+                    &state.pool,
+                    job,
+                    &json!({
+                        "grant_id": acc.id,
+                        "ready_reports": progress
+                    }),
+                )
+                .await
+                .map_err(db)?;
+                if !saved {
+                    return Err(JobError::fatal("stale_job"));
+                }
+                ready.push((kind, text));
+            }
             ReportOutcome::Pending { retry_after } => pending = pending.max(retry_after),
         }
     }
@@ -288,9 +326,16 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
                 .any(|row| row.campaign_id == *campaign && row.network == network)
         })
         .collect();
-    let mut goal_reports =
-        super::direct_goal_report::read(state, &acc, project, user_id, &expected_goals, (from, to))
-            .await?;
+    let mut goal_reports = super::direct_goal_report::read(
+        state,
+        &acc,
+        project,
+        user_id,
+        &expected_goals,
+        (from, to),
+        job.id,
+    )
+    .await?;
     if goal_reports.pending > 0 && Utc::now() - job.created_at <= PENDING_LIMIT {
         return Ok(Outcome::Again {
             after: Duration::from_secs(goal_reports.pending),
@@ -312,11 +357,15 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     gallery_campaigns.sort_unstable();
     gallery_campaigns.dedup();
     let mut gallery_pending = 0;
+    let mut gallery_complete = true;
     let gallery = if gallery_campaigns.is_empty() {
         Vec::new()
     } else {
         let request = ReportRequest {
-            name: format!("guru_gallery_{bound}_{from}_{to}"),
+            name: format!(
+                "guru_gallery_{}",
+                ledger::digest(&(&bound, from, to, &gallery_campaigns, job.id))
+            ),
             report_type: "CAMPAIGN_PERFORMANCE_REPORT".into(),
             fields: GALLERY_FIELDS
                 .iter()
@@ -342,12 +391,22 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
         })
         .await;
         match outcome {
-            Ok(ReportOutcome::Ready(text)) => parse_gallery(&text).unwrap_or_default(),
+            Ok(ReportOutcome::Ready(text)) => match parse_gallery(&text) {
+                Some(rows) => rows,
+                None => {
+                    gallery_complete = false;
+                    Vec::new()
+                }
+            },
             Ok(ReportOutcome::Pending { retry_after }) => {
                 gallery_pending = retry_after;
+                gallery_complete = false;
                 Vec::new()
             }
-            Err(_) => Vec::new(),
+            Err(_) => {
+                gallery_complete = false;
+                Vec::new()
+            }
         }
     };
     let source = DirectApiSource {
@@ -449,7 +508,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
             note: Some("report_pending".into()),
         });
     }
-    let mut result = json!({ "from": from, "to": to, "imports": imports, "gallery_basis": 1 });
+    let mut result = json!({ "from": from, "to": to, "imports": imports, "gallery_basis": 1, "campaign_basis": campaign_basis });
     if let Some(basis) = goal_basis {
         result["goal_basis"] = json!(basis);
     }
@@ -465,12 +524,16 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     {
         result["note"] = json!("legacy_account_overlap");
     }
+    if !imports_empty(&result) && (!complete_goals || !gallery_complete) {
+        result["note"] = json!("partial_auxiliary");
+    }
     if imports_empty(&result) {
         if result["note"].is_null() {
             result["note"] = Value::from("no_statistics");
         }
     } else if cache_complete
         && complete_goals
+        && gallery_complete
         && result["imports"]
             .as_array()
             .is_some_and(|items| items.len() == active_ids.len())

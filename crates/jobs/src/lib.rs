@@ -185,6 +185,23 @@ pub async fn finish(pool: &PgPool, job: &Job, result: &Value) -> Result<bool, sq
         == 1)
 }
 
+/// Saves private progress of a claimed job so subsequent polls can reuse already received data.
+pub async fn checkpoint(pool: &PgPool, job: &Job, progress: &Value) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "update jobs set result = $3, updated_at = now()
+         where id = $1 and status = 'running' and attempts = $2
+           and locked_until is not distinct from $4",
+    )
+    .bind(job.id)
+    .bind(job.attempts)
+    .bind(Json(progress))
+    .bind(job.locked_until)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
 /// Queues a claimed job again after `after` on purpose: the attempt is not a failure (`attempts` back to 0).
 pub async fn again(
     pool: &PgPool,

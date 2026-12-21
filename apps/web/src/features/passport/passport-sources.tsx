@@ -476,6 +476,13 @@ export function PassportSourcesSection({ projectId }: { projectId: string }) {
                   })}
                 </p>
               )}
+              {importLine?.error && directImport.data?.data_through && (
+                <p className='mt-2 text-sm text-ink-muted'>
+                  {t(`${k}.directImport.lastStored`, {
+                    date: directImport.data.data_through,
+                  })}
+                </p>
+              )}
               {coverage && (
                 <p className='mt-2 text-sm text-ink-muted'>
                   {t(
