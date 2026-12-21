@@ -543,7 +543,7 @@ fn learning_diagnostic(
         return None;
     }
     let snapshot = snapshot?;
-    let Some(strategy) = snapshot
+    let strategy = snapshot
         .campaigns
         .iter()
         .find(|row| row.id == c.external_campaign_id)
@@ -551,11 +551,8 @@ fn learning_diagnostic(
             Tool::YandexSearch => row.strategies.search.as_ref(),
             Tool::YandexRsya => row.strategies.network.as_ref(),
             _ => None,
-        })
-    else {
-        return None;
-    };
-    let Some(code) = strategy.strategy.as_ref().filter(|code| {
+        })?;
+    let code = strategy.strategy.as_ref().filter(|code| {
         matches!(
             code.as_str(),
             "AVERAGE_CPA"
@@ -568,9 +565,7 @@ fn learning_diagnostic(
                 | "PAY_FOR_CONVERSION_MULTIPLE_GOALS"
                 | "PAY_FOR_CONVERSION_MAX_PROFIT"
         )
-    }) else {
-        return None;
-    };
+    })?;
     let today = super::forecasting::today();
     let monday = today - chrono::Duration::days(i64::from(today.weekday().num_days_from_monday()));
     let last_start = monday - chrono::Duration::days(7);
@@ -590,27 +585,25 @@ fn learning_diagnostic(
         && c.period_end == last_end
         && let Some(goal) = &strategy.goal_id
         && period.spend.is_some()
-    {
-        if let Some(report) = data
+        && let Some(report) = data
             .imports
             .iter()
             .find(|report| report.id == c.target.report_id && report.source == "api")
-        {
-            let (_, evidence) = super::evaluation_import::stored_meta(&report.meta.0);
-            let product = c.product_id.map(|id| id.to_string());
-            let rows: Vec<_> = evidence
-                .direct_goals
-                .iter()
-                .filter(|row| {
-                    row.selection.goal_id == *goal
-                        && row.selection.registry_campaign == c.target.campaign_id.to_string()
-                        && row.selection.product_id == product
-                        && row.attribution == c.attribution
-                })
-                .collect();
-            if let [row] = rows.as_slice() {
-                conversions = row.conversions;
-            }
+    {
+        let (_, evidence) = super::evaluation_import::stored_meta(&report.meta.0);
+        let product = c.product_id.map(|id| id.to_string());
+        let rows: Vec<_> = evidence
+            .direct_goals
+            .iter()
+            .filter(|row| {
+                row.selection.goal_id == *goal
+                    && row.selection.registry_campaign == c.target.campaign_id.to_string()
+                    && row.selection.product_id == product
+                    && row.attribution == c.attribution
+            })
+            .collect();
+        if let [row] = rows.as_slice() {
+            conversions = row.conversions;
         }
     }
     let ten_conversion_cost = conversions
