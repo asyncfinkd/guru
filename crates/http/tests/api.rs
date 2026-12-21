@@ -3926,6 +3926,24 @@ async fn company_search_groups(pool: PgPool) {
         .await;
         assert_eq!(mark.status, StatusCode::OK, "{:?}", mark.body);
     }
+    for (phrase, vol, clicks, budget) in [(first, "100", "10", "50"), (third, "200", "20", "100")] {
+        for (metric, value) in [
+            ("vol", vol),
+            ("forecast_clicks", clicks),
+            ("forecast_budget", budget),
+        ] {
+            let saved = call(
+                &app,
+                "PUT",
+                &format!("{demand}/metric"),
+                c,
+                Some(json!({"key":phrase,"metric":metric,"value":value})),
+                None,
+            )
+            .await;
+            assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        }
+    }
     let today = chrono::Utc::now().date_naive();
     let observation = |phrase: &str, count| {
         json!({"key":phrase,"observation":{
@@ -4039,6 +4057,8 @@ async fn company_search_groups(pool: PgPool) {
         "moves":[{"group":source["id"],"version":source["version"],"phrase_keys":[first]}]});
     let moved = call(&app, "PUT", &move_url, c, Some(move_body.clone()), None).await;
     assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    assert_eq!(moved.body["forecast"]["forecast"]["budget"], 150.0);
+    assert_eq!(moved.body["forecast"]["forecast"]["clicks"], 30.0);
     let moved = intent(moved.body);
     let source_now = moved["groups"]
         .as_array()
@@ -4054,6 +4074,8 @@ async fn company_search_groups(pool: PgPool) {
         .find(|g| g["id"] == destination["id"])
         .unwrap();
     assert_eq!(keys(&dest_now["phrases"]), [third, first]);
+    assert_eq!(dest_now["forecast"]["forecast"]["budget"], 150.0);
+    assert_eq!(dest_now["forecast"]["forecast"]["clicks"], 30.0);
     assert_eq!(
         dest_now["phrases"][1]["frequency"]["observation"]["count"],
         500
