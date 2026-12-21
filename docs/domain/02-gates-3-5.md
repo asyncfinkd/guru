@@ -2839,3 +2839,16 @@ in another cost. The operator confirms the completeness of the exact set of
 records before net profit is shown. Editing any record or replacing the report
 requires fresh confirmation. Gate 5 displays the same business outcomes in its
 inputs, alongside the current forecast assumptions.
+
+### Attainable market share (Gate 5, #244)
+
+The current business forecast owns expected sales. The market calculation
+accepts that result, with the same unit and inclusive dates, only when the user
+has confirmed the forecast covers the defined market population. The upper bound
+of confirmed capacity, serviceable market and total market boundaries caps the
+projection. The smallest binding boundary is reported. A confirmed nonzero
+market range yields a share range `sales / high × 100` through
+`sales / low × 100` when sales are within that range. Unknown, hypothetical or
+incomparable denominators yield no share. The current assessment never mutates
+prior locked forecasts. For TAM 10,000, SAM 2,000, projected sales 40 and
+capacity 30, the constrained result is 30 orders, 1.5% of SAM and 0.3% of TAM.

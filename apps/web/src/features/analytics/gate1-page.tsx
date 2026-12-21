@@ -25,6 +25,7 @@ import { ProductCardBlock } from './site-audit-product';
 import { ServicePageBlock } from './site-audit-service';
 import { ProductComparisonBlock } from './product-comparison';
 import { ProductDemandBlock } from './product-demand';
+import { MarketAssessmentBlock } from './market-assessment';
 import { AUDIENCE_ANCHOR, TargetAudienceBlock } from './target-audience';
 import { targetAudienceQuery } from './target-audience-model';
 import { UnitEconomicsBlock } from './unit-economics';
@@ -95,6 +96,7 @@ export function Gate1Page({
               projectId={projectId}
               onUnrated={() => setUnratedRequest((request) => request + 1)}
             />
+            <MarketAssessmentBlock projectId={projectId} />
             <CompanyComparisonBlock
               projectId={projectId}
               unratedRequest={unratedRequest}
@@ -135,6 +137,10 @@ export function Gate1Page({
                     productId={selected.id}
                   />
                   <ProductDemandBlock
+                    projectId={projectId}
+                    productId={selected.id}
+                  />
+                  <MarketAssessmentBlock
                     projectId={projectId}
                     productId={selected.id}
                   />

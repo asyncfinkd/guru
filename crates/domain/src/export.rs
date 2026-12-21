@@ -112,6 +112,7 @@ pub const TABLES: &[Table] = &[
     // 1. Аналитика.
     t("company_demand_imports", G1),
     t("company_demand_metrics", G1),
+    t("market_assessments", G1),
     t("company_competitors", G1),
     t("company_search_phrases", G1),
     t("audience_segments", G1),

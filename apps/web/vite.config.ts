@@ -1,5 +1,7 @@
 /// <reference types="vitest/config" />
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -42,8 +44,33 @@ function versionFile(): Plugin {
   };
 }
 
+/** Partition the single Russian source into entry and lazy gate dictionaries. */
+function localeChunks(): Plugin {
+  const prefix = 'virtual:guru-locale/';
+  const source = fileURLToPath(
+    new URL('../../packages/content/locales/ru.json', import.meta.url),
+  );
+  const gateKeys = new Set(['forecasting', 'market']);
+  return {
+    name: 'guru-locale-chunks',
+    resolveId(id) {
+      if (id === `${prefix}base` || id === `${prefix}gate`) return `\0${id}`;
+    },
+    load(id) {
+      if (!id.startsWith(`\0${prefix}`)) return;
+      this.addWatchFile(source);
+      const entries = Object.entries(JSON.parse(readFileSync(source, 'utf8')));
+      const gate = id.endsWith('/gate');
+      const dictionary = Object.fromEntries(
+        entries.filter(([key]) => gateKeys.has(key) === gate),
+      );
+      return `export default ${JSON.stringify(dictionary)}`;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), versionFile()],
+  plugins: [react(), tailwindcss(), versionFile(), localeChunks()],
   define: {
     __BUILD_ID__: JSON.stringify(buildId),
   },

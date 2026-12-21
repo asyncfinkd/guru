@@ -11,6 +11,7 @@ import { Alert } from '../../components/ui';
 import { catalogQuery, errorMessage } from '../../lib/api';
 import { useSaveProductSelection } from '../../lib/product-selection';
 import { CompanyCommand } from './company-command';
+import { MarketForecastBoundary } from '../analytics/market-assessment';
 import { CompanyFunnel } from './company-funnel';
 import { ForecastHistory, ForecastSources } from './forecast-sources';
 import { LearningLoop } from './learning-loop';
@@ -140,6 +141,10 @@ export function Gate5Page({
               scope={level}
             >
               <CompanyCommand scope={scope} />
+              <MarketForecastBoundary
+                projectId={projectId}
+                productId={product?.id}
+              />
               <CompanyFunnel scope={scope} />
             </WorkflowGroup>
             <WorkflowGroup

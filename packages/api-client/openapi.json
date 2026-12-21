@@ -7840,6 +7840,119 @@
         }
       }
     },
+    "/api/projects/{id}/market-assessment": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "get_market",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "save_market",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/marketing-system": {
       "get": {
         "tags": [
@@ -44174,6 +44287,156 @@
           "withdrawal_right",
           "refund"
         ]
+      },
+      "MarketAssessment": {
+        "type": "object",
+        "required": [
+          "category",
+          "segment",
+          "geography",
+          "service_conditions",
+          "start",
+          "end",
+          "unit",
+          "forecast_matches_market"
+        ],
+        "properties": {
+          "capacity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "forecast_matches_market": {
+            "type": "boolean",
+            "description": "User-confirmed match of the forecast's sales scope to these market boundaries."
+          },
+          "geography": {
+            "type": "string"
+          },
+          "sam": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segment": {
+            "type": "string"
+          },
+          "service_conditions": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "tam": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MarketUnit"
+          }
+        }
+      },
+      "MarketConfidence": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "MarketEstimate": {
+        "type": "object",
+        "required": [
+          "low",
+          "high",
+          "source",
+          "source_date",
+          "method",
+          "assumptions",
+          "evidence",
+          "confidence"
+        ],
+        "properties": {
+          "assumptions": {
+            "type": "string"
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/MarketConfidence"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/MarketEvidence"
+          },
+          "high": {
+            "type": "string"
+          },
+          "low": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "MarketEvidence": {
+        "type": "string",
+        "enum": [
+          "fact",
+          "hypothesis"
+        ]
+      },
+      "MarketUnit": {
+        "type": "string",
+        "enum": [
+          "orders",
+          "customers",
+          "revenue"
+        ]
+      },
+      "MarketView": {
+        "type": "object",
+        "properties": {
+          "assessment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketAssessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "MarketingCalendar": {
         "type": "object",
