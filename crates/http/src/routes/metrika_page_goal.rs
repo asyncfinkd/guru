@@ -683,7 +683,7 @@ mod tests {
                 .unwrap()
                 .clone(),
         };
-        reconcile(&mut e, &[same.clone()]);
+        reconcile(&mut e, std::slice::from_ref(&same));
         assert_eq!(e.goal_id.as_deref(), Some("10"));
         assert_eq!(e.goal_name.as_deref(), Some("Existing Shoes"));
         assert_eq!(e.status, "created");
