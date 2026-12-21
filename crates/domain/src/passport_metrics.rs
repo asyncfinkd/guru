@@ -746,10 +746,7 @@ mod tests {
         assert_eq!(page.len(), 30);
         assert_eq!(page[2].metric, M::Pageviews);
         assert_eq!(pick(&page, M::Traffic).phase, Some(Reason::NoUrl));
-        assert_eq!(
-            pick(&page, M::Impressions).phase,
-            Some(Reason::NotConnected)
-        );
+        assert_eq!(pick(&page, M::Impressions).phase, Some(Reason::NoUrl));
         assert_eq!(pick(&page, M::Leads).phase, Some(Reason::ProductLeads));
         assert_eq!(pick(&page, M::Calls).why, Some(Reason::ProductCalls));
         let shared = rows(
@@ -762,6 +759,7 @@ mod tests {
             &none,
         );
         assert_eq!(pick(&shared, M::OrganicCtr).phase, Some(Reason::SharedUrl));
+        assert_eq!(pick(&shared, M::Impressions).phase, Some(Reason::SharedUrl));
         let connected = SourceStates {
             metrika: SourceState {
                 connected: true,
