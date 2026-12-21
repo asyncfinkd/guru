@@ -28957,6 +28957,16 @@
                 "type": "null"
               }
             ]
+          },
+          "vat_mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyPlanVatMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -29008,6 +29018,12 @@
                 ],
                 "format": "double"
               },
+              "currency": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "shared_budget_id": {
                 "type": [
                   "string",
@@ -29015,6 +29031,16 @@
                 ],
                 "format": "uuid",
                 "description": "The separate campaign-level budget version, if the user linked one."
+              },
+              "vat_mode": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CompanyPlanVatMode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -29050,8 +29076,22 @@
           },
           "placement": {
             "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "strategy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exact strategy saved in the launch draft. Old approvals may have no strategy."
           }
         }
+      },
+      "CompanyPlanVatMode": {
+        "type": "string",
+        "enum": [
+          "without_vat",
+          "with_vat"
+        ]
       },
       "CompanyPlanVersion": {
         "type": "object",
@@ -31340,6 +31380,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "strategy_text": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "vat_mode": {

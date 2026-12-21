@@ -55,6 +55,9 @@ export function CompanyPaidPlan({
       unwrap(api.POST(endpoint, { params, body })),
     onSuccess: (next) => {
       qc.setQueryData(queryKey, next);
+      void qc.invalidateQueries({
+        queryKey: ['project', scope.projectId, 'direct-launch-status', scope],
+      });
       setEditing(false);
     },
     onError: () => qc.invalidateQueries({ queryKey }),
@@ -128,7 +131,8 @@ function matchesContext(snapshot: Version['snapshot'], source: Plan['source']) {
     snapshot.goal.id === source.goal.id &&
     snapshot.goal.counter === source.goal.counter &&
     snapshot.period.start === source.period.start &&
-    snapshot.period.end === source.period.end
+    snapshot.period.end === source.period.end &&
+    (snapshot.strategy ?? '') === (source.strategy ?? '')
   );
 }
 
@@ -150,6 +154,17 @@ function PlanVersion({ plan, version }: { plan: Plan; version: Version }) {
         {t(`${k}.period`, snapshot.period)}
       </span>
       <span className='break-all text-ink-muted'>{snapshot.page.url}</span>
+      <span>
+        {snapshot.strategy
+          ? t(`${k}.strategyValue`, { strategy: snapshot.strategy })
+          : t('implementation.directStrategy.noApprovedStrategy')}
+      </span>
+      <span>
+        {snapshot.vat_mode
+          ? t(`${k}.vatMode.${snapshot.vat_mode}`)
+          : snapshot.comparison?.vat_mode ||
+            t('implementation.directStrategy.vatUnknown')}
+      </span>
       <span>
         {snapshot.budget
           ? t(`${k}.placementAmount`, { amount: snapshot.budget })
@@ -199,11 +214,15 @@ function ApprovalForm({
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const value = (name: string) => String(fields.get(name) ?? '').trim();
+        const vat = value('vat-mode');
+        const vatMode =
+          vat === 'with_vat' || vat === 'without_vat' ? vat : null;
         approve({
           revision: plan.revision,
           expected_latest: plan.versions[0]?.id,
           budget: value('placement-budget') || null,
-          comparison_confirmed: fields.has('comparison-confirmed'),
+          vat_mode: vatMode,
+          comparison_confirmed: vatMode === 'without_vat',
           clicks: value('clicks') ? Number(value('clicks')) : null,
           conversions: value('conversions')
             ? Number(value('conversions'))
@@ -224,6 +243,11 @@ function ApprovalForm({
     >
       <fieldset disabled={pending} className='flex flex-col gap-2'>
         {plan.source && <p>{t(`${k}.period`, plan.source.period)}</p>}
+        <p>
+          {plan.source?.strategy
+            ? t(`${k}.strategyValue`, { strategy: plan.source.strategy })
+            : t(`${k}.strategyUnknown`)}
+        </p>
         <label className='flex flex-col gap-1'>
           {t(`${k}.placementBudget`)}
           <input
@@ -232,14 +256,15 @@ function ApprovalForm({
             inputMode='decimal'
           />
         </label>
-        <label className='flex items-start gap-2'>
-          <input
-            type='checkbox'
-            name='comparison-confirmed'
-            className='mt-0.5'
-          />
-          <span>{t(`${k}.comparison`)}</span>
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.vatLabel`)}
+          <select name='vat-mode' className={input} defaultValue=''>
+            <option value=''>{t(`${k}.vatMode.unknown`)}</option>
+            <option value='without_vat'>{t(`${k}.vatMode.without_vat`)}</option>
+            <option value='with_vat'>{t(`${k}.vatMode.with_vat`)}</option>
+          </select>
         </label>
+        <p className='text-ink-muted'>{t(`${k}.comparison`)}</p>
         {plan.draft_budget && (
           <p className='text-ink-muted'>
             {t(`${k}.draftBudget`, { amount: plan.draft_budget })}

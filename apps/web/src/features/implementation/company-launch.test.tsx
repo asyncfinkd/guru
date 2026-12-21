@@ -12,11 +12,16 @@ import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { CompanyLaunchPanel, CompanyPreparationBadge } from './company-launch';
+import { CompanyPaidPlan } from './company-paid-plan';
 
-const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+const { get, put, post } = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
+  post: vi.fn(),
+}));
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
-  api: { GET: get, PUT: put },
+  api: { GET: get, PUT: put, POST: post },
 }));
 vi.mock('../navigator/use-open-target', () => ({
   useOpenTarget: () => vi.fn(),
@@ -30,6 +35,7 @@ vi.mock('@tanstack/react-router', () => ({
 beforeEach(() => {
   get.mockReset();
   put.mockReset();
+  post.mockReset();
 });
 
 it.each(['search', 'rsya'] as const)(
@@ -352,3 +358,115 @@ it("opens only the selected company's launch settings and keeps ad text when the
   ).toHaveValue(final_url);
   expect(text).toHaveValue(settings.ad_text);
 });
+
+it.each([
+  ['search', 'without_vat', 'Без НДС'],
+  ['rsya', 'with_vat', 'С НДС'],
+  ['search', '', 'Режим НДС не указан'],
+] as const)(
+  'saves the %s approval with VAT mode %s and its saved strategy',
+  async (placement, vat, label) => {
+    const page = {
+      key: 'fixed:catalog',
+      name: 'Каталог',
+      url: 'https://shop.example/catalog',
+    };
+    const goal = { id: '117', counter: '476', name: 'Заказ' };
+    const source: Schemas['CompanyPlanSource'] = {
+      group_id: 'group',
+      placement: placement === 'search' ? 'yandex_search' : 'yandex_rsya',
+      page,
+      goal,
+      launch_version: 2,
+      period: { start: '2026-12-10', end: '2026-12-19' },
+      strategy: 'Ручная стратегия',
+    };
+    const launch: Schemas['CompanyLaunch'] = {
+      settings: {
+        headline: 'Каталог',
+        ad_text: 'Коллекции',
+        strategy: 'Ручная стратегия',
+        budget: '4800',
+        page_key: page.key,
+        utm_template: '',
+      },
+      version: 2,
+      page,
+      goal,
+      pages: [page],
+      offers: [],
+      issues: [],
+      recommended_utm: '',
+      direct: { cabinet: 'confirmed', personal: 'confirmed' },
+    };
+    const plan: Schemas['CompanyPlanView'] = {
+      source,
+      revision: 'approval-revision',
+      draft_budget: '4800',
+      missing: [],
+      versions: [],
+      campaign_budgets: [],
+    };
+    get.mockResolvedValue({ data: plan, response: new Response() });
+    post.mockResolvedValue({
+      data: {
+        ...plan,
+        versions: [
+          {
+            id: 'approved',
+            approved_at: '2026-12-10T09:00:00Z',
+            snapshot: {
+              ...source,
+              budget: '4800',
+              currency: 'RUB',
+              vat_mode: vat || null,
+            },
+          },
+        ],
+      },
+      response: new Response(),
+    });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <CompanyPaidPlan
+          scope={{ projectId: 'project', group: 'group', placement }}
+          launch={launch}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Утвердить план' }),
+    );
+    expect(screen.getByText('Стратегия: Ручная стратегия')).toBeVisible();
+    expect(screen.getByLabelText('Режим НДС бюджета размещения')).toHaveValue(
+      '',
+    );
+    fireEvent.change(screen.getByLabelText('Бюджет на это размещение, ₽'), {
+      target: { value: '4800' },
+    });
+    fireEvent.change(screen.getByLabelText('Режим НДС бюджета размещения'), {
+      target: { value: vat },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Сохранить версию плана' }),
+    );
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/projects/{id}/implementation/company-launch/{placement}/{group}/plan',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            revision: 'approval-revision',
+            budget: '4800',
+            vat_mode: vat || null,
+            comparison_confirmed: vat === 'without_vat',
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText('Стратегия: Ручная стратегия'),
+    ).toBeVisible();
+    expect(await screen.findByText(label)).toBeVisible();
+  },
+);
