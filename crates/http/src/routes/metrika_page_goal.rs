@@ -58,6 +58,10 @@ pub struct PageGoalEvidence {
     pub pending_goal_id: Option<String>,
     #[serde(default)]
     pub goal_name: Option<String>,
+    #[serde(default)]
+    pub condition_type: Option<String>,
+    #[serde(default)]
+    pub condition_url: Option<String>,
     pub checked_at: DateTime<Utc>,
     pub status: String,
     pub error: Option<String>,
@@ -224,6 +228,8 @@ fn draft_evidence(binding: &Binding, draft: PageGoalDraft) -> ApiResult<PageGoal
         goal_id: None,
         pending_goal_id: None,
         goal_name: None,
+        condition_type: None,
+        condition_url: None,
         checked_at: Utc::now(),
         status: "preview".into(),
         error: None,
@@ -232,33 +238,49 @@ fn draft_evidence(binding: &Binding, draft: PageGoalDraft) -> ApiResult<PageGoal
     })
 }
 
-fn exact_condition(goal: &MetrikaGoal, expression: &str) -> bool {
-    goal.kind == "url"
-        && goal
-            .criteria
-            .get("conditions")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|conditions| {
-                conditions.len() == 1
-                    && conditions[0]["type"] == "regexp"
-                    && conditions[0]["url"] == expression
-            })
+fn single_condition(goal: &MetrikaGoal) -> Option<(&str, &str)> {
+    let conditions = goal.criteria.get("conditions")?.as_array()?;
+    if goal.kind != "url" || conditions.len() != 1 {
+        return None;
+    }
+    Some((
+        conditions[0]["type"].as_str()?,
+        conditions[0]["url"].as_str()?,
+    ))
+}
+
+fn exact_condition(goal: &MetrikaGoal, evidence: &PageGoalEvidence) -> bool {
+    match single_condition(goal) {
+        Some(("regexp", url)) => url == evidence.expression,
+        // Existing native exact-path goals include UTM visits by Metrika's documented matching
+        // rules. The counter itself has already been checked against the project domain.
+        Some(("exact", url)) => {
+            url == evidence.draft.path
+                || Url::parse(&evidence.target)
+                    .ok()
+                    .and_then(|base| base.join(&evidence.draft.path).ok())
+                    .is_some_and(|page| url == page.as_str())
+        }
+        _ => false,
+    }
 }
 
 fn reconcile(evidence: &mut PageGoalEvidence, goals: &[MetrikaGoal]) {
     let matching: Vec<_> = goals
         .iter()
-        .filter(|goal| exact_condition(goal, &evidence.expression))
+        .filter(|goal| exact_condition(goal, evidence))
         .collect();
     let conflict = matching.len() > 1
-        || goals.iter().any(|goal| {
-            goal.name == evidence.draft.name && !exact_condition(goal, &evidence.expression)
-        });
+        || goals
+            .iter()
+            .any(|goal| goal.name == evidence.draft.name && !exact_condition(goal, evidence));
     if conflict {
         evidence.status = "error".into();
         evidence.error = Some("goal_conflict".into());
         evidence.goal_id = None;
         evidence.goal_name = None;
+        evidence.condition_type = None;
+        evidence.condition_url = None;
     } else if evidence
         .pending_goal_id
         .as_deref()
@@ -268,16 +290,24 @@ fn reconcile(evidence: &mut PageGoalEvidence, goals: &[MetrikaGoal]) {
         evidence.error = Some("confirmation_pending".into());
     } else if let Some(goal) = matching.first() {
         evidence.pending_goal_id = None;
-        if evidence.goal_id.as_deref() != Some(goal.id.as_str()) {
+        let (kind, url) = single_condition(goal).expect("matched exact condition");
+        if evidence.goal_id.as_deref() != Some(goal.id.as_str())
+            || evidence.condition_type.as_deref() != Some(kind)
+            || evidence.condition_url.as_deref() != Some(url)
+        {
             evidence.positive = None;
             evidence.negative = None;
         }
         evidence.goal_id = Some(goal.id.clone());
         evidence.goal_name = Some(goal.name.clone());
+        evidence.condition_type = Some(kind.to_owned());
+        evidence.condition_url = Some(url.to_owned());
         evidence.error = None;
         evidence.status = status(evidence).into();
     } else if evidence.goal_id.take().is_some() {
         evidence.goal_name = None;
+        evidence.condition_type = None;
+        evidence.condition_url = None;
         evidence.error = Some("goal_missing".into());
         evidence.status = "error".into();
         evidence.positive = None;
@@ -687,6 +717,35 @@ mod tests {
         reconcile(&mut e, &[same, conflict]);
         assert!(e.goal_id.is_none());
         assert_eq!(e.error.as_deref(), Some("goal_conflict"));
+    }
+
+    #[test]
+    fn native_exact_path_is_reused_and_broad_conditions_are_not() {
+        let mut e = example_evidence();
+        let same = MetrikaGoal {
+            id: "20".into(),
+            name: "Shoes".into(),
+            kind: "url".into(),
+            criteria: serde_json::json!({"conditions":[{"type":"exact","url":"/category"}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        };
+        reconcile(&mut e, &[same]);
+        assert_eq!(e.goal_id.as_deref(), Some("20"));
+        assert_eq!(e.condition_type.as_deref(), Some("exact"));
+        let broad = MetrikaGoal {
+            id: "20".into(),
+            name: "Shoes".into(),
+            kind: "url".into(),
+            criteria: serde_json::json!({"conditions":[{"type":"contain","url":"/category"}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        };
+        reconcile(&mut e, &[broad]);
+        assert_eq!(e.error.as_deref(), Some("goal_conflict"));
+        assert!(e.goal_id.is_none());
     }
 
     #[test]

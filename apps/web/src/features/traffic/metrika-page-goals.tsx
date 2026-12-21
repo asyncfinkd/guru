@@ -318,7 +318,9 @@ function GoalPreview({
       {previews.map((item) => (
         <div key={item.draft.name + item.expression}>
           <strong>{item.draft.name}</strong>
-          <p className='break-all'>{item.expression}</p>
+          <p className='break-all'>
+            {item.condition_type} {item.condition_url ?? item.expression}
+          </p>
           <p>
             {t(`${k}.status.${item.status}`)} {item.goal_id} {item.goal_name}{' '}
             {item.error &&
@@ -363,7 +365,9 @@ function EvidenceCard({
         {item.goal_name ?? item.draft.name} · {goal} ·{' '}
         {t(`${k}.status.${item.status}`)}
       </strong>
-      <p className='break-all'>{item.expression}</p>
+      <p className='break-all'>
+        {item.condition_type} {item.condition_url ?? item.expression}
+      </p>
       <p>{item.checked_at}</p>
       {item.error && (
         <p className='text-status-problem'>
