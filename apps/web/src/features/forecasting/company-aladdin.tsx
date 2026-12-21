@@ -226,13 +226,19 @@ function CurrentForecastDetails({
         {t(`${c}.actual`, {
           fact: fmt(estimate.actual),
           date: fmtDate(estimate.complete_through),
-          left: fmt(estimate.remaining),
+          left:
+            fmt(estimate.remaining) +
+            (schedule.metric === 'roi' && estimate.remaining != null
+              ? ' п. п.'
+              : ''),
           days: estimate.days_left,
         })}
       </p>
       <p>
         {t(`${c}.gap`, {
-          gap: fmt(estimate.gap),
+          gap:
+            fmt(estimate.gap) +
+            (schedule.metric === 'roi' && estimate.gap != null ? ' п. п.' : ''),
           missed: current.missed_intervals,
         })}
       </p>
@@ -436,6 +442,7 @@ function CurrentForecastEvidence({
       <p>
         {t(`${c}.budget`, {
           limit: fmt(current.budget_limit),
+          currency: current.financial?.currency ?? 'RUB',
           projection: fmt(current.budget_projection),
         })}
       </p>
@@ -448,6 +455,19 @@ function CurrentForecastEvidence({
             })
           : t(`${c}.noRange`, { n: estimate.comparable_intervals })}
       </p>
+      {current.basis && (
+        <p>
+          {[
+            current.basis.currency,
+            current.basis.vat,
+            current.basis.time_zone,
+            current.basis.attribution,
+            current.basis.coverage,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       <p>{t(`${c}.limits`)}</p>
       <CurrentEconomicsDetails scope={scope} current={current} />
       <p>{t(`${c}.history`, { n: current.historical_errors.length })}</p>

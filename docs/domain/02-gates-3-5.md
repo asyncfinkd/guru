@@ -2961,8 +2961,8 @@ confirmed nonzero market range yields a share range `sales / high × 100` throug
 incomparable denominators yield no share. The current assessment never mutates
 prior locked forecasts. For TAM 10,000, SAM 2,000, projected sales 40 and
 capacity 30, the constrained result is 30 orders, 1.5% of SAM and 0.3% of TAM.
-If the selected goal uses the other unit (orders or revenue), a confirmed
-nonzero observed order-to-revenue ratio allows an equivalent comparison in the
+If the selected goal uses another unit (orders, revenue or profit), a confirmed
+nonzero observed economic ratio allows an equivalent comparison in the
 assessment's unit. The binding market cap then changes the same canonical
 forecast and its derived monetary outcomes. It never replaces a confirmed
 actual. The amount and profit corresponding to the constrained order forecast
