@@ -1452,6 +1452,21 @@ mod tests {
             profit.financial.as_ref().unwrap().projected_revenue,
             Some(3000.into())
         );
+        let mut losses = samples.clone();
+        losses[1]
+            .metrics
+            .insert(FactMetric::BusinessProfit, (-500).into());
+        losses[1]
+            .metrics
+            .insert(FactMetric::BusinessRoi, (-50).into());
+        let mut loss = run(Metric::Profit, 0, &losses).current.unwrap();
+        assert_eq!(loss.estimate.projected, Some((-1000).into()));
+        apply_market(&mut loss, &assessment);
+        assert_eq!(loss.estimate.projected, Some((-750).into()));
+        assert_eq!(
+            loss.financial.as_ref().unwrap().projected_revenue,
+            Some(3000.into())
+        );
         let roi = run(Metric::Roi, 100, &samples);
         assert_eq!(roi.progress[0].current_daily, None);
         assert_eq!(roi.progress[0].required_daily, None);
