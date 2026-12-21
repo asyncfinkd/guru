@@ -21,3 +21,14 @@ version is approved.
 
 `content_plan_creative_links` associates an existing promotion activity with an
 approved version without replacing the activity's old text, date or tool.
+
+Historical calendar binding offers only the recorded format and compatible
+platforms. A calendar entry with several named platforms can explicitly be
+associated with one of those platforms while retaining its saved calendar labels
+and date. An unconfirmed historical format or platform requires clarification in
+the existing calendar before linking. Re-approval of an unchanged material
+preserves the original calendar title, details, format and tool.
+
+New promotion activities require an approved, current creative version. Legacy
+activities retain their dates and text and can still be read, scheduled and
+explicitly linked to an approved version.
