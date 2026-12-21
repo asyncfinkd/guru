@@ -81,6 +81,12 @@ describe('passport sources (docs/integrations/yandex.md «Passport cards»)', ()
     expect(actionText(t, 'permission_missing', 'metrika', false)).toContain(
       'passportSources.feedback.metrikaScope',
     );
+    expect(
+      actionText(t, 'metrika_write_scope_unavailable', 'metrika', true),
+    ).toBe('passportSources.actions.metrika_write_scope_unavailable');
+    expect(
+      actionText(t, 'metrika_write_permission_missing', 'metrika', true),
+    ).toBe('passportSources.actions.metrika_write_permission_missing');
   });
 
   it('shows the explicit feedback first, then the grant state, then the last error', () => {
