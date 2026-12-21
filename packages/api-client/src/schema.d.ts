@@ -7457,7 +7457,7 @@ export interface components {
             selection: components["schemas"]["DirectAdSelection"];
         };
         /** @enum {string} */
-        DirectAdLinkReason: "page_missing" | "ad_missing" | "account_unavailable" | "no_confirmation" | "no_ad_evidence" | "inventory_unavailable";
+        DirectAdLinkReason: "page_missing" | "ad_missing" | "account_unavailable" | "no_confirmation" | "no_ad_evidence" | "inventory_unavailable" | "placement_unavailable";
         DirectAdLinkView: {
             ads: components["schemas"]["DirectLocalAd"][];
             candidates: components["schemas"]["DirectAdCandidate"][];

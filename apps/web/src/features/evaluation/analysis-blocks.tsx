@@ -111,7 +111,8 @@ export function AnalysisBlocks({
   const scopeLabel = t(`evaluation.active.scope.${scope}`);
   const registry = directRegistryHash(productId);
   useEffect(() => {
-    if (window.location.hash !== `#${registry}`) return;
+    if (![`#${registry}`, `#${registry}:search`].includes(window.location.hash))
+      return;
     const target = document.getElementById(registry);
     if (!target) return;
     for (

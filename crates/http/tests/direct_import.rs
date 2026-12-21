@@ -664,11 +664,11 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "result": {"Campaigns": [
                 {"Id":72057594037927937u64,"Name":"Пицца · Поиск","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"},
-                {"Id":717673264,"Name":"Новый поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
-                {"Id":717673822,"Name":"Новые сети","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN"},
+                {"Id":717673264,"Name":"Новый поиск","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN","UnifiedCampaign":{"BiddingStrategy":{"Search":{"BiddingStrategyType":"AVERAGE_CPC"},"Network":{"BiddingStrategyType":"SERVING_OFF"}}}},
+                {"Id":717673822,"Name":"Новые сети","State":"ON","Status":"ACCEPTED","Type":"UNIFIED_CAMPAIGN","UnifiedCampaign":{"BiddingStrategy":{"Search":{"BiddingStrategyType":"SERVING_OFF"},"Network":{"BiddingStrategyType":"AVERAGE_CPA"}}}},
                 {"Id":717673999,"Name":"Другой сайт","State":"ON","Status":"ACCEPTED","Type":"TEXT_CAMPAIGN"}
             ]}
-        }))).with_priority(1).mount_as_scoped(&stub).await;
+        }))).with_priority(2).mount_as_scoped(&stub).await;
     let ads = Mock::given(method("POST")).and(path("/json/v501/ads"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "result":{"Ads":[
@@ -677,7 +677,7 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
                 {"Id":3,"CampaignId":717673822,"AdGroupId":7,"Type":"TEXT_AD","TextAd":{"Href":"https://pizza.ru/season"}},
                 {"Id":4,"CampaignId":717673999,"AdGroupId":8,"Type":"TEXT_AD","TextAd":{"Href":"https://other.ru/"}}
             ]}
-        }))).with_priority(1).mount_as_scoped(&stub).await;
+        }))).with_priority(2).mount_as_scoped(&stub).await;
     let r = call(&app, "POST", &format!("{root}/discover"), c, None).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
@@ -704,6 +704,227 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
         .unwrap();
     let body: Value = serde_json::from_slice(&last_inventory.body).unwrap();
     assert_eq!(body["params"]["SelectionCriteria"], json!({}));
+    // A company landing and two product pages. Discovery can suggest a current exact page,
+    // but no report or landing confirmation is created by finding campaigns.
+    let project_root = format!("/api/projects/{project}");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{project_root}/categories"),
+        c,
+        Some(json!({"name":"Season"})),
+    )
+    .await;
+    let product = call(&app, "POST", &format!("{project_root}/products"), c, Some(json!({"name":"Season pizza","continuum":"pure_product","primary_category_id":category.body["id"]}))).await;
+    let product = product.body["id"].as_str().unwrap();
+    let other = call(&app, "POST", &format!("{project_root}/products"), c, Some(json!({"name":"Other pizza","continuum":"pure_product","primary_category_id":category.body["id"]}))).await;
+    let other = other.body["id"].as_str().unwrap();
+    let marketing = call(&app, "PUT", &format!("{project_root}/marketing-system"), c, Some(json!({"platform":{"fixed":{"catalog":"https://pizza.ru/menu"},"products":{product:"https://pizza.ru/season",other:"https://pizza.ru/other"}},"infra":[],"channels":[]}))).await;
+    assert_eq!(marketing.status, StatusCode::OK, "{:?}", marketing.body);
+    let registry_url = format!("{project_root}/evaluation/data");
+    let registry = call(&app, "GET", &registry_url, c, None).await;
+    assert_eq!(registry.status, StatusCode::OK, "{:?}", registry.body);
+    let registry = registry.body["registry"].as_array().unwrap();
+    let campaign_row = |external: &str| {
+        registry
+            .iter()
+            .find(|row| row["external_id"] == external)
+            .unwrap()
+    };
+    let search = campaign_row("717673264");
+    let rsya = campaign_row("717673822");
+    assert_eq!(search["direct_placements"], json!(["yandex_search"]));
+    assert_eq!(rsya["direct_placements"], json!(["yandex_rsya"]));
+    for row in [search, rsya] {
+        assert!(row["id"].is_string());
+        assert_eq!(row["account_id"], "pizza-ads");
+        assert!(row["status"].is_null());
+        assert!(row["last_import_at"].is_null());
+        assert!(row["period_start"].is_null());
+        assert_eq!(row["groups"], 1);
+        assert_eq!(row["ads"], 1);
+    }
+    assert!(!registry.iter().any(|row| row["external_id"] == "717673999"));
+    for (product_id, expected) in [(product, true), (other, false)] {
+        let response = call(
+            &app,
+            "GET",
+            &format!("{registry_url}?product_id={product_id}"),
+            c,
+            None,
+        )
+        .await;
+        let rows = response.body["registry"].as_array().unwrap();
+        assert_eq!(rows.iter().any(|row| row["id"] == rsya["id"]), expected);
+        assert!(!rows.iter().any(|row| row["id"] == search["id"]));
+    }
+    let search_id = search["id"].as_str().unwrap();
+    let rsya_id = rsya["id"].as_str().unwrap();
+    let count: i64 =
+        sqlx::query_scalar("select count(*) from evaluation_campaigns where inventory_only")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        count, 2,
+        "repeated discovery preserves the same campaign identity"
+    );
+    // Exact API requests for reading each registry campaign. The other advertiser cannot supply a matching ID.
+    for (id, ad, group, url, search_enabled) in [
+        (717673264, 2, 6, "https://pizza.ru/menu", true),
+        (717673822, 3, 7, "https://pizza.ru/season", false),
+    ] {
+        let strategies = if search_enabled {
+            json!({"Search":{"BiddingStrategyType":"AVERAGE_CPC"},"Network":{"BiddingStrategyType":"SERVING_OFF"}})
+        } else {
+            json!({"Search":{"BiddingStrategyType":"SERVING_OFF"},"Network":{"BiddingStrategyType":"AVERAGE_CPA"}})
+        };
+        Mock::given(method("POST")).and(path("/json/v501/campaigns")).and(body_partial_json(json!({"params":{"SelectionCriteria":{"Ids":[id]}}})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Campaigns":[{"Id":id,"Name":"Current","Type":"UNIFIED_CAMPAIGN","UnifiedCampaign":{"BiddingStrategy":strategies}}]}}))).with_priority(1).mount(&stub).await;
+        Mock::given(method("POST")).and(path("/json/v501/ads")).and(body_partial_json(json!({"params":{"SelectionCriteria":{"CampaignIds":[id]}}})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"result":{"Ads":[{"Id":ad,"CampaignId":id,"AdGroupId":group,"Type":"TEXT_AD","TextAd":{"Href":url}}]}}))).with_priority(1).mount(&stub).await;
+    }
+    let company_group = uuid::Uuid::new_v4();
+    let project_id = project.parse::<uuid::Uuid>().unwrap();
+    sqlx::query(
+        "insert into company_search_groups (project_id,id,intent) values ($1,$2,'commercial')",
+    )
+    .bind(project_id)
+    .bind(company_group)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let prepared = call(&app, "PUT", &format!("{project_root}/implementation/company-launch/search/{company_group}"), c,
+        Some(json!({"version":0,"settings":{"headline":"Menu","ad_text":"Pizza","page_key":"fixed:catalog","strategy":"","budget":""}}))).await;
+    assert_eq!(prepared.status, StatusCode::OK, "{:?}", prepared.body);
+    let company_links =
+        format!("{project_root}/implementation/direct-ad-links/search/{company_group}");
+    let company_read = format!("{company_links}?from_direct=true");
+    let no_company = call(&app, "GET", &company_read, c, None).await;
+    assert_eq!(
+        no_company.body["reason"], "no_confirmation",
+        "{:?}",
+        no_company.body
+    );
+    let local_group = uuid::Uuid::new_v4();
+    sqlx::query("insert into product_rsya_groups (id, project_id, product_id, jtbd_key, ads) values ($1,$2,$3,'primary',$4)")
+        .bind(local_group).bind(project.parse::<uuid::Uuid>().unwrap()).bind(product.parse::<uuid::Uuid>().unwrap()).bind(sqlx::types::Json(json!([{"id":"local","headings":["Pizza"],"texts":["Season"],"images":[]}]))).execute(&pool).await.unwrap();
+    let group_url = format!(
+        "{project_root}/implementation/direct-ad-links/rsya/{local_group}?product_id={product}"
+    );
+    let read_url = format!("{group_url}&from_direct=true");
+    let no_confirmation = call(&app, "GET", &read_url, c, None).await;
+    assert_eq!(
+        no_confirmation.body["reason"], "no_confirmation",
+        "{:?}",
+        no_confirmation.body
+    );
+    let search_url = format!(
+        "{project_root}/evaluation/registry/{search_id}/landings?placement=yandex_search&from_direct=true"
+    );
+    let rsya_url = format!(
+        "{project_root}/evaluation/registry/{rsya_id}/landings?placement=yandex_rsya&from_direct=true"
+    );
+    let before_confirm = call(&app, "GET", &rsya_url, c, None).await;
+    assert_eq!(
+        before_confirm.status,
+        StatusCode::OK,
+        "{:?}",
+        before_confirm.body
+    );
+    assert!(
+        before_confirm.body["results"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        before_confirm.body["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|target| target["confirmed"].is_null())
+    );
+    let wrong = call(
+        &app,
+        "PUT",
+        &rsya_url,
+        c,
+        Some(json!({"level":"ad","entity_id":"3","page_key":format!("product:{other}")})),
+    )
+    .await;
+    assert_eq!(
+        wrong.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        wrong.body
+    );
+    for (url, ad, page) in [
+        (&search_url, "2", "fixed:catalog".to_owned()),
+        (&rsya_url, "3", format!("product:{product}")),
+    ] {
+        let confirmed = call(
+            &app,
+            "PUT",
+            url,
+            c,
+            Some(json!({"level":"ad","entity_id":ad,"page_key":page})),
+        )
+        .await;
+        assert_eq!(confirmed.status, StatusCode::OK, "{:?}", confirmed.body);
+        assert!(confirmed.body["results"].as_array().unwrap().is_empty());
+    }
+    let company_choices = call(&app, "GET", &company_read, c, None).await;
+    assert_eq!(
+        company_choices.body["reason"],
+        Value::Null,
+        "{:?}",
+        company_choices.body
+    );
+    assert_eq!(
+        company_choices.body["candidates"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(company_choices.body["candidates"][0]["ad_id"], "2");
+    let company_saved = call(&app,"PUT",&company_links,c,Some(json!({"local_ad":"1","selection":{"registry_id":search_id,"group_id":"6","ad_id":"2"}}))).await;
+    assert_eq!(
+        company_saved.status,
+        StatusCode::OK,
+        "{:?}",
+        company_saved.body
+    );
+    assert_eq!(company_saved.body["ads"][0]["linked"]["ad_id"], "2");
+    let choices = call(&app, "GET", &read_url, c, None).await;
+    assert_eq!(choices.body["reason"], Value::Null, "{:?}", choices.body);
+    let candidates = choices.body["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["ad_id"], "3");
+    let saved=call(&app,"PUT",&group_url,c,Some(json!({"local_ad":"local","selection":{"registry_id":rsya_id,"group_id":"7","ad_id":"3"}}))).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(saved.body["ads"][0]["linked"]["ad_id"], "3");
+    // Removing access makes a new read fail and excludes discovery-only rows from the registry.
+    sqlx::query(
+        "update oauth_accounts set access = 'forbidden' where project_id=$1 and source='direct'",
+    )
+    .bind(project.parse::<uuid::Uuid>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let blocked = call(&app, "GET", &read_url, c, None).await;
+    assert_eq!(
+        blocked.body["reason"], "account_unavailable",
+        "{:?}",
+        blocked.body
+    );
+    let registry = call(&app, "GET", &registry_url, c, None).await;
+    assert!(
+        !registry.body["registry"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == rsya_id || row["id"] == search_id)
+    );
+    assert_eq!(imports(&pool).await, before);
     drop(ads);
     drop(campaigns);
 }
@@ -1385,6 +1606,7 @@ async fn direct_import_keeps_selected_goal_and_all_goal_results_separate(pool: P
             client_login: None,
             campaigns: &[],
             direct_campaign_status: None,
+            direct_registry: &[],
         },
     )
     .await

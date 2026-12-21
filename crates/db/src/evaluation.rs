@@ -40,6 +40,19 @@ pub struct ImportRow {
     pub created_at: DateTime<Utc>,
 }
 
+/// The last read of this campaign from the confirmed Direct grant, independent of report statistics.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DirectInventory {
+    pub grant_id: Uuid,
+    pub resource_id: String,
+    pub site: String,
+    pub checked_at: DateTime<Utc>,
+    pub placements: Vec<String>,
+    pub urls: Vec<String>,
+    pub groups: u64,
+    pub ads: u64,
+}
+
 #[derive(Debug, Clone, FromRow)]
 pub struct CampaignRow {
     pub id: Uuid,
@@ -51,6 +64,9 @@ pub struct CampaignRow {
     pub campaign_type: String,
     pub product_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
+    /// A current inventory-only row has no historical report attribution.
+    pub inventory_only: bool,
+    pub direct_inventory: Option<Json<DirectInventory>>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -198,7 +214,8 @@ pub async fn direct_product_reports(
         records.iter().map(|row| row.campaign_id).collect();
     let campaign_ids: Vec<_> = campaign_ids.into_iter().collect();
     let campaigns = sqlx::query_as(
-        "select id, tool, family, account_id, external_id, name, campaign_type, product_id, created_at
+        "select id, tool, family, account_id, external_id, name, campaign_type, product_id, created_at,
+                inventory_only, null::jsonb as direct_inventory
            from evaluation_campaigns where project_id = $1 and id = any($2)",
     )
     .bind(project_id)
@@ -235,8 +252,16 @@ async fn load_header(
     let access = project_access("$1", "$2");
     let imports = imports(pool, user_id, project_id).await?;
     let campaigns = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select id, tool, family, account_id, external_id, name, campaign_type, product_id, created_at
-           from evaluation_campaigns where project_id = $1 and {access} order by created_at, id"
+        "select c.id, c.tool, c.family, c.account_id, c.external_id, c.name, c.campaign_type, c.product_id, c.created_at,
+                c.inventory_only, case when exists (
+                    select 1 from oauth_accounts a where a.project_id = c.project_id and a.source = 'direct'
+                        and a.status = 'authorized' and a.access = 'available'
+                        and a.id::text = c.direct_inventory->>'grant_id'
+                        and a.resource_id = c.direct_inventory->>'resource_id'
+                        and a.resource_target = c.direct_inventory->>'site'
+                        and c.external_id = any(a.resource_campaigns)
+                ) then c.direct_inventory end as direct_inventory
+           from evaluation_campaigns c where c.project_id = $1 and {access} order by c.created_at, c.id"
     )))
     .bind(project_id)
     .bind(user_id)
@@ -508,7 +533,10 @@ pub async fn insert_report(
             "insert into evaluation_campaigns (id, project_id, tool, family, account_id, external_id, name,
                  campaign_type, product_id)
              values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             on conflict (project_id, family, account_id, external_id) do nothing",
+             on conflict (project_id, family, account_id, external_id) do update
+             set tool = excluded.tool, name = excluded.name, campaign_type = excluded.campaign_type,
+                 product_id = excluded.product_id, inventory_only = false
+             where evaluation_campaigns.inventory_only",
         )
         .bind(crate::new_id())
         .bind(project_id)
@@ -975,7 +1003,7 @@ pub async fn delete_import(
         .rows_affected()
         > 0;
     sqlx::query(
-        "delete from evaluation_campaigns c where c.project_id = $1
+        "delete from evaluation_campaigns c where c.project_id = $1 and c.direct_inventory is null
             and not exists (select 1 from evaluation_rows r where r.campaign_id = c.id)
             and not exists (select 1 from evaluation_snapshots s where s.campaign_id = c.id)
             and not exists (select 1 from evaluation_links l where l.campaign_id = c.id)

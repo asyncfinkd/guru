@@ -13,17 +13,25 @@ export type ActiveView = {
 
 const registryPrefix = 'g4-direct-ad-registry-';
 
-export function directRegistryHash(productId?: string | null) {
-  return registryPrefix + (productId || 'company');
+export function directRegistryHash(
+  productId?: string | null,
+  placement?: 'search' | 'rsya',
+) {
+  return (
+    registryPrefix +
+    (productId || 'company') +
+    (placement === 'search' ? ':search' : '')
+  );
 }
 
 export function directRegistryView(hash: string): ActiveView | null {
   if (!hash.startsWith(registryPrefix)) return null;
-  const target = hash.slice(registryPrefix.length);
+  const target = hash.slice(registryPrefix.length).replace(/:search$/, '');
   if (!target) return null;
+  const tool = hash.endsWith(':search') ? 'yandex_search' : 'yandex_rsya';
   return target === 'company'
-    ? { scope: 'company', productId: '', tool: 'yandex_rsya' }
-    : { scope: 'product', productId: target, tool: 'yandex_rsya' };
+    ? { scope: 'company', productId: '', tool }
+    : { scope: 'product', productId: target, tool };
 }
 
 const reportFactPrefix = 'g4-report-fact/';

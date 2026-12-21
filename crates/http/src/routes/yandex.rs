@@ -109,6 +109,8 @@ pub(super) struct DirectCampaignSnapshot {
     pub campaigns: Vec<Campaign>,
     #[serde(default)]
     pub unverified_campaign_count: Option<usize>,
+    #[serde(skip)]
+    pub registry: Vec<db::DirectRegistryCandidate>,
 }
 
 impl ResourceView {
@@ -793,10 +795,44 @@ async fn direct_project(
         return Err(YandexError::InventoryPartial);
     }
     let unverified_campaign_count = Some(inventory.len().saturating_sub(project.len()));
+    let registry = inventory
+        .iter()
+        .filter(|campaign| project.contains(&campaign.id))
+        .filter_map(|campaign| {
+            if campaign.placements.is_empty() {
+                return None;
+            }
+            let ads: Vec<_> = ads
+                .iter()
+                .filter(|ad| {
+                    ad.campaign == campaign.id && domain::direct_project_href(&ad.href, target)
+                })
+                .collect();
+            let urls = ads
+                .iter()
+                .filter_map(|ad| super::evaluation_landings::destination(&ad.href))
+                .collect::<std::collections::BTreeSet<_>>();
+            let groups = ads
+                .iter()
+                .map(|ad| &ad.group)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len() as u64;
+            Some(db::DirectRegistryCandidate {
+                external_id: campaign.id.clone(),
+                name: campaign.name.clone(),
+                kind: campaign.kind.clone(),
+                placements: campaign.placements.clone(),
+                urls: urls.into_iter().collect(),
+                groups,
+                ads: ads.len() as u64,
+            })
+        })
+        .collect();
     let campaign_status = DirectCampaignSnapshot {
         checked_at: Utc::now(),
         currency: Some(advertiser.currency),
         unverified_campaign_count,
+        registry,
         campaigns: inventory
             .into_iter()
             .filter(|campaign| project.contains(&campaign.id))
@@ -832,6 +868,11 @@ async fn bind(state: &AppState, acc: &Account, r: &ResourceView, target: &str) -
             client_login: (!r.client_login.is_empty()).then_some(r.client_login.as_str()),
             campaigns: &r.campaigns,
             direct_campaign_status: campaign_status.as_ref(),
+            direct_registry: r
+                .campaign_status
+                .as_ref()
+                .map(|snapshot| snapshot.registry.as_slice())
+                .unwrap_or_default(),
         },
     )
     .await?;
@@ -1186,7 +1227,7 @@ pub async fn discover_yandex_resource(
         Ok(v) => v,
         Err(e) => {
             if let ApiError::Yandex { code, .. } = &e {
-                let access = (source == Source::Metrika
+                let access = (matches!(source, Source::Metrika | Source::Direct)
                     && acc.resource_id.is_some()
                     && acc.resource_target.as_deref() == Some(target.as_str())
                     && domain::DENIALS.contains(code))
@@ -1199,7 +1240,7 @@ pub async fn discover_yandex_resource(
     let mut error = None;
     match options.len() {
         0 => {
-            let access = (source == Source::Metrika
+            let access = (matches!(source, Source::Metrika | Source::Direct)
                 && acc.resource_id.is_some()
                 && acc.resource_target.as_deref() == Some(target.as_str()))
             .then_some("forbidden");

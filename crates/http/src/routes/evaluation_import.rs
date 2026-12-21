@@ -189,6 +189,7 @@ pub(crate) fn ledger_of(data: &EvaluationData) -> Ledger {
     let campaigns = data
         .campaigns
         .iter()
+        .filter(|campaign| !campaign.inventory_only)
         .filter_map(|c| {
             Some(RegisteredCampaign {
                 external_id: c.external_id.clone(),

@@ -99,6 +99,7 @@ pub enum DirectAdLinkReason {
     NoConfirmation,
     NoAdEvidence,
     InventoryUnavailable,
+    PlacementUnavailable,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -501,7 +502,7 @@ async fn lookup(
     let mut observed_link = false;
     let mut eligible = Vec::new();
     let attempt_at = Utc::now();
-    let mut inventory_failed = false;
+    let mut inventory_failure = None;
     let today = forecasting::today();
     let mut group_campaigns = BTreeMap::new();
     for campaign in data.campaigns.iter().filter(|campaign| {
@@ -509,6 +510,14 @@ async fn lookup(
             && (resource.owner.eq_ignore_ascii_case(&campaign.account_id)
                 || resource.id == campaign.account_id)
             && resource.campaigns.contains(&campaign.external_id)
+            && campaign.direct_inventory.as_ref().is_none_or(|inventory| {
+                inventory
+                    .0
+                    .placements
+                    .iter()
+                    .any(|placement| placement == scope.placement)
+            })
+            && (!campaign.inventory_only || campaign.direct_inventory.is_some())
     }) {
         let Some(history) = history.get(&campaign.id) else {
             continue;
@@ -554,7 +563,8 @@ async fn lookup(
             }
         }
         if refresh {
-            let response = direct_inventory(state, user, scope.project, campaign).await;
+            let response =
+                direct_inventory(state, user, scope.project, campaign, scope.placement).await;
             match &response {
                 Ok(ads) => {
                     observed = ads
@@ -571,7 +581,32 @@ async fn lookup(
                 }
                 Err(error) => {
                     tracing::debug!(?error, "Direct ad inventory unavailable");
-                    inventory_failed = true;
+                    inventory_failure = Some(match error {
+                        ApiError::Validation {
+                            field: "placement", ..
+                        } => DirectAdLinkReason::PlacementUnavailable,
+                        ApiError::Validation {
+                            field: "account", ..
+                        } => DirectAdLinkReason::AccountUnavailable,
+                        ApiError::Yandex { code, .. }
+                            if guru_domain::yandex::DENIALS.contains(code) =>
+                        {
+                            DirectAdLinkReason::AccountUnavailable
+                        }
+                        _ => DirectAdLinkReason::InventoryUnavailable,
+                    });
+                    if campaign.inventory_only
+                        || matches!(
+                            error,
+                            ApiError::Validation {
+                                field: "placement",
+                                ..
+                            }
+                        )
+                    {
+                        observed.clear();
+                        live = true;
+                    }
                 }
             }
             for link in &mut links_for_page {
@@ -737,8 +772,8 @@ async fn lookup(
             ad.outdated = ad.linked.is_none();
         }
     }
-    result.view.reason = if inventory_failed {
-        Some(DirectAdLinkReason::InventoryUnavailable)
+    result.view.reason = if inventory_failure.is_some() {
+        inventory_failure
     } else if result.view.candidates.is_empty() {
         Some(if has_confirmation {
             DirectAdLinkReason::NoAdEvidence
