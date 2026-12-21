@@ -27,6 +27,7 @@ pub mod evaluation_tools;
 pub mod evaluation_view;
 pub mod export;
 pub mod forecasting;
+pub mod forecasting_action;
 pub mod forecasting_adjusted;
 pub mod forecasting_aladdin;
 pub mod forecasting_baseline;

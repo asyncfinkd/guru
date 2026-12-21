@@ -98,6 +98,7 @@ pub struct CurrentForecast {
     pub market: Option<guru_domain::market::MarketResult>,
     pub market_conflict: bool,
     pub economics: Option<super::evaluation_business::BusinessEconomics>,
+    pub funnel_measurements: Vec<guru_domain::forecasting_action::FunnelMeasurement>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -824,6 +825,9 @@ fn add_progress(
             }
         }
         let estimate = current_estimate(goal, today, actual, budget_projection, &intervals);
+        let funnel_measurements = through.map_or_else(Vec::new, |window| {
+            guru_domain::forecasting_action::funnel_measurements(paid, window)
+        });
         view.current = Some(CurrentForecast {
             schedule: goal.clone(),
             company_goal_id: None,
@@ -842,6 +846,7 @@ fn add_progress(
             market: None,
             market_conflict: false,
             economics: None,
+            funnel_measurements,
             missed_intervals: intervals
                 .iter()
                 .filter(|row| {

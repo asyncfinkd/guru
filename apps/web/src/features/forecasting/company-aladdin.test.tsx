@@ -59,6 +59,7 @@ const current: Schemas['CurrentForecast'] = {
   page_url: 'https://shop.example/koza',
   report_ids: ['report'],
   historical_errors: [],
+  funnel_measurements: [],
   missed_intervals: 1,
   market_conflict: false,
   budget_limit: '5000',

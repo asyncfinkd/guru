@@ -34,6 +34,7 @@ import { StatusPill } from '../starting-point/status-pill';
 import { formatChange, formatValue } from './adjusted-format';
 import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
+import { PriorityActionCard } from './priority-action';
 import { goalTarget, recNameKey, recTarget } from './targets';
 
 const k = 'forecasting.aladdin';
@@ -599,6 +600,12 @@ export function CompanyAladdinParts({
       <div id='summary' className='flex flex-col gap-3'>
         <h2 className='text-lg font-semibold'>{t(`${k}.forecastTitle`)}</h2>
         <ForecastBody scope={scope} data={data} note={note} current={current} />
+        {data.forecast.priority && current?.plan_version === data.forecast.current?.plan_version
+          && current?.schedule.version === data.forecast.current?.schedule.version
+          && current?.schedule.period.start === data.forecast.current?.schedule.period.start
+          && current?.schedule.period.end === data.forecast.current?.schedule.period.end
+          && <PriorityActionCard scope={scope} priority={data.forecast.priority} current={current} />}
+
       </div>
       <div id='command-recommendations' className='flex flex-col gap-3'>
         <div className='flex flex-wrap items-center gap-3'>

@@ -1,7 +1,7 @@
 //! Gate 5 «Рекомендации Aladdin»: confirmations per scope («Подтвердить», «Сброс подтверждений»). Reads are scoped
 //! by membership; writes run after the route checked access (`require_project`).
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -10,8 +10,11 @@ use crate::project_access;
 /// An active (not withdrawn) confirmation.
 #[derive(Debug, Clone, FromRow)]
 pub struct Row {
+    pub id: Uuid,
     pub signature: String,
     pub recommendation_id: String,
+    pub confirmed_at: DateTime<Utc>,
+    pub iteration_id: Option<Uuid>,
 }
 
 /// The active confirmations of a scope.
@@ -22,7 +25,9 @@ pub async fn active(
     scope: &str,
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "select c.signature, c.recommendation_id from forecast_recommendation_confirmations c
+        "select c.id, c.signature, c.recommendation_id, c.confirmed_at, link.iteration_id
+           from forecast_recommendation_confirmations c
+           left join forecast_recommendation_changes link on link.project_id = c.project_id and link.confirmation_id = c.id
           where c.project_id = $1 and c.scope = $3 and c.withdrawn_at is null and {}
           order by c.confirmed_at, c.id",
         project_access("c.project_id", "$2")
@@ -85,4 +90,37 @@ pub async fn withdraw_all(
     .execute(pool)
     .await?;
     Ok(done.rows_affected())
+}
+
+/// Connect an accepted recommendation to an existing change; a change is linked only once.
+pub async fn link_iteration(
+    pool: &PgPool,
+    project_id: Uuid,
+    confirmation_id: Uuid,
+    iteration_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let linked: Option<Uuid> = sqlx::query_scalar(
+        "insert into forecast_recommendation_changes (project_id, confirmation_id, iteration_id)
+         select c.project_id, c.id, i.id from forecast_recommendation_confirmations c
+         join evaluation_iterations i on i.project_id = c.project_id
+         where c.project_id = $1 and c.id = $2 and i.id = $3 and c.withdrawn_at is null
+         on conflict do nothing returning iteration_id",
+    )
+    .bind(project_id)
+    .bind(confirmation_id)
+    .bind(iteration_id)
+    .fetch_optional(pool)
+    .await?;
+    if linked.is_some() {
+        return Ok(true);
+    }
+    sqlx::query_scalar(
+        "select exists(select 1 from forecast_recommendation_changes
+          where project_id=$1 and confirmation_id=$2 and iteration_id=$3)",
+    )
+    .bind(project_id)
+    .bind(confirmation_id)
+    .bind(iteration_id)
+    .fetch_one(pool)
+    .await
 }

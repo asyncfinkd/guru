@@ -31,6 +31,7 @@ pub mod forecast_campaign_lock;
 mod forecast_goal_binding;
 pub mod forecast_learning;
 mod forecast_plan_context;
+mod forecast_priority;
 pub mod forecasting;
 pub mod foundation;
 pub mod gates;
