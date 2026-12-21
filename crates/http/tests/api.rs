@@ -3559,7 +3559,8 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
         allocated.body["versions"][0]["snapshot"]["comparison"]["vat_mode"],
         "без НДС"
     );
-    let search_status = read(&format!("{search_url}/direct-status")).await;
+    let search_status_url = format!("{search_url}/direct-status");
+    let search_status = read(&search_status_url).await;
     assert_eq!(
         search_status.status,
         StatusCode::OK,
@@ -3569,7 +3570,8 @@ async fn company_launch_prepares_each_placement(pool: PgPool) {
     assert_eq!(search_status.body["approved"]["strategy_text"], "Ручная");
     assert_eq!(search_status.body["approved"]["vat_mode"], "без НДС");
     assert_eq!(search_status.body["approved"]["currency"], "RUB");
-    let rsya_status = read(&format!("{rsya_url}/direct-status")).await;
+    let rsya_status_url = format!("{rsya_url}/direct-status");
+    let rsya_status = read(&rsya_status_url).await;
     assert_eq!(rsya_status.status, StatusCode::OK, "{:?}", rsya_status.body);
     assert_eq!(
         rsya_status.body["approved"]["strategy_text"],
