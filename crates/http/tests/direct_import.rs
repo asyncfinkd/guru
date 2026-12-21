@@ -529,6 +529,104 @@ async fn direct_import_polls_reports_and_commits_through_gate4(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn oversized_direct_report_is_paged_without_losing_rows_or_repeating_ready_pages(
+    pool: PgPool,
+) {
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(PERF))
+        .expect(1)
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string("x".repeat(1024 * 1024 + 1)))
+        .expect(1)
+        .with_priority(9)
+        .mount(&stub)
+        .await;
+    let header = QUERIES.lines().next().unwrap();
+    let page = |from: usize, to: usize| {
+        let mut text = format!("{header}\n");
+        for query in from..to {
+            text.push_str(&format!(
+                "72057594037927937\tPizza\t551\tquery{query:05}\t1\t1\t1\t0\n"
+            ));
+        }
+        text
+    };
+    let page_filter = |offset| {
+        body_partial_json(
+            json!({"params":{"Page":{"Offset":offset,"Limit":4000},"OrderBy":[{"Field":"CampaignId"},{"Field":"AdGroupId"},{"Field":"Query"}]}}),
+        )
+    };
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .and(page_filter(0))
+        .respond_with(ResponseTemplate::new(200).set_body_string(page(0, 4000)))
+        .expect(1)
+        .with_priority(1)
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .and(page_filter(4000))
+        .respond_with(ResponseTemplate::new(201).insert_header("retryIn", "30"))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .and(page_filter(4000))
+        .respond_with(ResponseTemplate::new(200).set_body_string(page(4000, 4001)))
+        .expect(1)
+        .with_priority(2)
+        .mount(&stub)
+        .await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n"),
+        )
+        .mount(&stub)
+        .await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-large-report@example.com").await;
+    let uri = format!("/api/projects/{project}/yandex/direct/import");
+    assert_eq!(
+        call(&app, "POST", &uri, Some(&cookie), None).await.status,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let queued = call(&app, "GET", &uri, Some(&cookie), None).await;
+    assert_eq!(queued.body["job"]["status"], "queued", "{:?}", queued.body);
+    assert!(imports(&pool).await.is_empty());
+    make_due(&pool).await;
+    assert_eq!(worker.run_due().await.unwrap(), 1);
+    let done = call(&app, "GET", &uri, Some(&cookie), None).await;
+    assert_eq!(done.body["job"]["status"], "done", "{:?}", done.body);
+    let count: i64 = sqlx::query_scalar("select count(*) from evaluation_rows r join evaluation_imports i on i.id=r.import_id where i.report_type='query'")
+        .fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 4001);
+    let requests = stub.received_requests().await.unwrap();
+    let page_names: Vec<_> = requests
+        .iter()
+        .filter_map(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .filter(|r| {
+            r["params"]["Page"]["Offset"] == 4000
+                && r["params"]["ReportType"] == "SEARCH_QUERY_PERFORMANCE_REPORT"
+        })
+        .map(|r| r["params"]["ReportName"].clone())
+        .collect();
+    assert_eq!(page_names.len(), 2);
+    assert_eq!(page_names[0], page_names[1]);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool) {
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;

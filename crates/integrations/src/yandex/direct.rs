@@ -664,6 +664,29 @@ impl Yandex {
         r: &ReportRequest,
         goal: Option<&str>,
     ) -> YandexResult<ReportOutcome> {
+        self.direct_report_request(token, r, goal, None).await
+    }
+
+    /// Retrieve a bounded page of a main report, ordered by all grouping fields.
+    pub async fn direct_report_page(
+        &self,
+        token: &str,
+        r: &ReportRequest,
+        kind: guru_domain::evaluation_api::DirectApiReport,
+        offset: usize,
+        limit: usize,
+    ) -> YandexResult<ReportOutcome> {
+        self.direct_report_request(token, r, None, Some((kind, offset, limit)))
+            .await
+    }
+
+    async fn direct_report_request(
+        &self,
+        token: &str,
+        r: &ReportRequest,
+        goal: Option<&str>,
+        page: Option<(guru_domain::evaluation_api::DirectApiReport, usize, usize)>,
+    ) -> YandexResult<ReportOutcome> {
         let mut params = json!({
             "SelectionCriteria": selection(r),
             "FieldNames": r.fields,
@@ -673,6 +696,20 @@ impl Yandex {
             "Format": "TSV",
             "IncludeVAT": guru_domain::evaluation_api::DIRECT_REPORT_INCLUDE_VAT
         });
+        if let Some((kind, offset, limit)) = page {
+            use guru_domain::evaluation_api::DirectApiReport;
+            let fields: &[&str] = match kind {
+                DirectApiReport::Perf => &["CampaignId", "AdGroupId", "AdId", "AdNetworkType"],
+                DirectApiReport::Queries => &["CampaignId", "AdGroupId", "Query"],
+            };
+            params["Page"] = json!({"Limit": limit, "Offset": offset});
+            params["OrderBy"] = json!(
+                fields
+                    .iter()
+                    .map(|field| json!({"Field": field}))
+                    .collect::<Vec<_>>()
+            );
+        }
         if let Some(goal) = goal {
             params["Goals"] = json!([goal]);
             params["AttributionModels"] = json!([guru_domain::direct_goal_report::ATTRIBUTION]);

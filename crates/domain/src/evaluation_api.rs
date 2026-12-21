@@ -133,11 +133,16 @@ impl DirectImportWindow {
 pub enum DirectApiError {
     #[error("api_schema")]
     Schema,
+    #[error("response_too_large")]
+    TooManyRows,
 }
 
 impl DirectApiError {
     pub fn code(&self) -> &'static str {
-        "api_schema"
+        match self {
+            Self::Schema => "api_schema",
+            Self::TooManyRows => "response_too_large",
+        }
     }
 }
 
@@ -183,7 +188,7 @@ pub fn direct_tsv(text: &str, kind: DirectApiReport) -> Result<Vec<DirectRow>, D
     }
     let lines: Vec<&str> = lines.collect();
     if lines.len() > MAX_LINES {
-        return Err(DirectApiError::Schema);
+        return Err(DirectApiError::TooManyRows);
     }
     lines
         .into_iter()
@@ -540,7 +545,10 @@ mod tests {
             .chain((0..=MAX_LINES).map(|_| "1\tx\t1\t1\tSEARCH\t1\t1\t1\t1".to_owned()))
             .collect::<Vec<_>>()
             .join("\n");
-        bad(&many, DirectApiReport::Perf);
+        assert_eq!(
+            direct_tsv(&many, DirectApiReport::Perf),
+            Err(DirectApiError::TooManyRows)
+        );
         assert_eq!(direct_tsv(header, DirectApiReport::Perf), Ok(Vec::new()));
     }
 
