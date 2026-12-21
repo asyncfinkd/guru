@@ -35,7 +35,9 @@ export function ForecastOverview({ scope }: { scope: ForecastScope }) {
   const data = forecast.data;
   const recommendation = aladdin.data?.forecast;
   const priority =
-    recommendation && recommendation.metric === data.goal.metric
+    recommendation &&
+    (recommendation.metric === data.goal.metric ||
+      recommendation.priority?.choice.kind === 'review_tool')
       ? matchingPriority(data.plan_context.current, recommendation)
       : undefined;
   return <ForecastOverviewCard scope={scope} data={data} priority={priority} />;
@@ -46,7 +48,8 @@ function overviewTarget(
   data: CompanyForecast,
   choice?: Schemas['ActionChoice'],
 ): Target {
-  if (!data.goal.valid) return goalTarget(!!scope.product);
+  if (!data.goal.valid && choice?.kind !== 'review_tool')
+    return goalTarget(!!scope.product);
   if (!choice) return { gateSlug: 'forecasting', hash: 'command-goal' };
   return priorityTarget(
     choice.kind,

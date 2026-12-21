@@ -62,7 +62,7 @@ export function overviewMessages(
   data: CompanyForecast,
   priority?: Schemas['PriorityAction'],
 ) {
-  if (!data.goal.valid)
+  if (!data.goal.valid && priority?.choice.kind !== 'review_tool')
     return {
       action: 'forecasting.overview.setGoal',
       basis: 'forecasting.overview.goalMissing',

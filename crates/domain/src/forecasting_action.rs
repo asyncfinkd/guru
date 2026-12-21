@@ -334,7 +334,18 @@ pub fn choose(
     let zero = |value: Option<Decimal>| value.is_some_and(|value| value.is_zero());
     let positive = |value: Option<Decimal>| value.is_some_and(|value| value > Decimal::ZERO);
     let mut decisive = None;
-    let kind = if !signals.goal {
+    let disabled_selection = (!signals.selected)
+        .then(|| {
+            evidence.iter().position(|row| {
+                row.kind == EvidenceKind::ToolUnavailable
+                    && row.certainty == ActionCertainty::Confirmed
+            })
+        })
+        .flatten();
+    let kind = if let Some(index) = disabled_selection {
+        decisive = Some(index);
+        ActionKind::ReviewTool
+    } else if !signals.goal {
         ActionKind::SetGoal
     } else if !signals.period {
         ActionKind::SetPeriod
@@ -806,6 +817,29 @@ mod tests {
             assert_eq!(adjust.additional_ad_spend, None);
             assert_eq!(adjust.profit_change, None);
         }
+        let unavailable = choose(
+            &ActionSignals {
+                goal: false,
+                period: false,
+                selected: false,
+                actual: None,
+                projected: None,
+                ..base
+            },
+            vec![row(
+                EvidenceKind::ToolUnavailable,
+                ActionCertainty::Confirmed,
+            )],
+            today,
+        );
+        assert_eq!(unavailable.kind, ActionKind::ReviewTool);
+        assert_eq!(unavailable.decisive, Some(0));
+        assert!(
+            unavailable
+                .alternatives
+                .iter()
+                .all(|option| option.projected_result.is_none())
+        );
         let review_on = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
         let lifecycle = choose(
             &ActionSignals {

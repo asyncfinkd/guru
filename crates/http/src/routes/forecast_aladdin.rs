@@ -270,6 +270,15 @@ async fn model(
             blog: &blog,
         })
         .await?
+    } else if prepared.context.selection_unavailable {
+        super::forecast_action_context::unavailable_selection(
+            state,
+            pid,
+            product,
+            settings.plan_version_id,
+            &disabled,
+        )
+        .await?
     } else {
         Vec::new()
     };

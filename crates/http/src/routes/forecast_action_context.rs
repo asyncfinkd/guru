@@ -122,6 +122,41 @@ pub(super) async fn load(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
     Ok(out)
 }
 
+/// Identify an explicitly saved selection hidden only by a disabled placement. No report or forecast is read.
+pub(super) async fn unavailable_selection(
+    state: &AppState,
+    project: Uuid,
+    product: Option<Uuid>,
+    selected: Option<Uuid>,
+    disabled: &BTreeSet<String>,
+) -> ApiResult<Vec<ActionEvidence>> {
+    use guru_db::product_paid_plan::{self as paid, Placement};
+    let Some(selected) = selected else {
+        return Ok(Vec::new());
+    };
+    for (placement, tool) in [
+        (Placement::Search, Tool::YandexSearch),
+        (Placement::Rsya, Tool::YandexRsya),
+    ] {
+        if !evaluation_tools::visible(tool, disabled)
+            && paid::comparison_versions(&state.pool, project, placement, product)
+                .await?
+                .iter()
+                .any(|row| row.id == selected && row.product_id == product)
+        {
+            let mut row = evidence(
+                Kind::ToolUnavailable,
+                Source::Marketing,
+                Certainty::Confirmed,
+                Vec::new(),
+            );
+            row.field = Some(placement.key().to_owned());
+            return Ok(vec![row]);
+        }
+    }
+    Ok(Vec::new())
+}
+
 async fn page_evidence(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
     let key = match input.product {
         Some(id) if input.current.page_key == format!("product:{id}") => id.to_string(),
@@ -520,7 +555,17 @@ async fn company_context(input: &Input<'_>) -> ApiResult<Vec<ActionEvidence>> {
             super::demand::build(input.state, input.user, input.project)
         )?;
         if let Some(current) = groups.iter().find(|row| row.id == group) {
-            out.extend(empty_company_group(current));
+            // Launch readiness rejects an empty group. Link its existing draft when it can still be found.
+            if let Some(empty) = empty_company_group(current) {
+                if let Some(existing) = out
+                    .iter_mut()
+                    .find(|row| row.kind == Kind::SearchGroupChanged)
+                {
+                    existing.group_id = empty.group_id;
+                } else {
+                    out.push(empty);
+                }
+            }
             let assigned: BTreeSet<_> = groups
                 .iter()
                 .flat_map(|row| row.phrase_keys.iter().map(String::as_str))

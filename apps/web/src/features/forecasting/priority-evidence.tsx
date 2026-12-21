@@ -58,6 +58,9 @@ function EvidenceRow({
       <p className='font-medium'>
         {primary && `${t(`${k}.decisionEvidence`)} · `}
         {t(`${k}.evidence.${item.kind}`)}
+        {item.kind === 'tool_unavailable' &&
+          item.field &&
+          ` · ${t(`evaluation.tools.${item.field}.label`)}`}
         {item.kind === 'format_unavailable' &&
           item.field &&
           ` · ${t(`implementation.plan.rows.${item.field}.label`)}`}

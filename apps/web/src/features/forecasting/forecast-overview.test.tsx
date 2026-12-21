@@ -108,6 +108,27 @@ it('keeps known target visible and opens Gate 0 when a goal is incomplete', () =
   expect(screen.getByRole('button', { name: 'Открыть цель' })).toBeVisible();
 });
 
+it('shows the specific disabled selected tool even without an available forecast period', () => {
+  const d = data(null);
+  d.goal.valid = false;
+  const p = priority('review_tool');
+  p.choice.decisive = 0;
+  p.choice.evidence = [
+    {
+      kind: 'tool_unavailable',
+      source: 'marketing',
+      certainty: 'confirmed',
+      items: [],
+      field: 'yandex_search',
+    },
+  ];
+  render(<ForecastOverviewCard scope={scope} data={d} priority={p} />);
+  expect(screen.getByText('Инструмент недоступен')).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Открыть источник' }),
+  ).toBeVisible();
+});
+
 it('does not present a priority evaluated for an old fact or another campaign', () => {
   const c = current('3', '7', 'pace');
   const p = priority('check_cause');
