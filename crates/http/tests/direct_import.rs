@@ -988,6 +988,8 @@ async fn bound_direct_discovery_finds_new_campaigns_before_reports(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("insert into company_search_group_phrases (project_id,group_id,phrase_key,position) values ($1,$2,'пицца цена',1)")
+        .bind(project_id).bind(company_group).execute(&pool).await.unwrap();
     let prepared = call(&app, "PUT", &format!("{project_root}/implementation/company-launch/search/{company_group}"), c,
         Some(json!({"version":0,"settings":{"headline":"Menu","ad_text":"Pizza","page_key":"fixed:catalog","strategy":"","budget":""}}))).await;
     assert_eq!(prepared.status, StatusCode::OK, "{:?}", prepared.body);
