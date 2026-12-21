@@ -6,10 +6,10 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
+use guru_db::metrika_company as db;
 use guru_domain::yandex::{self as provider, Source};
 use guru_integrations::yandex::metrika::{ControlPageview, MetrikaGoal};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
 use url::Url;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -336,29 +336,16 @@ async fn inventory(state: &AppState, b: &Binding) -> ApiResult<Vec<MetrikaGoal>>
         .map_err(yerr)
 }
 
-async fn evidence(pool: &sqlx::PgPool, project: Uuid) -> ApiResult<Vec<PageGoalEvidence>> {
-    let saved: Option<sqlx::types::Json<Vec<PageGoalEvidence>>> =
-        sqlx::query_scalar("select page_goal_evidence from metrika_company where project_id = $1")
-            .bind(project)
-            .fetch_optional(pool)
-            .await?;
-    Ok(saved.map_or_else(Vec::new, |value| value.0))
-}
-
-async fn save(
-    tx: &mut Transaction<'_, Postgres>,
+async fn evidence(
+    pool: &sqlx::PgPool,
+    user: Uuid,
     project: Uuid,
-    rows: &[PageGoalEvidence],
-) -> ApiResult<()> {
-    sqlx::query(
-        "insert into metrika_company (project_id, page_goal_evidence) values ($1,$2)
-        on conflict (project_id) do update set page_goal_evidence = excluded.page_goal_evidence",
-    )
-    .bind(project)
-    .bind(sqlx::types::Json(rows))
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+) -> ApiResult<Vec<PageGoalEvidence>> {
+    let Some(saved) = db::page_goal_evidence(pool, user, project).await? else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_value(saved)
+        .map_err(|_| ApiError::Internal("page goal evidence encoding".into()))
 }
 
 #[utoipa::path(get, path = "/api/projects/{id}/traffic-readiness/metrika/page-goals", tag = "traffic-readiness",
@@ -370,7 +357,7 @@ pub async fn get_page_goals(
 ) -> ApiResult<Json<PageGoalView>> {
     let b = binding(&state, &user, project).await?;
     let goals = inventory(&state, &b).await?;
-    let mut evidence = evidence(&state.pool, project).await?;
+    let mut evidence = evidence(&state.pool, user.id, project).await?;
     evidence.retain(|e| b.matches(e));
     for e in &mut evidence {
         reconcile(e, &goals);
@@ -425,33 +412,21 @@ pub async fn act_page_goal(
     let b = binding(&state, &user, project).await?;
     let mut tx = state.pool.begin().await?;
     // Serialize by counter (including across projects) and by project, without queuing a long provider request.
-    let locked: bool =
-        sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("metrika-page-goals:{}", b.counter))
-            .fetch_one(&mut *tx)
-            .await?;
-    if !locked {
+    if !db::lock_page_goals(&mut tx, &b.counter).await? {
         return Err(ApiError::Busy(
             "Счётчик уже проверяется. Повторите попытку.",
         ));
     }
-    let locked: bool =
-        sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("metrika-page-goals:{project}"))
-            .fetch_one(&mut *tx)
-            .await?;
-    if !locked {
+    if !db::lock_page_goals(&mut tx, &project.to_string()).await? {
         return Err(ApiError::Busy(
             "Цели проекта уже проверяются. Повторите попытку.",
         ));
     }
-    let bound: Option<Uuid> = sqlx::query_scalar("select id from oauth_accounts where id = $1 and resource_id = $2 and resource_target = $3 for share")
-        .bind(b.grant_id).bind(&b.counter).bind(&b.target).fetch_optional(&mut *tx).await?;
-    if bound.is_none() {
+    if !db::lock_page_goal_grant(&mut tx, user.id, b.grant_id, &b.counter, &b.target).await? {
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
     let goals = inventory(&state, &b).await?;
-    let mut rows = evidence(&state.pool, project).await?;
+    let mut rows = evidence(&state.pool, user.id, project).await?;
     let mut result = match action {
         PageGoalAction::Preview { draft } => {
             let mut e = draft_evidence(&b, draft)?;
@@ -535,7 +510,11 @@ pub async fn act_page_goal(
     result.checked_at = Utc::now();
     rows.retain(|row| !(b.matches(row) && row.expression == result.expression));
     rows.push(result.clone());
-    save(&mut tx, project, &rows).await?;
+    let saved = serde_json::to_value(&rows)
+        .map_err(|_| ApiError::Internal("page goal evidence encoding".into()))?;
+    if !db::save_page_goal_evidence(&mut tx, user.id, project, &saved).await? {
+        return Err(ApiError::NotFound);
+    }
     tx.commit().await?;
     Ok(Json(result))
 }
