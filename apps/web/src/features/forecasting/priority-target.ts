@@ -74,6 +74,13 @@ export function priorityTarget(
     case 'prepare_carousel':
     case 'prepare_article':
     case 'prepare_video':
+      if (evidence?.source === 'material')
+        return contextualTarget(evidence, scope);
+      return {
+        gateSlug: 'implementation',
+        hash: product ? 'g4-product-materials' : 'g4-company-materials',
+      };
+    case 'compare_formats':
       return {
         gateSlug: 'implementation',
         hash: product ? 'g4-product-materials' : 'g4-company-materials',
@@ -192,6 +199,15 @@ export function contextualTarget(
       return {
         gateSlug: 'analytics',
         hash: product ? 'product-card-block' : 'site-audit-catalog-hub',
+      };
+    case 'material':
+      return {
+        gateSlug: 'implementation',
+        hash: evidence.field
+          ? `creative-material-${evidence.field}`
+          : product
+            ? 'g4-product-materials'
+            : 'g4-company-materials',
       };
     case 'creative':
       return {

@@ -129,6 +129,30 @@ it('shows the specific disabled selected tool even without an available forecast
   ).toBeVisible();
 });
 
+it('marks a format preparation choice as a hypothesis and shows its specific scheduling reason', () => {
+  const p = priority('prepare_article');
+  p.choice.formats = [
+    {
+      row: 'article',
+      available_resource: true,
+      certainty: 'hypothesis',
+      reason: 'earlier_planned_publication',
+      scheduled_on: '2026-12-06',
+      selected: true,
+    },
+  ];
+  render(
+    <ForecastOverviewCard
+      scope={scope}
+      data={data(current('3', '7', 'pace'))}
+      priority={p}
+    />,
+  );
+  expect(
+    screen.getByText(/Гипотеза · Ближайшая из подтверждённых плановых дат/),
+  ).toBeVisible();
+});
+
 it('does not present a priority evaluated for an old fact or another campaign', () => {
   const c = current('3', '7', 'pace');
   const p = priority('check_cause');

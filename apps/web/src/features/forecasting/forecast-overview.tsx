@@ -65,6 +65,22 @@ function decisiveEvidence(choice?: Schemas['ActionChoice']) {
     : choice.evidence?.[choice.decisive];
 }
 
+function overviewBasis(
+  choice: Schemas['ActionChoice'] | undefined,
+  fallback: string,
+): string[] {
+  const selected = choice?.formats?.find((format) => format.selected);
+  if (selected)
+    return [
+      `forecasting.priority.certainty.${selected.certainty}`,
+      `forecasting.priority.reason.${selected.reason}`,
+    ];
+  const decisive = decisiveEvidence(choice);
+  return [
+    decisive ? `forecasting.priority.evidence.${decisive.kind}` : fallback,
+  ];
+}
+
 export function ForecastOverviewCard({
   scope,
   data,
@@ -83,7 +99,7 @@ export function ForecastOverviewCard({
   const status = overviewStatus(data);
   const messages = overviewMessages(data, priority);
   const choice = priority?.choice;
-  const decisive = decisiveEvidence(choice);
+  const basis = overviewBasis(choice, messages.basis);
   const target = overviewTarget(scope, data, choice);
   return (
     <Card id='summary' className='flex min-w-0 flex-col gap-3 p-4 sm:p-5'>
@@ -142,9 +158,7 @@ export function ForecastOverviewCard({
             {t(messages.action)}
           </p>
           <p className='mt-1 text-xs text-ink-muted sm:text-sm'>
-            {decisive
-              ? t(`forecasting.priority.evidence.${decisive.kind}`)
-              : t(messages.basis)}
+            {basis.map((key) => t(key)).join(' · ')}
           </p>
           {choice && (
             <p className='mt-1 text-xs text-ink-muted'>

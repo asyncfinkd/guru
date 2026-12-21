@@ -111,7 +111,7 @@ export function PriorityActionCard({
       )}
       <details className='text-xs'>
         <summary className='cursor-pointer'>{t(`${k}.alternatives`)}</summary>
-        <ActionAlternatives choice={choice} />
+        <ActionAlternatives scope={scope} choice={choice} />
         <DecisionEvidence scope={scope} choice={choice} />
       </details>
       {priority.history.length > 0 && (

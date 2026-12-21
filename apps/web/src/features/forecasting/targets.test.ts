@@ -117,6 +117,23 @@ it('opens different exact saved sources for different contextual checks in the s
     gateSlug: 'implementation',
     hash: 'g4-product-materials',
   });
+  expect(priorityTarget('compare_formats', scope)).toEqual({
+    gateSlug: 'implementation',
+    hash: 'g4-product-materials',
+  });
+  expect(
+    priorityTarget('prepare_article', scope, null, {
+      kind: 'format_scheduled',
+      source: 'material',
+      certainty: 'confirmed',
+      items: [],
+      field: 'article-material-id',
+      scheduled_on: '2026-12-10',
+    }),
+  ).toEqual({
+    gateSlug: 'implementation',
+    hash: 'creative-material-article-material-id',
+  });
   const evidence = { certainty: 'confirmed' as const, items: [] };
   expect(
     priorityTarget('review_delivery', scope, null, {

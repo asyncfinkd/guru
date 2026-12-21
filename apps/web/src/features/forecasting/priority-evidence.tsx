@@ -18,10 +18,20 @@ export function DecisionEvidence({
   const { t } = useTranslation();
   const decisive =
     choice.decisive == null ? undefined : choice.evidence?.[choice.decisive];
-  if (primaryOnly)
-    return decisive ? (
-      <EvidenceRow scope={scope} item={decisive} primary />
-    ) : null;
+  if (primaryOnly) {
+    const selected = choice.formats?.find((format) => format.selected);
+    return (
+      <>
+        {selected && (
+          <p className='text-xs text-ink-muted'>
+            {t(`${k}.certainty.${selected.certainty}`)} ·{' '}
+            {t(`${k}.reason.${selected.reason}`)}
+          </p>
+        )}
+        {decisive && <EvidenceRow scope={scope} item={decisive} primary />}
+      </>
+    );
+  }
   const context = (choice.evidence ?? []).filter(
     (_, index) => index !== choice.decisive,
   );
@@ -69,6 +79,11 @@ function EvidenceRow({
         {t(`${k}.certainty.${item.certainty}`)}
         {item.checked_on && ` · ${fmtDate(item.checked_on)}`}
       </p>
+      {item.scheduled_on && (
+        <p>
+          {t(`${k}.plannedPublication`, { date: fmtDate(item.scheduled_on) })}
+        </p>
+      )}
       {item.source === 'published_page' ? (
         <dl className='mt-1 grid gap-1'>
           <div>
@@ -107,8 +122,10 @@ function EvidenceRow({
 }
 
 export function ActionAlternatives({
+  scope,
   choice,
 }: {
+  scope: ForecastScope;
   choice: Schemas['ActionChoice'];
 }) {
   const { t } = useTranslation();
@@ -145,22 +162,65 @@ export function ActionAlternatives({
       {choice.formats?.length > 0 && (
         <dl className='grid gap-2'>
           {choice.formats.map((format) => (
-            <div key={format.row} className='rounded border border-line p-2'>
-              <dt className='font-medium'>
-                {t(`implementation.plan.rows.${format.row}.label`)}
-                {format.selected && ` · ${t(`${k}.selected`)}`}
-              </dt>
-              <dd>
-                {t(
-                  `${k}.resource.${format.available_resource === true ? 'available' : format.available_resource === false ? 'unavailable' : 'unknown'}`,
-                )}{' '}
-                · {t(`${k}.reason.${format.reason}`)}
-              </dd>
-            </div>
+            <FormatRow
+              key={format.row}
+              scope={scope}
+              format={format}
+              evidence={
+                format.evidence == null
+                  ? undefined
+                  : choice.evidence[format.evidence]
+              }
+            />
           ))}
         </dl>
       )}
       <p className='text-ink-muted'>{t(`${k}.unknownEffect`)}</p>
     </section>
+  );
+}
+
+function FormatRow({
+  scope,
+  format,
+  evidence,
+}: {
+  scope: ForecastScope;
+  format: Schemas['FormatAssessment'];
+  evidence?: Schemas['ActionEvidence'];
+}) {
+  const { t } = useTranslation();
+  const availability =
+    format.available_resource === true
+      ? 'available'
+      : format.available_resource === false
+        ? 'unavailable'
+        : 'unknown';
+  return (
+    <div className='rounded border border-line p-2'>
+      <dt className='font-medium'>
+        {t(`implementation.plan.rows.${format.row}.label`)}
+        {format.selected && ` · ${t(`${k}.selected`)}`}
+      </dt>
+      <dd>
+        {t(`${k}.resource.${availability}`)} ·{' '}
+        {t(`${k}.certainty.${format.certainty}`)} ·{' '}
+        {t(`${k}.reason.${format.reason}`)}
+      </dd>
+      {format.scheduled_on && (
+        <dd>
+          {t(`${k}.plannedPublication`, { date: fmtDate(format.scheduled_on) })}
+        </dd>
+      )}
+      {evidence && (
+        <dd>
+          <PrioritySourceLink
+            scope={scope}
+            target={contextualTarget(evidence, scope)}
+            label={t('forecasting.funnel.sourceLink')}
+          />
+        </dd>
+      )}
+    </div>
   );
 }

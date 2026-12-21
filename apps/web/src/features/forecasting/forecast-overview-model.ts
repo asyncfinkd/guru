@@ -50,6 +50,7 @@ const actionLinks: Record<string, string> = {
   review_offer: 'openContext',
   review_jtbd: 'openContext',
   review_tool: 'openContext',
+  compare_formats: 'openPlan',
   prepare_carousel: 'openPlan',
   prepare_article: 'openPlan',
   prepare_video: 'openPlan',
