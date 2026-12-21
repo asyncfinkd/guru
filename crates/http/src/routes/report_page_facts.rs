@@ -137,11 +137,8 @@ pub(super) async fn samples_with_economics(
         business_samples(state, user, project, product, &pages, disabled),
     )?;
     let mut economics = Vec::new();
-    let business = business.into_iter().map(|(mut sample, diagnostic)| {
-        let current_product =
-            discard_unattributed_product_sales(window, product, &mut sample.metrics);
+    let business = business.into_iter().map(|(sample, diagnostic)| {
         if matches!(window, SampleWindow::CurrentForecast)
-            && !current_product
             && let Some(diagnostic) = diagnostic
         {
             economics.push(ScopedBusinessEconomics {
@@ -467,7 +464,15 @@ async fn business_samples(
                     ),
                     (
                         ReportFactMetric::PaidOrders,
-                        period.metrics.paid_orders.map(Decimal::from),
+                        if product.is_some() {
+                            period
+                                .scope_sales
+                                .as_ref()
+                                .and_then(|sales| sales.paid_orders)
+                        } else {
+                            period.metrics.paid_orders
+                        }
+                        .map(Decimal::from),
                     ),
                 ]),
             };
@@ -476,55 +481,3 @@ async fn business_samples(
         .collect())
 }
 
-/// Legacy product identifiers describe acquisition, not the sold item.
-/// Preserve existing reports and qualified leads; a current product sales forecast
-/// needs confirmed order positions before it can consume paid-order evidence.
-fn discard_unattributed_product_sales(
-    window: SampleWindow,
-    product: Option<Uuid>,
-    metrics: &mut Metrics,
-) -> bool {
-    let current_product = matches!(window, SampleWindow::CurrentForecast) && product.is_some();
-    if current_product {
-        metrics.remove(&ReportFactMetric::PaidOrders);
-    }
-    current_product
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn current_product_sales_require_sold_item_evidence() {
-        let original = BTreeMap::from([
-            (ReportFactMetric::PaidOrders, Decimal::from(2)),
-            (ReportFactMetric::QualifiedLeads, Decimal::from(5)),
-        ]);
-        let product = Some(Uuid::new_v4());
-        let mut current = original.clone();
-        assert!(discard_unattributed_product_sales(
-            SampleWindow::CurrentForecast,
-            product,
-            &mut current,
-        ));
-        assert_eq!(current.get(&ReportFactMetric::PaidOrders), None);
-        assert_eq!(
-            current.get(&ReportFactMetric::QualifiedLeads),
-            Some(&Decimal::from(5))
-        );
-        let mut company = original.clone();
-        assert!(!discard_unattributed_product_sales(
-            SampleWindow::CurrentForecast,
-            None,
-            &mut company,
-        ));
-        assert_eq!(company, original);
-        assert!(!discard_unattributed_product_sales(
-            SampleWindow::Report,
-            product,
-            &mut company,
-        ));
-        assert_eq!(company, original);
-    }
-}

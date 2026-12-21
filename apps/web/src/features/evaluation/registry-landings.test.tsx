@@ -90,6 +90,7 @@ it.each([
         vat: 'excluded',
       },
       metrics: { excluded_leads: 0, unverified_leads: 0 },
+      sold_products: {},
       records: [],
     };
     const other: Schemas['BusinessPeriod'] = {

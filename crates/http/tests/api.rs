@@ -18769,6 +18769,10 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         Some(json!({"name":"Коза","continuum":"pure_product","primary_category_id":category.body["id"]})), None,
     ).await;
     let product = product.body["id"].as_str().unwrap();
+    let hat = call(&app, "POST", &format!("{root}/products"), c,
+        Some(json!({"name":"Шапка Коза","continuum":"pure_product","primary_category_id":category.body["id"]})), None).await;
+    assert!(hat.status.is_success(), "{:?}", hat.body);
+    let hat = hat.body["id"].as_str().unwrap();
     let landing = "https://shop.example/simvol-2027-koza";
     let config = call(
         &app,
@@ -18977,7 +18981,15 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
 
     let company = call(&app, "GET", &business, c, None, None).await;
     let product_view = call(&app, "GET", &scoped, c, None, None).await;
-    assert_eq!(company.body[0], product_view.body[0]);
+    assert_eq!(company.body[0]["metrics"], product_view.body[0]["metrics"]);
+    assert_eq!(
+        product_view.body[0]["scope_sales"]["paid_orders"],
+        Value::Null
+    );
+    assert_eq!(
+        product_view.body[0]["scope_sales"]["paid_order_cost"],
+        Value::Null
+    );
     let row = &product_view.body[0];
     assert_eq!(row["metrics"]["qualified_leads"], 1);
     assert_eq!(row["metrics"]["paid_orders"], 1);
@@ -19007,6 +19019,39 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     let confirmed = call(&app, "GET", &scoped, c, None, None).await;
     assert!(confirmed.body[0]["net_profit"].is_string());
 
+    // A goat campaign acquired the customer, but the verified order contained only a hat.
+    lead["orders"][0]["items"] =
+        json!([{"id":"I1","product_id":hat,"quantity":"1","amount":"2000","received":"1700"}]);
+    lead["orders"][0]["items_complete"] = json!(true);
+    let corrected = save(target.clone(), lead.clone(), "2").await;
+    assert_eq!(corrected.status, StatusCode::OK, "{:?}", corrected.body);
+    let goat = call(&app, "GET", &scoped, c, None, None).await;
+    let hat_scope = format!("{business}?product_id={hat}");
+    let sold = call(&app, "GET", &hat_scope, c, None, None).await;
+    let company = call(&app, "GET", &business, c, None, None).await;
+    assert_eq!(goat.body[0]["scope_sales"]["paid_orders"], 0);
+    assert_eq!(goat.body[0]["scope_sales"]["paid_order_cost"], Value::Null);
+    assert_eq!(sold.body[0]["scope_sales"]["paid_orders"], 1);
+    assert_eq!(sold.body[0]["scope_sales"]["received"], "1700");
+    assert_eq!(sold.body[0]["scope_sales"]["paid_order_cost"], Value::Null);
+    assert_eq!(company.body[0]["metrics"]["paid_orders"], 1);
+    assert_eq!(company.body[0]["metrics"]["received"], "1700");
+    assert_eq!(
+        company.body[0]["net_profit"],
+        confirmed.body[0]["net_profit"]
+    );
+    assert_eq!(goat.body[0]["economics"]["conversion"]["paid"], 0);
+    let wrong_scope = call(
+        &app,
+        "PUT",
+        &hat_scope,
+        c,
+        Some(json!({"target":target,"lead":lead})),
+        Some("3"),
+    )
+    .await;
+    assert_eq!(wrong_scope.status, StatusCode::UNPROCESSABLE_ENTITY);
+
     lead["orders"][0]["payments"][0]["refunds"]
         .as_array_mut()
         .unwrap()
@@ -19015,7 +19060,7 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         save(target.clone(), lead.clone(), "1").await.status,
         StatusCode::CONFLICT
     );
-    assert_eq!(save(target.clone(), lead, "2").await.status, StatusCode::OK);
+    assert_eq!(save(target.clone(), lead, "3").await.status, StatusCode::OK);
     let revised = call(&app, "GET", &scoped, c, None, None).await;
     assert_eq!(revised.body[0]["metrics"]["received"], "1600");
     assert_eq!(revised.body[0]["net_profit"], Value::Null);
@@ -19024,7 +19069,7 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(entries, 3);
+    assert_eq!(entries, 4);
     for id in ["L3", "L4", "L5"] {
         let saved = save(
             target.clone(),

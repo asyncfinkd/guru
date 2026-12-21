@@ -604,6 +604,96 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sold_products_and_direct_orders_keep_acquisition_finance_separate() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let goat = Uuid::new_v4();
+        let hat = Uuid::new_v4();
+        let mut lead: BusinessLead = serde_json::from_value(serde_json::json!({
+            "source":"workshop", "lead_id":"L1", "date":date, "qualification":"qualified",
+            "orders":[{"id":"O1","date":date,"status":"confirmed","costs":{},
+                "payments":[{"id":"P1","date":date,"amount":"100","refunds":[]}]}]
+        }))
+        .unwrap();
+        let spend = Some(Decimal::from(30));
+        assert_eq!(
+            product_sales(std::iter::once(&lead), goat, spend).paid_orders,
+            None
+        );
+        let before = lead.clone();
+        lead.orders[0].items = vec![BusinessOrderItem {
+            id: "I1".into(),
+            product_id: hat,
+            quantity: Decimal::ONE,
+            amount: Some(Decimal::from(100)),
+            received: None,
+        }];
+        lead.orders[0].items_complete = true;
+        assert!(lead.valid(date));
+        assert!(lead.financially_equal(&before));
+        let goat_sales = product_sales(std::iter::once(&lead), goat, spend);
+        assert_eq!(goat_sales.paid_orders, Some(0));
+        assert_eq!(goat_sales.paid_order_cost, None);
+        let hat_sales = product_sales(std::iter::once(&lead), hat, None);
+        assert_eq!(hat_sales.paid_orders, Some(1));
+        assert_eq!(hat_sales.received, Some(Decimal::from(100)));
+        assert_eq!(hat_sales.paid_order_cost, None);
+        assert_eq!(
+            confirmed_conversion_for_product(std::iter::once(&lead), Some(goat)).ratio,
+            Some(Decimal::ZERO)
+        );
+        assert_eq!(
+            metrics(std::iter::once(&lead), spend).paid_order_cost,
+            spend
+        );
+        lead.orders[0].items.push(BusinessOrderItem {
+            id: "I2".into(),
+            product_id: goat,
+            quantity: Decimal::ONE,
+            amount: None,
+            received: None,
+        });
+        assert_eq!(
+            product_sales(std::iter::once(&lead), hat, None).received,
+            None
+        );
+        lead.orders[0].items[0].amount = Some(Decimal::from(70));
+        lead.orders[0].items[1].amount = Some(Decimal::from(30));
+        assert_eq!(
+            product_sales(std::iter::once(&lead), hat, None).received,
+            Some(Decimal::from(70))
+        );
+        assert_eq!(
+            product_sales(std::iter::once(&lead), goat, spend).paid_order_cost,
+            spend
+        );
+        assert_eq!(metrics(std::iter::once(&lead), spend).paid_orders, Some(1));
+        lead.orders[0].payments[0].refunds.push(BusinessRefund {
+            id: "R1".into(),
+            date,
+            amount: Decimal::from(20),
+        });
+        assert_eq!(
+            product_sales(std::iter::once(&lead), hat, None).received,
+            None
+        );
+        assert_eq!(
+            metrics(std::iter::once(&lead), spend).received,
+            Some(Decimal::from(80))
+        );
+        lead.record_kind = BusinessRecordKind::DirectOrder;
+        lead.lead_id = "O1".into();
+        lead.qualification = Qualification::Unverified;
+        assert!(lead.valid(date));
+        let direct = metrics(std::iter::once(&lead), spend);
+        assert_eq!(direct.qualified_leads, None);
+        assert_eq!(direct.unverified_leads, 0);
+        assert_eq!(direct.paid_orders, Some(1));
+        assert_eq!(direct.payment_events, Some(1));
+        assert_eq!(direct.refund_events, Some(1));
+        assert_eq!(confirmed_conversion(std::iter::once(&lead)).qualified, 0);
+    }
+
+    #[test]
     fn economic_comparison_blocks_scaling_with_positive_roi_but_excessive_cpa() {
         let comparison = economic_comparison(
             Some(Decimal::from(800)),

@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
-import { api, errorMessage } from '../../lib/api';
+import { api, catalogQuery, errorMessage } from '../../lib/api';
 import { businessFactHash, businessFactTarget } from './active-tool';
 import { businessKey, businessPath, businessQuery } from './business-api';
 import { fmt } from './import-api';
@@ -120,6 +120,7 @@ export function ConfirmedBusiness({
   const { t } = useTranslation();
   const result = useQuery(businessQuery(projectId, productId));
   const [picked, setPicked] = useState('');
+  const catalog = useQuery(catalogQuery(projectId));
   const periods = (result.data ?? []).filter(
     (p) =>
       (!placement || p.context.target.placement === placement) &&
@@ -183,8 +184,41 @@ export function ConfirmedBusiness({
           t(`${k}.attribution`, { value: current.context.attribution })}{' '}
         {t(`${k}.cohort`)}
       </p>
-      <Outcomes period={current} />
-      {editable && current.profit_basis && (
+      <PeriodBusinessContent
+        current={current}
+        productId={productId}
+        projectId={projectId}
+        editable={editable}
+        products={catalog.data?.products ?? []}
+      />
+    </section>
+  );
+}
+
+function PeriodBusinessContent({
+  current,
+  productId,
+  projectId,
+  editable,
+  products,
+}: {
+  current: Period;
+  productId: string | null;
+  projectId: string;
+  editable: boolean;
+  products: ProductChoice[];
+}) {
+  const acquisitionScope =
+    !productId || current.context.product_id === productId;
+  return (
+    <>
+      {acquisitionScope && <Outcomes period={current} />}
+      <SoldProducts
+        period={current}
+        productId={productId}
+        products={products}
+      />
+      {editable && acquisitionScope && current.profit_basis && (
         <ProfitConfirmation
           key={current.profit_basis}
           projectId={projectId}
@@ -192,15 +226,16 @@ export function ConfirmedBusiness({
           period={current}
         />
       )}
-      {editable && (
+      {editable && acquisitionScope && (
         <BusinessEditor
           key={periodKey(current)}
           projectId={projectId}
           productId={productId}
           period={current}
+          products={products}
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -280,19 +315,74 @@ function ProfitConfirmation({
   );
 }
 
+type ProductChoice = { id: string; name: string };
+
+function SoldProducts({
+  period,
+  productId,
+  products,
+}: {
+  period: Period;
+  productId: string | null;
+  products: ProductChoice[];
+}) {
+  const { t } = useTranslation();
+  const sales =
+    productId && period.scope_sales
+      ? [[productId, period.scope_sales] as const]
+      : Object.entries(period.sold_products ?? {});
+  return (
+    <section className='space-y-2 border-t border-line pt-3'>
+      <h4 className='font-medium'>{t(k + '.soldProducts')}</h4>
+      <p className='text-xs text-ink-muted'>{t(k + '.soldExplanation')}</p>
+      {sales.map(([id, value]) => (
+        <div key={id} className='rounded-lg border border-line p-3'>
+          <p className='font-medium'>
+            {products.find((product) => product.id === id)?.name ?? id}
+          </p>
+          <dl className='grid grid-cols-2 gap-2'>
+            {(
+              [
+                ['paid_orders', value.paid_orders],
+                ['quantity', value.quantity],
+                ['received', value.received],
+                ['paid_order_cost', value.paid_order_cost],
+              ] as const
+            ).map(([label, amount]) => (
+              <div key={label}>
+                <dt className='text-xs text-ink-muted'>{t(k + '.' + label)}</dt>
+                <dd>{amount == null ? '—' : fmt(String(amount))}</dd>
+              </div>
+            ))}
+          </dl>
+          {value.unallocated_paid_orders > 0 && (
+            <p className='text-xs text-ink-muted'>
+              {t(k + '.unallocated', { count: value.unallocated_paid_orders })}
+            </p>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Outcomes({ period }: { period: Period }) {
   const { t } = useTranslation();
   const { metrics: m, spend } = period;
   const includedCosts = COSTS.filter((category) =>
     period.records.some(
       ({ lead }) =>
-        lead.qualification === 'qualified' &&
+        (lead.qualification === 'qualified' ||
+          lead.record_kind === 'direct_order') &&
         lead.orders.some((order) => order.costs[category] != null),
     ),
   );
   const counts = [
     ['qualified_leads', m.qualified_leads],
+    ['orders', m.orders],
     ['paid_orders', m.paid_orders],
+    ['payment_events', m.payment_events],
+    ['refund_events', m.refund_events],
     ['unverified_leads', m.unverified_leads || null],
     ['excluded_leads', m.excluded_leads || null],
   ] as const;
@@ -309,6 +399,7 @@ function Outcomes({ period }: { period: Period }) {
   ] as const;
   return (
     <>
+      <h4 className='font-medium'>{t(k + '.acquisitionTotals')}</h4>
       <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
         {counts.map(([label, value]) => (
           <div key={label}>
@@ -492,10 +583,12 @@ function BusinessEditor({
   projectId,
   productId,
   period,
+  products,
 }: {
   projectId: string;
   productId: string | null;
   period: Period;
+  products: ProductChoice[];
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -551,7 +644,9 @@ function BusinessEditor({
               <option key={recordKey(row)} value={recordKey(row)}>
                 {t(`${k}.sources.${row.lead.source}`)} · {row.lead.lead_id} ·{' '}
                 {row.lead.date} ·{' '}
-                {t(`${k}.qualifications.${row.lead.qualification}`)}
+                {row.lead.record_kind === 'direct_order'
+                  ? t(k + '.directOrder')
+                  : t(k + '.qualifications.' + row.lead.qualification)}
               </option>
             ))}
           </select>
@@ -560,12 +655,14 @@ function BusinessEditor({
           <RecordHistory
             lead={record.lead}
             currency={period.context.currency}
+            products={products}
           />
         )}
         {record ? (
           <RecordForm
             key={`${recordKey(record)}:${record.version}`}
             lead={record.lead}
+            products={products}
             pending={write.isPending}
             save={write.mutate}
           />
@@ -591,7 +688,15 @@ function BusinessEditor({
   );
 }
 
-function RecordHistory({ lead, currency }: { lead: Lead; currency: string }) {
+function RecordHistory({
+  lead,
+  currency,
+  products,
+}: {
+  lead: Lead;
+  currency: string;
+  products: ProductChoice[];
+}) {
   const { t } = useTranslation();
   return (
     <ul className='space-y-2'>
@@ -601,6 +706,23 @@ function RecordHistory({ lead, currency }: { lead: Lead; currency: string }) {
           {t(`${k}.order`)} {order.id} · {order.date} ·{' '}
           {t(`${k}.statuses.${order.status}`)}
           <ul className='space-y-1 pl-4 text-xs text-ink-muted'>
+            <li>
+              {t(
+                k +
+                  (order.items_complete
+                    ? '.itemsComplete'
+                    : '.itemsIncomplete'),
+              )}
+            </li>
+            {order.items?.map((item) => (
+              <li key={item.id}>
+                {item.id} ·{' '}
+                {products.find((product) => product.id === item.product_id)
+                  ?.name ?? item.product_id}{' '}
+                · {fmt(item.quantity)} ·{' '}
+                {item.amount == null ? '—' : fmt(item.amount)} {currency}
+              </li>
+            ))}
             {order.payments.map((payment) => (
               <li key={payment.id}>
                 {t(`${k}.payment`)} {payment.id} · {payment.date} ·{' '}
@@ -621,7 +743,14 @@ function RecordHistory({ lead, currency }: { lead: Lead; currency: string }) {
 }
 
 type Action =
-  'qualification' | 'order' | 'payment' | 'refund' | 'cost' | 'outcome';
+  | 'qualification'
+  | 'order'
+  | 'payment'
+  | 'refund'
+  | 'cost'
+  | 'outcome'
+  | 'item'
+  | 'itemsComplete';
 const ACTIONS: Action[] = [
   'qualification',
   'outcome',
@@ -629,6 +758,8 @@ const ACTIONS: Action[] = [
   'payment',
   'refund',
   'cost',
+  'item',
+  'itemsComplete',
 ];
 
 function text(form: FormData, name: string) {
@@ -664,6 +795,25 @@ function applyOperation(lead: Lead, action: Action, form: FormData): Lead {
     switch (action) {
       case 'order':
         return { ...order, status };
+      case 'item': {
+        const item = {
+          id,
+          product_id: text(form, 'product'),
+          quantity: text(form, 'quantity'),
+          amount: amount || null,
+          received: text(form, 'received') || null,
+        };
+        return {
+          ...order,
+          items: [
+            ...(order.items ?? []).filter((before) => before.id !== id),
+            item,
+          ],
+          items_complete: false,
+        };
+      }
+      case 'itemsComplete':
+        return { ...order, items_complete: text(form, 'complete') === 'yes' };
       case 'cost':
         return {
           ...order,
@@ -783,6 +933,7 @@ function NewLeadForm({
   save: (lead: Lead) => void;
 }) {
   const { t } = useTranslation();
+  const [direct, setDirect] = useState(false);
   return (
     <form
       className={formGrid}
@@ -793,8 +944,21 @@ function NewLeadForm({
           source: text(form, 'source') as Lead['source'],
           lead_id: text(form, 'id'),
           date: text(form, 'date'),
-          qualification: text(form, 'qualification') as Lead['qualification'],
-          orders: [],
+          record_kind: direct ? 'direct_order' : 'lead',
+          qualification: direct
+            ? 'unverified'
+            : (text(form, 'qualification') as Lead['qualification']),
+          orders: direct
+            ? [
+                {
+                  id: text(form, 'id'),
+                  date: text(form, 'date'),
+                  status: 'awaiting_payment',
+                  payments: [],
+                  costs: {},
+                },
+              ]
+            : [],
         });
       }}
     >
@@ -811,7 +975,17 @@ function NewLeadForm({
         min={period.context.period_start}
         max={period.context.period_end}
       />
-      <QualificationField />
+      <Label name='recordKind'>
+        <select
+          className={field}
+          value={direct ? 'direct' : 'lead'}
+          onChange={(event) => setDirect(event.target.value === 'direct')}
+        >
+          <option value='lead'>{t(k + '.newLead')}</option>
+          <option value='direct'>{t(k + '.directOrder')}</option>
+        </select>
+      </Label>
+      {!direct && <QualificationField />}
       <label className='flex items-start gap-2 text-xs sm:col-span-2'>
         <input className='mt-0.5' type='checkbox' required />
         {t(`${k}.confirmLink`)}
@@ -823,17 +997,26 @@ function NewLeadForm({
 
 function RecordForm({
   lead,
+  products,
   pending,
   save,
 }: {
   lead: Lead;
+  products: ProductChoice[];
   pending: boolean;
   save: (lead: Lead) => void;
 }) {
   const { t } = useTranslation();
-  const [action, setAction] = useState<Action>('qualification');
+  const [action, setAction] = useState<Action>(
+    lead.record_kind === 'direct_order' ? 'order' : 'qualification',
+  );
   const orders = lead.orders;
   const actions = ACTIONS.filter((operation) => {
+    if (
+      lead.record_kind === 'direct_order' &&
+      (operation === 'qualification' || operation === 'outcome')
+    )
+      return false;
     if (operation === 'outcome')
       return (
         lead.qualification === 'qualified' &&
@@ -841,7 +1024,12 @@ function RecordForm({
       );
     if (operation === 'refund')
       return orders.some((order) => order.payments.length > 0);
-    if (operation === 'cost' || operation === 'payment')
+    if (
+      operation === 'cost' ||
+      operation === 'payment' ||
+      operation === 'item' ||
+      operation === 'itemsComplete'
+    )
       return orders.length > 0;
     return true;
   });
@@ -880,7 +1068,12 @@ function RecordForm({
           </select>
         </Label>
       ) : (
-        <OrderFields key={action} lead={lead} action={action} />
+        <OrderFields
+          key={action}
+          lead={lead}
+          action={action}
+          products={products}
+        />
       )}
       <SaveButton pending={pending} />
     </form>
@@ -890,9 +1083,11 @@ function RecordForm({
 function OrderFields({
   lead,
   action,
+  products,
 }: {
   lead: Lead;
   action: Exclude<Action, 'qualification' | 'outcome'>;
+  products: ProductChoice[];
 }) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState('');
@@ -901,7 +1096,10 @@ function OrderFields({
       ? lead.orders.filter((order) => order.payments.length > 0)
       : lead.orders;
   const selected = orders.find((order) => order.id === picked);
-  const target = action === 'order' ? selected : (selected ?? orders[0]);
+  const target =
+    action === 'order' && lead.record_kind !== 'direct_order'
+      ? selected
+      : (selected ?? orders[0]);
   return (
     <>
       <Label name='order'>
@@ -911,7 +1109,9 @@ function OrderFields({
           value={target?.id ?? ''}
           onChange={(event) => setPicked(event.target.value)}
         >
-          {action === 'order' && <option value=''>{t(`${k}.newOrder`)}</option>}
+          {action === 'order' && lead.record_kind !== 'direct_order' && (
+            <option value=''>{t(`${k}.newOrder`)}</option>
+          )}
           {orders.map((order) => (
             <option key={order.id} value={order.id}>
               {order.id}
@@ -924,6 +1124,7 @@ function OrderFields({
         action={action}
         target={target}
         leadDate={lead.date}
+        products={products}
       />
     </>
   );
@@ -933,13 +1134,32 @@ function OrderOperation({
   action,
   target,
   leadDate,
+  products,
 }: {
   action: Exclude<Action, 'qualification' | 'outcome'>;
   target: Order | undefined;
   leadDate: string;
+  products: ProductChoice[];
 }) {
   const { t } = useTranslation();
   switch (action) {
+    case 'item':
+      return <ItemFields products={products} target={target} />;
+    case 'itemsComplete':
+      return (
+        <Label name='itemsComplete'>
+          <select
+            name='complete'
+            className={field}
+            defaultValue={target?.items_complete ? 'yes' : 'no'}
+          >
+            <option value='no'>{t(k + '.itemsIncomplete')}</option>
+            <option value='yes' disabled={!target?.items?.length}>
+              {t(k + '.itemsComplete')}
+            </option>
+          </select>
+        </Label>
+      );
     case 'order':
       return (
         <>
@@ -999,6 +1219,102 @@ function OrderOperation({
         </>
       );
   }
+}
+
+function ItemFields({
+  products,
+  target,
+}: {
+  products: ProductChoice[];
+  target?: Order;
+}) {
+  const { t } = useTranslation();
+  const [picked, setPicked] = useState('');
+  const item = target?.items?.find((row) => row.id === picked);
+  return (
+    <>
+      <Label name='item'>
+        <select
+          className={field}
+          value={picked}
+          onChange={(event) => setPicked(event.target.value)}
+        >
+          <option value=''>{t(k + '.newItem')}</option>
+          {target?.items?.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.id}
+            </option>
+          ))}
+        </select>
+      </Label>
+      <div key={picked} className='contents'>
+        <Label name='externalId'>
+          <input
+            name='id'
+            aria-label={t(k + '.externalId')}
+            className={field}
+            defaultValue={item?.id}
+            pattern={idPattern}
+            maxLength={64}
+            required
+            readOnly={!!item}
+          />
+        </Label>
+        <Label name='soldProduct'>
+          <select
+            name='product'
+            aria-label={t(k + '.soldProduct')}
+            className={field}
+            required
+            defaultValue={item?.product_id ?? ''}
+          >
+            <option value='' disabled>
+              {t(k + '.selectProduct')}
+            </option>
+            {products.map((product) => (
+              <option key={product.id} value={product.id}>
+                {product.name}
+              </option>
+            ))}
+          </select>
+        </Label>
+        <Label name='quantity'>
+          <input
+            name='quantity'
+            aria-label={t(k + '.quantity')}
+            className={field}
+            type='number'
+            min='0.01'
+            step='0.01'
+            defaultValue={item?.quantity ?? '1'}
+            required
+          />
+        </Label>
+        <Label name='itemAmount'>
+          <input
+            name='amount'
+            aria-label={t(k + '.itemAmount')}
+            className={field}
+            type='number'
+            min='0'
+            step='0.01'
+            defaultValue={item?.amount ?? ''}
+          />
+        </Label>
+        <Label name='itemReceived'>
+          <input
+            name='received'
+            aria-label={t(k + '.itemReceived')}
+            className={field}
+            type='number'
+            min='0'
+            step='0.01'
+            defaultValue={item?.received ?? ''}
+          />
+        </Label>
+      </div>
+    </>
+  );
 }
 
 function AmountField({ required = false }: { required?: boolean }) {
