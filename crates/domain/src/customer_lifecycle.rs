@@ -417,6 +417,16 @@ pub fn measure(
                     Some(oldest_pending_days.map_or(age, |oldest: u32| oldest.max(age)));
             }
         }
+        let counts: BTreeSet<_> = group
+            .iter()
+            .filter_map(|record| record.link.contact_count)
+            .collect();
+        let count = (counts.len() == 1)
+            .then(|| counts.into_iter().next())
+            .flatten();
+        contacts = contacts
+            .zip(count)
+            .map(|(sum, count)| sum + Decimal::from(count));
         if group.iter().any(|row| !row.scope_complete) {
             incomplete += 1;
             continue;
@@ -432,16 +442,6 @@ pub fn measure(
         if let Some((date, _)) = paid.first() {
             first_payment.push((*date - start).num_days());
         }
-        let counts: BTreeSet<_> = group
-            .iter()
-            .filter_map(|record| record.link.contact_count)
-            .collect();
-        let count = (counts.len() == 1)
-            .then(|| counts.into_iter().next())
-            .flatten();
-        contacts = contacts
-            .zip(count)
-            .map(|(sum, count)| sum + Decimal::from(count));
         let Some((first_paid, _)) = paid.first() else {
             continue;
         };
@@ -781,6 +781,19 @@ mod tests {
         unknown_scope.scope_complete = false;
         unknown_scope.pending = true;
         unknown_scope.orders.clear();
+        let mut complete_contacts = record.clone();
+        complete_contacts.link.contact_count = Some(4);
+        unknown_scope.record_id = "unknown-scope".into();
+        unknown_scope.link.anonymous_id = "unknown-scope".into();
+        unknown_scope.link.contact_count = None;
+        let mixed = measure(
+            &[complete_contacts, unknown_scope.clone()],
+            &research,
+            Tool::YandexSearch,
+            day(24),
+        );
+        assert_eq!(mixed.linked_customers, 2);
+        assert_eq!(mixed.contacts_per_customer, None);
         let result = measure(&[unknown_scope], &research, Tool::YandexSearch, day(24));
         assert_eq!(result.pending_customers, 1);
         assert_eq!(result.first_contact_to_lead.sample_size, 1);

@@ -402,6 +402,30 @@ function ResearchForm({
   );
 }
 
+function DistributionBuckets({
+  distribution: d,
+  missing,
+}: {
+  distribution: Schemas['Distribution'];
+  missing: string;
+}) {
+  const format = new Intl.NumberFormat('ru-RU', {
+    style: 'percent',
+    maximumFractionDigits: 2,
+  });
+  const share = (count: number) =>
+    d.sample_size > 0
+      ? `${count} (${format.format(count / d.sample_size)})`
+      : missing;
+  return (
+    <dd className='text-xs text-ink-muted'>
+      0: {share(d.same_day)} · 1–3: {share(d.days_1_to_3)} · 4–7:{' '}
+      {share(d.days_4_to_7)} · 8–30: {share(d.days_8_to_30)} · 31+:{' '}
+      {share(d.over_30)}
+    </dd>
+  );
+}
+
 type LifecycleStage = 'ask' | 'act' | 'advocate';
 
 function Measurements({
@@ -482,11 +506,7 @@ function Measurements({
                       P50 {d.p50_days ?? missing} · P75 {d.p75_days ?? missing}{' '}
                       · N={d.sample_size}
                     </dd>
-                    <dd className='text-xs text-ink-muted'>
-                      0: {d.same_day} · 1–3: {d.days_1_to_3} · 4–7:{' '}
-                      {d.days_4_to_7} · 8–30: {d.days_8_to_30} · 31+:{' '}
-                      {d.over_30}
-                    </dd>
+                    <DistributionBuckets distribution={d} missing={missing} />
                   </div>
                 );
               })}
@@ -516,9 +536,11 @@ function Measurements({
                             style: 'percent',
                             maximumFractionDigits: 2,
                           }).format(Number(m[name]))
-                        : name.startsWith('historical_') && m.currency
-                          ? `${m[name]} ${m.currency}`
-                          : m[name]}
+                        : name === 'contacts_per_customer'
+                          ? `${m[name]} · N=${m.linked_customers}`
+                          : name.startsWith('historical_') && m.currency
+                            ? `${m[name]} ${m.currency}`
+                            : m[name]}
                   </dd>
                 </div>
               ))}
