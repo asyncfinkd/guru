@@ -562,6 +562,7 @@ pub(crate) async fn fresh_access(
                 &cipher.seal(&t.refresh, &aad(id, "refresh")),
                 Utc::now() + Duration::seconds(t.expires_in),
                 &t.scope,
+                None,
             )
             .await?;
             Ok(t.access)
@@ -1001,7 +1002,10 @@ pub async fn connect_yandex_source(
         if grant.resource_id.as_deref() != Some(counter.as_str()) {
             return Err(ApiError::Conflict(serde_json::Value::Null));
         }
-        Some(grant.id)
+        let target = grant
+            .resource_target
+            .ok_or(ApiError::Conflict(serde_json::Value::Null))?;
+        Some((grant.id, counter, target))
     } else {
         None
     };
@@ -1021,7 +1025,9 @@ pub async fn connect_yandex_source(
         user.id,
         source.key(),
         &pkce.verifier,
-        upgrade,
+        upgrade
+            .as_ref()
+            .map(|(grant, counter, target)| (*grant, counter.as_str(), target.as_str())),
         Utc::now() + Duration::minutes(STATE_MINUTES),
     )
     .await?;
@@ -1222,8 +1228,16 @@ async fn finish(
         if !domain::scope_covers(&tokens.scope, "metrika:read metrika:write") {
             return Err("permission_missing");
         }
-        let counter = grant.resource_id.as_deref().ok_or("binding_mismatch")?;
-        let target = grant.resource_target.as_deref().ok_or("binding_mismatch")?;
+        let counter = taken
+            .upgrade_resource_id
+            .as_deref()
+            .ok_or("binding_mismatch")?;
+        let target = taken.upgrade_target.as_deref().ok_or("binding_mismatch")?;
+        if grant.resource_id.as_deref() != Some(counter)
+            || grant.resource_target.as_deref() != Some(target)
+        {
+            return Err("binding_mismatch");
+        }
         if !y
             .metrika_counter_goal_access(&tokens.access, counter, target)
             .await
@@ -1232,16 +1246,20 @@ async fn finish(
         {
             return Err("permission_missing");
         }
-        db::update_tokens(
+        let updated = db::update_tokens(
             &state.pool,
             grant_id,
             &cipher.seal(&tokens.access, &aad(grant_id.as_bytes(), "access")),
             &cipher.seal(&tokens.refresh, &aad(grant_id.as_bytes(), "refresh")),
             Utc::now() + Duration::seconds(tokens.expires_in),
             &tokens.scope,
+            Some((counter, target)),
         )
         .await
         .map_err(|_| "oauth_callback_failed")?;
+        if !updated {
+            return Err("binding_mismatch");
+        }
         return Ok(());
     }
     let id = guru_db::new_id();

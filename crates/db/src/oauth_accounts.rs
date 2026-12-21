@@ -141,19 +141,26 @@ pub async fn update_tokens(
     refresh_token: &[u8],
     expires_at: DateTime<Utc>,
     scopes: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    expected_binding: Option<(&str, &str)>,
+) -> Result<bool, sqlx::Error> {
+    let (resource, target) = expected_binding.map_or((None, None), |(resource, target)| {
+        (Some(resource), Some(target))
+    });
+    let result = sqlx::query(
         "update oauth_accounts set access_token = $2, refresh_token = $3, expires_at = $4, scopes = $5,
-            status = 'authorized', updated_at = now() where id = $1",
+            status = 'authorized', updated_at = now() where id = $1
+            and ($6::text is null or (resource_id = $6 and resource_target = $7))",
     )
     .bind(id)
     .bind(access_token)
     .bind(refresh_token)
     .bind(expires_at)
     .bind(scopes)
+    .bind(resource)
+    .bind(target)
     .execute(pool)
     .await?;
-    Ok(())
+    Ok(result.rows_affected() == 1)
 }
 
 /// Yandex refused the grant: «Авторизовать заново».
@@ -343,6 +350,8 @@ pub struct State {
     pub source: String,
     pub code_verifier: String,
     pub upgrade_grant_id: Option<Uuid>,
+    pub upgrade_resource_id: Option<String>,
+    pub upgrade_target: Option<String>,
     pub expires_at: DateTime<Utc>,
 }
 
@@ -355,12 +364,17 @@ pub async fn insert_state(
     user_id: Uuid,
     source: &str,
     code_verifier: &str,
-    upgrade_grant_id: Option<Uuid>,
+    upgrade: Option<(Uuid, &str, &str)>,
     expires_at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
+    let (grant, resource, target) = upgrade
+        .map_or((None, None, None), |(grant, resource, target)| {
+            (Some(grant), Some(resource), Some(target))
+        });
     sqlx::query(
-        "insert into oauth_states (state_hash, binding_hash, project_id, user_id, source, code_verifier, upgrade_grant_id, expires_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "insert into oauth_states (state_hash, binding_hash, project_id, user_id, source, code_verifier,
+          upgrade_grant_id, upgrade_resource_id, upgrade_target, expires_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(state_hash)
     .bind(binding_hash)
@@ -368,7 +382,9 @@ pub async fn insert_state(
     .bind(user_id)
     .bind(source)
     .bind(code_verifier)
-    .bind(upgrade_grant_id)
+    .bind(grant)
+    .bind(resource)
+    .bind(target)
     .bind(expires_at)
     .execute(pool)
     .await?;
@@ -379,7 +395,7 @@ pub async fn insert_state(
 pub async fn take_state(pool: &PgPool, state_hash: &[u8]) -> Result<Option<State>, sqlx::Error> {
     sqlx::query_as(
         "delete from oauth_states where state_hash = $1
-         returning binding_hash, project_id, user_id, source, code_verifier, upgrade_grant_id, expires_at",
+         returning binding_hash, project_id, user_id, source, code_verifier, upgrade_grant_id, upgrade_resource_id, upgrade_target, expires_at",
     )
     .bind(state_hash)
     .fetch_optional(pool)
