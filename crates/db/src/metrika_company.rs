@@ -136,8 +136,8 @@ pub async fn finish_control_view_check(
 }
 
 /// Saved evidence, scoped to a project's members. Provider goals remain in Metrika.
-pub async fn page_goal_evidence(
-    pool: &PgPool,
+pub async fn page_goal_evidence<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
     user: Uuid,
     project: Uuid,
 ) -> Result<Option<serde_json::Value>, sqlx::Error> {
@@ -147,7 +147,7 @@ pub async fn page_goal_evidence(
     )))
     .bind(project)
     .bind(user)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
 }
 

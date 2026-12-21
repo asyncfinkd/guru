@@ -336,12 +336,12 @@ async fn inventory(state: &AppState, b: &Binding) -> ApiResult<Vec<MetrikaGoal>>
         .map_err(yerr)
 }
 
-async fn evidence(
-    pool: &sqlx::PgPool,
+async fn evidence<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
     user: Uuid,
     project: Uuid,
 ) -> ApiResult<Vec<PageGoalEvidence>> {
-    let Some(saved) = db::page_goal_evidence(pool, user, project).await? else {
+    let Some(saved) = db::page_goal_evidence(executor, user, project).await? else {
         return Ok(Vec::new());
     };
     serde_json::from_value(saved)
@@ -426,7 +426,7 @@ pub async fn act_page_goal(
         return Err(ApiError::Conflict(serde_json::Value::Null));
     }
     let goals = inventory(&state, &b).await?;
-    let mut rows = evidence(&state.pool, user.id, project).await?;
+    let mut rows = evidence(&mut *tx, user.id, project).await?;
     let mut result = match action {
         PageGoalAction::Preview { draft } => {
             let mut e = draft_evidence(&b, draft)?;
