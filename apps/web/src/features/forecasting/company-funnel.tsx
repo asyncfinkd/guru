@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, Skeleton } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { fmtDate, fmtDateTime } from '../evaluation/import-api';
-import { reportFactHash } from '../evaluation/active-tool';
+import { businessFactHash, reportFactHash } from '../evaluation/active-tool';
 import { formatValue } from './adjusted-format';
 import { StatusPill } from '../starting-point/status-pill';
 import { StageAladdin } from './company-aladdin';
@@ -125,22 +125,20 @@ function StageCard({
                 return (
                   <div
                     key={metric}
-                    className='flex flex-col gap-1 border-b border-line pb-1'
+                    className='grid grid-cols-[minmax(0,1fr)_auto] gap-1 border-b border-line pb-1'
                   >
-                    <div className='flex justify-between gap-3'>
-                      <dt>{t(`${k}.metric.${metric}`)}</dt>
-                      <dd className='text-ink-muted'>
-                        {fact
-                          ? formatValue(
-                              Number(fact.value),
-                              fact.unit,
-                              t(`${k}.missing`),
-                            )
-                          : t(`${k}.missing`)}
-                      </dd>
-                    </div>
+                    <dt>{t(`${k}.metric.${metric}`)}</dt>
+                    <dd className='text-ink-muted'>
+                      {fact
+                        ? formatValue(
+                            Number(fact.value),
+                            fact.unit,
+                            t(`${k}.missing`),
+                          )
+                        : t(`${k}.missing`)}
+                    </dd>
                     {fact && current && (
-                      <dd className='text-xs text-ink-muted'>
+                      <dd className='col-span-2 text-xs text-ink-muted'>
                         {fmtDate(fact.period.start)} —{' '}
                         {fmtDate(fact.period.end)} ·{' '}
                         {fmtDateTime(fact.checked_at)}
@@ -166,11 +164,20 @@ function StageCard({
                           projectId={projectId}
                           target={{
                             gateSlug: 'evaluation',
-                            hash: reportFactHash(
-                              current.tool,
-                              scope.product?.id,
-                              current.page_key,
-                            ),
+                            hash:
+                              stage.stage === 'aware' ||
+                              stage.stage === 'appeal'
+                                ? reportFactHash(
+                                    current.tool,
+                                    scope.product?.id,
+                                  )
+                                : businessFactHash(
+                                    current.tool,
+                                    scope.product?.id,
+                                    current.campaign.id,
+                                    current.page_key,
+                                    current.report_ids[0],
+                                  ),
                           }}
                           label={t('forecasting.planContext.sourceFacts')}
                         />

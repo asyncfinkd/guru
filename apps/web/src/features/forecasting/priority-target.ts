@@ -1,5 +1,5 @@
 import type { Schemas } from '@guru/api-client';
-import { reportFactHash } from '../evaluation/active-tool';
+import { businessFactHash, reportFactHash } from '../evaluation/active-tool';
 import type { ForecastScope } from './scope';
 import { goalTarget, type Target } from './targets';
 
@@ -10,7 +10,13 @@ export function priorityTarget(
 ): Target {
   const product = !!scope.product;
   const facts = current
-    ? reportFactHash(current.tool, scope.product?.id, current.page_key)
+    ? businessFactHash(
+        current.tool,
+        scope.product?.id,
+        current.campaign.id,
+        current.page_key,
+        current.report_ids[0],
+      )
     : undefined;
   switch (kind) {
     case 'set_goal':
@@ -21,11 +27,7 @@ export function priorityTarget(
     case 'verify_budget':
       return {
         gateSlug: 'implementation',
-        hash: product
-          ? current?.tool === 'yandex_rsya'
-            ? 'g4-product-direct-rsya'
-            : 'g4-product-direct-search'
-          : 'g4-company-tools',
+        hash: `g4-${product ? 'product' : 'company'}-direct-${current?.tool === 'yandex_rsya' ? 'rsya' : 'search'}`,
       };
     case 'review_market':
       return {
@@ -39,11 +41,17 @@ export function priorityTarget(
       };
     case 'observe':
       return { gateSlug: 'forecasting', hash: 'summary' };
+    case 'check_exposure':
+    case 'check_ad':
+      return {
+        gateSlug: 'evaluation',
+        hash: current
+          ? reportFactHash(current.tool, scope.product?.id)
+          : undefined,
+      };
     case 'review_outcome':
     case 'verify_fact':
     case 'review_cost':
-    case 'check_exposure':
-    case 'check_ad':
     case 'check_sales':
     case 'check_cause':
       return { gateSlug: 'evaluation', hash: facts };
