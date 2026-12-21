@@ -5734,6 +5734,11 @@ export interface components {
             items: string[];
             kind: components["schemas"]["EvidenceKind"];
             observation?: components["schemas"]["FrequencyObservation"] | null;
+            /**
+             * Format: date
+             * @description Existing calendar publication date, not a measured preparation deadline.
+             */
+            scheduled_on?: string | null;
             section?: string | null;
             source: components["schemas"]["EvidenceSource"];
         };
@@ -5747,7 +5752,7 @@ export interface components {
             status: string;
         };
         /** @enum {string} */
-        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "review_page_price" | "review_delivery" | "review_checkout" | "review_page_content" | "review_search_group" | "review_search_demand" | "review_offer" | "review_jtbd" | "review_tool" | "prepare_carousel" | "prepare_article" | "prepare_video" | "check_sales" | "check_cause" | "review_outcome" | "review_lifecycle" | "observe";
+        ActionKind: "set_goal" | "set_period" | "select_plan" | "verify_fact" | "verify_budget" | "review_cost" | "review_market" | "check_exposure" | "check_ad" | "check_landing" | "review_page_price" | "review_delivery" | "review_checkout" | "review_page_content" | "review_search_group" | "review_search_demand" | "review_offer" | "review_jtbd" | "review_tool" | "compare_formats" | "prepare_carousel" | "prepare_article" | "prepare_video" | "check_sales" | "check_cause" | "review_outcome" | "review_lifecycle" | "observe";
         ActionOption: {
             /**
              * @description No new ad spending is proposed for observation or continued unchanged strategy.
@@ -5764,7 +5769,7 @@ export interface components {
             selected: boolean;
         };
         /** @enum {string} */
-        ActionReason: "conditional_forecast" | "verify_source" | "limited_economics" | "limited_market" | "limited_time" | "unproven_effect" | "confirmed_gap" | "no_gap" | "confirmed_context" | "tool_unavailable" | "missing_resource";
+        ActionReason: "conditional_forecast" | "verify_source" | "limited_economics" | "limited_market" | "limited_time" | "unproven_effect" | "confirmed_gap" | "no_gap" | "confirmed_context" | "tool_unavailable" | "missing_resource" | "only_ready_format" | "earlier_planned_publication" | "later_planned_publication" | "no_planned_publication" | "publication_outside_period" | "compare_format_evidence" | "higher_priority_action";
         ActivityCreativeInput: {
             /** Format: uuid */
             creative_id: string;
@@ -9678,9 +9683,9 @@ export interface components {
          * @description A contextual fact lives in an existing source. A missing or hypothetical fact is explicit.
          * @enum {string}
          */
-        EvidenceKind: "price_mismatch" | "delivery_mismatch" | "checkout_mismatch" | "content_mismatch" | "search_group_changed" | "search_phrase_excluded" | "search_demand_outside_group" | "informational_demand" | "tool_unavailable" | "missing_offer" | "missing_jtbd" | "missing_landing" | "missing_tracking" | "audience" | "jtbd" | "offer" | "positioning" | "competitor" | "photos_available" | "article_available" | "video_available" | "video_unknown" | "format_unavailable" | "lifecycle_decision_window" | "lifecycle_followup";
+        EvidenceKind: "price_mismatch" | "delivery_mismatch" | "checkout_mismatch" | "content_mismatch" | "search_group_changed" | "search_phrase_excluded" | "search_demand_outside_group" | "informational_demand" | "tool_unavailable" | "missing_offer" | "missing_jtbd" | "missing_landing" | "missing_tracking" | "audience" | "jtbd" | "offer" | "positioning" | "competitor" | "photos_available" | "article_available" | "video_available" | "video_unknown" | "format_unavailable" | "format_scheduled" | "lifecycle_decision_window" | "lifecycle_followup";
         /** @enum {string} */
-        EvidenceSource: "published_page" | "wordstat" | "search_group" | "comparison" | "gate0" | "traffic" | "marketing" | "media" | "article" | "creative" | "lifecycle";
+        EvidenceSource: "published_page" | "wordstat" | "search_group" | "comparison" | "gate0" | "traffic" | "marketing" | "media" | "article" | "creative" | "material" | "lifecycle";
         /**
          * @description «Экспорт структуры и контента»: one gate's structure (its sidebar entry: block count, progress, the blocks with
          *     their statuses) and content (the project tables, then the gate's own).
@@ -10128,8 +10133,12 @@ export interface components {
         };
         FormatAssessment: {
             available_resource?: boolean | null;
+            certainty: components["schemas"]["ActionCertainty"];
+            evidence?: number | null;
             reason: components["schemas"]["ActionReason"];
             row: components["schemas"]["PlanRow"];
+            /** Format: date */
+            scheduled_on?: string | null;
             selected: boolean;
         };
         FoundInput: {

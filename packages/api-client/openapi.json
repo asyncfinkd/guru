@@ -25928,6 +25928,14 @@
               }
             ]
           },
+          "scheduled_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Existing calendar publication date, not a measured preparation deadline."
+          },
           "section": {
             "type": [
               "string",
@@ -25990,6 +25998,7 @@
           "review_offer",
           "review_jtbd",
           "review_tool",
+          "compare_formats",
           "prepare_carousel",
           "prepare_article",
           "prepare_video",
@@ -26057,7 +26066,14 @@
           "no_gap",
           "confirmed_context",
           "tool_unavailable",
-          "missing_resource"
+          "missing_resource",
+          "only_ready_format",
+          "earlier_planned_publication",
+          "later_planned_publication",
+          "no_planned_publication",
+          "publication_outside_period",
+          "compare_format_evidence",
+          "higher_priority_action"
         ]
       },
       "ActivityCreativeInput": {
@@ -40877,6 +40893,7 @@
           "video_available",
           "video_unknown",
           "format_unavailable",
+          "format_scheduled",
           "lifecycle_decision_window",
           "lifecycle_followup"
         ]
@@ -40894,6 +40911,7 @@
           "media",
           "article",
           "creative",
+          "material",
           "lifecycle"
         ]
       },
@@ -42740,6 +42758,7 @@
         "type": "object",
         "required": [
           "row",
+          "certainty",
           "reason",
           "selected"
         ],
@@ -42750,11 +42769,28 @@
               "null"
             ]
           },
+          "certainty": {
+            "$ref": "#/components/schemas/ActionCertainty"
+          },
+          "evidence": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
           "reason": {
             "$ref": "#/components/schemas/ActionReason"
           },
           "row": {
             "$ref": "#/components/schemas/PlanRow"
+          },
+          "scheduled_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           },
           "selected": {
             "type": "boolean"
