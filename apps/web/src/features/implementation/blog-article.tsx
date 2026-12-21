@@ -105,6 +105,7 @@ export function BlogArticleEditor({
         <article
           className='flex flex-col gap-3 rounded-lg border border-line p-4'
           data-blog-article={article.id}
+          id={`blog-article-${article.id}`}
         >
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <strong>{get('title') || t(`${kb}.newArticle`)}</strong>

@@ -87,6 +87,8 @@ it('shows a conditional result from the chosen placement, and clears the old res
           stage: 'act',
           review_on: '2026-12-10',
           alternatives: [],
+          evidence: [],
+          formats: [],
         },
         can_confirm: true,
         accepted: false,

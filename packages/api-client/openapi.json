@@ -25803,19 +25803,49 @@
           "observe"
         ]
       },
+      "ActionCertainty": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "hypothesis",
+          "unknown",
+          "conflict"
+        ]
+      },
       "ActionChoice": {
         "type": "object",
         "required": [
           "kind",
           "stage",
           "review_on",
-          "alternatives"
+          "alternatives",
+          "evidence",
+          "formats"
         ],
         "properties": {
           "alternatives": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ActionOption"
+            }
+          },
+          "decisive": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionEvidence"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormatAssessment"
             }
           },
           "kind": {
@@ -25831,12 +25861,81 @@
               }
             ]
           },
+          "remaining_budget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "review_on": {
             "type": "string",
             "format": "date"
           },
           "stage": {
             "$ref": "#/components/schemas/FunnelStageKey"
+          }
+        }
+      },
+      "ActionEvidence": {
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "certainty",
+          "items"
+        ],
+        "properties": {
+          "certainty": {
+            "$ref": "#/components/schemas/ActionCertainty"
+          },
+          "checked_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Existing reference identifiers, used to open the corresponding stored record."
+          },
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind"
+          },
+          "observation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyObservation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/EvidenceSource"
           }
         }
       },
@@ -25882,6 +25981,18 @@
           "check_exposure",
           "check_ad",
           "check_landing",
+          "review_page_price",
+          "review_delivery",
+          "review_checkout",
+          "review_page_content",
+          "review_search_group",
+          "review_search_demand",
+          "review_offer",
+          "review_jtbd",
+          "review_tool",
+          "prepare_carousel",
+          "prepare_article",
+          "prepare_video",
           "check_sales",
           "check_cause",
           "review_outcome",
@@ -25893,14 +26004,43 @@
         "type": "object",
         "required": [
           "kind",
-          "reason"
+          "reason",
+          "selected",
+          "review_on"
         ],
         "properties": {
+          "additional_ad_spend": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "No new ad spending is proposed for observation or continued unchanged strategy.\nCosts of staff time and potential changes remain unknown."
+          },
           "kind": {
             "$ref": "#/components/schemas/ActionAlternative"
           },
+          "profit_change": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projected_result": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current forecast under existing conditions, only for unchanged strategy/observation."
+          },
           "reason": {
             "$ref": "#/components/schemas/ActionReason"
+          },
+          "review_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "selected": {
+            "type": "boolean"
           }
         }
       },
@@ -25914,7 +26054,10 @@
           "limited_time",
           "unproven_effect",
           "confirmed_gap",
-          "no_gap"
+          "no_gap",
+          "confirmed_context",
+          "tool_unavailable",
+          "missing_resource"
         ]
       },
       "ActivityCreativeInput": {
@@ -40707,6 +40850,53 @@
           }
         }
       },
+      "EvidenceKind": {
+        "type": "string",
+        "description": "A contextual fact lives in an existing source. A missing or hypothetical fact is explicit.",
+        "enum": [
+          "price_mismatch",
+          "delivery_mismatch",
+          "checkout_mismatch",
+          "content_mismatch",
+          "search_group_changed",
+          "search_phrase_excluded",
+          "search_demand_outside_group",
+          "informational_demand",
+          "tool_unavailable",
+          "missing_offer",
+          "missing_jtbd",
+          "missing_landing",
+          "missing_tracking",
+          "audience",
+          "jtbd",
+          "offer",
+          "positioning",
+          "competitor",
+          "photos_available",
+          "article_available",
+          "video_available",
+          "video_unknown",
+          "format_unavailable",
+          "lifecycle_decision_window",
+          "lifecycle_followup"
+        ]
+      },
+      "EvidenceSource": {
+        "type": "string",
+        "enum": [
+          "published_page",
+          "wordstat",
+          "search_group",
+          "comparison",
+          "gate0",
+          "traffic",
+          "marketing",
+          "media",
+          "article",
+          "creative",
+          "lifecycle"
+        ]
+      },
       "ExportGateFile": {
         "type": "object",
         "description": "«Экспорт структуры и контента»: one gate's structure (its sidebar entry: block count, progress, the blocks with\ntheir statuses) and content (the project tables, then the gate's own).",
@@ -42543,6 +42733,31 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "FormatAssessment": {
+        "type": "object",
+        "required": [
+          "row",
+          "reason",
+          "selected"
+        ],
+        "properties": {
+          "available_resource": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ActionReason"
+          },
+          "row": {
+            "$ref": "#/components/schemas/PlanRow"
+          },
+          "selected": {
+            "type": "boolean"
           }
         }
       },

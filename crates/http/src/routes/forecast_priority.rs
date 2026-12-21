@@ -3,7 +3,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use guru_db::{evaluation_plans::IterationRow, forecast_confirmations};
 use guru_domain::{
     forecasting::GoalView,
-    forecasting_action::{self as domain, ActionChoice, ActionKind, ActionSignals},
+    forecasting_action::{self as domain, ActionChoice, ActionEvidence, ActionKind, ActionSignals},
     forecasting_funnel::Metric,
     passport_metrics::Timing,
     report_page_facts::ReportFactPeriod,
@@ -94,6 +94,7 @@ pub(super) fn decide(
     timing: &Timing,
     current: Option<&CurrentForecast>,
     plan_selected: bool,
+    evidence: Vec<ActionEvidence>,
     today: NaiveDate,
 ) -> ApiResult<Decision> {
     let metric = |wanted| {
@@ -103,6 +104,18 @@ pub(super) fn decide(
             .find(|row| row.metric == wanted)
             .map(|row| row.value)
     };
+    use guru_domain::customer_lifecycle::LifecycleAdviceKind;
+    let lifecycle = current.and_then(|row| row.lifecycle_advice.as_ref());
+    let lifecycle_decision_on = lifecycle
+        .filter(|row| row.kind == LifecycleAdviceKind::DecisionWindow)
+        .map(|advice| {
+            current.map_or(advice.review_on, |row| {
+                advice.review_on.min(row.schedule.period.end).max(today)
+            })
+        });
+    let lifecycle_followup_on = lifecycle
+        .filter(|row| row.kind == LifecycleAdviceKind::PrepareFollowup)
+        .map(|advice| advice.review_on);
     let mut choice = domain::choose(
         &ActionSignals {
             goal: goal.valid,
@@ -110,41 +123,43 @@ pub(super) fn decide(
             selected: plan_selected,
             actual: current.and_then(|row| row.estimate.actual),
             gap: current.and_then(|row| row.estimate.gap),
+            projected: current.and_then(|row| row.estimate.projected),
+            remaining_budget: current
+                .and_then(|row| row.economics.as_ref())
+                .and_then(|economics| economics.remaining_approved_budget),
+            lifecycle_decision_on,
+            lifecycle_followup_on,
             bottleneck: current.map(|row| row.estimate.bottleneck),
             days_left: current.map(|row| row.estimate.days_left),
             economics_over_limit: current
                 .and_then(|row| row.economics.as_ref())
                 .is_some_and(|economics| economics.over_limit),
             market_conflict: current.is_some_and(|row| row.market_conflict),
-            sales_goal: goal.metric == Some(guru_domain::goal::Metric::Sales),
+            sales_goal: matches!(
+                goal.metric,
+                Some(
+                    guru_domain::goal::Metric::Sales
+                        | guru_domain::goal::Metric::Revenue
+                        | guru_domain::goal::Metric::Profit
+                        | guru_domain::goal::Metric::Cpa
+                        | guru_domain::goal::Metric::Roi
+                )
+            ),
             impressions: metric(Metric::Impressions),
             clicks: metric(Metric::Clicks),
             leads: metric(Metric::Leads),
             sales: metric(Metric::Sales),
         },
+        evidence,
         today,
     );
-    if let Some(advice) = current.and_then(|current| current.lifecycle_advice.as_ref()) {
-        use guru_domain::customer_lifecycle::LifecycleAdviceKind;
-        let lifecycle_review = match (choice.kind, advice.kind) {
-            (ActionKind::CheckSales, LifecycleAdviceKind::DecisionWindow) => true,
-            (ActionKind::Observe, LifecycleAdviceKind::PrepareFollowup) => {
-                choice.kind = ActionKind::ReviewLifecycle;
-                choice.stage = choice.kind.stage();
-                choice.metric = choice.kind.metric();
-                true
-            }
-            _ => false,
+    if choice.kind == ActionKind::ReviewMarket {
+        use guru_domain::market::MarketUnit;
+        choice.metric = match current.and_then(|row| row.market_unit) {
+            Some(MarketUnit::Revenue) => Some(Metric::Revenue),
+            Some(MarketUnit::Customers) => None,
+            Some(MarketUnit::Orders) | None => Some(Metric::Sales),
         };
-        if lifecycle_review {
-            choice.review_on = if advice.kind == LifecycleAdviceKind::PrepareFollowup {
-                advice.review_on
-            } else {
-                current.map_or(advice.review_on, |current| {
-                    advice.review_on.min(current.schedule.period.end).max(today)
-                })
-            };
-        }
     }
     let signature = current
         .map(|current| {
@@ -162,26 +177,16 @@ pub(super) fn decide(
                 gap: current.estimate.gap,
                 evidence_revision: format!(
                     "{:x}",
-                    Sha256::digest(if let Some(advice) = &current.lifecycle_advice {
-                        serde_json::to_vec(&(
-                            &current.report_ids,
-                            &current.funnel_measurements,
-                            &current.market,
-                            &current.market_unit,
-                            &current.financial,
-                            &current.economics,
-                            advice,
-                        ))?
-                    } else {
-                        serde_json::to_vec(&(
-                            &current.report_ids,
-                            &current.funnel_measurements,
-                            &current.market,
-                            &current.market_unit,
-                            &current.financial,
-                            &current.economics,
-                        ))?
-                    })
+                    Sha256::digest(serde_json::to_vec(&(
+                        &current.report_ids,
+                        &current.funnel_measurements,
+                        &current.market,
+                        &current.market_unit,
+                        &current.financial,
+                        &current.economics,
+                        &current.lifecycle_advice,
+                        &choice.evidence,
+                    ))?)
                 ),
             })
         })
@@ -214,8 +219,17 @@ fn eligible(
 ) -> bool {
     let accepted = guru_domain::passport_metrics::control_day(row.confirmed_at);
     let metric_matches = match snapshot.kind {
-        ActionKind::CheckAd => iteration.target_metric.as_deref() == Some("ctr"),
-        ActionKind::CheckLanding => {
+        ActionKind::CheckAd
+        | ActionKind::ReviewOffer
+        | ActionKind::ReviewJtbd
+        | ActionKind::PrepareCarousel
+        | ActionKind::PrepareVideo => iteration.target_metric.as_deref() == Some("ctr"),
+        ActionKind::CheckLanding
+        | ActionKind::ReviewPagePrice
+        | ActionKind::ReviewDelivery
+        | ActionKind::ReviewCheckout
+        | ActionKind::ReviewPageContent
+        | ActionKind::PrepareArticle => {
             matches!(iteration.target_metric.as_deref(), Some("leads" | "cr"))
         }
         ActionKind::ReviewCost => matches!(

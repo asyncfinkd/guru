@@ -191,11 +191,15 @@ async fn model(
         .filter(|_| timing.planned)
         .and_then(|r| periods::date(&r.end))
         .is_some_and(|end| end < today);
+    let product_stages = match product {
+        Some(p) => product_funnel(state, user, pid, p).await?,
+        None => Vec::new(),
+    };
     let (recommendations, missing, after) = match product {
-        Some(p) => {
+        Some(_) => {
             let goal_budget = forecast::product_budget(&goal, product_goal.as_ref(), &timing);
             let budget = prepared.budget.is_some();
-            let stages = product_funnel(state, user, pid, p).await?;
+
             // A budget correction needs the signed plan budget and, for an active period,
             // the spend over completed days. Baseline spend belongs to a different period.
             let window = adjusted::Window {
@@ -223,7 +227,14 @@ async fn model(
                 false,
             );
             (
-                domain::product_recommendations(&timing, &goal, today, budget, &stages, &articles),
+                domain::product_recommendations(
+                    &timing,
+                    &goal,
+                    today,
+                    budget,
+                    &product_stages,
+                    &articles,
+                ),
                 domain::product_missing(&timing, budget),
                 adjusted::view(joint.as_ref(), &before, &goal, past, correction),
             )
@@ -247,12 +258,37 @@ async fn model(
             )
         }
     };
+    let evidence = if let Some(current) = prepared.context.current.as_ref() {
+        super::forecast_action_context::load(&super::forecast_action_context::Input {
+            state,
+            user,
+            project: pid,
+            product,
+            current,
+            disabled: &disabled,
+            stages: &product_stages,
+            blog: &blog,
+        })
+        .await?
+    } else if prepared.context.selection_unavailable {
+        super::forecast_action_context::unavailable_selection(
+            state,
+            pid,
+            product,
+            settings.plan_version_id,
+            &disabled,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
     let priority = super::forecast_priority::decide(
         &scope,
         &goal,
         &timing,
         prepared.context.current.as_ref(),
         prepared.context.active_plan_version.is_some() && prepared.context.plan_period_matches,
+        evidence,
         today,
     )?;
     Ok(Model {

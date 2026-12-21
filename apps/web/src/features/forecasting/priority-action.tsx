@@ -1,35 +1,18 @@
 import type { Schemas } from '@guru/api-client';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { errorMessage } from '../../lib/api';
 import { recommendationIterationHash } from '../evaluation/active-tool';
 import { fmt, fmtDate, fmtDateTime } from '../evaluation/import-api';
-import {
-  aladdinQuery,
-  confirmOrReset,
-  funnelQuery,
-  type ForecastScope,
-} from './scope';
+import { aladdinQuery, confirmOrReset, type ForecastScope } from './scope';
 import { TargetLink } from './target-link';
-import { SOURCE_TARGET } from './targets';
 import { priorityTarget } from './priority-target';
-import { SearchDemandContext } from './search-demand-context';
+import { DecisionEvidence, ActionAlternatives } from './priority-evidence';
+import { PrioritySourceLink } from './priority-source-link';
 
 const k = 'forecasting.priority';
 
-const contextSources = new Set([
-  'segmentation',
-  'offer',
-  'positioning',
-  'product_segment',
-  'product_jtbd',
-  'product_offer',
-  'product_usp',
-  'product_demand',
-  'product_comparison',
-  'product_landing',
-]);
 function LifecycleAdviceLine({
   advice,
 }: {
@@ -67,15 +50,8 @@ export function PriorityActionCard({
       client.setQueryData(aladdinQuery(scope).queryKey, next),
   });
   const { choice } = priority;
-  const funnel = useQuery(funnelQuery(scope));
-  const context = [
-    ...new Map(
-      (funnel.data?.stages ?? [])
-        .flatMap((stage) => stage.entries)
-        .filter((entry) => entry.fact && contextSources.has(entry.source))
-        .map((entry) => [entry.source, entry]),
-    ).values(),
-  ];
+  const decisive =
+    choice.decisive == null ? undefined : choice.evidence?.[choice.decisive];
   return (
     <section className='flex flex-col gap-3 rounded-lg border border-line p-4 text-sm'>
       <h3 className='font-semibold'>{t(`${k}.title`)}</h3>
@@ -83,7 +59,10 @@ export function PriorityActionCard({
         <p className='font-medium'>{t(`${k}.kind.${choice.kind}`)}</p>
       )}
       <p className='text-ink-muted'>{t(`${k}.why.${choice.kind}`)}</p>
-      <LifecycleAdviceLine advice={current?.lifecycle_advice} />
+      {decisive?.source !== 'lifecycle' && (
+        <LifecycleAdviceLine advice={current?.lifecycle_advice} />
+      )}
+      <DecisionEvidence scope={scope} choice={choice} primaryOnly />
       <p className='text-xs text-ink-muted'>
         {t(
           `forecasting.funnel.${scope.product ? 'productStage' : 'stage'}.${choice.stage}`,
@@ -105,9 +84,9 @@ export function PriorityActionCard({
       </p>
       <div className='flex flex-wrap items-center gap-3'>
         {!detailsOnly && (
-          <TargetLink
-            projectId={scope.projectId}
-            target={priorityTarget(choice.kind, scope, current)}
+          <PrioritySourceLink
+            scope={scope}
+            target={priorityTarget(choice.kind, scope, current, decisive)}
             label={t(`${k}.open`)}
           />
         )}
@@ -132,35 +111,8 @@ export function PriorityActionCard({
       )}
       <details className='text-xs'>
         <summary className='cursor-pointer'>{t(`${k}.alternatives`)}</summary>
-        <dl className='mt-2 grid gap-2'>
-          {choice.alternatives.map((option) => (
-            <div key={option.kind}>
-              <dt className='font-medium'>{t(`${k}.option.${option.kind}`)}</dt>
-              <dd className='text-ink-muted'>
-                {t(`${k}.reason.${option.reason}`)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className='mt-2 text-ink-muted'>{t(`${k}.unknownEffect`)}</p>
-        <h4 className='mt-2 font-medium'>{t(`${k}.context`)}</h4>
-        {context.length === 0 && <p>{t(`${k}.contextMissing`)}</p>}
-        {context.map((entry) => (
-          <p key={entry.source} className='mt-1'>
-            {t(`forecasting.funnel.source.${entry.source}.label`)} ·{' '}
-            {entry.fact &&
-              t(`forecasting.funnel.certainty.${entry.fact.certainty}`)}{' '}
-            · {entry.fact?.items.join(' · ')}{' '}
-            <TargetLink
-              projectId={scope.projectId}
-              target={SOURCE_TARGET[entry.source]}
-              label={t('forecasting.funnel.sourceLink')}
-            />
-          </p>
-        ))}
-        {current?.tool === 'yandex_search' && (
-          <SearchDemandContext scope={scope} />
-        )}
+        <ActionAlternatives choice={choice} />
+        <DecisionEvidence scope={scope} choice={choice} />
       </details>
       {priority.history.length > 0 && (
         <details className='text-xs'>

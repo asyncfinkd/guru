@@ -41,7 +41,20 @@ const actionLinks: Record<string, string> = {
   select_plan: 'openPeriod',
   verify_budget: 'openPlan',
   check_landing: 'openLanding',
+  review_page_price: 'openLanding',
+  review_delivery: 'openLanding',
+  review_checkout: 'openLanding',
+  review_page_content: 'openLanding',
+  review_search_group: 'openPlan',
+  review_search_demand: 'openContext',
+  review_offer: 'openContext',
+  review_jtbd: 'openContext',
+  review_tool: 'openContext',
+  prepare_carousel: 'openPlan',
+  prepare_article: 'openPlan',
+  prepare_video: 'openPlan',
   review_market: 'openMarket',
+  review_lifecycle: 'openContext',
   observe: 'openEvidence',
 };
 
@@ -49,7 +62,7 @@ export function overviewMessages(
   data: CompanyForecast,
   priority?: Schemas['PriorityAction'],
 ) {
-  if (!data.goal.valid)
+  if (!data.goal.valid && priority?.choice.kind !== 'review_tool')
     return {
       action: 'forecasting.overview.setGoal',
       basis: 'forecasting.overview.goalMissing',
