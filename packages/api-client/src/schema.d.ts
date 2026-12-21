@@ -11778,8 +11778,15 @@ export interface components {
             field: components["schemas"]["MasterCampaignField"];
             value: string;
         };
+        /**
+         * @description The intended audience condition for this material, explicitly selected by the operator.
+         *     It is a planning input, never a measured visitor status.
+         * @enum {string}
+         */
+        MaterialAudience: "new_audience" | "viewed_without_order" | "existing_customer" | "mixed";
         MaterialContent: {
             call_to_action: string;
+            context?: components["schemas"]["MaterialContext"] | null;
             description: string;
             headline: string;
             landing_url: string;
@@ -11787,6 +11794,26 @@ export interface components {
             media_url: string;
             platform: string;
             row: components["schemas"]["PlanRow"];
+            stage?: components["schemas"]["MessageStage"] | null;
+        };
+        MaterialContext: {
+            audience?: components["schemas"]["MaterialAudience"] | null;
+            /** Format: uuid */
+            jtbd_id?: string | null;
+            objective?: components["schemas"]["MaterialObjective"] | null;
+            /** Format: uuid */
+            segment_id?: string | null;
+        };
+        MaterialContextOptions: {
+            goal?: components["schemas"]["MaterialGoalSource"] | null;
+            jobs: components["schemas"]["LifecycleChoice"][];
+            requires_job: boolean;
+            segments: components["schemas"]["LifecycleChoice"][];
+            suggestions: components["schemas"]["MaterialStageSuggestion"][];
+        };
+        MaterialGoalSource: {
+            metric: string;
+            target: string;
         };
         MaterialInput: {
             bind_existing?: boolean;
@@ -11800,16 +11827,23 @@ export interface components {
             /** Format: date-time */
             revision?: string | null;
         };
+        /** @enum {string} */
+        MaterialObjective: "learn" | "compare" | "order" | "repeat_or_feedback";
         MaterialOption: {
             platform: string;
             row: components["schemas"]["PlanRow"];
-            stage: components["schemas"]["MessageStage"];
         };
         MaterialPlan: {
+            context_options: components["schemas"]["MaterialContextOptions"];
             creative?: components["schemas"]["ApprovedCreative"] | null;
             historical: components["schemas"]["HistoricalMaterial"][];
             materials: components["schemas"]["MaterialView"][];
             options: components["schemas"]["MaterialOption"][];
+        };
+        MaterialStageSuggestion: {
+            audience: components["schemas"]["MaterialAudience"];
+            objective: components["schemas"]["MaterialObjective"];
+            stage: components["schemas"]["MessageStage"];
         };
         MaterialView: {
             content: components["schemas"]["MaterialContent"];
@@ -11819,6 +11853,7 @@ export interface components {
             date: string;
             /** Format: uuid */
             id: string;
+            recommended_stage?: components["schemas"]["MessageStage"] | null;
             /** Format: date-time */
             revision: string;
             stale: boolean;

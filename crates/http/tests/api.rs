@@ -23423,6 +23423,39 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
     let old = call(&app,"POST",&format!("{root}/calendar/events"),c,Some(json!({"title":"Старая статья","date":date(0),"type":"content","product_ids":[product],"format":"Блог / SEO-статья · Tilda Потоки / Дзен / MAX","tool":"articles_cases","details":"Ранее сохранённый текст"})),None).await;
     assert_eq!(old.status, StatusCode::CREATED);
     let old_id = &old.body["id"];
+    let segment = call(
+        &app,
+        "POST",
+        &format!("{root}/segments"),
+        c,
+        Some(json!({"name":"Покупатели подарков","unified":"Семьи, выбирающие подарок"})),
+        None,
+    )
+    .await;
+    assert_eq!(segment.status, StatusCode::CREATED, "{:?}", segment.body);
+    let segment = &segment.body["id"];
+    let jtbd = call(&app, "POST", &format!("{root}/products/{product}/jtbd"), c,
+        Some(json!({"situation":"Выбирает подарок","desired_action":"Заказать модель","result":"Подарить близким"})), None).await;
+    assert_eq!(jtbd.status, StatusCode::CREATED, "{:?}", jtbd.body);
+    let jtbd_updated = call(&app, "PATCH", &format!("{root}/jtbd/{}", jtbd.body["id"].as_str().unwrap()), c,
+        Some(json!({"situation":"Выбирает подарок","desired_action":"Заказать модель","result":"Подарить близким"})), Some(&jtbd.body["version"].to_string())).await;
+    assert_eq!(
+        jtbd_updated.status,
+        StatusCode::OK,
+        "{:?}",
+        jtbd_updated.body
+    );
+    let jtbd = &jtbd.body["id"];
+    let goal = call(
+        &app,
+        "PUT",
+        &format!("{root}/products/{product}/goal"),
+        c,
+        Some(json!({"metric":"sales","mode":"range","start":date(0),"end":date(6),"target":"10"})),
+        Some("0"),
+    )
+    .await;
+    assert_eq!(goal.status, StatusCode::OK, "{:?}", goal.body);
     let draft = read(&creative).await;
     assert!(draft["approved"].is_null());
     let content = json!({"headline":"Пушинка", "description":"Белая коза", "call_to_action":"Выбрать", "media_kind":"video", "media_url":"https://shop.example/video.mp4", "landing_url":"https://shop.example/pushinka"});
@@ -23465,7 +23498,12 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
     .enumerate()
     {
         let id = uuid::Uuid::new_v4();
-        let body = json!({"id":id,"creative_id":version,"date":date(index as i64 % 7),"content":{"row":row,"platform":platform,"headline":format!("Версия {index}"),"description":"Ручной текст","call_to_action":"Выбрать","media_kind":"video","media_url":"https://shop.example/video.mp4","landing_url":"https://shop.example/pushinka"}});
+        let mut body = json!({"id":id,"creative_id":version,"date":date(index as i64 % 7),"content":{"row":row,"platform":platform,"headline":format!("Версия {index}"),"description":"Ручной текст","call_to_action":"Выбрать","media_kind":"video","media_url":"https://shop.example/video.mp4","landing_url":"https://shop.example/pushinka"}});
+        if index < 2 {
+            body["content"]["context"] = json!({"segment_id":segment,"jtbd_id":jtbd,
+                "audience":if index == 0 { "new_audience" } else { "viewed_without_order" },
+                "objective":if index == 0 { "learn" } else { "order" }});
+        }
         let response = call(&app, "PUT", &plan, c, Some(body), None).await;
         assert_eq!(response.status, StatusCode::OK, "{:?}", response.body);
         ids.push(id);
@@ -23476,6 +23514,25 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
         read(&format!("{company}/plan/materials")).await["materials"],
         json!([])
     );
+    let reloaded = read(&plan).await;
+    let version_row = |data: &Value, id: uuid::Uuid| {
+        data["materials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == json!(id))
+            .unwrap()
+            .clone()
+    };
+    let first = version_row(&reloaded, ids[0]);
+    let second = version_row(&reloaded, ids[1]);
+    assert_eq!(first["recommended_stage"], "discover");
+    assert_eq!(second["recommended_stage"], "consider");
+    assert_eq!(
+        first["content"]["media_url"],
+        second["content"]["media_url"]
+    );
+    assert!(version_row(&reloaded, ids[2])["recommended_stage"].is_null());
     let mut body = json!({"id":ids[0],"creative_id":version,"date":date(4),"content":last["materials"].as_array().unwrap().iter().find(|item| item["id"]==json!(ids[0])).unwrap()["content"]});
     let material = last["materials"]
         .as_array()
@@ -23484,6 +23541,16 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
         .find(|item| item["id"] == json!(ids[0]))
         .unwrap();
     body["revision"] = material["revision"].clone();
+    body["content"]["stage"] = json!("return");
+    let mut wrong_context = body.clone();
+    wrong_context["content"]["context"]["jtbd_id"] = json!(uuid::Uuid::new_v4());
+    assert_eq!(
+        call(&app, "PUT", &plan, c, Some(wrong_context), None)
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
     let mut wrong = body.clone();
     wrong["creative_id"] = company_version.clone();
     assert_eq!(
@@ -23497,6 +23564,15 @@ async fn creative_approval_and_materials_share_calendar_identity(pool: PgPool) {
         call(&app, "PUT", &plan, c, Some(body), None).await.status,
         StatusCode::CONFLICT
     );
+    let reloaded = read(&plan).await;
+    let changed = version_row(&reloaded, ids[0]);
+    assert_eq!(changed["content"]["stage"], "return");
+    assert_eq!(changed["recommended_stage"], "discover");
+    assert_eq!(
+        changed["content"]["media_url"],
+        first["content"]["media_url"]
+    );
+    assert_eq!(version_row(&reloaded, ids[1]), second);
     let view = read(&format!("{base}/plan/visualization?week={}", date(0))).await;
     let days = view["days"].as_array().unwrap();
     let publications = days

@@ -45,6 +45,7 @@ export function MaterialForm({
   scope,
   creative,
   options,
+  contextOptions,
   material,
   historical,
   pending,
@@ -53,6 +54,7 @@ export function MaterialForm({
   scope: PlanScope;
   creative: Schemas['ApprovedCreative'];
   options: Schemas['MaterialOption'][];
+  contextOptions: Schemas['MaterialContextOptions'];
   material?: Schemas['MaterialView'];
   historical: Schemas['HistoricalMaterial'][];
   pending: boolean;
@@ -64,10 +66,7 @@ export function MaterialForm({
   const [draft, setDraft] = useState(
     () =>
       material?.content ??
-      draftFrom(
-        creative,
-        options[0] ?? { row: 'short_video', platform: '', stage: 'discover' },
-      ),
+      draftFrom(creative, options[0] ?? { row: 'short_video', platform: '' }),
   );
   const [date, setDate] = useState(material?.date ?? '');
   const historicalEvent = historical.find((item) => item.id === existing);
@@ -185,11 +184,7 @@ export function MaterialForm({
           ))}
         </select>
       </label>
-      {option && (
-        <p className='text-xs text-ink-muted'>
-          {t(`implementation.message.stages.${option.stage}.title`)}
-        </p>
-      )}
+      <MaterialStageFields draft={draft} set={set} options={contextOptions} />
       <MaterialTextFields draft={draft} set={set} />
       <label className='flex flex-col gap-1'>
         {t(`${kp}.date`)}
@@ -211,6 +206,186 @@ export function MaterialForm({
         {t(`${k}.${historicalEvent ? 'bind' : 'saveMaterial'}`)}
       </Button>
     </form>
+  );
+}
+
+const audiences = [
+  'new_audience',
+  'viewed_without_order',
+  'existing_customer',
+  'mixed',
+] as const;
+const objectives = ['learn', 'compare', 'order', 'repeat_or_feedback'] as const;
+const stages = ['discover', 'consider', 'return'] as const;
+
+function MaterialStageFields({
+  draft,
+  set,
+  options,
+}: {
+  draft: Schemas['MaterialContent'];
+  set: <K extends keyof Schemas['MaterialContent']>(
+    key: K,
+    value: Schemas['MaterialContent'][K],
+  ) => void;
+  options: Schemas['MaterialContextOptions'];
+}) {
+  const { t } = useTranslation();
+  const context = draft.context ?? {};
+  const updateContext = <K extends keyof Schemas['MaterialContext']>(
+    key: K,
+    value: Schemas['MaterialContext'][K],
+  ) => set('context', { ...context, [key]: value });
+  const recommendation =
+    options.goal &&
+    options.segments.some((row) => row.id === context.segment_id) &&
+    (!options.requires_job ||
+      options.jobs.some((row) => row.id === context.jtbd_id))
+      ? options.suggestions.find(
+          (row) =>
+            row.audience === context.audience &&
+            row.objective === context.objective,
+        )?.stage
+      : undefined;
+  const title = (stage: Schemas['MessageStage']) =>
+    t(`implementation.message.stages.${stage}.title`);
+  return (
+    <div className='flex flex-col gap-2 rounded border border-line p-2'>
+      <p className='text-xs text-ink-muted'>
+        {options.goal
+          ? t(`${k}.scopeGoal`, {
+              metric: t(`startingPoint.goal.metrics.${options.goal.metric}`),
+              target: options.goal.target,
+            })
+          : t(`${k}.missingScopeGoal`)}
+      </p>
+      <div className='grid gap-2 sm:grid-cols-2'>
+        <ContextSourceSelect
+          label={t(`${k}.segment`)}
+          items={options.segments}
+          value={context.segment_id}
+          change={(value) => updateContext('segment_id', value)}
+        />
+        {options.requires_job && (
+          <ContextSourceSelect
+            label={t(`${k}.jtbd`)}
+            items={options.jobs}
+            value={context.jtbd_id}
+            change={(value) => updateContext('jtbd_id', value)}
+          />
+        )}
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.audience`)}
+          <select
+            className={field}
+            value={context.audience ?? ''}
+            onChange={(event) =>
+              updateContext(
+                'audience',
+                (event.target.value || null) as
+                  Schemas['MaterialAudience'] | null,
+              )
+            }
+          >
+            <option value=''>{t(`${k}.unknownContext`)}</option>
+            {audiences.map((value) => (
+              <option key={value} value={value}>
+                {t(`${k}.audiences.${value}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className='flex flex-col gap-1'>
+          {t(`${k}.objective`)}
+          <select
+            className={field}
+            value={context.objective ?? ''}
+            onChange={(event) =>
+              updateContext(
+                'objective',
+                (event.target.value || null) as
+                  Schemas['MaterialObjective'] | null,
+              )
+            }
+          >
+            <option value=''>{t(`${k}.unknownContext`)}</option>
+            {objectives.map((value) => (
+              <option key={value} value={value}>
+                {t(`${k}.objectives.${value}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className='text-xs text-ink-muted'>
+        {recommendation
+          ? t(`${k}.recommendation`, {
+              stage: title(recommendation),
+              reason: t(`${k}.stageReasons.${recommendation}`),
+            })
+          : t(`${k}.missingRecommendation`)}
+      </p>
+      <label className='flex flex-col gap-1'>
+        {t(`${k}.stage`)}
+        <select
+          className={field}
+          value={draft.stage ?? ''}
+          onChange={(event) =>
+            set(
+              'stage',
+              (event.target.value || null) as Schemas['MessageStage'] | null,
+            )
+          }
+        >
+          <option value=''>
+            {recommendation
+              ? t(`${k}.automaticStage`, { stage: title(recommendation) })
+              : t(`${k}.unknownContext`)}
+          </option>
+          {stages.map((stage) => (
+            <option key={stage} value={stage}>
+              {title(stage)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function ContextSourceSelect({
+  label,
+  items,
+  value,
+  change,
+}: {
+  label: string;
+  items: Schemas['LifecycleChoice'][];
+  value?: string | null;
+  change: (value: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <label className='flex flex-col gap-1'>
+      {label}
+      <select
+        className={field}
+        value={value ?? ''}
+        onChange={(event) => change(event.target.value || null)}
+      >
+        <option value=''>{t(`${k}.unknownContext`)}</option>
+        {value && !items.some((row) => row.id === value) && (
+          <option value={value} disabled>
+            {t(`${k}.unavailableContext`)}
+          </option>
+        )}
+        {items.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

@@ -40,7 +40,6 @@ pub fn router() -> Router<AppState> {
 pub struct MaterialOption {
     pub row: Row,
     pub platform: String,
-    pub stage: Stage,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -53,6 +52,11 @@ pub struct MaterialContent {
     pub media_kind: implementation_creative::CreativeMediaKind,
     pub media_url: String,
     pub landing_url: String,
+    /// A per-version explicit stage. Missing means use the current recommendation, if available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Stage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<MaterialContext>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -64,6 +68,7 @@ pub struct MaterialView {
     pub status: String,
     pub revision: DateTime<Utc>,
     pub stale: bool,
+    pub recommended_stage: Option<Stage>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -83,6 +88,141 @@ pub struct MaterialPlan {
     pub options: Vec<MaterialOption>,
     pub materials: Vec<MaterialView>,
     pub historical: Vec<HistoricalMaterial>,
+    pub context_options: MaterialContextOptions,
+}
+
+/// The intended audience condition for this material, explicitly selected by the operator.
+/// It is a planning input, never a measured visitor status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MaterialAudience {
+    NewAudience,
+    ViewedWithoutOrder,
+    ExistingCustomer,
+    Mixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MaterialObjective {
+    Learn,
+    Compare,
+    Order,
+    RepeatOrFeedback,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct MaterialContext {
+    pub segment_id: Option<Uuid>,
+    pub jtbd_id: Option<Uuid>,
+    pub audience: Option<MaterialAudience>,
+    pub objective: Option<MaterialObjective>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MaterialStageSuggestion {
+    pub audience: MaterialAudience,
+    pub objective: MaterialObjective,
+    pub stage: Stage,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MaterialGoalSource {
+    pub metric: String,
+    pub target: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MaterialContextOptions {
+    pub segments: Vec<super::customer_lifecycle::LifecycleChoice>,
+    pub jobs: Vec<super::customer_lifecycle::LifecycleChoice>,
+    pub goal: Option<MaterialGoalSource>,
+    pub requires_job: bool,
+    pub suggestions: Vec<MaterialStageSuggestion>,
+}
+
+impl MaterialContextOptions {
+    fn recommendation(&self, context: Option<&MaterialContext>) -> Option<Stage> {
+        let context = context?;
+        if self.goal.is_none()
+            || !self
+                .segments
+                .iter()
+                .any(|row| Some(row.id) == context.segment_id)
+            || (self.requires_job && !self.jobs.iter().any(|row| Some(row.id) == context.jtbd_id))
+        {
+            return None;
+        }
+        self.suggestions
+            .iter()
+            .find(|row| {
+                Some(row.audience) == context.audience && Some(row.objective) == context.objective
+            })
+            .map(|row| row.stage)
+    }
+}
+
+async fn context_options(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    scope: Scope,
+) -> ApiResult<MaterialContextOptions> {
+    use MaterialAudience::*;
+    use MaterialObjective::*;
+    let product = match scope {
+        Scope::Company => None,
+        Scope::Product(id) => Some(id),
+    };
+    let (segments, jobs) =
+        super::customer_lifecycle::scope_choices(state, user, project, product, true).await?;
+    let goal = if let Some(product) = product {
+        let saved = guru_db::product_goal::get(&state.pool, user.id, project, product).await?;
+        let goal = super::product_goal::domain_of(saved.as_ref());
+        let target = if guru_domain::product_goal::uses_weekly_target(goal.metric, goal.mode) {
+            goal.detail.weekly
+        } else {
+            goal.detail.range
+        };
+        goal.metric
+            .zip(target)
+            .map(|(metric, target)| MaterialGoalSource {
+                metric: metric.key().to_owned(),
+                target: target.normalize().to_string(),
+            })
+    } else {
+        guru_db::goals::list(&state.pool, user.id, project)
+            .await?
+            .into_iter()
+            .find(|row| row.is_primary && row.archived_at.is_none())
+            .and_then(|row| row.metric.zip(row.target_value))
+            .map(|(metric, target)| MaterialGoalSource {
+                metric,
+                target: target.normalize().to_string(),
+            })
+    };
+    let suggestions = [
+        (NewAudience, Learn, Stage::Discover),
+        (NewAudience, Compare, Stage::Consider),
+        (NewAudience, Order, Stage::Consider),
+        (ViewedWithoutOrder, Compare, Stage::Consider),
+        (ViewedWithoutOrder, Order, Stage::Consider),
+        (ExistingCustomer, RepeatOrFeedback, Stage::Return),
+    ]
+    .into_iter()
+    .map(|(audience, objective, stage)| MaterialStageSuggestion {
+        audience,
+        objective,
+        stage,
+    })
+    .collect();
+    Ok(MaterialContextOptions {
+        segments,
+        jobs,
+        goal,
+        requires_job: product.is_some(),
+        suggestions,
+    })
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -143,11 +283,11 @@ pub(super) fn options(
             Row::Loyalty => platforms.push("loyalty".to_owned()),
             _ => {}
         }
-        out.extend(platforms.into_iter().map(|platform| MaterialOption {
-            row,
-            stage: row.direction(),
-            platform,
-        }));
+        out.extend(
+            platforms
+                .into_iter()
+                .map(|platform| MaterialOption { row, platform }),
+        );
     }
     out
 }
@@ -289,7 +429,10 @@ async fn view(
     project: Uuid,
     scope: Scope,
 ) -> ApiResult<MaterialPlan> {
-    let creative = implementation_creative::view(state, user, project, scope).await?;
+    let (creative, context_options) = tokio::try_join!(
+        implementation_creative::view(state, user, project, scope),
+        context_options(state, user, project, scope),
+    )?;
     let marketing = guru_db::marketing::get(&state.pool, user.id, project).await?;
     let (infra, channels, _) = super::marketing::entries(marketing.as_ref());
     let disabled = guru_domain::marketing_view::disabled_tools(
@@ -301,11 +444,13 @@ async fn view(
             .await?
             .into_iter()
             .map(|row| {
+                let content: MaterialContent = serde_json::from_value(row.material.0)
+                    .map_err(|error| ApiError::Internal(error.to_string()))?;
                 Ok::<_, ApiError>(MaterialView {
                     id: row.id,
                     creative_id: row.creative_id,
-                    content: serde_json::from_value(row.material.0)
-                        .map_err(|error| ApiError::Internal(error.to_string()))?,
+                    recommended_stage: context_options.recommendation(content.context.as_ref()),
+                    content,
                     date: row.date,
                     status: row.status,
                     revision: row.revision,
@@ -352,6 +497,7 @@ async fn view(
     Ok(MaterialPlan {
         historical,
         options,
+        context_options,
         creative: creative.approved,
         materials,
     })
@@ -377,6 +523,29 @@ async fn save(
         ));
     };
     let content = input.content;
+    if let Some(context) = &content.context {
+        let previous = current
+            .materials
+            .iter()
+            .find(|row| row.id == input.id)
+            .and_then(|row| row.content.context.as_ref());
+        if context.segment_id.is_some_and(|id| {
+            !current
+                .context_options
+                .segments
+                .iter()
+                .any(|row| row.id == id)
+                && previous.and_then(|row| row.segment_id) != Some(id)
+        }) || context.jtbd_id.is_some_and(|id| {
+            !current.context_options.jobs.iter().any(|row| row.id == id)
+                && previous.and_then(|row| row.jtbd_id) != Some(id)
+        }) {
+            return Err(ApiError::validation(
+                "context",
+                "Выберите сегмент и JTBD этого объекта.",
+            ));
+        }
+    }
     if !(1901..=2099).contains(&input.date.year())
         || !current
             .options

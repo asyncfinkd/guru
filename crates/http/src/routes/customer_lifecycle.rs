@@ -59,11 +59,12 @@ pub struct LifecycleView {
     pub jobs: Vec<LifecycleChoice>,
 }
 
-async fn scope_choices(
+pub(super) async fn scope_choices(
     state: &AppState,
     user: &CurrentUser,
     project: Uuid,
     product: Option<Uuid>,
+    complete_only: bool,
 ) -> ApiResult<(Vec<LifecycleChoice>, Vec<LifecycleChoice>)> {
     require_project(state, user, project).await?;
     if let Some(product) = product {
@@ -88,6 +89,7 @@ async fn scope_choices(
             .await?
             .unwrap_or_default()
             .into_iter()
+            .filter(|row| !complete_only || super::jtbd::domain_of(row).is_complete())
             .map(|row| LifecycleChoice {
                 id: row.id,
                 name: super::jtbd::domain_of(&row).sentence(true),
@@ -98,6 +100,13 @@ async fn scope_choices(
     let segments = active
         .into_iter()
         .filter(|row| selected.contains(&row.id))
+        .filter(|row| {
+            !complete_only
+                || row
+                    .unified
+                    .as_ref()
+                    .is_some_and(|text| !text.trim().is_empty())
+        })
         .map(|row| LifecycleChoice {
             id: row.id,
             name: row.name.or(row.unified).unwrap_or_default(),
@@ -159,7 +168,7 @@ pub(super) async fn advice(
         return Ok(None);
     }
     let entry = &entries[0];
-    let (segments, jobs) = scope_choices(state, user, project, product).await?;
+    let (segments, jobs) = scope_choices(state, user, project, product, false).await?;
     if !segments
         .iter()
         .any(|segment| segment.id == entry.research.segment_id)
@@ -219,7 +228,7 @@ async fn view(
     project: Uuid,
     product: Option<Uuid>,
 ) -> ApiResult<LifecycleView> {
-    let (segments, jobs) = scope_choices(state, user, project, product).await?;
+    let (segments, jobs) = scope_choices(state, user, project, product, false).await?;
     Ok(LifecycleView {
         entries: entries(state, user, project, product).await?,
         segments,
@@ -246,7 +255,7 @@ pub async fn save_lifecycle(
     headers: HeaderMap,
     Json(input): Json<LifecycleResearch>,
 ) -> ApiResult<Json<LifecycleView>> {
-    let (segments, jobs) = scope_choices(&state, &user, project, scope.product_id).await?;
+    let (segments, jobs) = scope_choices(&state, &user, project, scope.product_id, false).await?;
     if !input.valid(super::forecasting::today())
         || !segments.iter().any(|choice| choice.id == input.segment_id)
         || input
