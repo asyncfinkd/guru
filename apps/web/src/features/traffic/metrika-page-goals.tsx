@@ -9,6 +9,14 @@ const endpoint = '/api/projects/{id}/traffic-readiness/metrika/page-goals';
 const k = 'traffic.metrikaPageGoals';
 const button = 'rounded-md border border-line px-2 py-1 disabled:opacity-50';
 const input = 'rounded-md border border-line bg-surface px-2 py-1';
+const minutesFormat = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 2,
+});
+const utcDateFormat = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+});
 type Evidence = Schemas['PageGoalEvidence'];
 type Action = Schemas['PageGoalAction'];
 type Draft = { id: number; name: string; path: string };
@@ -137,6 +145,7 @@ export function MetrikaPageGoals({ projectId }: { projectId: string }) {
             <EvidenceCard
               key={`${item.expression}:${item.draft.name}`}
               item={item}
+              visitTimeout={data.visit_timeout_seconds}
               busy={busy}
               act={test.mutate}
             />
@@ -349,10 +358,12 @@ function GoalPreview({
 
 function EvidenceCard({
   item,
+  visitTimeout,
   busy,
   act,
 }: {
   item: Evidence;
+  visitTimeout: number | null | undefined;
   busy: boolean;
   act: (action: Action) => void;
 }) {
@@ -377,6 +388,14 @@ function EvidenceCard({
       {goal && (
         <>
           <p>{t(`${k}.testHelp`)}</p>
+          <p className='text-ink-muted'>
+            {visitTimeout == null
+              ? t(`${k}.timeoutUnknown`)
+              : t(`${k}.timeout`, {
+                  minutes: minutesFormat.format(visitTimeout / 60),
+                })}
+          </p>
+          <p className='text-ink-muted'>{t(`${k}.verificationHelp`)}</p>
           <button
             type='button'
             className={`${button} self-start`}
@@ -442,6 +461,21 @@ function EvidenceCard({
                       reaches: check.reaches ?? '—',
                     })}
                   </p>
+                  {!check.positive &&
+                    check.reaches == null &&
+                    check.first_seen_at &&
+                    visitTimeout != null && (
+                      <p className='text-ink-muted'>
+                        {t(`${k}.negativeEarliest`, {
+                          date: utcDateFormat.format(
+                            new Date(
+                              Date.parse(check.first_seen_at) +
+                                visitTimeout * 1000,
+                            ),
+                          ),
+                        })}
+                      </p>
+                    )}
                   {check.error && (
                     <p className='text-status-problem'>
                       {t(`${k}.error.${check.error}`, {

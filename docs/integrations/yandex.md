@@ -105,6 +105,18 @@ passport shows a dedicated recovery explanation for rejected write scope or
 missing counter edit access. Return to Gate 2 and repeat «Разрешить запись в
 Яндекс Метрике» after correcting the provider settings.
 
+For a controlled page-goal test, open each exact marked URL in a fresh private
+browser session, enable analytics cookies if the website requires consent, and
+visit that page only. Robot filtering can exclude automated browser traffic; use
+ordinary human browser sessions for production acceptance. The provider normally
+needs time to process the pageview before it appears in the report. Click the
+GURU verification action after that processing. A positive reach can be
+confirmed when the marked visit and goal reach are reported. A negative zero
+requires the currently bound counter's visit timeout plus the provider's
+processing delay, measured from the first confirmed check of the marked
+pageview. The panel displays the reported counter timeout and the earliest
+possible negative recheck time in UTC, when these facts are available.
+
 ### Direct advertiser
 
 Legacy `directDiscover` / `discoverDirectProject` (`yandex-passport.cjs`),

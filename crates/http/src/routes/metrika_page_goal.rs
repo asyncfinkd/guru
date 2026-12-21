@@ -76,6 +76,8 @@ pub struct PageGoalView {
     pub read: bool,
     pub write_scope: bool,
     pub write_permission: bool,
+    /// The visit timeout reported by the currently bound counter, in seconds.
+    pub visit_timeout_seconds: Option<i64>,
     pub goals: Vec<super::metrika_goal::MetrikaGoalOption>,
     pub evidence: Vec<PageGoalEvidence>,
 }
@@ -116,7 +118,7 @@ struct Binding {
     token: String,
     write_scope: bool,
     write_permission: bool,
-    visit_timeout: i64,
+    visit_timeout: Option<i64>,
 }
 
 impl Binding {
@@ -368,6 +370,7 @@ pub async fn get_page_goals(
         read: true,
         write_scope: b.write_scope,
         write_permission: b.write_permission,
+        visit_timeout_seconds: b.visit_timeout,
         evidence,
         goals: goals
             .into_iter()
@@ -612,7 +615,7 @@ async fn verify_test(state: &AppState, b: &Binding, goal: &str, test: &mut PageG
                     goal,
                     &test.url,
                     test.started_at,
-                    (first_seen_at, b.visit_timeout),
+                    (first_seen_at, b.visit_timeout.unwrap_or(21600)),
                 )
                 .await
             {
@@ -640,7 +643,7 @@ mod tests {
             token: String::new(),
             write_scope: true,
             write_permission: true,
-            visit_timeout: 1800,
+            visit_timeout: Some(1800),
         }
     }
 

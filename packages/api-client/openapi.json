@@ -50791,6 +50791,14 @@
           "target": {
             "type": "string"
           },
+          "visit_timeout_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The visit timeout reported by the currently bound counter, in seconds."
+          },
           "write_permission": {
             "type": "boolean"
           },
