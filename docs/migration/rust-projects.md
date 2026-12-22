@@ -44,7 +44,7 @@ horizontal scroll position on narrow viewports, real create and rename
 validation, a held real create response, and the server's 409 conflict state.
 The candidate must load an actual same-origin WASM asset. Every raw pair retains
 its hashes, exact RGBA comparison and layout/font/route/theme evidence. The test
-exits unsuccessfully on any unexplained difference.
+exits unsuccessfully on any raw differing pair or failed scenario.
 
 The mutation journey uses a separate synthetic registration per run. It verifies
 create, cancel, rename with the exact If-Match header, an external API update
@@ -52,6 +52,14 @@ and resulting 409, archive/restore with updated versions, forbidden cross-
 organization reads and writes, theme selection/local storage and logout with an
 actual 204/401 session transition. The action never writes to the production
 API.
+
+For the administrator role case, register a separate disposable user, promote
+it with `guru-api set-role --email <fixture-email> --role admin` against the
+explicit isolated database, and supply its local fixture JSON via
+`GURU_PROJECT_ADMIN_FIXTURE`. Include its `email`, `password`, and the
+`activeId`/`activeName` of a project belonging to a different organization.
+The same behavior runner then verifies that both real frontends list, read and
+version-edit that foreign project successfully as the administrator.
 
 For independent recaptures use separate evidence directories and
 `GURU_F05_COMBINATION=dark-390`, `GURU_F05_SCENARIO=projects-rename`,
