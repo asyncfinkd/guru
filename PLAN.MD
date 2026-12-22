@@ -812,9 +812,14 @@ retirement of obsolete source/tooling, after all feature slices pass.
   Google) returned the new IP; the VPS's pre-existing negative DNS cache can
   temporarily require
   `curl --resolve old.guru.shamiladze.com:443:13.140.172.130`.
+- A headless Chromium smoke test with the new DNS address explicitly resolved
+  followed the main-domain redirect to the React login page (HTTP 200), rendered
+  the login form, received the expected API 401 with the old-origin CORS header,
+  and recorded zero page errors. All current React asset URLs also returned HTTP
+  200 on the main domain.
 - Backup files exist at `/etc/nginx/sites-available/guru.before-rust-frontend`
   and `/etc/guru/guru.env.before-rust-frontend`. Preserve their restricted
-  permissions. Browser login, authenticated OAuth flows and actual Rust release
+  permissions. Authenticated login/OAuth flows and actual Rust release
   publication remain to be verified. No Rust application build was present at
   infrastructure setup time.
 
