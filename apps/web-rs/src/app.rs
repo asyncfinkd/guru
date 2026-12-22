@@ -1,0 +1,62 @@
+use leptos::prelude::*;
+
+use crate::router::AppRouter;
+
+/// The exact build ID emitted into `version.json` by Trunk's pre-build hook.
+pub const BUILD_ID: &str = env!("GURU_WEB_BUILD_ID");
+
+/// Configuration available through `expect_context::<AppConfig>()` in route components.
+/// F02 will provide the typed API client separately.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppConfig {
+    pub api_origin: String,
+}
+
+impl AppConfig {
+    pub fn from_origins(configured: Option<&str>, document: &str) -> Self {
+        Self {
+            api_origin: configured
+                .map(str::trim)
+                .filter(|origin| !origin.is_empty())
+                .unwrap_or(document)
+                .trim_end_matches('/')
+                .to_owned(),
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn for_browser() -> Self {
+        let origin = web_sys::window()
+            .and_then(|window| window.location().origin().ok())
+            .unwrap_or_default();
+        Self::from_origins(option_env!("GURU_WEB_API_ORIGIN"), &origin)
+    }
+}
+
+#[component]
+pub fn App(config: AppConfig) -> impl IntoView {
+    provide_context(config);
+    view! { <AppRouter /> }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn development_uses_document_origin_and_production_can_override_it() {
+        assert_eq!(
+            AppConfig::from_origins(None, "http://127.0.0.1:5187").api_origin,
+            "http://127.0.0.1:5187"
+        );
+        assert_eq!(
+            AppConfig::from_origins(Some(" https://api.example.test/ "), "http://localhost:5187")
+                .api_origin,
+            "https://api.example.test"
+        );
+        assert_eq!(
+            AppConfig::from_origins(Some(" "), "https://web.example.test").api_origin,
+            "https://web.example.test"
+        );
+    }
+}

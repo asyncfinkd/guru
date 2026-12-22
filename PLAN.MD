@@ -67,7 +67,7 @@ this document provides the technical requirements and acceptance criteria.
 ### Stage 1 — Shared Rust frontend foundation
 
 - [ ] **S1 — Foundation integrated.**
-  - [ ] F01 App/build skeleton, Cargo workspace, pinned tooling, Trunk dev
+  - [x] F01 App/build skeleton, Cargo workspace, pinned tooling, Trunk dev
         proxy, route/context entry points, Tailwind build, release build and
         version ID.
   - [ ] F02.1 WASM-compatible generated/shared contracts for the initial
@@ -181,12 +181,13 @@ Append a short entry for every working session, PR or meaningful partial
 handoff. Update an active entry when possible. Keep unfinished items visible so
 the next agent can resume without reconstructing the previous conversation.
 
-| Task ID | Status      | Agent / branch                     | Completed work and evidence (commit/PR, tests, screenshot diff)                                                                                                                                                                                                                                                                                                | Remaining work / next action                                                                                                                          |
-| ------- | ----------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S0.1    | done        | `migration/rust-frontend-baseline` | 2026-12-22: reconciled `91c80f38b0df` → `0757f439681b`; [complete file, test and API operation inventory](docs/migration/react-inventory.md). Verified deterministic regeneration, 386 distinct operation IDs matching the TS client, and all initial counts. Reference revision passed PR #328 CI, including Rust, web and contract.                          | S0.2 completed in the next session. S0.3 remains unchecked until screenshots and performance evidence are captured.                                   |
-| S0.2    | done        | `migration/rust-frontend-baseline` | 2026-12-22: isolated PostgreSQL 16, exact API/React reference at `0757f439681b`; 125 migrations, 25 gate + 4 history checks, four autosave scenarios all passed; zero business writes in gate navigation. [Commands, environment and evidence](docs/migration/react-reference.md).                                                                             | S0.3: capture deterministic light/dark, desktop/narrow reference states and measure production-style bundle and browser performance.                  |
-| X02.1a  | in progress | Server infrastructure / 2026-12-22 | React host DNS, TLS, nginx, credentialed CORS, API health and main redirect verified; see Section 11.                                                                                                                                                                                                                                                          | Publish first Rust build with its own deploy command, verify browser behavior and implement dual-origin OAuth return.                                 |
-| S0.3    | done        | `migration/react-visual-baseline`  | 2026-12-22: production React build, isolated fixture and 236 screenshot hashes verified (59 each at light/dark × 1440/390; 68 full-page), six performance samples. [Visual index](docs/migration/react-visual-index.md), [results and reproduction](docs/migration/react-visual-reference.md). Recorded existing narrow overflow and disconnected-source 409s. | Foundation tasks F01, F02.1, F04.1 and F04.2 may proceed in independent worktrees. Paired visual verification remains required for each Rust feature. |
+| Task ID | Status      | Agent / branch                     | Completed work and evidence (commit/PR, tests, screenshot diff)                                                                                                                                                                                                                                                                                                                                                                                                                       | Remaining work / next action                                                                                                                                                   |
+| ------- | ----------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S0.1    | done        | `migration/rust-frontend-baseline` | 2026-12-22: reconciled `91c80f38b0df` → `0757f439681b`; [complete file, test and API operation inventory](docs/migration/react-inventory.md). Verified deterministic regeneration, 386 distinct operation IDs matching the TS client, and all initial counts. Reference revision passed PR #328 CI, including Rust, web and contract.                                                                                                                                                 | S0.2 completed in the next session. S0.3 remains unchecked until screenshots and performance evidence are captured.                                                            |
+| S0.2    | done        | `migration/rust-frontend-baseline` | 2026-12-22: isolated PostgreSQL 16, exact API/React reference at `0757f439681b`; 125 migrations, 25 gate + 4 history checks, four autosave scenarios all passed; zero business writes in gate navigation. [Commands, environment and evidence](docs/migration/react-reference.md).                                                                                                                                                                                                    | S0.3: capture deterministic light/dark, desktop/narrow reference states and measure production-style bundle and browser performance.                                           |
+| X02.1a  | in progress | Server infrastructure / 2026-12-22 | React host DNS, TLS, nginx, credentialed CORS, API health and main redirect verified; see Section 11.                                                                                                                                                                                                                                                                                                                                                                                 | Publish first Rust build with its own deploy command, verify browser behavior and implement dual-origin OAuth return.                                                          |
+| S0.3    | done        | `migration/react-visual-baseline`  | 2026-12-22: production React build, isolated fixture and 236 screenshot hashes verified (59 each at light/dark × 1440/390; 68 full-page), six performance samples. [Visual index](docs/migration/react-visual-index.md), [results and reproduction](docs/migration/react-visual-reference.md). Recorded existing narrow overflow and disconnected-source 409s.                                                                                                                        | Foundation tasks F01, F02.1, F04.1 and F04.2 may proceed in independent worktrees. Paired visual verification remains required for each Rust feature.                          |
+| F01     | done        | `migration/leptos-app-foundation`  | 2026-12-22: Leptos 0.8.23/router 0.8.17, Trunk 0.22.3, Tailwind 4.3.5 pinned. Native and WASM check/Clippy green, 2 native tests passed. Release-mode Trunk dev proxy and standalone configured API origin passed Chromium smoke (12 routes, 2 redirects, 4 theme states, build/manifest match, real isolated Axum health and unauth session). Static release: WASM 244,280 bytes (98,742 gzip), JS 24,211 (5,793 gzip), CSS 5,502 (1,904 gzip). Commands in [TECH.md](docs/TECH.md). | F02/F03/F04 shared client, state, primitives and locale; F05 replaces foundation route markers with actual screens. X02 owns full CI/parity, deployment and reload safeguards. |
 
 Use `in progress`, `blocked`, or `done` for task status after taking a task. For
 a partially completed feature, add smaller checkboxes beneath its current stage
@@ -275,7 +276,7 @@ References for agents implementing the stack:
   [stable releases](https://github.com/leptos-rs/leptos/releases)
 - [Leptos router](https://book.leptos.dev/router/16_routes.html),
   [WASM size and lazy loading](https://book.leptos.dev/deployment/binary_size.html),
-  [Trunk](https://trunkrs.dev/)
+  [Trunk](https://github.com/trunk-rs/trunk)
 - [Leptos Fetch](https://docs.rs/leptos-fetch/latest/leptos_fetch/),
   [Reactive Stores](https://docs.rs/reactive_stores/latest/reactive_stores/),
   [Leptos Use](https://docs.rs/leptos-use/latest/leptos_use/)
@@ -685,7 +686,7 @@ be configurable independently from the local proxy. For example, the F01
 implementation should make the following equivalent command work:
 
 ```bash
-GURU_API_URL=http://127.0.0.1:58137 trunk serve --address 127.0.0.1 --port 5187
+GURU_API_URL=http://127.0.0.1:58137 node scripts/trunk.mjs serve --address 127.0.0.1 --port 5187
 ```
 
 Run the React counterpart separately with another local frontend port and
@@ -707,7 +708,7 @@ cargo clippy --locked --target wasm32-unknown-unknown -p guru-web -- -D warnings
 ```
 
 Run a release build using the new frontend's build definition (initially
-`trunk build --release` from `apps/web-rs`). Use `wasm-bindgen-test` via
+`node scripts/trunk.mjs build` from `apps/web-rs`). Use `wasm-bindgen-test` via
 `wasm-pack test --headless --chrome` or a configured wasm-bindgen runner for
 browser-specific Rust integration tests. Keep native unit tests free of browser
 runtime dependencies. Add `just` targets or an equivalent simple documented

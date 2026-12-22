@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/api", "crates/*"]
+members = ["apps/api", "apps/web-rs", "crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,9 @@ guru-auth = { path = "crates/auth" }
 guru-http = { path = "crates/http" }
 guru-integrations = { path = "crates/integrations" }
 guru-jobs = { path = "crates/jobs" }
+
+leptos = { version = "=0.8.23", default-features = false }
+leptos_router = "=0.8.17"
 
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }
@@ -70,3 +73,12 @@ opt-level = 1
 opt-level = 1
 codegen-units = 256
 incremental = true
+
+# Browser artifacts are built separately from the server's speed-oriented profile.
+[profile.web-release]
+inherits = "release"
+opt-level = "z"
+codegen-units = 1
+lto = true
+incremental = false
+strip = "debuginfo"

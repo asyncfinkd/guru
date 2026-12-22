@@ -1,0 +1,18 @@
+[package]
+name = "guru-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+leptos = { workspace = true, features = ["csr"] }
+leptos_router.workspace = true
+percent-encoding = "2.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "=0.3.107", features = ["Document", "Element", "HtmlElement", "Location", "Window"] }
+
+[lints]
+workspace = true

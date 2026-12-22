@@ -102,6 +102,78 @@ latest stable − 2.
 - Audit: `workspace_snapshots`/per-table `*_history` via triggers where history
   matters (strategy values, offers, plan approvals).
 
+## Frontend — coexistence during Rust migration
+
+[The migration plan](../PLAN.MD) defines the Rust/WebAssembly frontend and its
+acceptance criteria. `apps/web` remains the executable React reference and
+production frontend on `old.guru.shamiladze.com`. `apps/web-rs` (`guru-web`) is
+a separate Leptos CSR application and shares the Axum API, existing wire
+contract and Russian locale. Its current F01 routing entry points are a
+foundation for feature ports. The primary domain's Rust deployment and switch
+remain separate tasks in the migration plan.
+
+| Concern        | Rust frontend foundation                                                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework      | Leptos 0.8.23 CSR and leptos_router 0.8.17, pinned with `Cargo.lock`                                                                                        |
+| Build          | Rust stable with `wasm32-unknown-unknown`, Trunk 0.22.3, Tailwind CLI 4.3.5                                                                                 |
+| Routing        | `guru_web::router::AppRouter`, canonical route components in `apps/web-rs/src/routes`, same project and gate URLs as React                                  |
+| Configuration  | `guru_web::AppConfig` via Leptos context; local requests use browser origin and the Trunk proxy; `GURU_WEB_API_ORIGIN` configures the production API origin |
+| Styles         | The Rust stylesheet imports the existing React token stylesheet, with explicit Tailwind sources for Rust app and UI crate                                   |
+| Build identity | Trunk generates a unique build ID per build, shared by the compiled WASM and `/version.json`                                                                |
+| Release        | `web-release` Cargo profile optimizes the separate browser artifact for size, preserving existing server build profile                                      |
+
+Install pinned tooling and start the frontend from the `apps/web-rs` directory.
+Trunk is available from its
+[official releases](https://github.com/trunk-rs/trunk/releases/tag/v0.22.3) or
+`cargo install trunk --version 0.22.3 --locked`. Its config pins the compatible
+wasm-bindgen, wasm-opt and Tailwind CLI downloads.
+
+```bash
+rustup target add wasm32-unknown-unknown
+cd apps/web-rs
+GURU_API_URL=http://127.0.0.1:58137 node scripts/trunk.mjs serve --port 5187
+```
+
+This wrapper configures `/api/` and `/healthz` proxies for the local API. Plain
+`trunk serve` uses the default local API at `127.0.0.1:8080`. Use an isolated
+API/database as documented below; the two frontends can run on separate ports.
+For a production-style static artifact:
+
+```bash
+GURU_WEB_API_ORIGIN=https://guru-api.shamiladze.com node scripts/trunk.mjs build
+```
+
+The build is written to `apps/web-rs/dist`. Without `GURU_WEB_API_ORIGIN` the
+browser's origin is used, which is appropriate for the local proxy. This command
+builds artifacts only; no deployment or activation occurs.
+
+Validate the frontend foundation from the workspace root:
+
+```bash
+cargo fmt --all --check
+cargo clippy --locked -p guru-web --all-targets -- -D warnings
+cargo test --locked -p guru-web
+cargo check --locked -p guru-web --target wasm32-unknown-unknown
+cargo clippy --locked -p guru-web --target wasm32-unknown-unknown -- -D warnings
+```
+
+With the local frontend and isolated API running, use the existing Playwright
+installation to verify the foundation's canonical URLs, redirects, build
+manifest, theme and proxy (read-only API requests):
+
+```bash
+GURU_RUST_WEB_URL=http://127.0.0.1:5187 GURU_CHECK_PROXY=1 \
+  pnpm --filter @guru/web test:rust-foundation
+```
+
+For a static build with a separate configured API origin, omit
+`GURU_CHECK_PROXY` and specify `GURU_EXPECT_API_ORIGIN` when running the same
+smoke check against a server with SPA fallback and WASM MIME support.
+
+F02–F05 add the typed client, query/form state, shared UI and locale, and actual
+authenticated product screens. The React frontend and existing CI continue to
+run throughout coexistence; X02 owns the integrated WASM/browser parity jobs.
+
 ## Frontend — React
 
 | Concern        | Choice                                                                                                                                      |

@@ -4,3 +4,7 @@
 
 # Release Please generates the changelog.
 /CHANGELOG.md
+
+# Rust frontend build artifacts and local Trunk configuration.
+/apps/web-rs/.generated/
+/apps/web-rs/dist/

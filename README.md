@@ -78,7 +78,8 @@ OpenAPI-generated client**
 
 ```
 apps/api            Rust binary (serve | migrate | openapi | create-user)
-apps/web            React SPA (Vite)
+apps/web            React SPA (Vite), reference during migration
+apps/web-rs         Leptos CSR foundation (Rust/WASM, Trunk)
 crates/domain       pure business logic: gates, readiness, evaluation, forecasting
 crates/db           Postgres pool, migrations, repositories
 crates/http         axum routes, errors, OpenAPI
@@ -108,6 +109,10 @@ Registration is enabled by `.env`. With [`just`](https://github.com/casey/just):
 throwaway database) and `pnpm --filter @guru/web test`. **After changing an
 endpoint**, run `pnpm gen`. CI fails if `openapi.json` / `schema.d.ts` are
 stale.
+
+The Rust frontend is being implemented alongside the React product. Its local
+build and migration stages are documented in [PLAN.MD](PLAN.MD) and
+[docs/TECH.md](docs/TECH.md).
 
 ## Documentation
 

@@ -2,7 +2,13 @@
   "$schema": "https://unpkg.com/knip@6.55.0/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["docs/mockups/src/chrome.js", "deploy/board-notify.mjs"]
+      "entry": [
+        "docs/mockups/src/chrome.js",
+        "deploy/board-notify.mjs",
+        "apps/web-rs/scripts/build-version.mjs",
+        "apps/web-rs/scripts/trunk.mjs"
+      ],
+      "ignoreBinaries": ["trunk"]
     }
   }
 }
