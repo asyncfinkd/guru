@@ -1,12 +1,15 @@
 use leptos::prelude::*;
 
-use crate::router::AppRouter;
+use crate::{
+    queries::{ApiQueries, ApiQueryContext, QueryCache},
+    router::AppRouter,
+};
 
 /// The exact build ID emitted into `version.json` by Trunk's pre-build hook.
 pub const BUILD_ID: &str = env!("GURU_WEB_BUILD_ID");
 
 /// Configuration available through `expect_context::<AppConfig>()` in route components.
-/// F02 will provide the typed API client separately.
+/// The API query context is initialized from this origin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppConfig {
     pub api_origin: String,
@@ -35,6 +38,10 @@ impl AppConfig {
 
 #[component]
 pub fn App(config: AppConfig) -> impl IntoView {
+    let cache = QueryCache::new().provide();
+    let queries: ApiQueryContext =
+        StoredValue::new_local(ApiQueries::new(cache, &config.api_origin));
+    provide_context(queries);
     provide_context(config);
     view! { <AppRouter /> }
 }

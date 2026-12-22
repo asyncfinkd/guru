@@ -1,0 +1,162 @@
+//! Typed session / project / product query identities.
+use guru_contracts::Uuid;
+use std::{fmt::Debug, hash::Hash};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AuthEpoch(pub(crate) u64);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SessionKey {
+    pub(crate) epoch: AuthEpoch,
+    pub user_id: Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProjectsKey {
+    pub session: SessionKey,
+    pub include_archived: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProjectKey {
+    pub session: SessionKey,
+    pub project_id: Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProductKey {
+    pub project: ProjectKey,
+    pub product_id: Uuid,
+}
+
+/// Navigator company and product paths have distinct cached data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NavigatorKey {
+    pub project: ProjectKey,
+    pub product_id: Option<Uuid>,
+}
+
+/// Additional feature inputs (period, priority, filters) form part of the key.
+/// The project/product identity remains available for targeted invalidation.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FeatureKey<S, P> {
+    pub scope: S,
+    pub params: P,
+}
+
+pub trait QueryKey: Clone + Debug + Eq + Hash + 'static {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        None
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        None
+    }
+    fn product_id(&self) -> Option<Uuid> {
+        None
+    }
+}
+
+impl QueryKey for () {}
+impl QueryKey for AuthEpoch {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        Some(*self)
+    }
+}
+impl QueryKey for SessionKey {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        Some(self.epoch)
+    }
+}
+impl QueryKey for ProjectsKey {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.session.epoch()
+    }
+}
+impl QueryKey for ProjectKey {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.session.epoch()
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        Some(self.project_id)
+    }
+}
+impl QueryKey for ProductKey {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.project.epoch()
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        self.project.project_id()
+    }
+    fn product_id(&self) -> Option<Uuid> {
+        Some(self.product_id)
+    }
+}
+impl QueryKey for NavigatorKey {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.project.epoch()
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        self.project.project_id()
+    }
+    fn product_id(&self) -> Option<Uuid> {
+        self.product_id
+    }
+}
+impl<S: QueryKey, P: Clone + Debug + Eq + Hash + 'static> QueryKey for FeatureKey<S, P> {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.scope.epoch()
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        self.scope.project_id()
+    }
+    fn product_id(&self) -> Option<Uuid> {
+        self.scope.product_id()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QueryFamily {
+    Me,
+    Gates,
+    Projects,
+    Project,
+    Profile,
+    Catalog,
+    Sidebar,
+    ProductSelection,
+    Navigator,
+    UnitEconomics,
+    ProductUnitEconomics,
+    ProductGoal,
+    Evaluation,
+    Forecast,
+    PaidTools,
+    Calendar,
+    Journal,
+    ContentPlan,
+    Visualization,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Invalidation {
+    Family(QueryFamily),
+    Project(Uuid),
+    ProjectFamily(Uuid, QueryFamily),
+    ProductFamily(Uuid, Uuid, QueryFamily),
+}
+impl Invalidation {
+    pub(crate) fn matches(self, family: QueryFamily, key: &impl QueryKey) -> bool {
+        match self {
+            Self::Family(wanted) => wanted == family,
+            Self::Project(project) => key.project_id() == Some(project),
+            Self::ProjectFamily(project, wanted) => {
+                key.project_id() == Some(project) && wanted == family
+            }
+            Self::ProductFamily(project, product, wanted) => {
+                key.project_id() == Some(project)
+                    && key.product_id() == Some(product)
+                    && wanted == family
+            }
+        }
+    }
+}
