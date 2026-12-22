@@ -9,6 +9,9 @@
         "apps/web-rs/scripts/trunk.mjs"
       ],
       "ignoreBinaries": ["trunk"]
+    },
+    "apps/web": {
+      "entry": ["e2e/ui-visual/react.tsx"]
     }
   }
 }
