@@ -18,7 +18,8 @@
     "test:reference:performance": "node e2e/react-reference-performance.mjs",
     "test:rust-foundation": "node e2e/rust-foundation.mjs",
     "test:rust-contract": "node e2e/rust-contract-probe.mjs",
-    "test:ui-visual": "node e2e/ui-visual/compare.mjs"
+    "test:ui-visual": "node e2e/ui-visual/compare.mjs",
+    "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",

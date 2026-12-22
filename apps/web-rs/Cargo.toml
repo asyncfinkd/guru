@@ -14,7 +14,7 @@ serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"
-web-sys = { version = "=0.3.107", features = ["Document", "Element", "HtmlElement", "Location", "Window"] }
+web-sys = { version = "=0.3.107", features = ["Document", "Element", "HtmlElement", "Location", "Storage", "Window"] }
 
 [lints]
 workspace = true
