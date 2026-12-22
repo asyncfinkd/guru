@@ -10,6 +10,52 @@ export function localVisualOrigin(value) {
   return origin;
 }
 
+const wasmEvidence = new WeakMap();
+
+/** Capture complete, successful same-origin WASM network responses independently
+ * of browser resource timing, which the fixed-clock fixture can suppress. */
+function observeWasmAssets(page, origin) {
+  let document = { assets: new Set(), checks: [] };
+  const requests = new WeakMap();
+  const verified = new Set();
+  page.on('request', (request) => {
+    if (
+      request.isNavigationRequest() &&
+      request.resourceType() === 'document' &&
+      request.frame() === page.mainFrame()
+    ) {
+      document = { assets: new Set(), checks: [] };
+    }
+    const url = new URL(request.url());
+    if (url.origin === origin.origin && url.pathname.endsWith('.wasm')) {
+      requests.set(request, document);
+    }
+  });
+  page.on('requestfinished', (request) => {
+    const evidence = requests.get(request);
+    if (!evidence) return;
+    evidence.checks.push(
+      request.response().then((response) => {
+        const path = new URL(request.url()).pathname;
+        if (
+          response?.ok() &&
+          response.headers()['content-type']?.split(';')[0].trim() ===
+            'application/wasm'
+        ) {
+          verified.add(path);
+          evidence.assets.add(path);
+        } else if (response?.status() === 304 && verified.has(path)) {
+          evidence.assets.add(path);
+        }
+      }),
+    );
+  });
+  wasmEvidence.set(page, async () => {
+    await Promise.all(document.checks);
+    return [...document.assets].sort();
+  });
+}
+
 /** Each side receives a fresh browser context with the original reference settings. */
 export async function openVisualPage(
   browser,
@@ -31,6 +77,7 @@ export async function openVisualPage(
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  observeWasmAssets(page, url);
   await page.clock.setFixedTime(new Date(fixedTime));
   return { page, context, errors, origin: url };
 }
@@ -121,18 +168,8 @@ export async function captureVisualPage(
     caret: 'hide',
     scale: 'css',
   });
-  const wasmAssets = await page.evaluate(() => [
-    ...new Set(
-      performance
-        .getEntriesByType('resource')
-        .map((entry) => new URL(entry.name))
-        .filter(
-          (url) =>
-            url.origin === location.origin && url.pathname.endsWith('.wasm'),
-        )
-        .map((url) => url.pathname),
-    ),
-  ]);
+  const readWasmEvidence = wasmEvidence.get(page);
+  const wasmAssets = (await readWasmEvidence?.()) ?? [];
   return {
     bytes,
     state,

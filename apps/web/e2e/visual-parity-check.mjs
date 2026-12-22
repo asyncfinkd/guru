@@ -8,7 +8,12 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
-import { capturePair, comparePng } from './visual-browser.mjs';
+import {
+  capturePair,
+  captureVisualPage,
+  comparePng,
+  openVisualPage,
+} from './visual-browser.mjs';
 import {
   compareVisualEvidence,
   loadVisualEvidence,
@@ -116,6 +121,76 @@ test('paired actions use separate contexts and run cleanup after capture', async
     await Promise.all(
       servers.map((server) => new Promise((resolve) => server.close(resolve))),
     );
+  }
+});
+
+test('WASM response evidence survives fixed timing and SPA navigation, and resets on document navigation', async () => {
+  const wasm = Buffer.from('0061736d01000000', 'hex');
+  let revalidated = false;
+  const server = createServer((request, response) => {
+    if (request.url === '/fixture.wasm') {
+      response.setHeader('Content-Type', 'application/wasm');
+      response.setHeader('ETag', '"fixture-wasm"');
+      response.setHeader('Cache-Control', 'no-cache');
+      if (request.headers['if-none-match'] === '"fixture-wasm"') {
+        revalidated = true;
+        response.writeHead(304);
+        response.end();
+      } else {
+        response.end(wasm);
+      }
+    } else if (request.url === '/missing.wasm') {
+      response.writeHead(404, { 'Content-Type': 'application/wasm' });
+      response.end();
+    } else if (request.url === '/wrong-type.wasm') {
+      response.setHeader('Content-Type', 'text/html');
+      response.end('<html></html>');
+    } else {
+      response.setHeader('Content-Type', 'text/html');
+      response.end('<!doctype html><main>Visual state</main>');
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const browser = await chromium.launch();
+  try {
+    const { page, context, origin } = await openVisualPage(browser, {
+      origin: `http://127.0.0.1:${server.address().port}`,
+      theme: 'dark',
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      await page.goto(origin.href);
+      await page.evaluate(async () => {
+        Object.defineProperty(performance, 'getEntriesByType', {
+          value: () => [],
+        });
+        await WebAssembly.instantiateStreaming(fetch('/fixture.wasm'));
+        await fetch('/missing.wasm');
+        await fetch('/wrong-type.wasm');
+      });
+      assert.deepEqual((await captureVisualPage(page)).wasmAssets, [
+        '/fixture.wasm',
+      ]);
+      await page.evaluate(() => history.pushState({}, '', '/spa'));
+      assert.deepEqual((await captureVisualPage(page)).wasmAssets, [
+        '/fixture.wasm',
+      ]);
+      await page.goto(new URL('/new-document', origin).href);
+      assert.deepEqual((await captureVisualPage(page)).wasmAssets, []);
+      await page.evaluate(() =>
+        WebAssembly.instantiateStreaming(fetch('/fixture.wasm')),
+      );
+      assert(revalidated, 'Expected browser cache revalidation');
+      assert.deepEqual((await captureVisualPage(page)).wasmAssets, [
+        '/fixture.wasm',
+      ]);
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 

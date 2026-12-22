@@ -60,7 +60,10 @@ geometry, font metadata, selected options, open disclosures and screenshot
 dimensions. Browser exceptions, missing required states, unexpected API
 responses and writes outside the existing auth/selection fixture flow fail the
 journey. Identified Rust captures additionally require evidence of a loaded
-same-origin WASM asset for every screenshot.
+same-origin WASM asset for every screenshot. The browser helper records complete
+successful WASM responses with the correct MIME type, independent of fixed-clock
+resource timing. Evidence persists through SPA navigation and resets for new
+full documents; cached revalidation requires a previously verified asset.
 
 ## Verify pairs
 
@@ -110,9 +113,9 @@ feature's evidence and assertions.
 `pnpm --filter @guru/web test:visual:checker` runs the browser utility
 regressions in the dedicated Rust web CI workflow. It verifies one-channel
 differences, dimension and capture state mismatches, missing captures, tampered
-PNGs, fixture mismatch, required Rust WASM evidence and paired context cleanup.
-These are checker tests; feature parity requires the matching actual product
-screens.
+PNGs, fixture mismatch, required Rust WASM evidence, fixed-clock and SPA/full
+navigation response tracking, and paired context cleanup. These are checker
+tests; feature parity requires the matching actual product screens.
 
 ## Harness validation evidence — 2026-12-22
 
