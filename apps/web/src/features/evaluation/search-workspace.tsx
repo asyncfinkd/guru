@@ -21,8 +21,8 @@ import {
   ConfirmedBusiness,
   ConfirmedBusinessFinance,
   ScopedEconomicDiagnostics,
-  useBusinessSelection,
 } from './confirmed-business';
+import { useBusinessSelection } from './business-selection';
 import { SearchDirectGoals } from './direct-goal-facts';
 import {
   commitImport,
