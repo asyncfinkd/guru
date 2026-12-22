@@ -24,10 +24,15 @@ use crate::extract::CurrentUser;
 use crate::routes::starting_point::require_project;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route(
-        "/projects/{id}/evaluation/registry/{campaign_id}/landings",
-        get(get_campaign_landings).put(confirm_campaign_landing),
-    )
+    Router::new()
+        .route(
+            "/projects/{id}/evaluation/registry/{campaign_id}/landings",
+            get(get_campaign_landings).put(confirm_campaign_landing),
+        )
+        .route(
+            "/projects/{id}/evaluation/direct-report/{report_id}",
+            get(get_exact_direct_report),
+        )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
@@ -106,6 +111,128 @@ pub struct EvalCampaignLandings {
     pub pages: Vec<EvalLandingPage>,
     pub targets: Vec<EvalLandingTarget>,
     pub results: Vec<EvalLandingResult>,
+}
+
+/// A saved Direct import and its exact, confirmed page slice. Its identity is
+/// distinct from the current campaign observation and the commercial cohort.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalExactDirectReport {
+    pub report_id: Uuid,
+    pub campaign_id: Uuid,
+    pub campaign_name: String,
+    pub external_id: String,
+    pub account_id: String,
+    pub placement: Tool,
+    pub page: EvalLandingPage,
+    pub created_at: DateTime<Utc>,
+    pub from_api: bool,
+    pub historical: bool,
+    pub complete_scope: bool,
+    pub vat: String,
+    pub attribution: String,
+    pub time_zone: String,
+    pub coverage: String,
+    pub result: EvalLandingResult,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct EvalExactDirectReportQuery {
+    pub campaign_id: Uuid,
+    pub product_id: Option<Uuid>,
+    pub placement: Tool,
+    pub page_key: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+}
+
+#[utoipa::path(get, path = "/api/projects/{id}/evaluation/direct-report/{report_id}", tag = "evaluation",
+    params(("id" = Uuid, Path), ("report_id" = Uuid, Path), EvalExactDirectReportQuery),
+    responses((status = 200, body = EvalExactDirectReport), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_exact_direct_report(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project, report_id)): Path<(Uuid, Uuid)>,
+    Query(query): Query<EvalExactDirectReportQuery>,
+) -> ApiResult<Json<EvalExactDirectReport>> {
+    require_project(&state, &user, project).await?;
+    let placement = placement_key(query.placement)?;
+    let disabled = super::marketing::disabled_for_project(&state, &user, project).await?;
+    if !guru_domain::evaluation_tools::visible(query.placement, &disabled) {
+        return Err(ApiError::NotFound);
+    }
+    let page = pages(&state, &user, project)
+        .await?
+        .into_iter()
+        .find(|page| page.key == query.page_key && page.product_id == query.product_id)
+        .ok_or(ApiError::NotFound)?;
+    let mut data = guru_db::evaluation::load_direct_landings(
+        &state.pool,
+        user.id,
+        project,
+        &[query.campaign_id],
+    )
+    .await?;
+    let import = data
+        .imports
+        .iter()
+        .find(|row| {
+            row.id == report_id
+                && row.tool.as_deref() == Some(placement)
+                && matches!(row.status.as_str(), "imported" | "updated" | "superseded")
+        })
+        .ok_or(ApiError::NotFound)?;
+    if import.status == "superseded" {
+        data.records.extend(
+            guru_db::evaluation_plans::import_records(&state.pool, user.id, project, &[report_id])
+                .await?,
+        );
+    }
+    let source = Sources::for_report(&data, query.campaign_id, placement, Some(report_id))?;
+    let report = source.reports.first().ok_or(ApiError::NotFound)?;
+    let history = db::placement_history(&state.pool, project, placement).await?;
+    let confirmations = history.get(&query.campaign_id).ok_or(ApiError::NotFound)?;
+    let mut result = results_by_report(&source.reports, confirmations)
+        .into_iter()
+        .find(|row| {
+            row.report_id == report_id
+                && row.product_id == page.product_id
+                && row.page_url == page.url
+                && row.product_id.map_or_else(
+                    || row.page_key.clone().unwrap_or_default(),
+                    |id| format!("product:{id}"),
+                ) == page.key
+                && row.period_start == query.period_start
+                && row.period_end == query.period_end
+        })
+        .ok_or(ApiError::NotFound)?;
+    for (metric, value) in [
+        (Metric::Impressions, &mut result.impressions),
+        (Metric::Clicks, &mut result.clicks),
+        (Metric::Spend, &mut result.spend),
+        (Metric::Conversions, &mut result.conversions),
+    ] {
+        if result.incomplete.contains(&metric) {
+            *value = None;
+        }
+    }
+    Ok(Json(EvalExactDirectReport {
+        report_id,
+        campaign_id: source.campaign.id,
+        campaign_name: source.campaign.name.clone(),
+        external_id: source.campaign.external_id.clone(),
+        account_id: source.campaign.account_id.clone(),
+        placement: query.placement,
+        page,
+        created_at: report.import.created_at,
+        from_api: report.import.source == "api",
+        historical: report.import.status == "superseded",
+        complete_scope: result.complete_scope,
+        vat: report.meta.vat.clone(),
+        attribution: report.meta.attribution.clone(),
+        time_zone: report.meta.time_zone.clone(),
+        coverage: report.meta.coverage.clone(),
+        result,
+    }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -210,6 +337,27 @@ impl<'a> Sources<'a> {
         placement: &str,
         report_id: Option<Uuid>,
     ) -> ApiResult<Self> {
+        Self::report_versions(data, id, placement, report_id, false)
+    }
+
+    /// For an explicitly requested display of report versions; callers must
+    /// supply stored superseded rows. Canonical report callers keep their
+    /// original active-version policy.
+    pub(super) fn all_report_variants(
+        data: &'a EvaluationData,
+        id: Uuid,
+        placement: &str,
+    ) -> ApiResult<Self> {
+        Self::report_versions(data, id, placement, None, true)
+    }
+
+    fn report_versions(
+        data: &'a EvaluationData,
+        id: Uuid,
+        placement: &str,
+        report_id: Option<Uuid>,
+        include_superseded: bool,
+    ) -> ApiResult<Self> {
         let campaign = data
             .campaigns
             .iter()
@@ -220,7 +368,9 @@ impl<'a> Sources<'a> {
             .iter()
             .filter(|i| {
                 i.tool.as_deref() == Some(placement)
-                    && report_id.map_or(i.status != "superseded", |id| i.id == id)
+                    && report_id.map_or(include_superseded || i.status != "superseded", |id| {
+                        i.id == id
+                    })
             })
             .filter(|i| {
                 matches!(i.report_type.as_deref(), Some("perf" | "search_placement"))
