@@ -180,11 +180,10 @@ bash apps/web-rs/scripts/install-tools-linux.sh
 The `Rust web` workflow validates the browser target independently on PRs and
 main, reusing existing native workspace and OpenAPI contract jobs. It builds and
 runs an isolated API with PostgreSQL 16 for the Trunk proxy smoke, then checks
-an independent static release with a configured API origin. The workflow retains
-static artifacts, SHA-256 and gzip size metrics, and test logs for seven days.
-The artifacts are available for inspection; publishing and activating them are
-separate deployment tasks. Future integrated browser crates and real product
-journeys will extend these checks.
+an independent static release with a synthetic API origin. The workflow retains
+its test artifacts, SHA-256 and gzip size metrics, and test logs for seven days.
+Deployment builds separately with its environment-specific API origin. Future
+integrated browser crates and real product journeys will extend these checks.
 
 F02–F05 add the typed client, query/form state, shared UI and locale, and actual
 authenticated product screens. The React frontend and existing CI continue to
