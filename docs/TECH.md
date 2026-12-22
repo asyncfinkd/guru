@@ -154,7 +154,21 @@ cargo fmt --all --check
 cargo clippy --locked -p guru-web --all-targets -- -D warnings
 cargo test --locked -p guru-web
 cargo check --locked -p guru-web --target wasm32-unknown-unknown
+cargo clippy --locked -p guru-web --target wasm32-unknown-unknown -- -D warnings
 ```
+
+With the local frontend and isolated API running, use the existing Playwright
+installation to verify the foundation's canonical URLs, redirects, build
+manifest, theme and proxy (read-only API requests):
+
+```bash
+GURU_RUST_WEB_URL=http://127.0.0.1:5187 GURU_CHECK_PROXY=1 \
+  pnpm --filter @guru/web test:rust-foundation
+```
+
+For a static build with a separate configured API origin, omit
+`GURU_CHECK_PROXY` and specify `GURU_EXPECT_API_ORIGIN` when running the same
+smoke check against a server with SPA fallback and WASM MIME support.
 
 F02–F05 add the typed client, query/form state, shared UI and locale, and actual
 authenticated product screens. The React frontend and existing CI continue to
