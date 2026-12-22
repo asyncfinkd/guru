@@ -145,6 +145,31 @@ jobs:
           path: apps/web-rs/dist/
           retention-days: 7
           if-no-files-found: error
+      - name: Verify navigator preference parity in Chromium
+        shell: bash
+        run: |
+          log_dir="$RUNNER_TEMP/guru-rust-web"
+          probe_dir="$RUNNER_TEMP/guru-navigator-probe"
+          mkdir -p "$probe_dir"
+          cargo build --locked -p guru-web --target wasm32-unknown-unknown --example navigator_store_probe
+          wasm-bindgen --target web --out-name probe --out-dir "$probe_dir" \
+            target/wasm32-unknown-unknown/debug/examples/navigator_store_probe.wasm
+          printf '<!doctype html><meta charset="utf-8">' > "$probe_dir/index.html"
+          python3 -m http.server 58224 --bind 127.0.0.1 --directory "$probe_dir" > "$log_dir/navigator-rust.log" 2>&1 &
+          rust_pid=$!
+          (cd apps/web && exec setsid pnpm exec vite --host 127.0.0.1 --port 58223 --strictPort) > "$log_dir/navigator-react.log" 2>&1 &
+          react_pid=$!
+          cleanup() {
+            kill -- "-$react_pid" 2>/dev/null || true
+            kill "$rust_pid" 2>/dev/null || true
+            wait "$react_pid" "$rust_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
+            http://127.0.0.1:58224/probe.js >/dev/null
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
+            http://127.0.0.1:58223/e2e/navigator-store/reference.html >/dev/null
+          pnpm --filter @guru/web test:rust-navigator-store | tee "$log_dir/navigator-store.log"
       - name: Upload Rust web validation logs and asset metrics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
