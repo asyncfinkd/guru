@@ -1,0 +1,887 @@
+# GURU Rust frontend migration
+
+**Status** — Ready for implementation. This is the execution plan for the Rust
+frontend migration.
+
+**Goal** — Deliver GURU's complete existing web product as a maintainable
+Rust/WebAssembly SPA using Leptos, with the current Axum API, PostgreSQL data,
+established methodology, and user workflows. **The existing React frontend is
+the visual specification. The Rust frontend must reproduce it 1:1, including its
+interactive states and responsive layouts.** Parallel AI agents should be able
+to implement independent slices immediately.
+
+Read this file and [docs/README.md](docs/README.md),
+[docs/TECH.md](docs/TECH.md), and the applicable domain documentation before
+changing code. [docs/PLAN.md](docs/PLAN.md) is the existing product rewrite
+plan. This file covers the new frontend migration. In the first infrastructure
+PR, update the frontend sections of `docs/TECH.md` and the documentation index
+to record the new stack and the coexistence period. Keep the existing product
+methodology and engineering rules applicable throughout the migration.
+
+## Execution stages and progress tracker
+
+**Resume from this section at the start of every agent session.** This is the
+shared record of migration progress. The checkboxes below represent actual
+implemented and verified work. The initial state is all unchecked. The rest of
+this document provides the technical requirements and acceptance criteria.
+
+### How to work and hand off
+
+- Read this tracker, the latest integration branch and the latest handoff before
+  selecting work. Pick the next unchecked task whose required interfaces are
+  available. If multiple tasks are independent, work on them in parallel.
+- Before starting, write the task ID, owner (agent/session or branch), and
+  status `in progress` in the handoff log. When the task is partially complete,
+  mark the completed sub-items and leave the parent task unchecked. Record the
+  precise remaining work, files, missing interfaces and last successful test
+  commands.
+- Mark `[x]` only when the corresponding listed work is implemented, integrated
+  and verified. For a visual deliverable, Section 6's mandatory 1:1 visual
+  parity and the paired screenshot comparison must pass. Link or identify the
+  commit/PR, tests and evidence for the completed work. Mark the parent stage
+  completed once all its child items are checked. Treat the tracker as a record
+  of results, not a substitute for verification.
+- At the end of each session, update this file in the same branch/PR as the
+  work, even if the task is unfinished. Write a handoff entry with the next
+  actionable unchecked item. For parallel branches, merge progress entries and
+  checkboxes from the current integration branch without reverting another
+  agent's completed work. A coordinator can reconcile simultaneous changes.
+- The stage order below describes integration dependencies. An agent may start
+  later-stage independent models, tests, component ports and other useful work
+  immediately while foundation tasks are being implemented. Select tasks by
+  readiness and ownership rather than waiting for an entire stage to finish.
+
+### Stage 0 — Baseline and regression reference
+
+- [ ] **S0 — Baseline captured.**
+  - [x] S0.1 Identify the current integration revision and reconcile the
+        feature, source-file, test and API operation inventory with Section 1.
+  - [ ] S0.2 Establish an isolated local API/DB and runnable existing React
+        reference. Run and record the available browser journeys.
+  - [ ] S0.3 Capture reference screenshots of each route and representative
+        component/state variants, including both themes and viewport sizes, with
+        a deterministic fixture. Record the baseline payload and performance
+        metrics described in Section 10. Update this inventory as feature agents
+        capture additional views during migration.
+
+### Stage 1 — Shared Rust frontend foundation
+
+- [ ] **S1 — Foundation integrated.**
+  - [ ] F01 App/build skeleton, Cargo workspace, pinned tooling, Trunk dev
+        proxy, route/context entry points, Tailwind build, release build and
+        version ID.
+  - [ ] F02.1 WASM-compatible generated/shared contracts for the initial
+        vertical slice. Typed API client with cookie auth, JSON/error decoding
+        and reproducible generation.
+  - [ ] F02.2 Remaining operation groups are typed, generated/shared and checked
+        for WASM compatibility. This subtask can proceed alongside feature
+        implementation as operations are needed.
+  - [ ] F03.1 Shared query cache, scoped keys, invalidation, focus refetch and
+        mutation handling.
+  - [ ] F03.2 Shared form state, serial autosave, version handling, conflict
+        recovery and browser storage primitives.
+  - [ ] F04.1 GURU UI primitives and exact existing design tokens, Tailwind,
+        accessibility and Light/Dark/system themes with 1:1 visual verification.
+  - [ ] F04.2 Russian i18n and compatible interpolation/plurals from the
+        existing dictionary, without duplicate translation sources.
+  - [ ] X02.1 Repeatable native/WASM build/test/contract jobs, local run
+        commands and paired React/Rust browser visual-regression harness.
+
+### Stage 2 — End-to-end vertical slice
+
+- [ ] **S2 — First real GURU workflow passes.**
+  - [ ] F05.1 Auth (register, login, logout, session handling) and projects
+        list, create/edit/archive, with existing UI and role restrictions.
+  - [ ] F05.2 Project shell, sidebar, gate navigation, product selection,
+        anchors, history and shared gate UI/exports.
+  - [ ] G01C Unit Economics calculator and view model, autosave/draft recovery,
+        version conflicts, evidence from the original concurrent-tab, reload and
+        failed-request browser scenario, and 1:1 screenshots.
+  - [ ] S2.1 Verify the complete vertical slice against the real API, including
+        Rust release WASM, shared cache invalidation, navigation and visual
+        diffs. Record any corrections to the shared interfaces before further
+        integration.
+
+### Stage 3 — All product features
+
+- [ ] **S3 — All GURU features migrated and integrated.**
+  - [ ] G00 Starting Point / Gate 0, company and product paths.
+  - [ ] G01A Analytics / Gate 1 demand, comparison, audience and lifecycle.
+  - [ ] G01B Analytics / Gate 1 site audit, semantic checks and confirmation.
+  - [ ] G02 Traffic readiness / Gate 2, source integration and checks.
+  - [ ] G03A Implementation / Gate 3 marketing, content, messaging and calendar.
+  - [ ] G03B Implementation / Gate 3 ads, creative/launch and campaign
+        workflows.
+  - [ ] G04 Evaluation / Gate 4, metrics, imports, period comparisons and facts.
+  - [ ] G05 Forecasting / Gate 5, sources, campaign lock, forecasts and
+        learning.
+  - [ ] G06 Reports / Gate 6, report views, period attribution and exports.
+  - [ ] X01 Navigator and Passport complete.
+  - [ ] X03.1 Integrate gate pages, cross-feature dependencies, and reconcile
+        original source/test inventory including updates made during migration.
+  - [ ] S3.1 Every feature has passed its assigned API-backed functional checks
+        and strict 1:1 visual comparisons from Section 6. Link the evidence for
+        each workstream in the handoff log.
+
+### Stage 4 — Full verification and stabilization
+
+- [ ] **S4 — Rust frontend release candidate verified.**
+  - [ ] X03.2 All current browser journeys pass, including company/product
+        paths, history, reload, autosave, failed writes and account/role
+        isolation.
+  - [ ] X03.3 Existing behavior tests have equivalent coverage, backend/contract
+        tests pass, and added coverage verifies remaining critical workflows.
+  - [ ] X02.2 Full paired React/Rust screenshot and pixel-diff pass across
+        gates, themes, responsive layouts and interaction states. No intentional
+        or unexplained visual differences remain.
+  - [ ] X02.3 Release payload, navigation, input latency, tables, memory and
+        request-count metrics measured against the React baseline. Resolve
+        material regressions and confirm browser compatibility.
+  - [ ] X03.4 Native formatting, Clippy, tests, WASM checks, release build and
+        security/quality workflows pass from a clean checkout. Reconcile all
+        outstanding handoffs and confirm the applicable Section 12 criteria.
+
+### Stage 5 — Release and transition
+
+- [ ] **S5 — Migration complete.**
+  - [ ] X02.4 Deploy a verified staged Rust build with proper WASM asset
+        serving, caching, version manifest, active-tab behavior and tested
+        frontend rollback.
+  - [ ] X03.5 Complete staging acceptance and activate the Rust frontend through
+        the existing authorized release process. Verify production functionality
+        and visual parity against the reference.
+  - [ ] X03.6 Retire obsolete React runtime files/tooling following production
+        acceptance, retain shared translations, contracts and browser tests, and
+        update documentation and normal development commands.
+  - [ ] S5.1 Confirm all applicable Section 12 acceptance checkboxes are
+        completed, and record the release/rollback artifacts and final
+        verification.
+
+### Session handoff log
+
+Append a short entry for every working session, PR or meaningful partial
+handoff. Update an active entry when possible. Keep unfinished items visible so
+the next agent can resume without reconstructing the previous conversation.
+
+| Task ID | Status | Agent / branch                     | Completed work and evidence (commit/PR, tests, screenshot diff)                                                                                                                                                                                                                                                                       | Remaining work / next action                                                                                                                                                                                      |
+| ------- | ------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S0.1    | done   | `migration/rust-frontend-baseline` | 2026-12-22: reconciled `91c80f38b0df` → `0757f439681b`; [complete file, test and API operation inventory](docs/migration/react-inventory.md). Verified deterministic regeneration, 386 distinct operation IDs matching the TS client, and all initial counts. Reference revision passed PR #328 CI, including Rust, web and contract. | S0.2: run both existing browser journeys on a dedicated local API/DB at `0757f439681b`; record commands, results and environment. S0.3 remains unchecked until screenshots and performance evidence are captured. |
+
+Use `in progress`, `blocked`, or `done` for task status after taking a task. For
+a partially completed feature, add smaller checkboxes beneath its current stage
+entry as needed and record the exact next step in this log. If blocked, record
+the actual blocker and continue other available work. Keep the parent checkbox
+unchecked until all sub-items and their evidence are complete.
+
+## 1. Baseline and scope
+
+The initial inventory was measured against local `origin/main` at
+`91c80f38b0df3d96280eaf59742e96264ea1eada` on 2026-12-22. S0.1 reconciled that
+inventory against the latest integration revision,
+`0757f439681b8b280b9328cd1d8dd28463d22a03` (PR #328), on 2026-12-22. This is the
+React/API reference for S0.2 and S0.3. The
+[full reproducible inventory](docs/migration/react-inventory.md) records every
+web file and API operation, the changed files, and the added or changed
+contracts. Use the latest intended integration revision when starting future
+work. Do not copy the baseline checkout over ongoing work.
+
+| Item                                                              |  Initial baseline | Current reference |
+| ----------------------------------------------------------------- | ----------------: | ----------------: |
+| Web source files (TS, TSX, CSS, excluding declarations and tests) |               301 |               303 |
+| Web source lines                                                  |            84,382 |            85,311 |
+| Web test files                                                    |                88 |                89 |
+| Web test lines                                                    |            10,685 |            11,099 |
+| Files using `useQuery`                                            |               115 |               116 |
+| Files using `useMutation`                                         |                51 |                51 |
+| OpenAPI version                                                   |             3.1.0 |             3.1.0 |
+| API paths / operations / component schemas                        | 329 / 385 / 1,246 | 330 / 386 / 1,248 |
+| Documented `If-Match` parameters                                  |                27 |                27 |
+| Russian translation leaves                                        |             8,727 |             8,751 |
+
+The committed React router defines `/login`, `/register`, the authenticated
+projects list `/`, `/projects/$projectId` (redirects to Starting Point),
+`/projects/$projectId/passport`, and `/projects/$projectId/gates/$gateSlug`. The
+latter dispatches all seven canonical gates, with `calendar` redirecting to the
+Implementation gate at `#marketing-calendar`. Navigator is enabled inside the
+project layout. These paths, the 89 unit/component test files, and the two
+executable Playwright journeys are part of the reference. The latest changes add
+exact Direct report deep links, shared business-period selection and
+campaign-filtered business/finance views (G04/G06). No Rust UI has been
+implemented or visually verified in S0.1.
+
+Scope includes every shipped route, gate, company and product workflow,
+integration control, table, chart, import/export, error and empty state,
+interaction, accessibility behavior, and existing browser test. The browser
+remains an SPA. Treat the current React application as the executable behavioral
+and visual reference, and domain documentation as the authority for business
+rules. Resolve differences against current API behavior and the relevant
+business documentation. Preserve current users, organizations, projects,
+credentials, history, and PostgreSQL data through cutover.
+
+## 2. Technology decisions
+
+| Concern               | Selection and implementation notes                                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application framework | Leptos 0.8 stable family, client-side rendering, real HTML DOM                                                                                                                    |
+| Routing               | `leptos_router`, typed parameters, links, nested layouts and URL search/hash                                                                                                      |
+| Build                 | Trunk for development and initial static production build, Tailwind CLI, Cargo workspace. Evaluate `cargo-leptos`/WASM splitting if the initial payload requires route splitting. |
+| Server state          | `leptos-fetch` 0.4.x (Leptos 0.8 compatibility), one query client per authenticated application context                                                                           |
+| Local state           | Leptos signals, memos, actions and `reactive_stores` with keyed fields                                                                                                            |
+| Browser utilities     | `leptos-use`, `gloo` utilities, `web-sys`, `wasm-bindgen`, `wasm-bindgen-futures` with only needed features                                                                       |
+| Wire contract         | Existing Utoipa OpenAPI 3.1, Rust typed client, shared DTO/domain crates where suitable                                                                                           |
+| HTTP                  | `reqwest` with WASM-compatible features and credentialed browser fetch, or `gloo-net` for browser-specific operations                                                             |
+| Data                  | `serde`, `serde_json`, `uuid`, `chrono`, `rust_decimal` with the existing wire semantics                                                                                          |
+| UI                    | Existing GURU design tokens, Tailwind CSS 4 and own reusable components. Evaluate SingleStage or Leptix for individual difficult primitives.                                      |
+| Data tables           | Semantic HTML tables, typed row/column models, `leptos-struct-table` when virtualization or pagination fits an actual screen                                                      |
+| Localization          | Existing `packages/content/locales/ru.json`, `leptos_i18n` or a compatible compile-time adapter; maintain i18next interpolation/plural behavior                                   |
+| Charts                | Existing chart design and data semantics rendered using accessible HTML/SVG with Rust, browser integration where measurement requires it                                          |
+| Errors                | Typed error enums and contextual `Result`, root and local error boundaries, structured tracing and browser diagnostics                                                            |
+| Testing               | Rust unit tests, `wasm-bindgen-test` for browser primitives, current Playwright suites and visual/browser regression tests                                                        |
+| Deployment            | Static build on the current nginx-based deployment with current Axum API and PostgreSQL                                                                                           |
+
+Pin verified, mutually compatible releases in the workspace manifest and
+`Cargo.lock`. Check stable compiler and `wasm32-unknown-unknown` compatibility
+before adding dependencies. Leptos 0.9 and Dioxus 0.8 prereleases are outside
+the initial selection. Keep the app and UI code readable, use ordinary Rust
+before introducing custom macros or additional framework abstractions, and
+preserve the existing user-facing design rather than introducing a new component
+library's default theme.
+
+References for agents implementing the stack:
+
+- [Leptos Book](https://book.leptos.dev/) and
+  [stable releases](https://github.com/leptos-rs/leptos/releases)
+- [Leptos router](https://book.leptos.dev/router/16_routes.html),
+  [WASM size and lazy loading](https://book.leptos.dev/deployment/binary_size.html),
+  [Trunk](https://trunkrs.dev/)
+- [Leptos Fetch](https://docs.rs/leptos-fetch/latest/leptos_fetch/),
+  [Reactive Stores](https://docs.rs/reactive_stores/latest/reactive_stores/),
+  [Leptos Use](https://docs.rs/leptos-use/latest/leptos_use/)
+- [SingleStage](https://singlestage.doordesk.net/),
+  [Leptix](https://leptix.rantai.dev/),
+  [Leptos Struct Table](https://docs.rs/leptos-struct-table/latest/leptos_struct_table/)
+- [OpenAPI Generator Rust client](https://openapi-generator.tech/docs/generators/rust/),
+  [reqwest WASM request credentials](https://docs.rs/reqwest/latest/wasm32-unknown-unknown/src/reqwest/wasm/request.rs.html),
+  [Gloo Net](https://docs.rs/gloo-net/latest/gloo_net/)
+- [Leptos i18n](https://docs.rs/leptos_i18n/latest/leptos_i18n/),
+  [Tailwind source detection](https://tailwindcss.com/docs/detecting-classes-in-source-files),
+  [wasm-bindgen browser tests](https://wasm-bindgen.github.io/wasm-bindgen/wasm-bindgen-test/browsers.html)
+
+## 3. Repository layout and ownership
+
+Build the new app alongside `apps/web` so original and new builds can run
+against the same API. The following layout is the initial target. Keep the crate
+and source boundaries small and adapt directory details to the implemented
+interfaces.
+
+```text
+apps/
+  web/                 # React reference during migration
+  web-rs/
+    Cargo.toml         # guru-web
+    Trunk.toml
+    index.html
+    src/
+      main.rs
+      app.rs
+      router.rs
+      i18n.rs
+      styles.css
+      queries/
+      forms/
+      browser/
+      routes/
+      features/
+        gates/
+        starting_point/
+        analytics/
+        traffic/
+        implementation/
+        evaluation/
+        forecasting/
+        reports/
+        navigator/
+        passport/
+crates/
+  domain/             # existing pure domain rules
+  contracts/          # guru-contracts, WASM-safe wire DTOs where shared/generated
+  api-client/         # guru-api-client, transport and typed operations
+  ui/                 # guru-ui, reusable Leptos components
+  http/               # existing Axum API
+  db/                 # existing database code
+  auth/               # existing authentication
+  integrations/       # existing provider integrations
+  jobs/               # existing background jobs
+packages/
+  content/locales/ru.json
+  api-client/openapi.json
+```
+
+Dependency direction is
+`guru-web -> guru-ui + guru-api-client + guru-contracts + selected pure domain modules`.
+`guru-http` may also use `guru-contracts`. Keep `guru-contracts` independent of
+Axum, Tokio, SQLx, browser types, credentials, and server internals. Use
+native-only and WASM-only Cargo feature gates where a shared crate genuinely
+requires platform-specific code. Verify that `cargo test --workspace` on native
+and the WASM target both work. Avoid pulling the complete backend or unnecessary
+domain/HTML parsing machinery into the browser.
+
+## 4. API client and contract strategy
+
+Existing sources are `crates/http/src/openapi.rs`, `crates/http/src/routes/`,
+`crates/http/src/error.rs`, `packages/api-client/openapi.json`,
+`packages/api-client/src/index.ts`, `apps/web/src/lib/api.ts` and
+`docs/TECH.md`.
+
+1. Evaluate reproducible Rust code generation against the actual OpenAPI 3.1
+   document. Start with OpenAPI Generator's Rust client. Compare another
+   maintained 3.1-capable generator if the first fails to represent the schema
+   or WASM transport. Progenitor's 3.0 assumptions need explicit verification
+   before use. Verify all 386 operation IDs, 37 `oneOf`, 6 `allOf` top-level
+   schemas, nullable fields, maps, UUIDs, numbers encoded as strings, and binary
+   media. Regeneration must be deterministic and checked by CI. Generated code
+   may be split into modules to keep builds manageable.
+2. Prefer reusing existing Rust DTOs for endpoints where sharing is
+   straightforward. Move only wire-safe types into `guru-contracts`, with
+   appropriate Serialize/Deserialize derives and the existing schema names. Keep
+   the emitted OpenAPI contract compatible. Avoid a mass rewrite of backend
+   routes just to share a type. Generate the remainder from the contract while
+   retaining one authoritative wire representation per operation. Fix generator
+   errors through explicit mapping, template settings or a narrowly scoped typed
+   adapter. Record such decisions in the contract workstream.
+3. Provide a central client configured by runtime/build-time API origin. Every
+   operation uses typed request and response data, including typed
+   path/query/header parameters, and a typed `ApiError` exposing HTTP status,
+   server error code/message/details/retry delay and transport/decoding
+   failures. Keep cookies and current logout and auth redirect behavior.
+   Production currently uses separate `guru.shamiladze.com` and
+   `guru-api.shamiladze.com` origins and the API's existing CORS configuration.
+   Development proxies `/api` and `/healthz` to the local API. Use credentialed
+   fetch in both configurations and retain HttpOnly session semantics.
+4. Verify 200/201/204, 401, 403, 404, 409, 422, 429 and server errors. Preserve
+   JSON envelopes, empty bodies, text/CSV exports, binary upload/download,
+   content-type and filename handling, cancellation, and URL encoding. Confirm
+   optimistic concurrency (`If-Match`) against the real backend. Shared types
+   alone do not replace wire-contract tests.
+5. Initial usable client must cover login, logout, `me`, projects, project
+   details, gate definitions, sidebar, catalog, product selection and Unit
+   Economics. Expand remaining operations in independent groups as feature
+   agents need them. Each generated or shared operation must compile for WASM,
+   and each user path must exercise the real API. Keep the existing `pnpm gen`
+   contract check while React remains available and add a Rust generation/check
+   command.
+
+## 5. Query state, forms and save behavior
+
+Read `apps/web/src/main.tsx`, `apps/web/src/lib/api.ts`,
+`apps/web/src/lib/autosave.ts`, all feature-specific `*-query.ts` files and
+`features/analytics/unit-economics-autosave.ts` before implementing common
+interfaces.
+
+### Server state
+
+- Provide one shared `QueryClient` in application context. Define typed query
+  scopes and keys for `me`, project list, project details, profile, catalog,
+  sidebar, selected product, navigator and feature data.
+- Preserve the existing default stale interval (30 seconds),
+  refetch-on-window-focus, `me` lifetime (5 minutes) and long-lived gate
+  definitions. Provide deduplication, loading/refresh/error state, retry policy
+  and garbage collection. Use `leptos-fetch` for this and add integration
+  behavior only where its public API lacks a required GURU capability.
+- Scope every project/product query with the relevant IDs. Enable dependent
+  queries only when their required parameters exist. Late data from a previous
+  product, project or user must never appear in the current selection. Reset
+  private cached state at logout or account change.
+- Centralize mutation-triggered invalidation. In the current React root, every
+  successful mutation refreshes sidebar queries. Maintain this rule and the
+  specific dependent invalidations in existing feature query files. Support
+  project-level invalidation, exact refresh, and version-aware cache updates.
+  Avoid unnecessary refetch storms.
+- Preserve data during background refresh where the existing UI does.
+  Distinguish initial pending, refreshed data, mutation pending, retriable
+  errors and empty results. Keep saved versions monotonic when responses arrive
+  out of order.
+
+### Editable state and autosave
+
+- Use typed draft/view models, local signals/stores and pure functions for
+  calculations and conversion. Editable field state has to represent incomplete
+  text (empty, `-`, comma decimal, in-progress typing) until validated. Preserve
+  the existing decimal parser and null semantics. Use `Decimal` for financial
+  values per `docs/TECH.md`.
+- Provide reusable serialized saves, version tracking, debouncing, errors and
+  conflict handling. A save for an aggregate must send the version from the
+  latest successful prior save. Keep the latest draft while an earlier request
+  is in flight. Handle failures, retries and navigation without losing edits or
+  rolling back newer data.
+- Port Unit Economics draft behavior exactly from its reference and test. Drafts
+  are scoped by tab/session, user, project and product. Reconcile recovered
+  drafts with the server and keep a conflicting draft available for JSON export;
+  do not silently overwrite a different tab's confirmed data. Do not use a
+  workspace-wide browser storage blob.
+- Use stable keys for editable lists and rows, including unsaved entries. Keep
+  focus/cursor, disclosure, selection and typed values through rerenders and
+  server refresh. Use explicit state transitions where asynchronous paths
+  compete. Any cancellation of a request must distinguish local cancellation
+  from whether the server already committed the operation.
+- Preserve permission checks, form submission with keyboard, field-level server
+  validation, save indicators and user-facing Russian error messages. Trigger
+  import/export and long-running jobs from existing API contracts. Keep
+  source/evidence confirmation workflow and readiness values
+  server-authoritative.
+
+## 6. Shared UI foundation
+
+### Mandatory 1:1 visual parity
+
+The frontend migration has a strict visual parity requirement. Every Rust screen
+and component must reproduce the existing GURU React frontend 1:1. The current
+React build at the agreed integration revision is the visual reference for each
+slice. Carry its exact DOM semantics, CSS classes, design tokens, assets and
+layout rules into Leptos wherever practicable. The implementation technology may
+change. The appearance and interaction design must match the reference.
+
+This requirement applies to every route and gate, the project shell, sidebar,
+header, login/register, company and product selectors, navigator, passport,
+reports, cards, forms, interactive tables, charts, dialogs, popovers, tooltips,
+notifications, disclosure panels and all shared components. Preserve the
+reference typography, font weights, sizes, line heights, colors, borders, radii,
+shadows, spacing, padding, alignment, column widths, density, icon shapes/sizes,
+scrollbars, responsive breakpoints, wrapping, overflow, sticky positioning,
+animations and focus/hover/active/disabled styles. Preserve exact Russian
+wording, ordering and hierarchy, both Light and Dark themes, and all loading,
+empty, error, validation, saved, conflict and expanded/collapsed states. Reuse
+existing assets and CSS, and port existing interactions as closely as possible.
+
+- Capture the reference screenshot before implementing each visual slice and
+  compare it with the Rust build after implementation. Use the same browser and
+  browser version, viewport, device scale factor, fonts, theme, fixture data,
+  route, selected product, scroll position and interaction state. Test at the
+  existing supported desktop and narrow viewport widths.
+- Build a reusable Playwright visual-regression harness that runs both frontends
+  on isolated equivalent test fixtures. Record paired screenshots and pixel
+  diffs for representative views and all distinct component states. Capture the
+  full page plus relevant component-level or scrolled views where the page is
+  larger than the viewport.
+- Require zero intentional or unexplained visual differences. Make the
+  comparison deterministic by freezing time, stabilizing fixtures and waiting
+  for fonts/data/animations. Where browser rendering produces minor
+  nondeterministic pixel differences, document the exact source and narrowly
+  scope the comparison allowance. Never mask layout, content, spacing or styling
+  differences or use a blanket tolerance to hide regressions.
+- Correct visual discrepancies before completing the slice. An existing
+  screenshot or a new Rust baseline alone is insufficient proof of equivalence.
+  If the current React design changes during migration, update the reference to
+  the integration revision and verify both implementations against it.
+- Use third-party primitives solely as implementation building blocks where
+  their rendered output can be made identical to GURU. Retain the GURU styles
+  and actual UI behavior. Any intentional visual change requires a separate
+  product/design decision outside this migration.
+
+### Component implementation
+
+Reference `apps/web/src/components/ui/index.tsx`, `components/ui/popover.tsx`,
+`components/disclosure.tsx`, `components/new-version.tsx`, `styles.css`,
+`index.html`, `lib/theme.ts`, `routes/app-header.tsx` and
+`routes/project-layout.tsx`.
+
+Implement current primitives with stable public props and semantic HTML: Button
+and variants, FieldShell, TextField (including growing text behavior), TextArea,
+Select, checkbox, Card, status badges, error/pending states, disclosure, dialog,
+popover, tabs, tooltip, list/row actions, confirmation, and table primitives.
+Inventory the actual current exports and usages before choosing signatures. Use
+existing GURU classes and colors. Status colors have their existing semantics.
+Preserve the ability to compose primitives in feature components, including
+attribute forwarding and accessible names.
+
+- Copy existing Tailwind tokens and dark mode CSS as the initial stylesheet.
+  Configure Tailwind `@source` for the Rust app and UI crate, including all Rust
+  files containing utility classes. Static class mappings or explicit source
+  definitions are necessary for generated/dynamic classes. Keep the `guru:theme`
+  preference and first-paint theme initialization.
+- Follow HTML browser semantics and the existing accessibility rules. Implement
+  focus trapping/return, Escape and outside-click handling, keyboard navigation,
+  disabled states, labelled controls and ARIA associations where relevant. Check
+  zoom, small screens and overflow on dense tables.
+- Keep every displayed string in the existing Russian translation dictionary,
+  including interpolation, plural forms and dynamic names. Test representative
+  plural and interpolation variants from the current i18next JSON. Use a
+  compile-time adapter or explicit plural-rule conversion if `leptos_i18n`
+  cannot read the existing format directly. Avoid duplicate translation files
+  and do not rewrite wording during migration. Load large gate dictionaries
+  separately if initial WASM payload warrants it.
+- Preserve URL navigation, anchors, back/forward, redirects, project selection,
+  sidebar hierarchy, loading and unavailable states. Use `GateSlug` and the
+  documented legacy/display-number mapping. Preserve existing route and hash
+  contracts, especially the Calendar redirect into Implementation.
+- Keep the existing `/version.json` behavior. Emit a unique build ID per build
+  in the application and manifest. Check immediately, periodically while visible
+  (30-second interval), and on focus/visibility/online. Handle failed lazy
+  chunks if split. Preserve pending mutation/debounce grace and draft safeguards
+  before reload.
+
+## 7. Execution workstreams
+
+Use this list as the task queue. The coordinator can assign every independent
+task to a separate agent/worktree and start tasks as soon as the relevant shared
+interface is present. Start baseline inventory, client, app shell, UI
+primitives, model/test migration and CI work concurrently. Feature agents can
+inventory and port pure model functions, tests, and HTML component structure
+while shared interfaces are being landed. Keep shared ownership clear and
+resolve API changes with the owning agent. Avoid duplicating the query client or
+UI framework privately within each feature.
+
+For every workstream, track each current source file as ported, covered by an
+equivalent shared implementation, or intentionally removed with a documented
+equivalent outcome. Use the current test inventory as the parity checklist, not
+just the headline counts from Section 1. Keep changes scoped to the task, with
+small reviewable commits and runnable tests. Report any missing dependency and
+continue independent work.
+
+| ID   | Owner scope                                                                      | Dependencies for end-to-end integration   | Deliverable                                                                                                                                           |
+| ---- | -------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F01  | App/build foundation (`apps/web-rs`, workspace, routing/context)                 | —                                         | WASM SPA, login/projects/project shell, dev proxy, Tailwind pipeline, build ID, integration entry points                                              |
+| F02  | API contract/client (`crates/contracts`, `crates/api-client`)                    | —                                         | Reproducible typed WASM client, error and cookie handling, real GURU API tests, remaining operation groups                                            |
+| F03  | Shared query/form state (`queries`, `forms`, `browser`)                          | F01/F02 minimal API                       | Scoped queries, invalidation and mutation handling, serial autosave and draft recovery incl. Unit Economics scenario                                  |
+| F04  | UI + i18n (`crates/ui`, styles, localization)                                    | F01 minimal app                           | Port shared design primitives, Russian locale handling, dark mode and accessibility                                                                   |
+| F05  | Auth, Projects, Shell and Gates (`routes`, `features/gates`)                     | F01–F04 interfaces                        | Complete login/register/logout, auth routing, project list and selection, gate sidebar, product selection, exports and anchors                        |
+| G00  | Starting Point (`features/starting-point`)                                       | F02–F05 interfaces                        | Complete Gate 0 for company/product                                                                                                                   |
+| G01A | Analytics demand, comparison, audience and lifecycle                             | F02–F05 interfaces                        | Demand/Wordstat, product/company comparison, audience, customer lifecycle, market assessment, import and related interactions                         |
+| G01B | Analytics site audit                                                             | F02–F05 interfaces                        | All site-audit blocks, category/product/service pages, Tilda, media, semantic/text checks and confirmations                                           |
+| G01C | Analytics Unit Economics                                                         | F02–F05 interfaces, F03 autosave          | Calculator and view-model tests, draft recovery, concurrent-tab and failed-save scenarios                                                             |
+| G02  | Traffic readiness (`features/traffic`)                                           | F02–F05 interfaces                        | Marketing channels, Metrika/Webmaster/Direct connectivity, product and company readiness, checks and confirmations                                    |
+| G03A | Implementation marketing and content (`features/implementation`)                 | F02–F05 interfaces                        | Marketing logic, messaging, creative material, content-plan/calendar, company blog, order limits and other non-ad-specific blocks                     |
+| G03B | Implementation ads and launch (`features/implementation`)                        | F02–F05 interfaces                        | Company/product launch, paid plan, Search/RSYA/VK, groups, links, comparisons, strategy, drafts, launch status and associated controls                |
+| G04  | Evaluation (`features/evaluation`)                                               | F02–F05 interfaces                        | Imports and exports, periods and reports, confirmed business, plan/fact, analysis and tool workspaces, source facts and iteration comparisons/journal |
+| G05  | Forecasting (`features/forecasting`)                                             | F02–F05 interfaces                        | Sources and baselines, campaign forecast lock, funnel, company command/Aladdin, learning, targets, priorities and supporting models                   |
+| G06  | Reports (`features/reports`)                                                     | F02–F05 interfaces                        | Full Gate 6 report views, period facts, formatting, exported content and status                                                                       |
+| X01  | Navigator and Passport (`features/navigator`, `features/passport`)               | F02–F05 interfaces                        | Catalog goal routes, readiness, step links, quick routes, project details, metrics, catalog actions and company/product contexts                      |
+| X02  | CI, parity harness, deployment (`.github/workflows`, `deploy`, `justfile`, docs) | F01 minimal app, all features for cutover | Repeatable builds, contract/test checks, both frontends runnable, parity results, bundle measurements and reversible release                          |
+| X03  | Integration coordinator                                                          | All workstreams                           | Reconcile source inventory, merge and test slices, follow API/schema changes, resolve cross-feature behavior, readiness and production cutover        |
+
+G01A/B/C and G03A/B should assign files explicitly before edits in their shared
+feature directories. The owner of a gate page (`gate1-page`, `gate3-page`)
+integrates subcomponents as they land. Further split any large task by stable
+component/module boundaries where agents are available.
+
+### Gate and feature reference map
+
+| Existing feature folder | Files including tests at baseline | Domain source and important behavior                                                                                                         |
+| ----------------------- | --------------------------------: | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `starting-point`        |                                37 | `docs/domain/01-gates-0-2.md`, product/company selection, profiles, foundation, goals, product description, offers/USP, strategy and history |
+| `analytics`             |                                68 | Same domain document, demand, target audience, audit/evidence and economics                                                                  |
+| `traffic`               |                                52 | Same domain document + `docs/integrations/yandex.md`, traffic readiness and source state                                                     |
+| `implementation`        |                                88 | `docs/domain/02-gates-3-5.md` and `03-calendar-reports-tools.md`, delivery, ads, campaign/group/creative workflows and calendar              |
+| `evaluation`            |                                35 | `docs/domain/02-gates-3-5.md`, report imports, confirmed metrics, source comparisons and business decisions                                  |
+| `forecasting`           |                                27 | Same domain document, period math, forecasts, frozen snapshots, learning, priorities                                                         |
+| `reports`               |                                15 | `docs/domain/03-calendar-reports-tools.md`, period/report attribution and exports                                                            |
+| `gates`                 |                                 8 | `docs/domain/00-gates-overview.md`, shared exports/anchors/workflow grouping                                                                 |
+| `navigator`             |                                15 | `docs/domain/05-navigator.md` and `navigator-spec.md`, goal catalog and route navigation                                                     |
+| `passport`              |                                18 | `docs/domain/01-gates-0-2.md` and actual Passport components/API                                                                             |
+
+For every gate, inspect [the live inventory](docs/domain/04-live-inventory.md)
+and current React source, including the corresponding `.test.ts`/`.test.tsx`
+files. Use gate slugs `starting-point`, `analytics`, `traffic-readiness`,
+`implementation`, `evaluation`, `forecasting`, `reports`. Calendar is embedded
+in Implementation. `GateSlug` is the canonical identifier. Use display numbers
+only for presentation.
+
+## 8. Implementation procedure for feature agents
+
+1. Read the workstream, current feature directory, tests, relevant domain
+   sections and API specs. Identify source endpoints, project/product scopes,
+   dependent data, client state, mutations, drafts, UI and translations. Capture
+   current reference screenshots for every visual slice and run relevant React
+   scenarios against the isolated test backend.
+2. Port pure view models, parsers, formatting, calculations and tests first.
+   Reuse verified functions from `guru-domain` for domain computations. Keep
+   UI-only transformations in ordinary testable Rust modules. Maintain the
+   existing behavior for null/missing/zero, decimal rounding, time zones,
+   confirmed/unconfirmed evidence and dates.
+3. Build Rust UI components with shared primitives and typed client/query
+   interfaces. Preserve 1:1 visual parity, selector semantics, roles, labels,
+   anchors, deep links, focus and input behavior. Use existing translation keys
+   and content. Capture current API calls and compare with the new
+   implementation.
+4. Wire the slice into the route/page, verify real backend requests, reload
+   persistence, company/product context, unavailable/empty/error cases, and
+   relevant concurrent edit paths. Confirm invalidation updates sidebar and
+   downstream views after successful writes. Test read and write behaviors with
+   isolated data.
+5. Run relevant native tests, WASM compile/build, existing equivalent browser
+   scenarios and updated/new tests covering the slice. Run paired React/Rust
+   visual comparisons for the assigned slice and resolve every unexplained
+   difference. Record the source-file inventory, tests performed,
+   screenshot/diff artifacts and known gaps with file paths. Mark the task ready
+   for integration when its entire assigned user workflow and 1:1 visual parity
+   are verified.
+
+### Reference entry points
+
+- React routes: `apps/web/src/router.tsx`, `routes/gate-page.tsx`,
+  `routes/project-layout.tsx`, `routes/projects-page.tsx`,
+  `routes/auth-pages.tsx`, `routes/app-header.tsx`.
+- Root state/queries: `apps/web/src/main.tsx`, `lib/api.ts`, `lib/autosave.ts`,
+  `lib/product-selection.test.tsx`, `lib/editable-list-keys.ts`,
+  `lib/list-keys.ts`.
+- API: `packages/api-client/openapi.json` and `src/index.ts`; use `pnpm gen`
+  after a legitimate endpoint contract change.
+- Current source tests: `apps/web/src/**/*.test.ts` and `*.test.tsx`.
+- Current browser journeys: `apps/web/e2e/gate-journeys.mjs` and
+  `apps/web/e2e/unit-economics-autosave.mjs`.
+- Current build/pipeline: `apps/web/vite.config.ts`, `deploy/deploy.sh`,
+  `deploy/nginx-guru.conf`, `.github/workflows/ci.yml`,
+  `.github/workflows/e2e.yml`.
+
+## 9. Development and verification
+
+Establish a repeatable local setup in F01/X02. Commands below express the
+intended interface and use the proposed crate name; add the
+scripts/configuration as part of those workstreams. Pin tooling, keep the Cargo
+and WASM checks reproducible, and use existing local development conventions. An
+example isolated stack based on `docs/TECH.md`:
+
+```bash
+rustup target add wasm32-unknown-unknown
+pnpm install --frozen-lockfile
+pnpm --filter @guru/web exec playwright install --with-deps chromium
+docker compose up -d --wait postgres
+docker compose exec -T postgres createdb -U guru guru_rust_web_e2e
+```
+
+Run the current API with a dedicated database and test cookie configuration:
+
+```bash
+DATABASE_URL=postgres://guru:guru@127.0.0.1:5432/guru_rust_web_e2e \
+  GURU_BIND=127.0.0.1:58137 GURU_ALLOW_SIGNUP=true GURU_COOKIE_SECURE=false \
+  cargo run -p guru-api -- serve
+```
+
+Start the Rust frontend (`apps/web-rs` directory) with a proxy to that API using
+the installed, pinned Trunk and Tailwind tooling. The production API origin must
+be configurable independently from the local proxy. For example, the F01
+implementation should make the following equivalent command work:
+
+```bash
+GURU_API_URL=http://127.0.0.1:58137 trunk serve --address 127.0.0.1 --port 5187
+```
+
+Run the React counterpart separately with another local frontend port and
+equivalent fixture setup when comparing results. Use the same API version for
+both frontends and equivalent fresh data. For tests that mutate records, create
+independent projects or use isolated databases. Agents should use distinct
+databases and ports for concurrent E2E jobs. Do not run mutation fixtures
+against production.
+
+Run the Cargo validation commands from the workspace root as the crates become
+available:
+
+```bash
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo check --locked --target wasm32-unknown-unknown -p guru-web
+cargo clippy --locked --target wasm32-unknown-unknown -p guru-web -- -D warnings
+```
+
+Run a release build using the new frontend's build definition (initially
+`trunk build --release` from `apps/web-rs`). Use `wasm-bindgen-test` via
+`wasm-pack test --headless --chrome` or a configured wasm-bindgen runner for
+browser-specific Rust integration tests. Keep native unit tests free of browser
+runtime dependencies. Add `just` targets or an equivalent simple documented
+entry point for dev, build, client generation, native/WASM tests and browser
+journeys.
+
+The existing Playwright scripts accept `GURU_JOURNEY_ORIGIN`, making it possible
+to target Rust with the original executable scenarios:
+
+```bash
+GURU_JOURNEY_ORIGIN=http://127.0.0.1:5187 pnpm --filter @guru/web test:journeys
+GURU_JOURNEY_ORIGIN=http://127.0.0.1:5187 pnpm --filter @guru/web test:unit-economics-autosave
+```
+
+Preserve or migrate the scripts to a shared E2E location with a compatible
+command and keep testing React during coexistence. Port behavior assertions, not
+implementation-specific React internals. Add equivalent tests where existing
+test selectors depend on implementation details. Use current names/roles and
+compatible anchors; do not weaken assertions to make a port pass. The existing
+two-path journeys cover all gates, returning to a product, a control product,
+history, reload, sidebar state and backend writes. The autosave script checks
+concurrent tabs, reload and a failed request. Run both against the Rust build
+and keep their result/log artifacts. Supplement them with targeted tests for
+provider-connected fixtures and any uncovered shipped workflows. Cover
+authentication/authorization, CSV/binary uploads/downloads, delayed replies,
+conflicts and validation errors. Backend API/integration tests remain
+applicable.
+
+## 10. Performance and quality
+
+Establish baseline measurements on the current production-style React build and
+compare equivalent Rust builds with the same API fixture, browser version,
+viewport and network conditions. Capture compressed initial assets (JavaScript +
+WASM + CSS), usable login/projects time, route navigation, request count,
+largest gate-table rendering, input latency, memory, and browser console errors.
+Existing CI checks initial JavaScript under 300 KiB gzip, so retain that React
+check during the transition and add a combined initial WASM/JS budget based on
+the measured Rust shell. Publish the new baseline with justification and
+investigate material regressions. Confirm realistic browser results instead of
+assuming Rust/WebAssembly is inherently faster.
+
+- Keep release optimizations scoped to the web build. Measure
+  `opt-level = "s"`/`"z"`, LTO, stripping and `wasm-opt` with actual release
+  bytes and latency before selecting settings. Do not alter backend release
+  behavior just to optimize WASM.
+- Enable only needed crate features and browser bindings. Inspect
+  `cargo tree --target wasm32-unknown-unknown`, remove unnecessary server
+  dependencies, and use `twiggy` or equivalent when investigating binary size.
+  Preserve production diagnostics with working panic/error reporting and
+  suitable build identifiers.
+- Start with a Trunk CSR build. If the combined initial payload becomes
+  excessive, evaluate Leptos lazy routes/functions and the
+  `cargo-leptos --split` build path. Keep baseline and split measurements and
+  verify production asset loading, old-build behavior, and deployment. Use
+  distinct gate navigation components for lazy-loading boundaries where
+  beneficial while keeping public URLs compatible.
+- Use reactive stores/keyed lists so edits update affected fields and rows. Use
+  virtualization for genuinely large row sets while retaining keyboard access
+  and editable cell state. Preserve scrolling, responsive layouts and native
+  accessibility. Measure before introducing complex caching or virtualization
+  where existing tables are small.
+- Keep `cargo fmt`, `clippy -D warnings`, contract regeneration, native tests,
+  WASM build, browser tests and current quality/security CI checks green. Add a
+  dedicated Rust frontend CI job and use dependency caching keyed by
+  target/toolchain and lockfile. Continue security auditing for relevant Rust
+  and remaining build/test dependencies.
+
+## 11. Rollout and deployment
+
+Current deployment is described by `docs/DEPLOY.md`, `deploy/deploy.sh` and
+`deploy/nginx-guru.conf`. The existing nginx serves `/var/www/guru` with SPA
+fallback and immutable `/assets/` files. The API is served on its own origin via
+nginx and systemd. The Rust build can be served as static artifacts on the same
+infrastructure.
+
+1. Build the Rust app into a separate directory and add a development or staging
+   entry point for side-by-side testing. Run both frontends against the same API
+   contract. Keep existing application URLs, cookie policy and backend
+   integrations compatible. No database migration is needed for the frontend
+   rewrite itself.
+2. Ensure the static server sends `.wasm` as `application/wasm`, supports
+   compression (Brotli/gzip where configured), immutable caching for
+   fingerprinted assets, no-cache for HTML/version manifests and correct SPA
+   fallback for deep links. Missing static assets should return proper 404s.
+   Check that the generated build's asset paths match nginx's cache/location
+   rules. Preserve security headers, CORS and the existing certificate-managed
+   nginx settings.
+3. Publish complete, versioned artifacts with an atomic activation or safe
+   equivalent. Keep previous bundles during a transition so active browser tabs
+   can finish loading; publish the matching `version.json` after all required
+   files are available. Confirm that a deployment during unsaved edits follows
+   the existing NewVersionGate contract and draft safeguards. Maintain a
+   rollback to the immediately preceding known-good frontend artifact without
+   requiring database changes.
+4. Exercise both frontend builds with identical test fixtures, review
+   cross-browser interaction, paired visual regression results and bundle
+   measurements, resolve all visual and functional parity failures and verify
+   the staged Rust build. Cut over using the existing release process after the
+   acceptance criteria below are met. Preserve an immediate rollback during
+   transition.
+5. When Rust has passed production acceptance and the migration's final scope is
+   complete, remove obsolete React source, React-only build/lint configurations
+   and obsolete JS client generation while retaining shared translation data,
+   OpenAPI source and browser testing. Update `docs/TECH.md`, `docs/DEPLOY.md`,
+   `docs/README.md`, workspace scripts, CI, packaging and contributor
+   instructions. Keep minimal Node tooling if required by Playwright or
+   Tailwind. The production application source should be Rust; generated
+   WebAssembly bootstrap and build/test tooling may use JavaScript.
+
+## 12. Definition of done
+
+A feature is done when all assigned current user behaviors are implemented,
+verified against the real API and integrated into the Rust navigation. A passing
+build alone does not establish parity. The migration is complete when all of the
+following hold:
+
+- [ ] Every current shipped React route, gate, component behavior and
+      integration has an equivalent in Rust, verified with a reconciled
+      file/feature inventory.
+- [ ] Existing accounts, roles, projects, existing PostgreSQL data and history
+      work through the Rust frontend. Cookie auth, account switching and project
+      isolation are correct.
+- [ ] All required API operations use typed contracts with reproducible
+      generation/sharing and compatible native/WASM builds. HTTP status/data
+      semantics match the existing API.
+- [ ] All company/product gate paths, navigator and passport work through
+      navigation, anchors, reload, back/forward, selection and
+      source-confirmation states.
+- [ ] Autosave, retries, concurrent tabs, stale versions, failed requests,
+      optimistic state, dependent cache invalidation and new-version reload
+      behavior preserve edits and consistent state.
+- [ ] Domain formulas, money, period handling, confirmation, nulls and
+      server-owned readiness remain consistent with documented methodology and
+      test fixtures.
+- [ ] All existing frontend behavior tests have equivalent coverage, current
+      Playwright journeys pass, and added integration scenarios cover actual
+      user flows across the seven gates. Relevant backend tests pass.
+- [ ] Every route, gate, component and interaction state has 1:1 visual parity
+      with the current React reference, including GURU design tokens, Russian
+      copy, labels, dark/light/system theme, responsive layout, keyboard/focus
+      behavior and accessibility. Paired Playwright screenshots and pixel diffs
+      show zero intentional or unexplained visual differences under the
+      deterministic comparison procedure in Section 6.
+- [ ] Rust formatting, Clippy, native tests, WASM checks, release build,
+      contracts, browser tests and security/quality workflows pass from a clean
+      checkout. Known baseline failures are recorded with their evidence and
+      resolved if caused by this migration.
+- [ ] Release artifacts and real browser performance are measured and within the
+      justified agreed baseline, with appropriate static caching and no broken
+      lazy chunks or unexplained console errors.
+- [ ] The normal deployment process serves the Rust application, verifies the
+      API and frontend health, and supports a tested frontend rollback. The
+      original React runtime has been retired following production acceptance
+      and documentation has been updated.
+
+## 13. Instructions to give any agent
+
+For normal sessions, use this short prompt:
+
+```text
+Read PLAN.MD, resume the next unchecked available task, implement it with
+strict 1:1 visual and functional parity, verify it, and update the stage
+checkboxes and handoff log before ending the session.
+```
+
+Use the following detailed prompt for a coordinator or for an individual agent.
+Specify a workstream from Section 7 or let a coordinator choose the next
+available task. Agents working in separate worktrees should receive this
+document as well as an up-to-date integration revision.
+
+```text
+Implement the GURU Rust frontend migration according to PLAN.MD at the
+repository root. Read the file, docs/README.md, the applicable domain docs
+and current docs/TECH.md. Use the existing React app in apps/web as the
+behavioral and visual reference, and the actual Axum API as the contract.
+
+Workstream: <workstream ID or slice from Section 7>.
+
+Read the execution-stage tracker and latest handoff. Inspect the current
+integration branch, existing changes, source files and related tests. Pick a
+ready unchecked task or resume your assigned in-progress task. Implement the assigned slice in Rust/Leptos using the shared
+app, client, query, form, UI and localization interfaces from the plan.
+Reuse existing Rust domain logic where appropriate. Preserve all behavior,
+including saves, conflicts, company/product selection, translations, errors,
+readiness and API contracts. Visual parity with the existing React app is
+mandatory: reproduce the UI 1:1, including responsive layouts and interaction
+states, and verify paired screenshots under Section 6. Reuse its exact styles,
+assets and design tokens. All unexplained visual differences must be fixed. Coordinate any missing shared interface with its
+owner. Start independent portions immediately and avoid duplicating shared
+infrastructure. Keep changes scoped to the assigned files.
+
+Run the relevant native and WASM checks and browser tests, including actual
+API-backed functionality. Fix recoverable problems. Report changed files,
+source-file and behavior parity, paired visual diff results, test results,
+outstanding gaps and any shared interface change. Continue until the assigned scope meets Section 12.
+Update PLAN.MD checkboxes and the session handoff log before ending; leave
+unfinished tasks unchecked with the precise remaining work and next step.
+Do not treat unimplemented functionality or placeholders as completed work.
+```
