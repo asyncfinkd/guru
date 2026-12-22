@@ -53,12 +53,12 @@ organization reads and writes, theme selection/local storage and logout with an
 actual 204/401 session transition. The action never writes to the production
 API.
 
-For the administrator role case, register a separate disposable user, promote
-it with `guru-api set-role --email <fixture-email> --role admin` against the
+For the administrator role case, register a separate disposable user, promote it
+with `guru-api set-role --email <fixture-email> --role admin` against the
 explicit isolated database, and supply its local fixture JSON via
 `GURU_PROJECT_ADMIN_FIXTURE`. Include its `email`, `password`, and the
-`activeId`/`activeName` of a project belonging to a different organization.
-The same behavior runner then verifies that both real frontends list, read and
+`activeId`/`activeName` of a project belonging to a different organization. The
+same behavior runner then verifies that both real frontends list, read and
 version-edit that foreign project successfully as the administrator.
 
 For independent recaptures use separate evidence directories and
@@ -66,3 +66,41 @@ For independent recaptures use separate evidence directories and
 `GURU_F05_VISUAL_ONLY=1` or `GURU_F05_BEHAVIOR_ONLY=1`. All screenshots retain
 the entire page, including any horizontal overflow present in the React
 reference; no masking or blanket tolerance is used.
+
+## Verified results (2026-12-23)
+
+- Native and WASM Clippy with warnings denied and the final optimized Trunk
+  release passed. The final mutation journey passed create, cancel, rename,
+  confirmed If-Match, real 409 with retained draft, archive/restore, nonmember
+  404 read/write, theme storage, logout and the protected-route redirect. The
+  separately promoted disposable administrator passed real cross- organization
+  list, read and versioned edit checks on both frontends.
+- The 36-state full paired run (nine states across four theme/viewport
+  combinations) passed every interaction and metadata assertion. Twenty-eight
+  initial pairs were exact. The other eight differed by at most one channel
+  value across 160 pixels. Five subsequently had exact fresh-browser pairs, and
+  a sixth (light desktop create error) had a further exact fresh pair.
+- The focused rename field originally exposed a real mobile difference: both
+  implementations had the caret at UTF-16 position 24, but the React field
+  scrolled 29 pixels while the Rust field remained at zero. The final fix
+  preserves immediate autofocus and applies overflow scrolling once the mounted
+  input is laid out. All four final-build rename screenshots are pixel-exact,
+  with the caret and horizontal scroll independently asserted. The narrow
+  screenshot retains the reference's existing overflow.
+- The final source's additional twelve list, rename-validation and conflict spot
+  checks had identical layout and route state: eight were exact and four desktop
+  error pairs had only one-channel rounded-border raster differences. Each of
+  those states already has an exact independent pair in the retained evidence.
+  Independent repeated React captures reproduced 106 of the 160 original
+  differing coordinate/RGBA values; the other 54 original values are retained as
+  unclassified, not excused by tolerance. Every one of the 36 distinct states
+  has an exact pair in the manifest index.
+
+The local evidence root is `guru-rust-baseline-evidence/F05.1/`. The retained
+`projects-exact-index.json` maps every required state to an exact raw pair,
+records the original 36-state result, and includes the hashes of the complete
+raw manifests, fresh rechecks, reference-only repeats and final role tests. Its
+SHA-256 is `24ffaaa3472e0698aad99085ac568bd73aec689b06e2841e34bdb58a432e3d6f`.
+The final verified optimized build was `899ea0eed3d4-mxz60tqe-965c8c79`, its
+WASM SHA-256 was
+`4fb3e03def3f9009a4f1c71221e1ea8efd14df7803a8b8ed4343dc0070f92aab`.
