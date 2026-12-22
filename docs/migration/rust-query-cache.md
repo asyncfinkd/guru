@@ -96,3 +96,18 @@ invalidations after an actual save, company/product navigator requests, and
 account separation. Additional deterministic local query sources simulate late
 old-key responses, retry recovery, failed refresh with retained data, stale
 version races and cache collection with a short test retention duration.
+
+### Verification
+
+2026-12-23 (Tbilisi), Chromium 160.0.8195.19, wasm-bindgen 0.2.130, disposable
+local Axum API and PostgreSQL. The final cross-origin browser run passed with 30
+API requests, including exactly one expected anonymous HTTP 401 and zero other
+HTTP failures, transport failures or page exceptions. Two simultaneous project
+observers shared one request per project, the same saved Unit Economics version
+survived both initial and background read races, and the affected sidebar and
+summary each refreshed exactly once. The delayed previous-account read could not
+restore data following logout and registration of the second synthetic account.
+Both company and product navigator queries returned typed responses. Native and
+WASM all-target Clippy and the two native policy and invalidation tests passed.
+The regression runs in the existing Rust web CI against its isolated PostgreSQL
+and API service.
