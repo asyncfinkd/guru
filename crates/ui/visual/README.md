@@ -119,3 +119,20 @@ SHA-256 is `0a7c8954215369b780d8f395a413e5d0b21fbc0256220c095e496ddecbb4f007`.
 The 36 PNGs retain the paired and repeat evidence. The earlier capture with
 simultaneous pointer hover is preserved separately in
 `extras-simultaneous-hover/`.
+
+Reactive caller compatibility is verified with `GURU_UI_VISUAL_REACTIVE=1` using
+a separate output directory. Button variants and disclosure default-open state
+accept Leptos signals while retaining their static defaults. The fixture changes
+the button variant and opens the detail programmatically, verifies that
+programmatic opening leaves the saved preference unset, and then confirms that a
+manual close remains authoritative across later reactive default changes. All
+eight initial/active pairs are pixel-exact across both themes and viewport
+sizes. The original static fixture was captured again after this change and all
+eight initial React/Rust screenshot hashes match their earlier evidence.
+
+The reactive manifest at `F04.1/reactive/manifest.json` has SHA-256
+`e0bbef59e7d1cc75b2ff7a7b046fc85fde82d1b53db38682c50c31f7f94f2b82`. The static
+recheck manifest at `F04.1/static-recheck/manifest.json` has SHA-256
+`1051ae545a99f25017434fcc7fbb4bbe09da59c2bde1a5ab1413997ab9fd2348`. Both are
+under the shared evidence directory above. Total verified paired states are 36,
+including 33 pixel-exact pairs and 30 independently reproduced reference pixels.
