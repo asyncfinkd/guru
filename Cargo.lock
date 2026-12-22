@@ -1558,12 +1558,15 @@ dependencies = [
 name = "guru-web"
 version = "0.1.0"
 dependencies = [
+ "guru-api-client",
+ "guru-contracts",
  "leptos",
  "leptos_router",
  "percent-encoding",
  "serde",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
