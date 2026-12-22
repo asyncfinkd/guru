@@ -1,9 +1,15 @@
-import type { EvalSearchPanel, EvaluationDataView } from '@guru/api-client';
+import type {
+  EvalSearchPanel,
+  EvaluationDataView,
+  Schemas,
+} from '@guru/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 
+import { businessQuery } from './business-api';
 import { evaluationDataQuery } from './import-api';
+import { searchReportQuery } from './plan-api';
 import { SearchWorkspace } from './search-workspace';
 
 it('shows partial API facts in Search analysis without asking for an XLSX or showing a deviation', () => {
@@ -140,4 +146,142 @@ it('distinguishes confirmed zero Product Gallery impressions from missing slot e
   expect(details.getByText(/Показы 0 · клики 0/)).toBeVisible();
   expect(details.getByText(/Статистика галереи недоступна/)).toBeVisible();
   expect(details.queryByText(/Другая площадка/)).not.toBeInTheDocument();
+});
+
+it('keeps Search business and finance on the selected registry campaign, protecting unsaved edits', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  const panel = (kind: EvalSearchPanel['kind']): EvalSearchPanel => {
+    const item = (campaign: string) => ({
+      id: `${kind}-${campaign}`,
+      file_name: 'API Директа',
+      created_at: '2026-12-12T10:00:00Z',
+      campaign_id: '71',
+      campaign_name: 'Коза',
+      account_id: `cabinet-${campaign}`,
+      registry_campaign_id: campaign,
+      period_start: '2026-12-08',
+      period_end: '2026-12-11',
+      from_api: true,
+      superseded: false,
+    });
+    const current = (campaign: string) => ({
+      import: item(campaign),
+      columns: [],
+      rows: [],
+      rows_without_query: 0,
+      levels: [],
+    });
+    for (const campaign of ['a', 'b', 'missing']) {
+      client.setQueryData(
+        searchReportQuery('project', 'service', item(campaign).id, campaign)
+          .queryKey,
+        current(campaign),
+      );
+    }
+    return {
+      kind,
+      imports: ['a', 'b', 'missing'].map(item),
+      current: current('a'),
+    };
+  };
+  client.setQueryData(evaluationDataQuery('project', 'service').queryKey, {
+    search: [panel('queries'), panel('search')],
+  } as EvaluationDataView);
+  const period = (
+    campaign: string,
+    spend: string,
+    qualified: number,
+  ): Schemas['BusinessPeriod'] => ({
+    accepts_new: true,
+    context: {
+      account_id: `cabinet-${campaign}`,
+      campaign: 'Коза',
+      attribution: 'last-significant',
+      coverage: 'detailed',
+      currency: 'RUB',
+      external_campaign_id: '71',
+      page_url: 'https://shop.example/service',
+      period_start: '2026-12-08',
+      period_end: '2026-12-11',
+      product_id: 'service',
+      time_zone: 'Europe/Moscow',
+      vat: 'excluded',
+      target: {
+        campaign_id: campaign,
+        placement: 'yandex_search',
+        page_key: 'product:service',
+        report_id: `business-${campaign}`,
+      },
+    },
+    metrics: {
+      excluded_leads: 0,
+      unverified_leads: 0,
+      qualified_leads: qualified,
+    },
+    spend,
+    sold_products: {},
+    records: [],
+  });
+  const periods = [period('a', '125', 1), period('b', '375', 3)];
+  const query = businessQuery('project', 'service', true);
+  client.setQueryData(query.queryKey, periods);
+  render(
+    <QueryClientProvider client={client}>
+      <SearchWorkspace projectId='project' productId='service' />
+    </QueryClientProvider>,
+  );
+  const campaign = screen.getByRole('combobox', {
+    name: 'Кампания из API Директа',
+  });
+  const business = screen.getByText('Связка с бизнесом').closest('details')!;
+  const finance = screen.getByText('Финансовая оценка').closest('details')!;
+  fireEvent.click(within(business).getByText('Связка с бизнесом'));
+  fireEvent.click(within(finance).getByText('Финансовая оценка'));
+  const selection = () =>
+    within(business).getByRole('combobox', {
+      name: 'Кампания, посадочная страница и период заявок',
+    });
+  expect(selection()).toHaveValue('a:yandex_search:business-a:product:service');
+  expect(within(finance).getByText(/125.*RUB/)).toBeVisible();
+  expect(within(finance).queryByRole('combobox')).toBeNull();
+
+  fireEvent.click(
+    within(business).getByText('Подтвердить заявку или операцию'),
+  );
+  const draft = within(business).getByRole('textbox', {
+    name: 'ID в источнике',
+  });
+  fireEvent.change(draft, { target: { value: 'draft-1' } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  try {
+    fireEvent.change(campaign, { target: { value: 'b' } });
+    expect(confirm).toHaveBeenCalled();
+    expect(campaign).toHaveValue('a');
+    expect(draft).toHaveValue('draft-1');
+    confirm.mockReturnValue(true);
+    fireEvent.change(campaign, { target: { value: 'b' } });
+    expect(selection()).toHaveValue(
+      'b:yandex_search:business-b:product:service',
+    );
+    expect(within(finance).getByText(/375.*RUB/)).toBeVisible();
+    expect(within(finance).queryByText(/125.*RUB/)).toBeNull();
+    // A refetch of the full business list must not switch the selected campaign.
+    act(() =>
+      client.setQueryData(query.queryKey, [period('a', '999', 9), periods[1]]),
+    );
+    expect(selection()).toHaveValue(
+      'b:yandex_search:business-b:product:service',
+    );
+    expect(within(finance).queryByText(/999.*RUB/)).toBeNull();
+    fireEvent.change(campaign, { target: { value: 'missing' } });
+    expect(within(business).queryByRole('combobox')).toBeNull();
+    expect(within(finance).queryByText(/375.*RUB/)).toBeNull();
+    expect(
+      within(business).queryByRole('textbox', { name: 'ID в источнике' }),
+    ).toBeNull();
+  } finally {
+    confirm.mockRestore();
+  }
 });
