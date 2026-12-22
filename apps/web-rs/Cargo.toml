@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 chrono.workspace = true
+i18next = "=0.1.0"
 leptos = { workspace = true, features = ["csr"] }
 leptos_router.workspace = true
 leptos-fetch.workspace = true

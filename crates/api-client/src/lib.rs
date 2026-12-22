@@ -26,7 +26,7 @@ pub enum ApiError {
     #[error("HTTP {status}")]
     Http {
         status: u16,
-        body: Option<ErrorBody>,
+        body: Option<Box<ErrorBody>>,
         /// The Retry-After header when exposed by the server, including HTTP dates.
         retry_after: Option<String>,
     },
@@ -47,7 +47,7 @@ impl ApiError {
 
     pub fn body(&self) -> Option<&ErrorBody> {
         match self {
-            Self::Http { body, .. } => body.as_ref(),
+            Self::Http { body, .. } => body.as_deref(),
             _ => None,
         }
     }
@@ -177,7 +177,7 @@ impl ApiClient {
                 .bytes()
                 .await
                 .ok()
-                .and_then(|bytes| serde_json::from_slice::<ErrorBody>(&bytes).ok());
+                .and_then(|bytes| serde_json::from_slice::<Box<ErrorBody>>(&bytes).ok());
             return Err(ApiError::Http {
                 status,
                 body,

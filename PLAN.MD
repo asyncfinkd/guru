@@ -102,8 +102,12 @@ this document provides the technical requirements and acceptance criteria.
           including their browser behavior and paired visual states. Complete
           remaining component-specific loading, validation and interaction
           states as their owning features are migrated.
-  - [ ] F04.2 Russian i18n and compatible interpolation/plurals from the
+  - [x] F04.2 Russian i18n and compatible interpolation/plurals from the
         existing dictionary, without duplicate translation sources.
+    - [x] F04.2a Rust locale adapter and matching reference cases, verified in
+          isolated native/WASM compilation.
+    - [x] F04.2b Integrate the adapter with the F01 app crate and rerun checks
+          against its workspace lock and browser build.
   - [ ] X02.1 Repeatable native/WASM build/test/contract jobs, local run
         commands and paired React/Rust browser visual-regression harness.
     - [x] X02.1.1 Dedicated checksum-pinned Rust browser target and release
@@ -234,6 +238,7 @@ the next agent can resume without reconstructing the previous conversation.
 | F02.1   | done        | `migration/rust-api-client`        | 2026-12-22: 24 typed operations, 47 schemas (10 shared input DTOs), deterministic Rust generation and CI check. Native and WASM checks/Clippy green; native transport/schema 6/6 and existing domain economics 6/6. Full rebuilt API OpenAPI byte-identical; actual native and WASM journeys on isolated API, 47 requests each cross-/same-origin with credentialed HttpOnly cookies and stale-version rejection. [Generator evaluation and verification](docs/migration/rust-api-contracts.md).                   | F02.2 covers remaining 362 operations; F03/F05 use the typed client with runtime API origin.                                                                                                                                                                                                                                                                                                                                                              |
 | F02.2a  | done        | `migration/rust-econ-contracts`    | 2026-12-23: seven G01C/F05.2 source and shell operations, 32/386 total. Native and same-/cross-origin WASM (19 requests each), expanded 48-request cache regression and unversioned save race pass. [Contract and reproduction](docs/migration/rust-economics-contracts.md).                                                                                                                                                                                                                                       | G01C/F05.2 consume the typed sources and shell actions. 354 operations remain in F02.2.                                                                                                                                                                                                                                                                                                                                                                   |
 | F04.1   | in progress | `migration/leptos-ui-primitives`   | 2026-12-22: shared crate native/WASM Clippy and 4 tests passed. Optimized Trunk fixture with 36 actual React/Rust states (33 exact, 30 same-coordinate RGB delta≤1 pixels independently reproduced in reference), zero unexplained pixels and all tested interactions. React Escape modal focus defect documented, Leptos restores focus per Section 6. [Reproduction and precise evidence](crates/ui/visual/README.md).                                                                                           | F04.1d feature-specific row actions, variants and remaining component states. Parent remains unchecked.                                                                                                                                                                                                                                                                                                                                                   |
+| F04.2   | done        | `migration/rust-localization`      | 2026-12-22: pinned Rust i18next; 9,632 native and Chromium WASM reference cases matched. Native/WASM Clippy, API wire tests and Trunk release passed. [Evidence](docs/migration/rust-localization.md).                                                                                                                                                                                                                                                                                                             | Feature components use the existing dictionary; measure localization payload as routes are linked.                                                                                                                                                                                                                                                                                                                                                        |
 | F03.1   | done        | `migration/rust-query-cache`       | 2026-12-23: single leptos-fetch cache, session/project/product keys, React retry/stale policies and exact dependencies. Native/WASM Clippy and 2/2 query unit tests passed. Actual Chromium on isolated API (30 requests; exactly one expected 401; zero unexpected HTTP, transport or page errors) covered dedup, scope transitions, real save/invalidation, focus, retry/error retention, GC, both write/read races and logout with pending read. [Design and reproduction](docs/migration/rust-query-cache.md). | F03.2c and F05 consume the shared cache. Typed navigator is one F02.2 increment; 25 typed operations, 60 schemas, 361 operations remain.                                                                                                                                                                                                                                                                                                                  |
 
 Use `in progress`, `blocked`, or `done` for task status after taking a task. For
@@ -303,7 +308,7 @@ credentials, history, and PostgreSQL data through cutover.
 | Data                  | `serde`, `serde_json`, `uuid`, `chrono`, `rust_decimal` with the existing wire semantics                                                                                          |
 | UI                    | Existing GURU design tokens, Tailwind CSS 4 and own reusable components. Evaluate SingleStage or Leptix for individual difficult primitives.                                      |
 | Data tables           | Semantic HTML tables, typed row/column models, `leptos-struct-table` when virtualization or pagination fits an actual screen                                                      |
-| Localization          | Existing `packages/content/locales/ru.json`, `leptos_i18n` or a compatible compile-time adapter; maintain i18next interpolation/plural behavior                                   |
+| Localization          | Existing `packages/content/locales/ru.json`, pinned Rust `i18next` library; maintain i18next interpolation/plural behavior                                                        |
 | Charts                | Existing chart design and data semantics rendered using accessible HTML/SVG with Rust, browser integration where measurement requires it                                          |
 | Errors                | Typed error enums and contextual `Result`, root and local error boundaries, structured tracing and browser diagnostics                                                            |
 | Testing               | Rust unit tests, `wasm-bindgen-test` for browser primitives, current Playwright suites and visual/browser regression tests                                                        |
@@ -575,11 +580,10 @@ attribute forwarding and accessible names.
   zoom, small screens and overflow on dense tables.
 - Keep every displayed string in the existing Russian translation dictionary,
   including interpolation, plural forms and dynamic names. Test representative
-  plural and interpolation variants from the current i18next JSON. Use a
-  compile-time adapter or explicit plural-rule conversion if `leptos_i18n`
-  cannot read the existing format directly. Avoid duplicate translation files
-  and do not rewrite wording during migration. Load large gate dictionaries
-  separately if initial WASM payload warrants it.
+  plural and interpolation variants from the current i18next JSON. Use the
+  pinned Rust `i18next` adapter for existing dynamic keys, plurals and arrays.
+  Avoid duplicate translation files and do not rewrite wording during migration.
+  Load large gate dictionaries separately if initial WASM payload warrants it.
 - Preserve URL navigation, anchors, back/forward, redirects, project selection,
   sidebar hierarchy, loading and unavailable states. Use `GateSlug` and the
   documented legacy/display-number mapping. Preserve existing route and hash

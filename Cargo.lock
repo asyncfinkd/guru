@@ -1584,6 +1584,7 @@ dependencies = [
  "gloo-timers",
  "guru-api-client",
  "guru-contracts",
+ "i18next",
  "js-sys",
  "leptos",
  "leptos-fetch",
@@ -1869,6 +1870,16 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
+]
+
+[[package]]
+name = "i18next"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdd8070ba8c010ba620753eac80add614e00a35d6f1a2d9a001ffd5d09b67dfa"
+dependencies = [
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
@@ -3447,6 +3458,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
