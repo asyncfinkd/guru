@@ -104,7 +104,7 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
             http://127.0.0.1:58207/query_probe.js >/dev/null
           GURU_QUERY_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_QUERY_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-query | tee "$log_dir/query-smoke.log"
+            pnpm --filter @guru/web test:rust-query 2>&1 | tee "$log_dir/query-smoke.log"
       - name: Build and verify standalone release artifacts
         shell: bash
         run: |

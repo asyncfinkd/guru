@@ -46,8 +46,10 @@ policies above.
   change selects the current cache entry.
 - `accept_me` and `clear_session` guard against late authentication outcomes
   using the captured generation. Changing accounts advances the generation and
-  clears the shared cache, so previously started reads cannot publish private
-  results into the new session.
+  cancels old private requests and erases their cached payloads. Previously
+  started reads cannot publish private results into the new session. Public gate
+  definitions remain cached. Empty old entries are collected normally. This also
+  avoids the library's `clear()` race when an updating request is still active.
 - Mutations use `mutation_succeeded` with exact family, project or product
   invalidations. Global sidebar invalidation is combined with explicit
   dependencies, avoiding duplicate overlapping invalidations. Unit Economics

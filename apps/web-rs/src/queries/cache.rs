@@ -102,9 +102,11 @@ struct SessionState {
 
 type InvalidateScope = Rc<dyn Fn(&[Invalidation])>;
 type FocusObserver = Rc<dyn Fn()>;
+type ClearSessionScope = Rc<dyn Fn(AuthEpoch)>;
 #[derive(Default)]
 struct Registry {
     invalidators: Vec<InvalidateScope>,
+    session_clearers: Vec<ClearSessionScope>,
     observers: BTreeMap<u64, FocusObserver>,
     next_id: u64,
 }
@@ -213,7 +215,10 @@ impl QueryCache {
             user,
         };
         self.session.set(next);
-        self.client.clear();
+        let clearers = self.registry.with_value(|r| r.session_clearers.clone());
+        for clear in clearers {
+            clear(current.epoch);
+        }
         next.epoch
     }
     pub fn invalidate(self, filters: &[Invalidation]) {
@@ -386,6 +391,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             initial_writes,
         };
         let registered = this.clone();
+        let session_scope = this.clone();
         cache.registry.update_value(|r| {
             r.invalidators.push(Rc::new(move |filters| {
                 cache
@@ -394,7 +400,35 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
                         cache.key_current(key)
                             && filters.iter().any(|filter| filter.matches(family, key))
                     });
-            }))
+            }));
+            r.session_clearers.push(Rc::new(move |epoch| {
+                let scope = session_scope.scope();
+                // In 0.4.10 clearing a scope while its background fetch is
+                // active drops the entry that fetch expects to update. Cancel
+                // old requests and erase their payloads in place instead.
+                // Pending initial entries have no private payload to erase.
+                let old_keys = RefCell::new(Vec::new());
+                cache
+                    .client
+                    .invalidate_queries_with_predicate(scope.clone(), |key| {
+                        if key.epoch() == Some(epoch) {
+                            old_keys.borrow_mut().push(key.clone());
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                for key in old_keys.into_inner() {
+                    cache.client.update_query(scope.clone(), &key, |record| {
+                        if let Some(record) = record {
+                            *record = QueryRecord {
+                                data: None,
+                                error: None,
+                            };
+                        }
+                    });
+                }
+            }));
         });
         this
     }
