@@ -18,6 +18,161 @@ PR, update the frontend sections of `docs/TECH.md` and the documentation index
 to record the new stack and the coexistence period. Keep the existing product
 methodology and engineering rules applicable throughout the migration.
 
+## Execution stages and progress tracker
+
+**Resume from this section at the start of every agent session.** This is the
+shared record of migration progress. The checkboxes below represent actual
+implemented and verified work. The initial state is all unchecked. The rest of
+this document provides the technical requirements and acceptance criteria.
+
+### How to work and hand off
+
+- Read this tracker, the latest integration branch and the latest handoff before
+  selecting work. Pick the next unchecked task whose required interfaces are
+  available. If multiple tasks are independent, work on them in parallel.
+- Before starting, write the task ID, owner (agent/session or branch), and
+  status `in progress` in the handoff log. When the task is partially complete,
+  mark the completed sub-items and leave the parent task unchecked. Record the
+  precise remaining work, files, missing interfaces and last successful test
+  commands.
+- Mark `[x]` only when the corresponding listed work is implemented, integrated
+  and verified. For a visual deliverable, Section 6's mandatory 1:1 visual
+  parity and the paired screenshot comparison must pass. Link or identify the
+  commit/PR, tests and evidence for the completed work. Mark the parent stage
+  completed once all its child items are checked. Treat the tracker as a record
+  of results, not a substitute for verification.
+- At the end of each session, update this file in the same branch/PR as the
+  work, even if the task is unfinished. Write a handoff entry with the next
+  actionable unchecked item. For parallel branches, merge progress entries and
+  checkboxes from the current integration branch without reverting another
+  agent's completed work. A coordinator can reconcile simultaneous changes.
+- The stage order below describes integration dependencies. An agent may start
+  later-stage independent models, tests, component ports and other useful work
+  immediately while foundation tasks are being implemented. Select tasks by
+  readiness and ownership rather than waiting for an entire stage to finish.
+
+### Stage 0 — Baseline and regression reference
+
+- [ ] **S0 — Baseline captured.**
+  - [ ] S0.1 Identify the current integration revision and reconcile the
+        feature, source-file, test and API operation inventory with Section 1.
+  - [ ] S0.2 Establish an isolated local API/DB and runnable existing React
+        reference. Run and record the available browser journeys.
+  - [ ] S0.3 Capture reference screenshots of each route and representative
+        component/state variants, including both themes and viewport sizes, with
+        a deterministic fixture. Record the baseline payload and performance
+        metrics described in Section 10. Update this inventory as feature agents
+        capture additional views during migration.
+
+### Stage 1 — Shared Rust frontend foundation
+
+- [ ] **S1 — Foundation integrated.**
+  - [ ] F01 App/build skeleton, Cargo workspace, pinned tooling, Trunk dev
+        proxy, route/context entry points, Tailwind build, release build and
+        version ID.
+  - [ ] F02.1 WASM-compatible generated/shared contracts for the initial
+        vertical slice. Typed API client with cookie auth, JSON/error decoding
+        and reproducible generation.
+  - [ ] F02.2 Remaining operation groups are typed, generated/shared and checked
+        for WASM compatibility. This subtask can proceed alongside feature
+        implementation as operations are needed.
+  - [ ] F03.1 Shared query cache, scoped keys, invalidation, focus refetch and
+        mutation handling.
+  - [ ] F03.2 Shared form state, serial autosave, version handling, conflict
+        recovery and browser storage primitives.
+  - [ ] F04.1 GURU UI primitives and exact existing design tokens, Tailwind,
+        accessibility and Light/Dark/system themes with 1:1 visual verification.
+  - [ ] F04.2 Russian i18n and compatible interpolation/plurals from the
+        existing dictionary, without duplicate translation sources.
+  - [ ] X02.1 Repeatable native/WASM build/test/contract jobs, local run
+        commands and paired React/Rust browser visual-regression harness.
+
+### Stage 2 — End-to-end vertical slice
+
+- [ ] **S2 — First real GURU workflow passes.**
+  - [ ] F05.1 Auth (register, login, logout, session handling) and projects
+        list, create/edit/archive, with existing UI and role restrictions.
+  - [ ] F05.2 Project shell, sidebar, gate navigation, product selection,
+        anchors, history and shared gate UI/exports.
+  - [ ] G01C Unit Economics calculator and view model, autosave/draft recovery,
+        version conflicts, evidence from the original concurrent-tab, reload and
+        failed-request browser scenario, and 1:1 screenshots.
+  - [ ] S2.1 Verify the complete vertical slice against the real API, including
+        Rust release WASM, shared cache invalidation, navigation and visual
+        diffs. Record any corrections to the shared interfaces before further
+        integration.
+
+### Stage 3 — All product features
+
+- [ ] **S3 — All GURU features migrated and integrated.**
+  - [ ] G00 Starting Point / Gate 0, company and product paths.
+  - [ ] G01A Analytics / Gate 1 demand, comparison, audience and lifecycle.
+  - [ ] G01B Analytics / Gate 1 site audit, semantic checks and confirmation.
+  - [ ] G02 Traffic readiness / Gate 2, source integration and checks.
+  - [ ] G03A Implementation / Gate 3 marketing, content, messaging and calendar.
+  - [ ] G03B Implementation / Gate 3 ads, creative/launch and campaign
+        workflows.
+  - [ ] G04 Evaluation / Gate 4, metrics, imports, period comparisons and facts.
+  - [ ] G05 Forecasting / Gate 5, sources, campaign lock, forecasts and
+        learning.
+  - [ ] G06 Reports / Gate 6, report views, period attribution and exports.
+  - [ ] X01 Navigator and Passport complete.
+  - [ ] X03.1 Integrate gate pages, cross-feature dependencies, and reconcile
+        original source/test inventory including updates made during migration.
+  - [ ] S3.1 Every feature has passed its assigned API-backed functional checks
+        and strict 1:1 visual comparisons from Section 6. Link the evidence for
+        each workstream in the handoff log.
+
+### Stage 4 — Full verification and stabilization
+
+- [ ] **S4 — Rust frontend release candidate verified.**
+  - [ ] X03.2 All current browser journeys pass, including company/product
+        paths, history, reload, autosave, failed writes and account/role
+        isolation.
+  - [ ] X03.3 Existing behavior tests have equivalent coverage, backend/contract
+        tests pass, and added coverage verifies remaining critical workflows.
+  - [ ] X02.2 Full paired React/Rust screenshot and pixel-diff pass across
+        gates, themes, responsive layouts and interaction states. No intentional
+        or unexplained visual differences remain.
+  - [ ] X02.3 Release payload, navigation, input latency, tables, memory and
+        request-count metrics measured against the React baseline. Resolve
+        material regressions and confirm browser compatibility.
+  - [ ] X03.4 Native formatting, Clippy, tests, WASM checks, release build and
+        security/quality workflows pass from a clean checkout. Reconcile all
+        outstanding handoffs and confirm the applicable Section 12 criteria.
+
+### Stage 5 — Release and transition
+
+- [ ] **S5 — Migration complete.**
+  - [ ] X02.4 Deploy a verified staged Rust build with proper WASM asset
+        serving, caching, version manifest, active-tab behavior and tested
+        frontend rollback.
+  - [ ] X03.5 Complete staging acceptance and activate the Rust frontend through
+        the existing authorized release process. Verify production functionality
+        and visual parity against the reference.
+  - [ ] X03.6 Retire obsolete React runtime files/tooling following production
+        acceptance, retain shared translations, contracts and browser tests, and
+        update documentation and normal development commands.
+  - [ ] S5.1 Confirm all applicable Section 12 acceptance checkboxes are
+        completed, and record the release/rollback artifacts and final
+        verification.
+
+### Session handoff log
+
+Append a short entry for every working session, PR or meaningful partial
+handoff. Update an active entry when possible. Keep unfinished items visible so
+the next agent can resume without reconstructing the previous conversation.
+
+| Task ID | Status      | Agent / branch | Completed work and evidence (commit/PR, tests, screenshot diff) | Remaining work / next action                                                                     |
+| ------- | ----------- | -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| S0.1    | Not started | Unassigned     | Migration execution has not started.                            | Reconcile the current integration revision and inventory, then choose available foundation work. |
+
+Use `in progress`, `blocked`, or `done` for task status after taking a task. For
+a partially completed feature, add smaller checkboxes beneath its current stage
+entry as needed and record the exact next step in this log. If blocked, record
+the actual blocker and continue other available work. Keep the parent checkbox
+unchecked until all sub-items and their evidence are complete.
+
 ## 1. Baseline and scope
 
 The initial inventory was measured against local `origin/main` at
@@ -672,10 +827,18 @@ following hold:
 
 ## 13. Instructions to give any agent
 
-Use the following prompt for a coordinator or for an individual agent. Specify a
-workstream from Section 7 or let a coordinator choose the next available task.
-Agents working in separate worktrees should receive this document as well as an
-up-to-date integration revision.
+For normal sessions, use this short prompt:
+
+```text
+Read PLAN.MD, resume the next unchecked available task, implement it with
+strict 1:1 visual and functional parity, verify it, and update the stage
+checkboxes and handoff log before ending the session.
+```
+
+Use the following detailed prompt for a coordinator or for an individual agent.
+Specify a workstream from Section 7 or let a coordinator choose the next
+available task. Agents working in separate worktrees should receive this
+document as well as an up-to-date integration revision.
 
 ```text
 Implement the GURU Rust frontend migration according to PLAN.MD at the
@@ -685,8 +848,9 @@ behavioral and visual reference, and the actual Axum API as the contract.
 
 Workstream: <workstream ID or slice from Section 7>.
 
-Inspect the current integration branch, existing changes, source files and
-related tests. Implement the assigned slice in Rust/Leptos using the shared
+Read the execution-stage tracker and latest handoff. Inspect the current
+integration branch, existing changes, source files and related tests. Pick a
+ready unchecked task or resume your assigned in-progress task. Implement the assigned slice in Rust/Leptos using the shared
 app, client, query, form, UI and localization interfaces from the plan.
 Reuse existing Rust domain logic where appropriate. Preserve all behavior,
 including saves, conflicts, company/product selection, translations, errors,
@@ -701,5 +865,7 @@ Run the relevant native and WASM checks and browser tests, including actual
 API-backed functionality. Fix recoverable problems. Report changed files,
 source-file and behavior parity, paired visual diff results, test results,
 outstanding gaps and any shared interface change. Continue until the assigned scope meets Section 12.
+Update PLAN.MD checkboxes and the session handoff log before ending; leave
+unfinished tasks unchecked with the precise remaining work and next step.
 Do not treat unimplemented functionality or placeholders as completed work.
 ```
