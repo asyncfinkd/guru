@@ -1,3 +1,5 @@
 .generated/
 
 .trunk.local.toml
+
+__pycache__/

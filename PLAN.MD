@@ -91,6 +91,11 @@ this document provides the technical requirements and acceptance criteria.
         existing dictionary, without duplicate translation sources.
   - [ ] X02.1 Repeatable native/WASM build/test/contract jobs, local run
         commands and paired React/Rust browser visual-regression harness.
+    - [ ] X02.1.1 Dedicated checksum-pinned Rust browser target and release
+          build CI, isolated API proxy and standalone artifact smoke, asset
+          metrics and retained results.
+    - [ ] X02.1.2 Paired React/Rust browser visual-regression harness and
+          integrated workflow coverage.
   - [ ] X02.1a Prepare the dual frontend infrastructure in Section 11.
     - [x] Publish the existing React build at `old.guru.shamiladze.com` with
           DNS, TLS and nginx.
@@ -194,6 +199,7 @@ the next agent can resume without reconstructing the previous conversation.
 | S0.3    | done        | `migration/react-visual-baseline`  | 2026-12-22: production React build, isolated fixture and 236 screenshot hashes verified (59 each at light/dark × 1440/390; 68 full-page), six performance samples. [Visual index](docs/migration/react-visual-index.md), [results and reproduction](docs/migration/react-visual-reference.md). Recorded existing narrow overflow and disconnected-source 409s.                                                                                                                        | Foundation tasks F01, F02.1, F04.1 and F04.2 may proceed in independent worktrees. Paired visual verification remains required for each Rust feature.                          |
 | F01     | done        | `migration/leptos-app-foundation`  | 2026-12-22: Leptos 0.8.23/router 0.8.17, Trunk 0.22.3, Tailwind 4.3.5 pinned. Native and WASM check/Clippy green, 2 native tests passed. Release-mode Trunk dev proxy and standalone configured API origin passed Chromium smoke (12 routes, 2 redirects, 4 theme states, build/manifest match, real isolated Axum health and unauth session). Static release: WASM 244,280 bytes (98,742 gzip), JS 24,211 (5,793 gzip), CSS 5,502 (1,904 gzip). Commands in [TECH.md](docs/TECH.md). | F02/F03/F04 shared client, state, primitives and locale; F05 replaces foundation route markers with actual screens. X02 owns full CI/parity, deployment and reload safeguards. |
 | F03.2   | in progress | `migration/rust-autosave-model`    | 2026-12-22: pure serial autosave model and legacy sessionStorage format implemented; six native tests, Native/WASM Clippy and WASM compile passed in the F01 app crate. [Model and next steps](docs/migration/rust-autosave-model.md).                                                                                                                                                                                                                                                | F03.2b: integrate browser sessionStorage, timers and F02 transport. F03.2c: connect conflict export/cache and verify the actual Unit Economics browser journey.                |
+| X02.1.1 | in progress | `migration/rust-web-ci`            | Implement independent WASM build and real browser smoke workflow with checked tool downloads and retained artifacts. Local Linux installer verified all four pinned release checksums/versions, Actionlint and shell/YAML validation passed, static SPA server and asset metrics verified with actual F01 release and 12-route Chromium smoke.                                                                                                                                        | Run the dedicated GitHub workflow after F01 integration and mark verified result.                                                                                              |
 
 Use `in progress`, `blocked`, or `done` for task status after taking a task. For
 a partially completed feature, add smaller checkboxes beneath its current stage

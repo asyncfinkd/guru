@@ -170,6 +170,22 @@ For a static build with a separate configured API origin, omit
 `GURU_CHECK_PROXY` and specify `GURU_EXPECT_API_ORIGIN` when running the same
 smoke check against a server with SPA fallback and WASM MIME support.
 
+On x86_64 Linux the checksum-pinned CI installer can also install the exact
+build tools locally:
+
+```bash
+bash apps/web-rs/scripts/install-tools-linux.sh
+```
+
+The `Rust web` workflow validates the browser target independently on PRs and
+main, reusing existing native workspace and OpenAPI contract jobs. It builds and
+runs an isolated API with PostgreSQL 16 for the Trunk proxy smoke, then checks
+an independent static release with a configured API origin. The workflow retains
+static artifacts, SHA-256 and gzip size metrics, and test logs for seven days.
+The artifacts are available for inspection; publishing and activating them are
+separate deployment tasks. Future integrated browser crates and real product
+journeys will extend these checks.
+
 F02–F05 add the typed client, query/form state, shared UI and locale, and actual
 authenticated product screens. The React frontend and existing CI continue to
 run throughout coexistence; X02 owns the integrated WASM/browser parity jobs.
