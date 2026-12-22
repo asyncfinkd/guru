@@ -1,4 +1,5 @@
 pub mod app;
+pub mod features;
 pub mod forms;
 pub mod queries;
 pub mod router;
