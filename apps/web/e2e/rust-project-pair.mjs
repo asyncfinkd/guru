@@ -8,6 +8,7 @@ import { withWasmEvidence } from './auth-scenarios.mjs';
 import {
   projectVisualScenarios,
   verifyProjectMutations,
+  verifyAdminProjectAccess,
 } from './project-scenarios.mjs';
 assert(
   process.env.GURU_PROJECT_FIXTURE && process.env.GURU_F05_PROJECT_OUTPUT,
@@ -124,6 +125,33 @@ try {
       console.log('FAIL project-mutations', error.message);
     } finally {
       await opened.context.close();
+    }
+    if (process.env.GURU_PROJECT_ADMIN_FIXTURE) {
+      const admin = JSON.parse(
+        await readFile(process.env.GURU_PROJECT_ADMIN_FIXTURE, 'utf8'),
+      );
+      for (const [frontend, origin] of [
+        ['react', process.env.GURU_REFERENCE_ORIGIN ?? 'http://127.0.0.1:5189'],
+        ['rust', process.env.GURU_RUST_ORIGIN ?? 'http://127.0.0.1:5193'],
+      ]) {
+        const opened = await openVisualPage(browser, {
+          origin,
+          theme: 'light',
+          viewport: { width: 1440, height: 900 },
+        });
+        const name = `${frontend}-admin-project-access`;
+        try {
+          await verifyAdminProjectAccess(opened, admin);
+          assert.deepEqual(opened.errors, []);
+          results.push({ name, status: 'passed' });
+          console.log('PASS', name);
+        } catch (error) {
+          results.push({ name, status: 'failed', error: error.message });
+          console.log('FAIL', name, error.message);
+        } finally {
+          await opened.context.close();
+        }
+      }
     }
   }
 } finally {

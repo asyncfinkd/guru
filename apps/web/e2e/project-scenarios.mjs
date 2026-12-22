@@ -368,3 +368,36 @@ export async function verifyProjectMutations(opened, fixture) {
   );
   await verifyLogout({ ...opened, fixture });
 }
+
+// The caller supplies a disposable administrator and a project belonging to a
+// different organization. The ordinary-user denial is checked in the main
+// mutation journey using another disposable registration.
+export async function verifyAdminProjectAccess(opened, fixture) {
+  const { page, context, origin } = opened;
+  const user = await verifyLoginSession({ ...opened, fixture });
+  assert.equal(user.role, 'admin');
+  await heading(page).waitFor();
+  const link = page.locator(`a[href="/projects/${fixture.activeId}"]`);
+  await link.waitFor();
+  assert.equal(await link.innerText(), fixture.activeName);
+  const item = page.getByRole('listitem').filter({ has: link });
+  const url = new URL(`/api/projects/${fixture.activeId}`, origin).href;
+  const current = await context.request.get(url);
+  assert.equal(current.status(), 200);
+  const project = await current.json();
+  await button(item, copy.rename).click();
+  await page
+    .getByRole('textbox', { name: copy.rename, exact: true })
+    .fill(fixture.activeName);
+  const pending = page.waitForResponse(
+    (item) =>
+      item.request().method() === 'PATCH' &&
+      new URL(item.url()).pathname === `/api/projects/${fixture.activeId}`,
+  );
+  await button(page, copy.save).click();
+  const saved = await pending;
+  assert.equal(saved.status(), 200);
+  assert.equal(saved.request().headers()['if-match'], String(project.version));
+  assert.equal((await saved.json()).name, fixture.activeName);
+  await link.waitFor();
+}
