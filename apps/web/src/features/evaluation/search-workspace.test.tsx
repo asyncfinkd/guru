@@ -239,11 +239,12 @@ it('keeps Search business and finance on the selected registry campaign, protect
   const finance = screen.getByText('Финансовая оценка').closest('details')!;
   fireEvent.click(within(business).getByText('Связка с бизнесом'));
   fireEvent.click(within(finance).getByText('Финансовая оценка'));
-  const selection = () =>
-    within(business).getByRole('combobox', {
-      name: 'Кампания, посадочная страница и период заявок',
-    });
-  expect(selection()).toHaveValue('a:yandex_search:business-a:product:service');
+  const selectedReport = (section: HTMLElement) =>
+    section
+      .querySelector('[data-business-report-id]')
+      ?.getAttribute('data-business-report-id');
+  expect(selectedReport(business)).toBe('business-a');
+  expect(selectedReport(finance)).toBe('business-a');
   expect(within(finance).getByText(/125.*RUB/)).toBeVisible();
   expect(within(finance).queryByRole('combobox')).toBeNull();
 
@@ -262,21 +263,20 @@ it('keeps Search business and finance on the selected registry campaign, protect
     expect(draft).toHaveValue('draft-1');
     confirm.mockReturnValue(true);
     fireEvent.change(campaign, { target: { value: 'b' } });
-    expect(selection()).toHaveValue(
-      'b:yandex_search:business-b:product:service',
-    );
+    expect(selectedReport(business)).toBe('business-b');
+    expect(selectedReport(finance)).toBe('business-b');
     expect(within(finance).getByText(/375.*RUB/)).toBeVisible();
     expect(within(finance).queryByText(/125.*RUB/)).toBeNull();
     // A refetch of the full business list must not switch the selected campaign.
     act(() =>
       client.setQueryData(query.queryKey, [period('a', '999', 9), periods[1]]),
     );
-    expect(selection()).toHaveValue(
-      'b:yandex_search:business-b:product:service',
-    );
+    expect(selectedReport(business)).toBe('business-b');
+    expect(selectedReport(finance)).toBe('business-b');
     expect(within(finance).queryByText(/999.*RUB/)).toBeNull();
     fireEvent.change(campaign, { target: { value: 'missing' } });
-    expect(within(business).queryByRole('combobox')).toBeNull();
+    expect(selectedReport(business)).toBeUndefined();
+    expect(selectedReport(finance)).toBeUndefined();
     expect(within(finance).queryByText(/375.*RUB/)).toBeNull();
     expect(
       within(business).queryByRole('textbox', { name: 'ID в источнике' }),
