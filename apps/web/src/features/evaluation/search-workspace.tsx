@@ -79,25 +79,7 @@ const SAVE =
   'https://yandex.ru/support/direct/ru/statistics/new-reports-wizard/settings/save-report';
 const link = 'text-xs font-medium underline underline-offset-2';
 
-/**
- * «Яндекс Директ → Поиск» as the active tool (docs/domain/02-gates-3-5.md «Yandex Direct «Search» workspace»): the
- * «Поисковые запросы» and «Эффективность» panels, each with «Загрузить XLSX», the check before saving, the loaded
- * report with «Уровень анализа», «История загрузок» (any saved revision opens with «Открыть»), «Все показатели» and
- * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
- */
-export function SearchWorkspace({
-  projectId,
-  productId,
-  exactReport,
-}: {
-  projectId: string;
-  productId: string | null;
-  exactReport?: Schemas['EvalExactDirectReport'];
-}) {
-  const { t } = useTranslation();
-  const view = useQuery(evaluationDataQuery(projectId, productId));
-  const [selected, setSelected] = useState('');
-  const panels = view.data?.search ?? [];
+function searchCampaignChoices(panels: EvalSearchPanel[]) {
   const campaigns = new Map<string, EvalSearchImport>();
   for (const panel of panels) {
     for (const item of panel.imports) {
@@ -127,6 +109,29 @@ export function SearchWorkspace({
   )
     ? (both ?? '')
     : '';
+  return { campaigns, defaultCampaign };
+}
+
+/**
+ * «Яндекс Директ → Поиск» as the active tool (docs/domain/02-gates-3-5.md «Yandex Direct «Search» workspace»): the
+ * «Поисковые запросы» and «Эффективность» panels, each with «Загрузить XLSX», the check before saving, the loaded
+ * report with «Уровень анализа», «История загрузок» (any saved revision opens with «Открыть»), «Все показатели» and
+ * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
+ */
+export function SearchWorkspace({
+  projectId,
+  productId,
+  exactReport,
+}: {
+  projectId: string;
+  productId: string | null;
+  exactReport?: Schemas['EvalExactDirectReport'];
+}) {
+  const { t } = useTranslation();
+  const view = useQuery(evaluationDataQuery(projectId, productId));
+  const [selected, setSelected] = useState('');
+  const panels = view.data?.search ?? [];
+  const { campaigns, defaultCampaign } = searchCampaignChoices(panels);
   const linked = businessFactTarget(window.location.hash.slice(1));
   const linkedCampaign =
     linked?.tool === 'yandex_search' && linked.productId === (productId ?? '')
