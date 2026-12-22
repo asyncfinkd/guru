@@ -54,9 +54,9 @@ this document provides the technical requirements and acceptance criteria.
 ### Stage 0 — Baseline and regression reference
 
 - [ ] **S0 — Baseline captured.**
-  - [ ] S0.1 Identify the current integration revision and reconcile the
+  - [x] S0.1 Identify the current integration revision and reconcile the
         feature, source-file, test and API operation inventory with Section 1.
-  - [ ] S0.2 Establish an isolated local API/DB and runnable existing React
+  - [x] S0.2 Establish an isolated local API/DB and runnable existing React
         reference. Run and record the available browser journeys.
   - [ ] S0.3 Capture reference screenshots of each route and representative
         component/state variants, including both themes and viewport sizes, with
@@ -181,10 +181,11 @@ Append a short entry for every working session, PR or meaningful partial
 handoff. Update an active entry when possible. Keep unfinished items visible so
 the next agent can resume without reconstructing the previous conversation.
 
-| Task ID | Status      | Agent / branch                     | Completed work and evidence (commit/PR, tests, screenshot diff)                                       | Remaining work / next action                                                                                          |
-| ------- | ----------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| S0.1    | Not started | Unassigned                         | Migration execution has not started.                                                                  | Reconcile the current integration revision and inventory, then choose available foundation work.                      |
-| X02.1a  | in progress | Server infrastructure / 2026-12-22 | React host DNS, TLS, nginx, credentialed CORS, API health and main redirect verified; see Section 11. | Publish first Rust build with its own deploy command, verify browser behavior and implement dual-origin OAuth return. |
+| Task ID | Status      | Agent / branch                     | Completed work and evidence (commit/PR, tests, screenshot diff)                                                                                                                                                                                                                                                                       | Remaining work / next action                                                                                                         |
+| ------- | ----------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| S0.1    | done        | `migration/rust-frontend-baseline` | 2026-12-22: reconciled `91c80f38b0df` → `0757f439681b`; [complete file, test and API operation inventory](docs/migration/react-inventory.md). Verified deterministic regeneration, 386 distinct operation IDs matching the TS client, and all initial counts. Reference revision passed PR #328 CI, including Rust, web and contract. | S0.2 completed in the next session. S0.3 remains unchecked until screenshots and performance evidence are captured.                  |
+| S0.2    | done        | `migration/rust-frontend-baseline` | 2026-12-22: isolated PostgreSQL 16, exact API/React reference at `0757f439681b`; 125 migrations, 25 gate + 4 history checks, four autosave scenarios all passed; zero business writes in gate navigation. [Commands, environment and evidence](docs/migration/react-reference.md).                                                    | S0.3: capture deterministic light/dark, desktop/narrow reference states and measure production-style bundle and browser performance. |
+| X02.1a  | in progress | Server infrastructure / 2026-12-22 | React host DNS, TLS, nginx, credentialed CORS, API health and main redirect verified; see Section 11.                                                                                                                                                                                                                                 | Publish first Rust build with its own deploy command, verify browser behavior and implement dual-origin OAuth return.                |
 
 Use `in progress`, `blocked`, or `done` for task status after taking a task. For
 a partially completed feature, add smaller checkboxes beneath its current stage
@@ -195,22 +196,39 @@ unchecked until all sub-items and their evidence are complete.
 ## 1. Baseline and scope
 
 The initial inventory was measured against local `origin/main` at
-`91c80f38b0df3d96280eaf59742e96264ea1eada` on 2026-12-22. Use the latest
-intended integration revision when starting work and reconcile changes made
-since this inventory. Do not copy the baseline checkout over ongoing work.
+`91c80f38b0df3d96280eaf59742e96264ea1eada` on 2026-12-22. S0.1 reconciled that
+inventory against the latest integration revision,
+`0757f439681b8b280b9328cd1d8dd28463d22a03` (PR #328), on 2026-12-22. This is the
+React/API reference for S0.2 and S0.3. PR #329 (`501256601dbd`) updated the
+migration plan without changing the executable reference. The
+[full reproducible inventory](docs/migration/react-inventory.md) records every
+web file and API operation, the changed files, and the added or changed
+contracts. Use the latest intended integration revision when starting future
+work. Do not copy the baseline checkout over ongoing work.
 
-| Item                                                              |          Baseline |
-| ----------------------------------------------------------------- | ----------------: |
-| Web source files (TS, TSX, CSS, excluding declarations and tests) |               301 |
-| Web source lines                                                  |            84,382 |
-| Web test files                                                    |                88 |
-| Web test lines                                                    |            10,685 |
-| Files using `useQuery`                                            |               115 |
-| Files using `useMutation`                                         |                51 |
-| OpenAPI version                                                   |             3.1.0 |
-| API paths / operations / component schemas                        | 329 / 385 / 1,246 |
-| Documented `If-Match` parameters                                  |                27 |
-| Russian translation leaves                                        |             8,727 |
+| Item                                                              |  Initial baseline | Current reference |
+| ----------------------------------------------------------------- | ----------------: | ----------------: |
+| Web source files (TS, TSX, CSS, excluding declarations and tests) |               301 |               303 |
+| Web source lines                                                  |            84,382 |            85,311 |
+| Web test files                                                    |                88 |                89 |
+| Web test lines                                                    |            10,685 |            11,099 |
+| Files using `useQuery`                                            |               115 |               116 |
+| Files using `useMutation`                                         |                51 |                51 |
+| OpenAPI version                                                   |             3.1.0 |             3.1.0 |
+| API paths / operations / component schemas                        | 329 / 385 / 1,246 | 330 / 386 / 1,248 |
+| Documented `If-Match` parameters                                  |                27 |                27 |
+| Russian translation leaves                                        |             8,727 |             8,751 |
+
+The committed React router defines `/login`, `/register`, the authenticated
+projects list `/`, `/projects/$projectId` (redirects to Starting Point),
+`/projects/$projectId/passport`, and `/projects/$projectId/gates/$gateSlug`. The
+latter dispatches all seven canonical gates, with `calendar` redirecting to the
+Implementation gate at `#marketing-calendar`. Navigator is enabled inside the
+project layout. These paths, the 89 unit/component test files, and the two
+executable Playwright journeys are part of the reference. The latest changes add
+exact Direct report deep links, shared business-period selection and
+campaign-filtered business/finance views (G04/G06). No Rust UI has been
+implemented or visually verified in S0.1.
 
 Scope includes every shipped route, gate, company and product workflow,
 integration control, table, chart, import/export, error and empty state,
@@ -340,10 +358,10 @@ Existing sources are `crates/http/src/openapi.rs`, `crates/http/src/routes/`,
    document. Start with OpenAPI Generator's Rust client. Compare another
    maintained 3.1-capable generator if the first fails to represent the schema
    or WASM transport. Progenitor's 3.0 assumptions need explicit verification
-   before use. Verify all 385 operation IDs, 37 `oneOf`, 5 `allOf` schemas,
-   nullable fields, maps, UUIDs, numbers encoded as strings, and binary media.
-   Regeneration must be deterministic and checked by CI. Generated code may be
-   split into modules to keep builds manageable.
+   before use. Verify all 386 operation IDs, 37 `oneOf`, 6 `allOf` top-level
+   schemas, nullable fields, maps, UUIDs, numbers encoded as strings, and binary
+   media. Regeneration must be deterministic and checked by CI. Generated code
+   may be split into modules to keep builds manageable.
 2. Prefer reusing existing Rust DTOs for endpoints where sharing is
    straightforward. Move only wire-safe types into `guru-contracts`, with
    appropriate Serialize/Deserialize derives and the existing schema names. Keep
@@ -575,7 +593,7 @@ component/module boundaries where agents are available.
 | `analytics`             |                                68 | Same domain document, demand, target audience, audit/evidence and economics                                                                  |
 | `traffic`               |                                52 | Same domain document + `docs/integrations/yandex.md`, traffic readiness and source state                                                     |
 | `implementation`        |                                88 | `docs/domain/02-gates-3-5.md` and `03-calendar-reports-tools.md`, delivery, ads, campaign/group/creative workflows and calendar              |
-| `evaluation`            |                                32 | `docs/domain/02-gates-3-5.md`, report imports, confirmed metrics, source comparisons and business decisions                                  |
+| `evaluation`            |                                35 | `docs/domain/02-gates-3-5.md`, report imports, confirmed metrics, source comparisons and business decisions                                  |
 | `forecasting`           |                                27 | Same domain document, period math, forecasts, frozen snapshots, learning, priorities                                                         |
 | `reports`               |                                15 | `docs/domain/03-calendar-reports-tools.md`, period/report attribution and exports                                                            |
 | `gates`                 |                                 8 | `docs/domain/00-gates-overview.md`, shared exports/anchors/workflow grouping                                                                 |
