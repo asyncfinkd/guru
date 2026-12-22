@@ -53,6 +53,9 @@ export function ExactDirectReportCard({
       id={hash}
       className='flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4 text-sm'
       data-exact-direct-report={report.report_id}
+      data-exact-campaign-id={report.campaign_id}
+      data-exact-period-start={report.result.period_start}
+      data-exact-period-end={report.result.period_end}
     >
       <header className='flex min-w-0 flex-col gap-1'>
         <h4 className='font-semibold'>{t(`${k}.title`)}</h4>
@@ -81,23 +84,25 @@ export function ExactDirectReportCard({
       {!report.complete_scope && (
         <p className='text-xs text-status-work'>{t(`${k}.partialScope`)}</p>
       )}
-      <dl className='grid grid-cols-2 gap-2 sm:grid-cols-4'>
-        {(['impressions', 'clicks', 'spend', 'conversions'] as const).map(
-          (metric) => (
-            <div className='rounded-md border border-line p-2' key={metric}>
-              <dt className='text-xs text-ink-muted'>
-                {t(`evaluation.search.metricNames.${metric}`)}
-              </dt>
-              <dd className='font-medium'>
-                {fmt(result[metric])}
-                {metric === 'spend' &&
-                  result.spend != null &&
-                  ` ${result.currency}`}
-              </dd>
-            </div>
-          ),
-        )}
-      </dl>
+      <table className='w-full text-left text-xs'>
+        <tbody>
+          {(['impressions', 'clicks', 'spend', 'conversions'] as const).map(
+            (metric) => (
+              <tr key={metric} className='border-b border-line last:border-0'>
+                <th scope='row' className='py-1.5 font-normal text-ink-muted'>
+                  {t(`evaluation.search.metricNames.${metric}`)}
+                </th>
+                <td className='py-1.5 text-right font-medium tabular-nums'>
+                  {fmt(result[metric])}
+                  {metric === 'spend' &&
+                    result.spend != null &&
+                    ` ${result.currency}`}
+                </td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
       <ReportHistoryLink
         projectId={projectId}
         tool={report.placement as 'yandex_search' | 'yandex_rsya'}
