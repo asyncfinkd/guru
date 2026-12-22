@@ -103,10 +103,10 @@ jobs:
             http://127.0.0.1:5188/version.json >/dev/null
           GURU_RUST_WEB_URL=http://127.0.0.1:5188 GURU_EXPECT_API_ORIGIN=https://guru-api.example.test \
             pnpm --filter @guru/web test:rust-foundation | tee "$log_dir/static-smoke.log"
-      - name: Upload verified release artifacts
+      - name: Upload verified static smoke artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: guru-rust-web
+          name: guru-rust-web-smoke-build
           path: apps/web-rs/dist/
           retention-days: 7
           if-no-files-found: error
