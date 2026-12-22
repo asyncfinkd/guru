@@ -17,7 +17,8 @@ const draft = (id, version, price) => ({
 async function open(page) {
   await page.goto(origin.origin);
   await page.evaluate(async () => {
-    const probe = await import('/probe.js');
+    const probeUrl = new URL('probe.js', window.location.href);
+    const probe = await import(probeUrl.href);
     await probe.default();
     window.draftProbe = probe;
   });
