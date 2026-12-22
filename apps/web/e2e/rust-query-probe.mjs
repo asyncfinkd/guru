@@ -18,6 +18,7 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   const requests = [];
+  const responses = [];
   const errors = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
@@ -27,6 +28,11 @@ try {
         path: url.pathname,
         query: url.search,
       });
+  });
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.origin === apiOrigin.origin && url.pathname.startsWith('/api/'))
+      responses.push({ path: url.pathname, status: response.status() });
   });
   page.on('console', (message) => {
     if (message.type() === 'error') console.error(message.text());
@@ -112,6 +118,11 @@ try {
       new URLSearchParams(request.query).has('product_id'),
     ),
     'Product navigator request missing.',
+  );
+  assert.deepEqual(
+    responses.filter(({ status }) => status >= 400),
+    [{ path: '/api/auth/me', status: 401 }],
+    'Only the initial anonymous session should return an HTTP error.',
   );
   assert.deepEqual(errors, []);
   console.log(
