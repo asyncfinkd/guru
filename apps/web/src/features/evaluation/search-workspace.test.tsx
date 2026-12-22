@@ -269,7 +269,10 @@ it('keeps Search business and finance on the selected registry campaign, protect
     expect(within(finance).queryByText(/125.*RUB/)).toBeNull();
     // A refetch of the full business list must not switch the selected campaign.
     act(() =>
-      client.setQueryData(query.queryKey, [period('a', '999', 9), periods[1]]),
+      client.setQueryData(query.queryKey, [
+        period('a', '999', 9),
+        period('b', '375', 3),
+      ]),
     );
     expect(selectedReport(business)).toBe('business-b');
     expect(selectedReport(finance)).toBe('business-b');
