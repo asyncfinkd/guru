@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Generate the initial GURU Rust wire contracts and typed client methods.
+
+The authoritative input is the checked-in Utoipa OpenAPI 3.1 document. This
+small generator deliberately rejects unsupported constructs in its selected
+operation closure, rather than silently emitting an untyped response.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA = ROOT / "packages/api-client/openapi.json"
+MODELS = ROOT / "crates/contracts/src/generated.rs"
+OPERATIONS = ROOT / "crates/api-client/src/operations.rs"
+SELECTED = {
+    "login", "logout", "me", "register", "list_gates", "list_projects",
+    "create_project", "get_project", "update_project", "get_catalog",
+    "create_category", "rename_category", "delete_category", "create_product",
+    "update_product", "delete_product", "get_product_selection",
+    "save_product_selection", "get_product_unit_economics",
+    "save_product_unit_economics", "get_sidebar", "get_unit_economics",
+    "get_profile", "save_profile",
+}
+# These types are re-exported from the exact production DTOs. Their backend
+# serde behavior admits old backup values, aliases and semantic defaults not
+# expressed by the OpenAPI schema alone.
+SHARED = {
+    "UnitBaseMaterial": "BaseMaterial", "UnitBudget": "Budget",
+    "UnitExtraMaterial": "ExtraMaterial", "UnitIndividual": "Individual",
+    "UnitLabor": "Labor", "UnitMaterial": "Material", "UnitModel": "Model",
+    "UnitPricing": "Pricing", "UnitProduct": "Product", "UnitWork": "Work",
+}
+# Confirmed backend #[serde(default)] fields. Other optional non-null fields
+# require an explicit mapping before generation can continue.
+DEFAULT_FIELDS = {("ProductRequest", "additional_category_ids"), ("ProductSelection", "uncategorized")}
+PASSWORD_TYPES = {"LoginRequest", "RegisterRequest"}
+RUST_KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def rust_field(name):
+    require(re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", name), f"unsupported field {name}")
+    return f"r#{name}" if name in RUST_KEYWORDS else name
+
+
+def camel(value):
+    require(re.fullmatch(r"[a-zA-Z][a-zA-Z_0-9-]*", value), f"unsupported enum value {value}")
+    return "".join(token[:1].upper() + token[1:] for token in re.split(r"[-_]", value))
+
+
+def ref_name(value):
+    prefix = "#/components/schemas/"
+    require(value.startswith(prefix), f"unsupported ref {value}")
+    return value.removeprefix(prefix)
+
+
+def collect_refs(value, schemas, selected):
+    if isinstance(value, dict):
+        if "$ref" in value:
+            name = ref_name(value["$ref"])
+            if name not in selected:
+                selected.add(name)
+                collect_refs(schemas[name], schemas, selected)
+        for child in value.values():
+            collect_refs(child, schemas, selected)
+    elif isinstance(value, list):
+        for child in value:
+            collect_refs(child, schemas, selected)
+
+
+def rust_type(schema, location):
+    if "$ref" in schema:
+        require(schema.keys() <= {"$ref", "description", "title"}, f"unsupported ref siblings at {location}")
+        return ref_name(schema["$ref"])
+    if "oneOf" in schema:
+        branches = schema["oneOf"]
+        require(len(branches) == 2 and sum(b.get("type") == "null" for b in branches) == 1, f"unsupported oneOf at {location}")
+        branch = next(b for b in branches if b.get("type") != "null")
+        return f"Option<{rust_type(branch, location)}>"
+    require(not (schema.keys() & {"allOf", "anyOf", "enum"}), f"unsupported inline schema at {location}")
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        require(len(kind) == 2 and "null" in kind, f"unsupported type union at {location}")
+        inner = {**schema, "type": next(k for k in kind if k != "null")}
+        return f"Option<{rust_type(inner, location)}>"
+    if kind == "string":
+        formats = {None: "String", "uuid": "Uuid", "date": "NaiveDate", "date-time": "DateTime<Utc>"}
+        require(schema.get("format") in formats, f"unsupported string format at {location}: {schema}")
+        return formats[schema.get("format")]
+    if kind == "integer":
+        require(schema.get("format") in (None, "int32", "int64"), f"unsupported integer format at {location}")
+        return ("u" if schema.get("minimum") == 0 else "i") + ("32" if schema.get("format") == "int32" else "64")
+    if kind == "number":
+        require(schema.get("format") in (None, "float", "double"), f"unsupported number format at {location}")
+        return "f32" if schema.get("format") == "float" else "f64"
+    if kind == "boolean":
+        return "bool"
+    if kind == "array":
+        return f"Vec<{rust_type(schema['items'], location + '[]')}>"
+    if kind == "object" and location == "ErrorDetail.details":
+        return "serde_json::Value"  # intentionally arbitrary server error details
+    if kind == "object" and isinstance(schema.get("additionalProperties"), dict):
+        return f"std::collections::BTreeMap<String, {rust_type(schema['additionalProperties'], location + '{}')}>"
+    raise ValueError(f"unsupported type at {location}: {schema}")
+
+
+def field_type(name, field, schema, required):
+    ty = rust_type(schema, f"{name}.{field}")
+    if not required and not ty.startswith("Option<"):
+        require((name, field) in DEFAULT_FIELDS, f"optional non-null {name}.{field} needs a default policy")
+        return ty, True
+    return ty, False
+
+
+def doc(text, indent=""):
+    if not text:
+        return []
+    return [indent + "/// " + line for line in text.splitlines()]
+
+
+def structure(name, schema):
+    require(not (schema.keys() & {"allOf", "anyOf"}), f"unsupported composed schema {name}")
+    if name in SHARED:
+        return [f"pub use crate::unit_model::{SHARED[name]} as {name};"]
+    lines = doc(schema.get("description"))
+    if "enum" in schema:
+        require(schema.get("type") == "string", f"unsupported enum {name}")
+        lines += ["#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]", f"pub enum {name} {{"]
+        for value in schema["enum"]:
+            lines += [f'    #[serde(rename = {json.dumps(value)})]', f"    {camel(value)},"]
+        lines.append("}")
+        # Gate navigation and selectors use stable wire strings directly.
+        lines += [f"impl {name} {{", "    pub const fn as_str(self) -> &'static str {", "        match self {"]
+        for value in schema["enum"]:
+            lines.append(f"            Self::{camel(value)} => {json.dumps(value)},")
+        lines += ["        }", "    }", "}"]
+        return lines
+    if "oneOf" in schema:
+        # The selected UnitPriceStatus is an internally tagged union. Accept
+        # only branches with the same required, singleton string discriminator.
+        lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", '#[serde(tag = "kind")]', f"pub enum {name} {{"]
+        for branch in schema["oneOf"]:
+            props = branch.get("properties", {})
+            tag = props.get("kind", {})
+            required = branch.get("required", [])
+            require(branch.get("type") == "object" and "kind" in required and tag.get("type") == "string" and len(tag.get("enum", [])) == 1, f"unsupported union {name}")
+            value = tag["enum"][0]
+            lines.extend(doc(branch.get("description"), "    "))
+            lines.append(f'    #[serde(rename = {json.dumps(value)})]')
+            fields = []
+            for field, info in sorted(props.items()):
+                if field == "kind":
+                    continue
+                ty, default = field_type(name, field, info, field in required)
+                require(not default, f"unsupported default in union {name}.{field}")
+                fields.append(f"{rust_field(field)}: {ty}")
+            variant = camel(value)
+            lines.append(f"    {variant} {{ {', '.join(fields)} }}," if fields else f"    {variant},")
+        return lines + ["}"]
+    require(schema.get("type") == "object" and "properties" in schema, f"unsupported named schema {name}")
+    required = schema.get("required", [])
+    derives = ["Clone", "PartialEq", "Serialize", "Deserialize"]
+    if name not in PASSWORD_TYPES:
+        derives.insert(0, "Debug")
+    if not required:
+        derives.append("Default")
+    lines += [f"#[derive({', '.join(derives)})]", f"pub struct {name} {{"]
+    for key, info in sorted(schema["properties"].items()):
+        ty, default = field_type(name, key, info, key in required)
+        lines.extend(doc(info.get("description"), "    "))
+        if default:
+            lines.append("    #[serde(default)]")
+        if name == "ErrorDetail" and key == "details":
+            lines.append('    #[serde(skip_serializing_if = "Option::is_none")]')
+        lines.append(f"    pub {rust_field(key)}: {ty},")
+    return lines + ["}"]
+
+
+def operation(path, method, op):
+    args = ["&self"]
+    headers, queries, params = [], [], {}
+    for param in op.get("parameters", []):
+        key = param["name"]
+        ty = rust_type(param["schema"], op["operationId"] + "." + key)
+        if param["in"] == "path":
+            require(param["required"] and ty == "Uuid", f"unsupported path parameter {param}")
+            args.append(f"{rust_field(key)}: Uuid")
+            params[key] = rust_field(key)
+        elif param["in"] == "query":
+            require(key == "include_archived" and ty == "bool" and not param["required"], f"unsupported query {param}")
+            # The existing React UI always sends a boolean.
+            args.append(f"{key}: bool")
+            queries.append(f'url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }});')
+        elif param["in"] == "header":
+            require(key == "If-Match" and ty == "String" and param["required"], f"unsupported header {param}")
+            args.append("version: i64")
+            headers.append('.header("If-Match", version.to_string())')
+        else:
+            raise ValueError(f"unsupported parameter {param}")
+    path_parts = []
+    for segment in path.strip("/").split("/"):
+        if segment.startswith("{") and segment.endswith("}"):
+            name = segment[1:-1]
+            path_parts.append("&" + params.pop(name) + ".to_string()")
+        else:
+            path_parts.append(json.dumps(segment))
+    require(not params, f"extra path parameters in {path}")
+    body = op.get("requestBody")
+    if body:
+        require(body["required"] and list(body["content"]) == ["application/json"], f"unsupported body {path}")
+        ty = rust_type(body["content"]["application/json"]["schema"], path + " body")
+        args.append(f"body: &{ty}")
+    success = [(code, r) for code, r in op["responses"].items() if code.startswith("2")]
+    require(len(success) == 1, f"unsupported multiple success statuses {path}")
+    code, response = success[0]
+    require(re.fullmatch(r"2[0-9][0-9]", code), f"unsupported success status {code} at {path}")
+    if code == "204":
+        require(not response.get("content"), f"unexpected 204 content {path}")
+        output = "()"
+        send = "send_empty"
+    else:
+        require(list(response["content"]) == ["application/json"], f"unsupported response {path}")
+        output = rust_type(response["content"]["application/json"]["schema"], path + " response")
+        send = "send_json"
+    lines = doc(op.get("summary"), "    ")
+    lines += [f"    pub async fn {op['operationId']}({', '.join(args)}) -> Result<{output}, ApiError> {{", f"        let {'mut ' if queries else ''}url = self.url(&[{', '.join(path_parts)}])?;"]
+    lines += ["        " + query for query in queries]
+    lines += [f"        let request = self.request(Method::{method.upper()}, url){''.join(headers)};"]
+    if body:
+        lines.append("        let request = self.json_body(request, body)?;")
+    lines += [f"        self.{send}(request, {code}).await", "    }"]
+    return lines
+
+
+def rustfmt(lines):
+    return subprocess.run(["rustfmt", "--emit", "stdout", "--edition", "2024"], input="\n".join(lines) + "\n", text=True, capture_output=True, check=True).stdout
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="compare generated output with tracked files")
+    args = parser.parse_args()
+    document = json.loads(SCHEMA.read_text())
+    require(document["openapi"].startswith("3.1."), "expected OpenAPI 3.1")
+    schemas = document["components"]["schemas"]
+    all_ops = {}
+    for path, methods in document["paths"].items():
+        for method, op in methods.items():
+            name = op["operationId"]
+            require(name not in all_ops, f"duplicate operation ID {name}")
+            all_ops[name] = (path, method, op)
+    require(SELECTED <= all_ops.keys(), f"missing operations {SELECTED - all_ops.keys()}")
+    selected_ops = {name: all_ops[name] for name in sorted(SELECTED)}
+    closure = {"ErrorBody"}
+    collect_refs(schemas["ErrorBody"], schemas, closure)
+    for _, _, op in selected_ops.values():
+        collect_refs(op, schemas, closure)
+    # Detect changes to every selected operation/schema even if descriptions,
+    # defaults or metadata don't alter generated Rust syntax.
+    data = {"operations": selected_ops, "schemas": {name: schemas[name] for name in sorted(closure)}}
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    header = ["// @generated by crates/contracts/generate.py. Do not edit.", f"// Selected schema fingerprint (SHA256): {digest}", ""]
+    models = header + ["use chrono::{DateTime, NaiveDate, Utc};", "use serde::{Deserialize, Serialize};", "use uuid::Uuid;", ""]
+    for name in sorted(closure):
+        models.extend(structure(name, schemas[name]) + [""])
+    ops = header + ["use crate::{ApiClient, ApiError};", "use guru_contracts::*;", "use reqwest::Method;", "", "impl ApiClient {"]
+    for path, method, op in selected_ops.values():
+        ops.extend(operation(path, method, op) + [""])
+    ops.append("}")
+    for target, content in [(MODELS, rustfmt(models)), (OPERATIONS, rustfmt(ops))]:
+        if args.check:
+            require(target.read_text() == content, f"stale generated file: {target.relative_to(ROOT)}")
+        else:
+            target.write_text(content)
+    print(f"OpenAPI {document['openapi']}: {len(all_ops)} unique operations; {len(SELECTED)} implemented; {len(closure)} schemas ({len(SHARED)} shared)")
+    print(f"All schemas: {sum('oneOf' in s for s in schemas.values())} top-level oneOf, {sum('allOf' in s for s in schemas.values())} top-level allOf")
+
+if __name__ == "__main__":
+    main()
