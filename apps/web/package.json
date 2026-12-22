@@ -15,7 +15,8 @@
     "test:unit-economics-autosave": "node e2e/unit-economics-autosave.mjs",
     "test:reference:fixture": "node e2e/react-reference-fixture.mjs",
     "test:reference:visual": "node e2e/react-reference-visual.mjs",
-    "test:reference:performance": "node e2e/react-reference-performance.mjs"
+    "test:reference:performance": "node e2e/react-reference-performance.mjs",
+    "test:rust-foundation": "node e2e/rust-foundation.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",

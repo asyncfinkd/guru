@@ -187,6 +187,7 @@ the next agent can resume without reconstructing the previous conversation.
 | S0.2    | done        | `migration/rust-frontend-baseline` | 2026-12-22: isolated PostgreSQL 16, exact API/React reference at `0757f439681b`; 125 migrations, 25 gate + 4 history checks, four autosave scenarios all passed; zero business writes in gate navigation. [Commands, environment and evidence](docs/migration/react-reference.md).                                                                             | S0.3: capture deterministic light/dark, desktop/narrow reference states and measure production-style bundle and browser performance.                  |
 | X02.1a  | in progress | Server infrastructure / 2026-12-22 | React host DNS, TLS, nginx, credentialed CORS, API health and main redirect verified; see Section 11.                                                                                                                                                                                                                                                          | Publish first Rust build with its own deploy command, verify browser behavior and implement dual-origin OAuth return.                                 |
 | S0.3    | done        | `migration/react-visual-baseline`  | 2026-12-22: production React build, isolated fixture and 236 screenshot hashes verified (59 each at light/dark × 1440/390; 68 full-page), six performance samples. [Visual index](docs/migration/react-visual-index.md), [results and reproduction](docs/migration/react-visual-reference.md). Recorded existing narrow overflow and disconnected-source 409s. | Foundation tasks F01, F02.1, F04.1 and F04.2 may proceed in independent worktrees. Paired visual verification remains required for each Rust feature. |
+| F01     | in progress | `migration/leptos-app-foundation`  | Native/WASM checks and clippy, native tests, release-mode Trunk dev build and Chromium routing/theme/proxy smoke passed.                                                                                                                                                                                                                                       | Verify standalone configured-origin release artifact, then prepare PR.                                                                                |
 
 Use `in progress`, `blocked`, or `done` for task status after taking a task. For
 a partially completed feature, add smaller checkboxes beneath its current stage
@@ -275,7 +276,7 @@ References for agents implementing the stack:
   [stable releases](https://github.com/leptos-rs/leptos/releases)
 - [Leptos router](https://book.leptos.dev/router/16_routes.html),
   [WASM size and lazy loading](https://book.leptos.dev/deployment/binary_size.html),
-  [Trunk](https://trunkrs.dev/)
+  [Trunk](https://github.com/trunk-rs/trunk)
 - [Leptos Fetch](https://docs.rs/leptos-fetch/latest/leptos_fetch/),
   [Reactive Stores](https://docs.rs/reactive_stores/latest/reactive_stores/),
   [Leptos Use](https://docs.rs/leptos-use/latest/leptos_use/)
@@ -685,7 +686,7 @@ be configurable independently from the local proxy. For example, the F01
 implementation should make the following equivalent command work:
 
 ```bash
-GURU_API_URL=http://127.0.0.1:58137 trunk serve --address 127.0.0.1 --port 5187
+GURU_API_URL=http://127.0.0.1:58137 node scripts/trunk.mjs serve --address 127.0.0.1 --port 5187
 ```
 
 Run the React counterpart separately with another local frontend port and
@@ -707,7 +708,7 @@ cargo clippy --locked --target wasm32-unknown-unknown -p guru-web -- -D warnings
 ```
 
 Run a release build using the new frontend's build definition (initially
-`trunk build --release` from `apps/web-rs`). Use `wasm-bindgen-test` via
+`node scripts/trunk.mjs build` from `apps/web-rs`). Use `wasm-bindgen-test` via
 `wasm-pack test --headless --chrome` or a configured wasm-bindgen runner for
 browser-specific Rust integration tests. Keep native unit tests free of browser
 runtime dependencies. Add `just` targets or an equivalent simple documented

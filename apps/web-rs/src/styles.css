@@ -1,0 +1,5 @@
+/* One design source during coexistence, including the original dark/system tokens. */
+@import '../../web/src/styles.css';
+@source './';
+@source '../index.html';
+@source '../../../crates/ui/src';
