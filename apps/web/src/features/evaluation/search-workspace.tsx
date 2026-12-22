@@ -149,31 +149,15 @@ export function SearchWorkspace({
   });
   return (
     <div className='flex flex-col gap-3' data-evaluation-search-workspace>
-      {!exactReport &&
-        (campaigns.size > 1 ||
-          (activeCampaign && !campaigns.has(activeCampaign))) && (
-          <label className='flex flex-col gap-1 text-xs font-medium'>
-            {t(`${s}.apiCampaign`)}
-            <select
-              className='rounded border border-line bg-surface px-2 py-1'
-              value={campaignId || 'latest'}
-              onChange={(e) => {
-                if (selection.confirmChange()) setSelected(e.target.value);
-              }}
-            >
-              <option value='latest'>{t(`${s}.latestReports`)}</option>
-              {activeCampaign && !campaigns.has(activeCampaign) && (
-                <option value={activeCampaign}>{activeCampaign}</option>
-              )}
-              {[...campaigns].map(([id, item]) => (
-                <option key={id} value={id}>
-                  {item.campaign_name || item.campaign_id} · {item.account_id} ·
-                  № {item.campaign_id}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+      {!exactReport && (
+        <SearchCampaignPicker
+          campaigns={campaigns}
+          campaignId={campaignId}
+          onSelect={(id) => {
+            if (selection.confirmChange()) setSelected(id);
+          }}
+        />
+      )}
       {!exactReport && (
         <>
           <SearchDirectGoals data={view.data} campaign={activeCampaign} />
@@ -224,6 +208,40 @@ export function SearchWorkspace({
         </div>
       </RememberedDetails>
     </div>
+  );
+}
+
+function SearchCampaignPicker({
+  campaigns,
+  campaignId,
+  onSelect,
+}: {
+  campaigns: Map<string, EvalSearchImport>;
+  campaignId: string;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const unavailable =
+    campaignId && campaignId !== 'latest' && !campaigns.has(campaignId);
+  if (campaigns.size <= 1 && !unavailable) return null;
+  return (
+    <label className='flex flex-col gap-1 text-xs font-medium'>
+      {t(`${s}.apiCampaign`)}
+      <select
+        className='rounded border border-line bg-surface px-2 py-1'
+        value={campaignId || 'latest'}
+        onChange={(e) => onSelect(e.target.value)}
+      >
+        <option value='latest'>{t(`${s}.latestReports`)}</option>
+        {unavailable && <option value={campaignId}>{campaignId}</option>}
+        {[...campaigns].map(([id, item]) => (
+          <option key={id} value={id}>
+            {item.campaign_name || item.campaign_id} · {item.account_id} · №{' '}
+            {item.campaign_id}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
