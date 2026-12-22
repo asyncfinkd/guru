@@ -86,12 +86,24 @@ this document provides the technical requirements and acceptance criteria.
         existing dictionary, without duplicate translation sources.
   - [ ] X02.1 Repeatable native/WASM build/test/contract jobs, local run
         commands and paired React/Rust browser visual-regression harness.
-  - [ ] X02.1a Prepare the parallel frontend infrastructure described in
-        Section 11. Serve the React reference at `old.guru.shamiladze.com` and
-        Rust previews at `rust.guru.shamiladze.com`, with valid DNS/TLS,
-        explicit API origins and independent static deploys. Keep production on
-        the healthy React build until Stage 5 acceptance. Verify OAuth routing
-        and both frontend health checks.
+  - [ ] X02.1a Prepare the dual frontend infrastructure in Section 11.
+    - [x] Publish the existing React build at `old.guru.shamiladze.com` with
+          DNS, TLS and nginx.
+    - [x] Reserve `guru.shamiladze.com` for Rust at `/var/www/guru-rust`;
+          temporarily redirect HTML routes to `old.guru.shamiladze.com` until a
+          complete Rust build is present. Existing React assets remain
+          accessible on the original domain.
+    - [x] Configure API CORS for both domains, set the interim OAuth return
+          origin to the working React host, and verify HTTPS, static assets, API
+          health and CORS preflight.
+    - [ ] Make OAuth return to the initiating trusted frontend origin and test
+          both hosts.
+    - [ ] Add independent, reproducible static Rust deployment targeting
+          `/var/www/guru-rust`, preserve the React deploy destination, and
+          publish the verified Rust shell when available.
+    - [ ] Verify first Rust release, asset/version manifest, browser login,
+          navigation, and rollback to the old frontend. Keep the old site
+          available throughout migration.
 
 ### Stage 2 — End-to-end vertical slice
 
@@ -169,9 +181,10 @@ Append a short entry for every working session, PR or meaningful partial
 handoff. Update an active entry when possible. Keep unfinished items visible so
 the next agent can resume without reconstructing the previous conversation.
 
-| Task ID | Status      | Agent / branch | Completed work and evidence (commit/PR, tests, screenshot diff) | Remaining work / next action                                                                     |
-| ------- | ----------- | -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| S0.1    | Not started | Unassigned     | Migration execution has not started.                            | Reconcile the current integration revision and inventory, then choose available foundation work. |
+| Task ID | Status      | Agent / branch                     | Completed work and evidence (commit/PR, tests, screenshot diff)                                       | Remaining work / next action                                                                                          |
+| ------- | ----------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| S0.1    | Not started | Unassigned                         | Migration execution has not started.                                                                  | Reconcile the current integration revision and inventory, then choose available foundation work.                      |
+| X02.1a  | in progress | Server infrastructure / 2026-12-22 | React host DNS, TLS, nginx, credentialed CORS, API health and main redirect verified; see Section 11. | Publish first Rust build with its own deploy command, verify browser behavior and implement dual-origin OAuth return. |
 
 Use `in progress`, `blocked`, or `done` for task status after taking a task. For
 a partially completed feature, add smaller checkboxes beneath its current stage
@@ -751,78 +764,99 @@ fallback and immutable `/assets/` files. The API is served on its own origin via
 nginx and systemd. The Rust build can be served as static artifacts on the same
 infrastructure.
 
-### Parallel frontend domains and server layout
+### Frontend domains and current server layout
 
-Use the existing VPS, nginx, Axum service and PostgreSQL. WebAssembly runs in
-users' browsers, so the new frontend is a static deployment. Prepare the
-following domains as soon as the foundation is available. These hostnames are
-the proposed deployment topology, and must be provisioned and verified before
-use.
+The owner has selected two web domains on 2026-12-22. Use the existing VPS,
+nginx, Axum service and PostgreSQL. WebAssembly runs in the browser, so Rust is
+a static deployment. The following server configuration is already in place.
 
-| Domain                     | During migration                                                   | After accepted cutover                                            |
-| -------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `guru.shamiladze.com`      | Live React production frontend                                     | Live Rust production frontend                                     |
-| `old.guru.shamiladze.com`  | React reference (same build as live or identified parity baseline) | Last known-good React build, available during rollback window     |
-| `rust.guru.shamiladze.com` | Rust preview frontend for agents and reviewers                     | Rust preview for subsequent development or removed when redundant |
-| `guru-api.shamiladze.com`  | Existing Axum API                                                  | Existing Axum API                                                 |
+| Domain                    | Runtime / purpose                                                                       | nginx root                        |
+| ------------------------- | --------------------------------------------------------------------------------------- | --------------------------------- |
+| `guru.shamiladze.com`     | New Rust frontend; temporary redirect to old until the first complete Rust build exists | `/var/www/guru-rust`              |
+| `old.guru.shamiladze.com` | Existing React application and visual/behavior reference                                | `/var/www/guru`                   |
+| `guru-api.shamiladze.com` | Shared Axum API                                                                         | Reverse proxy to `127.0.0.1:8081` |
 
-Use separate frontend artifact directories, for example
-`/var/www/guru-releases/react/<build-id>` and
-`/var/www/guru-releases/rust/<build-id>`, with independent active links such as
-`/var/www/guru-react/current`, `/var/www/guru-rust/current`, and a stable
-production link mapped by nginx. Preserve `/var/www/guru` and the existing
-production route while introducing the new layout. Keep build IDs and
-`version.json` local to each artifact. The existing deploy script performs
-`rsync --delete` into the live frontend directory, so update it before switching
-to symlink-based releases. Provide separate React and Rust frontend-only deploy
-commands that upload into a new release directory, verify it, and atomically
-activate it for the intended host. Existing backend releases retain their
-current independent service and migration process. Deploy the first Rust preview
-only when it has a working shell. Point production at the accepted Rust artifact
-only after Stage 5 readiness, using the same tested release artifact.
+There is no separate Rust preview hostname. The main domain is reserved for Rust
+immediately. Publish the first verified Rust build at that domain when
+available, while the React domain remains available for full existing
+functionality and 1:1 comparison. Stage 5 measures final product acceptance and
+retirement of obsolete source/tooling, after all feature slices pass.
 
-- Create DNS records for both nested subdomains pointing at the existing VPS or
-  its configured proxy. Configure separate nginx virtual hosts and explicit TLS
-  coverage for both `old.guru.shamiladze.com` and `rust.guru.shamiladze.com`. A
-  certificate for `*.shamiladze.com` alone does not cover those names. Verify
-  browser-facing and origin certificates where a proxy is used. Use `nginx -t`
-  and a graceful reload, and confirm HTTPS, SPA deep links, static assets, WASM
-  MIME type and cache/version behavior for each host. Preserve the existing
-  certificate-managed production hosts.
-- Both frontend builds use `https://guru-api.shamiladze.com` for API requests.
-  The existing `GURU_CORS_ORIGINS` accepts a comma-separated allowlist. Add the
-  explicit HTTPS origins for the production, React reference and Rust preview
-  frontends while retaining existing required origins. Credentialed fetch and
-  HttpOnly cookie sessions remain in use. Verify `/api/auth/me`, logout and
-  write preflights including `If-Match` from all three web hosts.
+### Server handoff (implemented 2026-12-22)
+
+- Cloudflare A record `old.guru.shamiladze.com` points to `13.140.172.130`, DNS
+  only. The existing main/API records are retained. The nested old host has an
+  independent Let's Encrypt public certificate, installed via HTTP-01 webroot
+  `/var/www/guru-acme`. Its nginx site is `/etc/nginx/sites-available/guru-old`,
+  enabled through `sites-enabled`.
+- React is served unmodified from `/var/www/guru`, currently build
+  `0757f439681b-mxyzrj0i`; existing `deploy/deploy.sh` still publishes React to
+  that directory, so subsequent React releases are served by the old domain.
+- The TLS server block for `guru.shamiladze.com` in
+  `/etc/nginx/sites-available/guru` serves `/var/www/guru-rust`. That directory
+  has been created and initially contains no Rust build. nginx redirects HTML
+  routes to `https://old.guru.shamiladze.com$request_uri` via a temporary
+  no-store 302 while either `index.html` or `version.json` is missing. This
+  preserves deep links/query strings. Publish both files with complete assets
+  and the redirect ceases automatically. Existing React `/assets/` requests on
+  the main domain fall back to `/var/www/guru` for already-open tabs, and the
+  version manifest falls back to the old build until a Rust manifest exists.
+- `/etc/guru/guru.env` includes both origins in `GURU_CORS_ORIGINS` and sets
+  `GURU_WEB_ORIGIN=https://old.guru.shamiladze.com` during the initial
+  transition. The API was restarted and `/readyz` and public `/healthz` returned
+  `ok`.
+- Verified `nginx -t`, HTTPS 200 on the old login route and CSS/JS assets,
+  primary 302 preserving the full path and query through Cloudflare, previous
+  asset fallback on primary, API auth unauthenticated 401 and credentialed
+  preflight from old including `If-Match`. Public DNS resolvers (Cloudflare and
+  Google) returned the new IP; the VPS's pre-existing negative DNS cache can
+  temporarily require
+  `curl --resolve old.guru.shamiladze.com:443:13.140.172.130`.
+- Backup files exist at `/etc/nginx/sites-available/guru.before-rust-frontend`
+  and `/etc/guru/guru.env.before-rust-frontend`. Preserve their restricted
+  permissions. Browser login, authenticated OAuth flows and actual Rust release
+  publication remain to be verified. No Rust application build was present at
+  infrastructure setup time.
+
+### Deployment requirements and next actions
+
+- Implement a frontend-only Rust deploy command separate from the existing React
+  deploy command, targeting `/var/www/guru-rust`. Build a complete versioned
+  artifact, upload safely, verify it, and activate it atomically or publish its
+  matching version manifest last. Maintain previous Rust releases and retain old
+  React assets during the active-tab transition. Do not write Rust artifacts
+  into `/var/www/guru`; that directory serves the old app and is owned by the
+  current React deploy pipeline. Mirror the live nginx topology and deployment
+  steps in repository-managed config and `docs/DEPLOY.md`.
+- Both frontend builds use `https://guru-api.shamiladze.com` for requests. The
+  existing `GURU_CORS_ORIGINS` allows both HTTPS origins with credentials. Keep
+  HttpOnly cookies, verify login, `/api/auth/me`, logout and write preflights
+  including `If-Match` from both hosts. nginx already has `application/wasm`
+  MIME support; verify Rust assets, compression, SPA deep links, missing asset
+  404s and version-manifest caching after publishing.
 - Yandex OAuth currently returns to a single `GURU_WEB_ORIGIN` after the API
   callback (`crates/http/src/routes/yandex.rs`). Keep the existing registered
-  API callback URI. For complete multi-origin preview behavior, associate the
-  initiating trusted frontend origin with the server-side OAuth attempt and
-  validate it against the explicit allowed origins before redirecting. Keep the
-  canonical production origin as a fallback for existing attempts. Avoid
-  accepting arbitrary return URLs. Cover successful and failed callbacks,
-  state/cookie binding, and fallback in API tests. Until this support is
-  implemented, the callback returns to canonical production; do not treat
-  preview OAuth navigation as complete.
-- Use the shared API/database for deliberate, authorized reference and preview
+  API callback URI. For complete dual-origin behavior, associate the initiating
+  trusted frontend origin with the server-side OAuth attempt and validate it
+  against the explicit allowed origins before redirecting. Keep the configured
+  fallback for existing attempts and set it to `https://guru.shamiladze.com`
+  upon the accepted Rust cutover. Avoid arbitrary return URLs. Cover successful
+  and failed callbacks, state/cookie binding and fallback in API tests. Until
+  this work is completed, the callback returns to old by configuration.
+- Use the shared API/database for deliberate, authorized reference and Rust
   browsing. Run automated write-path regression fixtures on an isolated local or
   staging API/database. Never replay destructive scenarios against real user
-  projects. A second production API or database is unnecessary for the static
-  frontend cutover itself.
-- The production switch changes which complete static release nginx serves for
-  `guru.shamiladze.com`; the API origin and database remain consistent. Preserve
-  prior release artifacts and serve their fingerprinted assets during the
-  active-tab transition. Verify frontend and API health, auth, selected
-  projects, `/version.json` and OAuth immediately after switching. Roll back by
-  pointing production at the previous React release and verifying the same
-  checks. Keep the React reference host available for comparison and rollback
-  until production acceptance is confirmed.
+  projects. No second production API or database is required for the frontend.
+- Verify frontend and API health, auth, selected projects, `/version.json` and
+  OAuth after publishing Rust. To roll back, restore the previous complete Rust
+  release or temporarily redirect the main domain to old, without changing the
+  API or data. Keep the React reference domain available throughout migration
+  and the rollback window.
 
 ### Deployment procedure
 
-1. Build the Rust app into a separate directory and add a development or staging
-   entry point for side-by-side testing. Run both frontends against the same API
+1. Build the Rust app into its designated directory and use both configured
+   hosts for side-by-side testing. Run both frontends against the same API
    contract. Keep existing application URLs, cookie policy and backend
    integrations compatible. No database migration is needed for the frontend
    rewrite itself.
@@ -843,8 +877,8 @@ only after Stage 5 readiness, using the same tested release artifact.
 4. Exercise both frontend builds with identical test fixtures, review
    cross-browser interaction, paired visual regression results and bundle
    measurements, resolve all visual and functional parity failures and verify
-   the staged Rust build. Cut over using the existing release process after the
-   acceptance criteria below are met. Preserve an immediate rollback during
+   the staged Rust build. Complete final acceptance using the release process
+   after the criteria below are met. Preserve an immediate rollback during
    transition.
 5. When Rust has passed production acceptance and the migration's final scope is
    complete, remove obsolete React source, React-only build/lint configurations
