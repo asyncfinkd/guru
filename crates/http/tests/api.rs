@@ -19714,6 +19714,79 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     assert_eq!(goat["metrics"], company["metrics"]);
     assert_eq!(goat["scope_sales"]["received"], "0");
     assert_eq!(goat["scope_sales"]["paid_order_cost"], Value::Null);
+    // Gate 4 can inspect a file and an API version of the same confirmed RSYA
+    // report independently, while the canonical business cohort remains singular.
+    let network_target = network["context"]["target"].clone();
+    let pending = save(network_target.clone(), json!({"source":"crm","lead_id":"RSYA-review","date":"2026-11-03","qualification":"unverified","orders":[]}), "0").await;
+    assert_eq!(pending.status, StatusCode::OK, "{:?}", pending.body);
+    let old_report: uuid::Uuid = network_target["report_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let api_report = uuid::Uuid::new_v4();
+    sqlx::query("insert into evaluation_imports (id,project_id,product_id,kind,source,tool,report_type,search_kind,file_name,status,import_key,import_axis,entity_ids,digest,direct_digest,meta,direct,source_columns,counts,created_by,created_at)
+        select $1,project_id,product_id,kind,'api',tool,report_type,search_kind,'api fixture','imported',import_key,import_axis,entity_ids,digest,direct_digest,meta,direct,source_columns,counts,created_by,created_at+interval '1 second' from evaluation_imports where id=$2")
+        .bind(api_report).bind(old_report).execute(&pool).await.unwrap();
+    sqlx::query("insert into evaluation_rows(import_id,project_id,campaign_id,record) select $1,project_id,campaign_id,jsonb_set(record,'{metrics,spend}','\"2400\"'::jsonb) from evaluation_rows where import_id=$2")
+        .bind(api_report).bind(old_report).execute(&pool).await.unwrap();
+    sqlx::query("update evaluation_imports set status='superseded',superseded_by=$1 where id=$2")
+        .bind(api_report)
+        .bind(old_report)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let canonical = call(&app, "GET", &scoped, c, None, None).await;
+    assert_eq!(canonical.status, StatusCode::OK, "{:?}", canonical.body);
+    let rsya = |body: &Value| {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["context"]["target"]["placement"] == "yandex_rsya")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let current = rsya(&canonical.body);
+    assert_eq!(current.len(), 1);
+    assert_eq!(
+        current[0]["context"]["target"]["report_id"],
+        json!(api_report)
+    );
+    assert_eq!(current[0]["metrics"]["unverified_leads"], 1);
+    assert_eq!(current[0]["metrics"]["paid_orders"], Value::Null);
+    let versions = call(
+        &app,
+        "GET",
+        &format!("{scoped}&variants=true"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(versions.status, StatusCode::OK, "{:?}", versions.body);
+    let versions = rsya(&versions.body);
+    assert_eq!(versions.len(), 2, "{versions:?}");
+    let file = versions
+        .iter()
+        .find(|row| row["context"]["target"]["report_id"] == json!(old_report))
+        .unwrap();
+    let api = versions
+        .iter()
+        .find(|row| row["context"]["target"]["report_id"] == json!(api_report))
+        .unwrap();
+    assert_eq!(file["report_source"], "file");
+    assert_eq!(file["read_only_variant"], true);
+    assert_eq!(file["spend"], "2000");
+    assert_eq!(api["report_source"], "api");
+    assert_eq!(api["spend"], "2400");
+    assert_eq!(file["context"]["vat"], api["context"]["vat"]);
+    assert_eq!(file["metrics"]["unverified_leads"], 1);
+    assert_eq!(file["metrics"]["paid_orders"], Value::Null);
+    assert_eq!(file["records"][0]["target"]["report_id"], json!(old_report));
+    assert_eq!(
+        call(&app, "GET", &scoped, c, None, None).await.body,
+        canonical.body
+    );
     let outsider = register(&app, "other-business-evidence@example.com").await;
     assert_eq!(
         call(&app, "GET", &scoped, Some(&outsider), None, None)
