@@ -1,0 +1,215 @@
+//! The initial typed API queries and shared cache entry points for the Rust SPA.
+mod cache;
+mod keys;
+
+pub use cache::{QueryCache, QueryPolicy, QueryRecord, QueryView, TypedQuery};
+pub use keys::*;
+
+use guru_api_client::{ApiClient, ApiError};
+use guru_contracts::*;
+use leptos::prelude::*;
+
+#[derive(Clone)]
+pub struct ApiQueries {
+    pub cache: QueryCache,
+    api: ApiClient,
+    pub me: TypedQuery<AuthEpoch, Me>,
+    pub gates: TypedQuery<(), Vec<GateDefinition>>,
+    pub projects: TypedQuery<ProjectsKey, Vec<Project>>,
+    pub project: TypedQuery<ProjectKey, Project>,
+    pub profile: TypedQuery<ProjectKey, ProjectProfile>,
+    pub catalog: TypedQuery<ProjectKey, Catalog>,
+    pub sidebar: TypedQuery<ProjectKey, Vec<SidebarGate>>,
+    pub selection: TypedQuery<ProjectKey, ProductSelection>,
+    pub navigator: TypedQuery<NavigatorKey, Navigator>,
+    pub unit_economics: TypedQuery<ProjectKey, UnitEconomics>,
+    pub product_unit_economics: TypedQuery<ProductKey, ProductUnitEconomics>,
+}
+
+impl ApiQueries {
+    pub fn new(cache: QueryCache, origin: &str) -> Result<Self, ApiError> {
+        let api = ApiClient::new(origin)?;
+        let default = QueryPolicy::default();
+        let me = TypedQuery::new(cache, QueryFamily::Me, QueryPolicy::me(), None, {
+            let api = api.clone();
+            move |_key| {
+                let api = api.clone();
+                async move { api.me().await }
+            }
+        });
+        let gates = TypedQuery::new(cache, QueryFamily::Gates, QueryPolicy::gates(), None, {
+            let api = api.clone();
+            move |()| {
+                let api = api.clone();
+                async move { api.list_gates().await }
+            }
+        });
+        let projects = TypedQuery::new(cache, QueryFamily::Projects, default, None, {
+            let api = api.clone();
+            move |key: ProjectsKey| {
+                let api = api.clone();
+                async move { api.list_projects(key.include_archived).await }
+            }
+        });
+        let project = TypedQuery::new(
+            cache,
+            QueryFamily::Project,
+            default,
+            Some(|value: &Project| value.version),
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_project(key.project_id).await }
+                }
+            },
+        );
+        let profile = TypedQuery::new(
+            cache,
+            QueryFamily::Profile,
+            default,
+            Some(|value: &ProjectProfile| value.version),
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_profile(key.project_id).await }
+                }
+            },
+        );
+        let catalog = TypedQuery::new(cache, QueryFamily::Catalog, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_catalog(key.project_id).await }
+            }
+        });
+        let sidebar = TypedQuery::new(cache, QueryFamily::Sidebar, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_sidebar(key.project_id).await }
+            }
+        });
+        let selection = TypedQuery::new(cache, QueryFamily::ProductSelection, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_product_selection(key.project_id).await }
+            }
+        });
+        let navigator = TypedQuery::new(cache, QueryFamily::Navigator, default, None, {
+            let api = api.clone();
+            move |key: NavigatorKey| {
+                let api = api.clone();
+                async move {
+                    api.get_navigator(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let unit_economics = TypedQuery::new(cache, QueryFamily::UnitEconomics, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_unit_economics(key.project_id).await }
+            }
+        });
+        let product_unit_economics = TypedQuery::new(
+            cache,
+            QueryFamily::ProductUnitEconomics,
+            default,
+            Some(|value: &ProductUnitEconomics| value.version),
+            {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_unit_economics(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            },
+        );
+        Ok(Self {
+            cache,
+            api,
+            me,
+            gates,
+            projects,
+            project,
+            profile,
+            catalog,
+            sidebar,
+            selection,
+            navigator,
+            unit_economics,
+            product_unit_economics,
+        })
+    }
+
+    pub fn api(&self) -> ApiClient {
+        self.api.clone()
+    }
+
+    /// Apply a successful `/me`, login or registration only if its originating
+    /// auth generation is still current. The route guard can use the result to
+    /// avoid navigating on a stale auth response.
+    pub fn accept_me(&self, epoch: AuthEpoch, me: Me) -> bool {
+        if !self.cache.is_current(epoch) {
+            return false;
+        }
+        let epoch = if self.cache.session_user_untracked() == Some(me.id) {
+            epoch
+        } else {
+            self.cache.replace_session(Some(me.id))
+        };
+        self.me.set_saved(epoch, me);
+        true
+    }
+
+    /// Called by the auth flow after logout or confirmed loss of the session.
+    pub fn clear_session(&self, epoch: AuthEpoch) -> bool {
+        if !self.cache.is_current(epoch) {
+            return false;
+        }
+        self.cache.replace_session(None);
+        true
+    }
+
+    /// Handle an unauthenticated `/me` result without repeatedly resetting an
+    /// already anonymous session and refetching the same unauthenticated query.
+    pub fn reject_me(&self, epoch: AuthEpoch) -> bool {
+        if !self.cache.is_current(epoch) {
+            return false;
+        }
+        if self.cache.session_user_untracked().is_some() {
+            self.cache.replace_session(None);
+        }
+        true
+    }
+
+    /// The Unit Economics save's exact cache update and dependent invalidation
+    /// from the React autosave hook, including the global sidebar refresh.
+    pub fn unit_economics_saved(&self, key: ProductKey, saved: ProductUnitEconomics) {
+        self.product_unit_economics.set_saved(key, saved);
+        let project = key.project.project_id;
+        self.cache.mutation_succeeded(
+            key.project.session.epoch,
+            &[
+                Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
+                Invalidation::ProductFamily(project, key.product_id, QueryFamily::ProductGoal),
+                Invalidation::ProjectFamily(project, QueryFamily::Evaluation),
+                Invalidation::ProjectFamily(project, QueryFamily::Forecast),
+                Invalidation::ProductFamily(project, key.product_id, QueryFamily::PaidTools),
+            ],
+        );
+    }
+}
+
+/// One context initialized by App from its configured API origin. The local
+/// storage handle can also be accessed from Leptos contexts requiring Send/Sync.
+pub type ApiQueryContext = StoredValue<Result<ApiQueries, ApiError>, LocalStorage>;
+pub fn use_api_queries() -> Result<ApiQueries, ApiError> {
+    expect_context::<ApiQueryContext>().get_value()
+}

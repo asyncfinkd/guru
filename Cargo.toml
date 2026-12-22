@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 guru-domain = { path = "crates/domain" }
 guru-contracts = { path = "crates/contracts" }
+guru-api-client = { path = "crates/api-client" }
 guru-db = { path = "crates/db" }
 guru-auth = { path = "crates/auth" }
 guru-http = { path = "crates/http" }
@@ -19,6 +20,7 @@ guru-jobs = { path = "crates/jobs" }
 
 leptos = { version = "=0.8.23", default-features = false }
 leptos_router = "=0.8.17"
+leptos-fetch = "=0.4.10"
 
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }

@@ -24,7 +24,7 @@ SELECTED = {
     "update_product", "delete_product", "get_product_selection",
     "save_product_selection", "get_product_unit_economics",
     "save_product_unit_economics", "get_sidebar", "get_unit_economics",
-    "get_profile", "save_profile",
+    "get_profile", "save_profile", "get_navigator",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -196,10 +196,15 @@ def operation(path, method, op):
             args.append(f"{rust_field(key)}: Uuid")
             params[key] = rust_field(key)
         elif param["in"] == "query":
-            require(key == "include_archived" and ty == "bool" and not param["required"], f"unsupported query {param}")
-            # The existing React UI always sends a boolean.
-            args.append(f"{key}: bool")
-            queries.append(f'url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }});')
+            if key == "include_archived" and ty == "bool" and not param["required"]:
+                # The existing React UI always sends a boolean.
+                args.append(f"{key}: bool")
+                queries.append(f'url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }});')
+            elif key == "product_id" and ty == "Option<Uuid>" and not param["required"]:
+                args.append("product_id: Option<Uuid>")
+                queries.append('if let Some(product_id) = product_id { url.query_pairs_mut().append_pair("product_id", &product_id.to_string()); }')
+            else:
+                raise ValueError(f"unsupported query {param}")
         elif param["in"] == "header":
             require(key == "If-Match" and ty == "String" and param["required"], f"unsupported header {param}")
             args.append("version: i64")
