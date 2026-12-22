@@ -13,8 +13,13 @@ serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+guru-api-client = { path = "../../crates/api-client" }
+guru-contracts.workspace = true
 wasm-bindgen = "=0.2.130"
-web-sys = { version = "=0.3.107", features = ["Document", "Element", "HtmlElement", "Location", "Storage", "Window"] }
+web-sys = { version = "=0.3.107", features = ["Crypto", "Document", "Element", "HtmlElement", "Location", "Storage", "Window"] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-futures = "0.4"
 
 [lints]
 workspace = true

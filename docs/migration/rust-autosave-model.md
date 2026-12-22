@@ -37,9 +37,27 @@ Clippy passed. To reproduce, compile the `draft_storage_probe` example for
 `wasm32-unknown-unknown`, run `wasm-bindgen --target web --out-name probe` into
 a temporary directory, serve that directory with an `index.html`, then run
 `GURU_DRAFT_PROBE_ORIGIN=http://127.0.0.1:5197 pnpm --filter @guru/web test:rust-browser-drafts`.
-F03.2b2 will integrate per-draft timers and the actual `If-Match` request with
-the shared typed API client. F03.2c will connect query invalidation and conflict
-draft export to the Unit Economics view and run the existing real-browser
-autosave journey. The parent F03.2 remains unchecked until those integrations
-are verified. No feature route or API behavior has been changed by the pure
-model.
+F03.2b2 adds `UnitEconomicsAutosave` in
+`apps/web-rs/src/forms/unit_economics_autosave.rs`. Leptos browser timeouts
+schedule the current immutable draft ID, and the typed client sends the exact
+`If-Match` version. A recovered draft schedules automatically. Closing the form
+cancels the timer; an already-started request can reconcile its original storage
+identity. The caller supplies a current-session predicate and separate callbacks
+for successful mutations and choosing the conflict snapshot, so the query layer
+can preserve its existing invalidation semantics.
+
+The `unit_economics_autosave_probe` example runs the real controller against an
+isolated API. Chromium verified an immediate reload before the debounce, serial
+saves with a deliberately held real response, consecutive `If-Match` versions, a
+concurrent-tab 409 preserving the original draft and the server snapshot, retry
+after a transport failure, and cancellation of debounced saves when the mount
+closes or its session becomes stale. To reproduce, compile the example for
+`wasm32-unknown-unknown`, run `wasm-bindgen --target web --out-name probe` in a
+temporary directory, serve it with an `index.html`, and run
+`GURU_AUTOSAVE_PROBE_ORIGIN=http://127.0.0.1:58208 GURU_AUTOSAVE_API_ORIGIN=http://127.0.0.1:58206 pnpm --filter @guru/web test:rust-unit-economics-autosave`
+against a loopback isolated API with registration enabled and the fixture origin
+in CORS. The probe creates a unique synthetic account and fixture.
+
+F03.2c connects these callbacks to the shared query cache, conflict draft export
+and actual Unit Economics view, then verifies the existing full browser journey.
+The parent F03.2 remains unchecked until that work is verified.
