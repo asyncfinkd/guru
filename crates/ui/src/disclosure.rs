@@ -177,9 +177,7 @@ pub fn Disclosure(
             open=move || current.get().unwrap_or(open)
             class=move || class_name.get().to_string()
             on:click=move |event| {
-                if let Some(details) = node.get_untracked() {
-                    if manual_activation(&event, &details) { manual.set_value(Some(!details.open())); }
-                }
+                if let Some(details) = node.get_untracked() && manual_activation(&event, &details) { manual.set_value(Some(!details.open())); }
             }
             on:toggle=move |_| {
                 if let Some(details) = node.get_untracked() {

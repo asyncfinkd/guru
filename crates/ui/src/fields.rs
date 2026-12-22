@@ -313,7 +313,13 @@ fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
     Effect::new(move |_| {
         let _ = value.get();
         if let Some(el) = node.get() {
-            fit(&el);
+            // Leptos schedules reactive property updates after the field is mounted.
+            // Measure on the next frame, when the new value and layout are committed.
+            request_animation_frame(move || {
+                if el.is_connected() {
+                    fit(&el);
+                }
+            });
         }
     });
     let observation = StoredValue::new_local(None::<ObserveWidth>);
@@ -321,11 +327,11 @@ fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
         observation.set_value(None);
         if let Some(el) = node.get() {
             let element = el.clone();
-            let mut width = element.client_width();
+            let mut width = None;
             let callback = Closure::wrap(Box::new(move |_: js_sys::Array, _: ResizeObserver| {
                 let next_width = element.client_width();
-                if next_width != width {
-                    width = next_width;
+                if Some(next_width) != width {
+                    width = Some(next_width);
                     fit(&element);
                 }
             })

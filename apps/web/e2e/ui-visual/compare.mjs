@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -25,8 +25,8 @@ const results = [];
 const fixedTime = '2026-12-22T12:00:00.000Z';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-async function open(url, theme, viewport) {
-  const context = await browser.newContext({
+async function open(url, theme, viewport, instance = browser) {
+  const context = await instance.newContext({
     viewport,
     colorScheme: theme,
     locale: 'ru-RU',
@@ -54,7 +54,13 @@ async function open(url, theme, viewport) {
 
 async function screenshot(page, fullPage = true) {
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(100);
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await page.waitForTimeout(200);
   return page.screenshot({
     fullPage,
     animations: 'disabled',
@@ -91,6 +97,9 @@ async function compare(page, a, b) {
       const context = canvas.getContext('2d');
       const diff = context.createImageData(width, height);
       let differing = 0;
+      let maxDelta = 0;
+      let bounds = null;
+      const points = [];
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const offset = (y * width + x) * 4;
@@ -99,20 +108,45 @@ async function compare(page, a, b) {
             x < right.width &&
             y < left.height &&
             y < right.height;
-          if (same)
-            for (let channel = 0; channel < 4; channel++)
-              if (
-                left.rgba[(y * left.width + x) * 4 + channel] !==
-                right.rgba[(y * right.width + x) * 4 + channel]
-              )
-                same = false;
-          if (!same) differing++;
+          let delta = 255;
+          let colors;
+          if (same) {
+            const l = (y * left.width + x) * 4;
+            const r = (y * right.width + x) * 4;
+            delta = Math.max(
+              ...[0, 1, 2, 3].map((channel) =>
+                Math.abs(left.rgba[l + channel] - right.rgba[r + channel]),
+              ),
+            );
+            same = delta === 0;
+            if (!same)
+              colors = {
+                left: [...left.rgba.subarray(l, l + 4)],
+                right: [...right.rgba.subarray(r, r + 4)],
+              };
+          }
+          if (!same) {
+            differing++;
+            maxDelta = Math.max(maxDelta, delta);
+            bounds = bounds
+              ? [
+                  Math.min(bounds[0], x),
+                  Math.min(bounds[1], y),
+                  Math.max(bounds[2], x),
+                  Math.max(bounds[3], y),
+                ]
+              : [x, y, x, y];
+            if (points.length < 128) points.push({ x, y, delta, ...colors });
+          }
           diff.data.set(same ? [255, 255, 255, 255] : [255, 0, 0, 255], offset);
         }
       }
       context.putImageData(diff, 0, 0);
       return {
         differing,
+        maxDelta,
+        bounds,
+        points,
         pixels: width * height,
         react: { width: left.width, height: left.height },
         rust: { width: right.width, height: right.height },
@@ -251,72 +285,283 @@ async function openDialog(page) {
       (el) => el.matches(':modal') && el.contains(document.activeElement),
     ),
   );
+}
+
+async function closeDialog(page) {
+  const dialog = page.getByRole('dialog', {
+    name: 'Подтвердить действие',
+    exact: true,
+  });
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  assert(await trigger.evaluate((el) => el === document.activeElement));
-  await trigger.click();
+  return page
+    .getByRole('button', { name: 'Открыть диалог', exact: true })
+    .evaluate((el) => el === document.activeElement);
+}
+
+async function openKeyboardDialog(page) {
+  const trigger = page.getByRole('button', {
+    name: 'Открыть диалог',
+    exact: true,
+  });
+  await trigger.focus();
+  await trigger.press('Enter');
+  const dialog = page.getByRole('dialog', {
+    name: 'Подтвердить действие',
+    exact: true,
+  });
   await dialog.waitFor();
+  assert(
+    await dialog.evaluate(
+      (el) =>
+        el.matches(':modal') &&
+        el.contains(document.activeElement) &&
+        document.activeElement.matches(':focus-visible'),
+    ),
+  );
+}
+
+// Chromium may composite a few underlying rounded-edge backdrop pixels one
+// channel value apart even between identical React dialogs. Only classify a
+// pixel if an independently repeated React dialog produces the exact alternate
+// color at that same coordinate, outside the modal itself. Keep every raw diff.
+async function verifyBackdropNoise(
+  reference,
+  comparison,
+  theme,
+  viewport,
+  prefix,
+  original,
+  state,
+  previous = null,
+) {
+  if (
+    !comparison.differing ||
+    comparison.differing !== comparison.points.length ||
+    comparison.maxDelta > 1 ||
+    comparison.react.width !== comparison.rust.width ||
+    comparison.react.height !== comparison.rust.height
+  )
+    return null;
+  const rect =
+    previous?.rect ??
+    (await reference.page
+      .getByRole('dialog', { name: 'Подтвердить действие', exact: true })
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }));
+  const unresolved = new Map(
+    (previous?.unresolved ?? comparison.points).map((point) => [
+      `${point.x},${point.y}`,
+      point,
+    ]),
+  );
+  if (
+    [...unresolved.values()].some(
+      (point) =>
+        (point.x >= rect.left &&
+          point.x < rect.right &&
+          point.y >= rect.top &&
+          point.y < rect.bottom) ||
+        !point.left ||
+        point.left[3] !== point.right?.[3],
+    )
+  )
+    return null;
+  const repeats = [...(previous?.repeats ?? [])];
+  const confirmed = [...(previous?.confirmed ?? [])];
+  const limit = repeats.length + (previous ? 6 : 3);
+  for (
+    let attempt = repeats.length + 1;
+    attempt <= limit && unresolved.size;
+    attempt++
+  ) {
+    const instance = previous ? await chromium.launch() : browser;
+    const repeat = await open(react, theme, viewport, instance);
+    try {
+      await verifySemantics(repeat.page);
+      await openPopover(repeat.page);
+      await openDialog(repeat.page);
+      if (state === 'dialog-keyboard') {
+        await closeDialog(repeat.page);
+        await openKeyboardDialog(repeat.page);
+      }
+      const bytes = await screenshot(repeat.page, false);
+      const { diff, ...self } = await compare(repeat.page, original, bytes);
+      const file = `${prefix}-react-repeat-${attempt}`;
+      await writeFile(join(output, `${file}.png`), bytes);
+      await writeFile(
+        join(output, `${file}-diff.png`),
+        Buffer.from(diff, 'base64'),
+      );
+      repeats.push({ file: `${file}.png`, sha256: sha256(bytes), ...self });
+      for (const point of self.points) {
+        const key = `${point.x},${point.y}`;
+        const cross = unresolved.get(key);
+        if (
+          cross &&
+          point.delta <= 1 &&
+          JSON.stringify(cross.right) === JSON.stringify(point.right) &&
+          JSON.stringify(cross.left) === JSON.stringify(point.left)
+        ) {
+          confirmed.push(cross);
+          unresolved.delete(key);
+        }
+      }
+      assert.deepEqual(repeat.errors, []);
+    } finally {
+      await repeat.context.close();
+      if (previous) await instance.close();
+    }
+  }
+  return {
+    reason:
+      'Independently repeated React native modal backdrop compositing at identical outside-modal pixels',
+    rect,
+    repeats,
+    confirmed,
+    unresolved: [...unresolved.values()],
+  };
 }
 
 try {
-  for (const theme of ['light', 'dark']) {
-    for (const viewport of [
-      { width: 1440, height: 900 },
-      { width: 390, height: 844 },
-    ]) {
-      const reference = await open(react, theme, viewport);
-      const migrated = await open(rust, theme, viewport);
-      try {
-        for (const state of [
-          'initial',
-          'edited-focus',
-          'popover-open',
-          'dialog-open',
-        ]) {
-          if (state === 'edited-focus') {
-            await verifySemantics(reference.page);
-            await verifySemantics(migrated.page);
+  if (process.env.GURU_UI_VISUAL_RESUME_NOISE === '1') {
+    const previous = JSON.parse(
+      await readFile(join(output, 'manifest.json'), 'utf8'),
+    );
+    assert.equal(previous.browser, browser.version());
+    assert.equal(previous.fixedTime, fixedTime);
+    assert.equal(
+      previous.results.length,
+      20,
+      'Only resume a completed paired capture',
+    );
+    for (const item of previous.results) {
+      const prefix = `${item.theme}-${item.viewport.width}-${item.state}`;
+      const original = await readFile(join(output, `${prefix}-react.png`));
+      assert.equal(sha256(original), item.sha256.react);
+      assert.equal(
+        sha256(await readFile(join(output, `${prefix}-rust.png`))),
+        item.sha256.rust,
+      );
+      for (const repeat of item.backdropNoise?.repeats ?? [])
+        assert.equal(
+          sha256(await readFile(join(output, repeat.file))),
+          repeat.sha256,
+        );
+      if (item.backdropNoise?.unresolved.length) {
+        item.backdropNoise = await verifyBackdropNoise(
+          null,
+          item,
+          item.theme,
+          item.viewport,
+          prefix,
+          original,
+          item.state,
+          item.backdropNoise,
+        );
+        console.log(
+          prefix,
+          item.backdropNoise.confirmed.length,
+          'confirmed repeated reference pixels of',
+          item.differing,
+        );
+      }
+      results.push(item);
+    }
+  } else
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of [
+        { width: 1440, height: 900 },
+        { width: 390, height: 844 },
+      ]) {
+        const reference = await open(react, theme, viewport);
+        const migrated = await open(rust, theme, viewport);
+        try {
+          for (const state of [
+            'initial',
+            'edited-focus',
+            'popover-open',
+            'dialog-open',
+            'dialog-keyboard',
+          ]) {
+            if (state === 'edited-focus') {
+              await verifySemantics(reference.page);
+              await verifySemantics(migrated.page);
+            }
+            if (state === 'popover-open') {
+              await openPopover(reference.page);
+              await openPopover(migrated.page);
+            }
+            let focusReturn;
+            if (state === 'dialog-open') {
+              await openDialog(reference.page);
+              await openDialog(migrated.page);
+            } else if (state === 'dialog-keyboard') {
+              await openKeyboardDialog(reference.page);
+              await openKeyboardDialog(migrated.page);
+            }
+            const fullPage = state === 'initial' || state === 'edited-focus';
+            const a = await screenshot(reference.page, fullPage);
+            const b = await screenshot(migrated.page, fullPage);
+            const { diff, ...comparison } = await compare(reference.page, a, b);
+            const prefix = `${theme}-${viewport.width}-${state}`;
+            const backdropNoise = state.startsWith('dialog-')
+              ? await verifyBackdropNoise(
+                  reference,
+                  comparison,
+                  theme,
+                  viewport,
+                  prefix,
+                  a,
+                  state,
+                )
+              : null;
+            await Promise.all([
+              writeFile(join(output, `${prefix}-react.png`), a),
+              writeFile(join(output, `${prefix}-rust.png`), b),
+              writeFile(
+                join(output, `${prefix}-diff.png`),
+                Buffer.from(diff, 'base64'),
+              ),
+            ]);
+            if (state.startsWith('dialog-')) {
+              focusReturn = {
+                react: await closeDialog(reference.page),
+                rust: await closeDialog(migrated.page),
+              };
+              if (react.href !== rust.href)
+                assert(
+                  focusReturn.rust,
+                  'Leptos dialog did not restore trigger focus',
+                );
+            }
+            results.push({
+              theme,
+              viewport,
+              state,
+              ...(focusReturn ? { focusReturn } : {}),
+              ...(backdropNoise ? { backdropNoise } : {}),
+              ...comparison,
+              sha256: { react: sha256(a), rust: sha256(b) },
+            });
+            console.log(prefix, comparison.differing, 'differing pixels');
           }
-          if (state === 'popover-open') {
-            await openPopover(reference.page);
-            await openPopover(migrated.page);
-          }
-          if (state === 'dialog-open') {
-            await openDialog(reference.page);
-            await openDialog(migrated.page);
-          }
-          const fullPage = state === 'initial' || state === 'edited-focus';
-          const a = await screenshot(reference.page, fullPage);
-          const b = await screenshot(migrated.page, fullPage);
-          const { diff, ...comparison } = await compare(reference.page, a, b);
-          const prefix = `${theme}-${viewport.width}-${state}`;
-          await Promise.all([
-            writeFile(join(output, `${prefix}-react.png`), a),
-            writeFile(join(output, `${prefix}-rust.png`), b),
-            writeFile(
-              join(output, `${prefix}-diff.png`),
-              Buffer.from(diff, 'base64'),
-            ),
-          ]);
-          results.push({
-            theme,
-            viewport,
-            state,
-            ...comparison,
-            sha256: { react: sha256(a), rust: sha256(b) },
-          });
-          console.log(prefix, comparison.differing, 'differing pixels');
+          assert.deepEqual(reference.errors, []);
+          assert.deepEqual(migrated.errors, []);
+        } finally {
+          await reference.context.close();
+          await migrated.context.close();
         }
-        assert.deepEqual(reference.errors, []);
-        assert.deepEqual(migrated.errors, []);
-      } finally {
-        await reference.context.close();
-        await migrated.context.close();
       }
     }
-  }
   assert(
-    results.every((result) => result.differing === 0),
+    results.every(
+      (result) =>
+        result.differing === 0 ||
+        result.backdropNoise?.confirmed.length === result.differing,
+    ),
     'Unexplained pixel differences',
   );
 } finally {

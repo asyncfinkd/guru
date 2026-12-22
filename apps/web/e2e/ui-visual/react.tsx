@@ -10,7 +10,10 @@ import {
   TextAreaField,
   TextField,
 } from '../../src/components/ui';
-import { Disclosure, ProjectDisclosureScope } from '../../src/components/disclosure';
+import {
+  Disclosure,
+  ProjectDisclosureScope,
+} from '../../src/components/disclosure';
 import { StatusPill } from '../../src/features/starting-point/status-pill';
 import '../../src/i18n';
 import '../../src/styles.css';
@@ -26,32 +29,106 @@ function Overlays() {
   return (
     <>
       <div className='flex gap-2' role='group' aria-label='Фильтр'>
-        {[['Все', false], ['Заполнены', true]] as const).map(([label, value]) => (
-          <button key={label} type='button' aria-pressed={picked === value} onClick={() => setPicked(value)} className='rounded-full border border-line px-3 py-1 text-xs text-ink-muted aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand'>{label}</button>
+        {(
+          [
+            ['Все', false],
+            ['Заполнены', true],
+          ] as const
+        ).map(([label, value]) => (
+          <button
+            key={label}
+            type='button'
+            aria-pressed={picked === value}
+            onClick={() => setPicked(value)}
+            className='rounded-full border border-line px-3 py-1 text-xs text-ink-muted aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand'
+          >
+            {label}
+          </button>
         ))}
       </div>
       <ProjectDisclosureScope userId='fixture-user' projectId='fixture-project'>
-        <Disclosure preference='fixture-detail' id='fixture-detail' className='rounded-lg border border-line'>
-          <summary className='cursor-pointer px-3 py-2 text-sm font-medium'>Подробности</summary>
+        <Disclosure
+          preference='fixture-detail'
+          id='fixture-detail'
+          className='rounded-lg border border-line'
+        >
+          <summary className='cursor-pointer px-3 py-2 text-sm font-medium'>
+            Подробности
+          </summary>
           <div className='px-3 py-2 text-sm'>Информация о продукте</div>
         </Disclosure>
       </ProjectDisclosureScope>
       <div className='overflow-x-auto'>
         <table className='w-full text-left text-xs'>
-          <thead><tr className='border-b border-line text-ink-muted uppercase'><th scope='col' className='px-2 py-1.5 font-medium'>Показатель</th><th scope='col' className='px-2 py-1.5 font-medium'>Значение</th></tr></thead>
-          <tbody><tr className='border-b border-line last:border-0'><td className='px-2 py-1.5'>Цена</td><td className='px-2 py-1.5'>1200 ₽</td></tr></tbody>
+          <thead>
+            <tr className='border-b border-line text-ink-muted uppercase'>
+              <th scope='col' className='px-2 py-1.5 font-medium'>
+                Показатель
+              </th>
+              <th scope='col' className='px-2 py-1.5 font-medium'>
+                Значение
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className='border-b border-line last:border-0'>
+              <td className='px-2 py-1.5'>Цена</td>
+              <td className='px-2 py-1.5'>1200 ₽</td>
+            </tr>
+          </tbody>
         </table>
       </div>
       <div className='flex flex-wrap gap-2'>
-        <Button ref={anchor} onClick={() => setPopover(!popover)}>Открыть меню</Button>
-        <Button variant='secondary' onClick={() => setDialog(true)}>Открыть диалог</Button>
+        <button
+          type='button'
+          ref={anchor}
+          className='inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-60'
+          onClick={() => setPopover(!popover)}
+        >
+          Открыть меню
+        </button>
+        <Button variant='secondary' onClick={() => setDialog(true)}>
+          Открыть диалог
+        </Button>
       </div>
-      <Popover anchor={anchor} open={popover} onClose={() => setPopover(false)} className='w-56' role='dialog' aria-label='Меню'><p className='text-sm'>Информация о продукте</p><Button variant='ghost' onClick={() => setPopover(false)}>Закрыть меню</Button></Popover>
-      {dialog && <dialog ref={element => {if (element && !element.open) element.showModal();}} aria-labelledby='fixture-dialog-title' onCancel={() => setDialog(false)} className='m-auto max-w-lg rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-black/30'>
-        <h2 id='fixture-dialog-title' className='mt-1 text-base font-semibold'>Подтвердить действие</h2>
-        <p className='mt-3 text-sm'>Информация о продукте</p>
-        <Button variant='secondary' className='mt-4' onClick={() => setDialog(false)}>Закрыть диалог</Button>
-      </dialog>}
+      <Popover
+        anchor={anchor}
+        open={popover}
+        onClose={() => setPopover(false)}
+        className='w-56'
+        role='dialog'
+        aria-label='Меню'
+      >
+        <p className='text-sm'>Информация о продукте</p>
+        <Button variant='ghost' onClick={() => setPopover(false)}>
+          Закрыть меню
+        </Button>
+      </Popover>
+      {dialog && (
+        <dialog
+          ref={(element) => {
+            if (element && !element.open) element.showModal();
+          }}
+          aria-labelledby='fixture-dialog-title'
+          onCancel={() => setDialog(false)}
+          className='m-auto max-w-lg rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-black/30'
+        >
+          <h2
+            id='fixture-dialog-title'
+            className='mt-1 text-base font-semibold'
+          >
+            Подтвердить действие
+          </h2>
+          <p className='mt-3 text-sm'>Информация о продукте</p>
+          <Button
+            variant='secondary'
+            className='mt-4'
+            onClick={() => setDialog(false)}
+          >
+            Закрыть диалог
+          </Button>
+        </dialog>
+      )}
     </>
   );
 }

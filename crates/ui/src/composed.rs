@@ -58,9 +58,7 @@ pub fn Dialog(
                 if let Some(callback) = on_cancel { callback.run(()); }
             }
             on:keydown=move |event: leptos::ev::KeyboardEvent| {
-                if !modal && event.key() == "Escape" {
-                    if let Some(callback) = on_cancel { callback.run(()); }
-                }
+                if !modal && event.key() == "Escape" && let Some(callback) = on_cancel { callback.run(()); }
             }
         >{children()}</dialog>
     }
@@ -85,10 +83,10 @@ fn manage_dialog(node: NodeRef<html::Dialog>, modal: bool) {
         }
     });
     on_cleanup(move || {
-        if let Some(dialog) = node.get_untracked() {
-            if dialog.open() {
-                dialog.close();
-            }
+        if let Some(dialog) = node.get_untracked()
+            && dialog.open()
+        {
+            dialog.close();
         }
         if let Some(element) = focus.get_value() {
             let _ = element.focus();
