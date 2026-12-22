@@ -11,6 +11,7 @@
     "doctor": "react-doctor --no-telemetry --no-supply-chain",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:rust-sidebar-anchors": "node e2e/rust-sidebar-anchors.mjs",
     "test:journeys": "node e2e/gate-journeys.mjs",
     "test:unit-economics-autosave": "node e2e/unit-economics-autosave.mjs",
     "test:reference:fixture": "node e2e/react-reference-fixture.mjs",
