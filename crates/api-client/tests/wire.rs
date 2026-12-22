@@ -157,3 +157,43 @@ async fn malformed_and_non_json_responses_keep_error_kind() {
         ApiError::Transport { .. }
     ));
 }
+
+#[tokio::test]
+async fn attachment_preserves_original_json_and_optional_header() {
+    let server = MockServer::start().await;
+    let endpoint = format!("/api/projects/{ID}/export/gates/analytics");
+    let body = format!(
+        "{{\n  \"format\": \"guru-gate-export-v1\",\n  \"exported_at\": \"2026-01-01T00:00:00Z\",\n  \"project\": {{\"id\":\"{ID}\",\"name\":\"Тест\"}},\n  \"gate\": {{\"slug\":\"analytics\",\"number\":1,\"title\":\"Аналитика\"}},\n  \"content\": [],\n  \"structure\": null\n}}"
+    );
+    Mock::given(method("GET"))
+        .and(path(&endpoint))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(body.as_bytes(), "application/json")
+                .insert_header(
+                    "content-disposition",
+                    "attachment; filename=\"analytics.json\"",
+                ),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let api = ApiClient::new(&server.uri()).unwrap();
+    let id = ID.parse().unwrap();
+    let attachment = api.export_gate(id, GateSlug::Analytics).await.unwrap();
+    assert_eq!(attachment.bytes, body.as_bytes());
+    assert_eq!(attachment.data.project.id, id);
+    assert_eq!(
+        attachment.content_disposition.as_deref(),
+        Some("attachment; filename=\"analytics.json\"")
+    );
+    server.reset().await;
+    Mock::given(path(&endpoint))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("{}", "application/json"))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        api.export_gate(id, GateSlug::Analytics).await.unwrap_err(),
+        ApiError::Decode { status: 200, .. }
+    ));
+}

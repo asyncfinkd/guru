@@ -24,7 +24,8 @@
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",
     "test:rust-unit-economics-autosave": "node e2e/rust-unit-economics-autosave.mjs",
-    "test:rust-query": "node e2e/rust-query-probe.mjs"
+    "test:rust-query": "node e2e/rust-query-probe.mjs",
+    "test:rust-economics-contract": "node e2e/rust-economics-contract-probe.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",
