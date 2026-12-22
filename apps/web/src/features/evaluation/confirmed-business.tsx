@@ -305,7 +305,7 @@ function ScopedSalesFinance({ period }: { period: Period }) {
   return (
     <dl className='grid grid-cols-2 gap-3'>
       {(['received', 'paid_order_cost'] as const).map((label) => (
-        <div key={label}>
+        <div key={label} className='min-w-0 break-words'>
           <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
           <dd>
             {sales?.[label] == null
@@ -500,7 +500,7 @@ function SoldProducts({
                 ['paid_order_cost', value.paid_order_cost],
               ] as const
             ).map(([label, amount]) => (
-              <div key={label}>
+              <div key={label} className='min-w-0 break-words'>
                 <dt className='text-xs text-ink-muted'>{t(k + '.' + label)}</dt>
                 <dd>
                   {amount == null ? '—' : fmt(String(amount))}
@@ -578,14 +578,14 @@ function Outcomes({
       <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
         {mode !== 'finance' &&
           counts.map(([label, value]) => (
-            <div key={label}>
+            <div key={label} className='min-w-0 break-words'>
               <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
               <dd>{value == null ? '—' : fmt(String(value))}</dd>
             </div>
           ))}
         {mode !== 'business' &&
           money.map(([label, value]) => (
-            <div key={label}>
+            <div key={label} className='min-w-0 break-words'>
               <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
               <dd>
                 {value == null
@@ -709,7 +709,7 @@ function EconomicDiagnostic({
       )}
       <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
         {values.map(([key, value]) => (
-          <div key={key}>
+          <div key={key} className='min-w-0 break-words'>
             <dt className='text-xs text-ink-muted'>{t(`${order}.${key}`)}</dt>
             <dd>{value == null ? '—' : `${fmt(String(value))} ${currency}`}</dd>
           </div>
