@@ -27,6 +27,12 @@ SELECTED = {
     "get_profile", "save_profile", "get_navigator",
     "get_product_foundation", "get_lifecycle", "get_business",
     "get_journal", "add_journal_task", "export_gate", "export_project",
+    "get_status", "get_company_foundation", "list_goals", "create_goal",
+    "update_goal", "archive_goal", "make_primary", "restore_goal",
+    "get_economics", "save_economics", "get_brand_purpose", "save_brand_purpose",
+    "get_positioning", "save_positioning", "get_usp", "save_usp", "archive_usp",
+    "list_segments", "create_segment", "update_segment", "archive_segment",
+    "make_segment_primary", "restore_segment",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not

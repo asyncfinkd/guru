@@ -28,6 +28,14 @@ pub struct ApiQueries {
     pub lifecycle: TypedQuery<LifecycleKey, LifecycleView>,
     pub business: TypedQuery<BusinessKey, Vec<BusinessPeriodView>>,
     pub journal: TypedQuery<ProjectKey, Journal>,
+    pub company_foundation: TypedQuery<ProjectKey, CompanyFoundation>,
+    pub starting_point_status: TypedQuery<ProjectKey, StartingPointStatus>,
+    pub goals: TypedQuery<ProjectKey, CompanyGoals>,
+    pub economics: TypedQuery<ProjectKey, ProjectEconomics>,
+    pub brand_purpose: TypedQuery<ProjectKey, BrandPurpose>,
+    pub positioning: TypedQuery<ProjectKey, CompanyPositioning>,
+    pub usp: TypedQuery<ProjectKey, UspState>,
+    pub segments: TypedQuery<ProjectKey, CompanySegments>,
 }
 
 impl ApiQueries {
@@ -177,6 +185,82 @@ impl ApiQueries {
                 async move { api.get_journal(key.project_id).await }
             }
         });
+        let company_foundation =
+            TypedQuery::new(cache, QueryFamily::CompanyFoundation, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_company_foundation(key.project_id).await }
+                }
+            });
+        let starting_point_status =
+            TypedQuery::new(cache, QueryFamily::StartingPointStatus, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_status(key.project_id).await }
+                }
+            });
+        let goals = TypedQuery::new(cache, QueryFamily::Goals, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.list_goals(key.project_id).await }
+            }
+        });
+        let economics = TypedQuery::new(
+            cache,
+            QueryFamily::Economics,
+            default,
+            Some(|value: &ProjectEconomics| value.version),
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_economics(key.project_id).await }
+                }
+            },
+        );
+        let brand_purpose = TypedQuery::new(
+            cache,
+            QueryFamily::BrandPurpose,
+            default,
+            Some(|value: &BrandPurpose| value.version),
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_brand_purpose(key.project_id).await }
+                }
+            },
+        );
+        let positioning = TypedQuery::new(
+            cache,
+            QueryFamily::Positioning,
+            default,
+            Some(|value: &CompanyPositioning| value.version),
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_positioning(key.project_id).await }
+                }
+            },
+        );
+        let usp = TypedQuery::new(cache, QueryFamily::Usp, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_usp(key.project_id).await }
+            }
+        });
+        let segments = TypedQuery::new(cache, QueryFamily::Segments, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.list_segments(key.project_id).await }
+            }
+        });
         Ok(Self {
             cache,
             api,
@@ -195,6 +279,14 @@ impl ApiQueries {
             lifecycle,
             business,
             journal,
+            company_foundation,
+            starting_point_status,
+            goals,
+            economics,
+            brand_purpose,
+            positioning,
+            usp,
+            segments,
         })
     }
 
@@ -243,6 +335,15 @@ impl ApiQueries {
             self.cache.replace_session(None);
         }
         true
+    }
+
+    /// Gate 0's serial forms refresh the whole current project after a save
+    /// attempt, including version conflicts. Match useInvalidateProject in React.
+    pub fn invalidate_project(&self, key: ProjectKey) {
+        if self.cache.is_current(key.session.epoch) {
+            self.cache
+                .invalidate(&[Invalidation::Project(key.project_id)]);
+        }
     }
 
     /// The quick-task mutation replaces the journal and refreshes the report
