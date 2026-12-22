@@ -1543,6 +1543,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "guru-ui"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "leptos",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "guru-web"
 version = "0.1.0"
 dependencies = [

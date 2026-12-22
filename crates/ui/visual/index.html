@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GURU UI reference</title>
+    <script>
+      const theme = localStorage.getItem('guru:theme');
+      if (theme === 'light' || theme === 'dark')
+        document.documentElement.dataset.theme = theme;
+    </script>
+    <link
+      data-trunk
+      rel="rust"
+      href="../Cargo.toml"
+      data-bin="guru-ui-visual"
+      data-cargo-features="visual-fixture"
+    />
+    <link data-trunk rel="tailwind-css" href="styles.css" />
+  </head>
+  <body></body>
+</html>
