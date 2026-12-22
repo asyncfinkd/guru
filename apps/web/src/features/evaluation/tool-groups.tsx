@@ -1,3 +1,4 @@
+import type { Schemas } from '@guru/api-client';
 import {
   type BlockStatus,
   type EvaluationCatalog,
@@ -21,6 +22,7 @@ import type { AnalysisData } from './analysis-blocks';
 import { type GuidePlace, type GuideScope, toolPurpose } from './export-guide';
 
 import { SearchWorkspace } from './search-workspace';
+import { ExactDirectReportCard } from './exact-direct-report';
 
 const k = 'evaluation';
 const btn =
@@ -39,6 +41,8 @@ export type Ctx = {
   /** The tool of this scope that is active, if any. */
   active: EvaluationTool | null;
   activeOpen: boolean;
+  exactReport?: Schemas['EvalExactDirectReport'];
+  exactHash?: string;
   onSelect: (tool: EvaluationTool) => void;
   onReveal: (tool: EvaluationTool) => void;
 };
@@ -209,10 +213,23 @@ function ToolCard({
       {open && (
         <DisclosureScope name={`tool:${tool.tool}`}>
           <div className='flex flex-col gap-4 border-t border-line px-4 py-3'>
+            {ctx.exactReport?.placement === tool.tool && ctx.exactHash && (
+              <ExactDirectReportCard
+                projectId={ctx.projectId}
+                report={ctx.exactReport}
+                hash={ctx.exactHash}
+              />
+            )}
             {tool.tool === 'yandex_search' ? (
               <SearchWorkspace
+                key={`${ctx.projectId}:${ctx.scope.kind === 'product' ? ctx.scope.id : 'company'}:${ctx.exactReport?.report_id ?? 'latest'}`}
                 projectId={ctx.projectId}
                 productId={ctx.scope.kind === 'product' ? ctx.scope.id : null}
+                exactReport={
+                  ctx.exactReport?.placement === tool.tool
+                    ? ctx.exactReport
+                    : undefined
+                }
               />
             ) : (
               <>
@@ -221,11 +238,17 @@ function ToolCard({
                     <WebmasterMonitoring projectId={ctx.projectId} />
                   )}
                 <ActiveCard
+                  key={`${ctx.projectId}:${ctx.scope.kind === 'product' ? ctx.scope.id : 'company'}:${ctx.exactReport?.report_id ?? 'latest'}`}
                   projectId={ctx.projectId}
                   tool={tool.tool}
                   place={place}
                   scope={ctx.scope}
                   data={data}
+                  exactReport={
+                    ctx.exactReport?.placement === tool.tool
+                      ? ctx.exactReport
+                      : undefined
+                  }
                 />
               </>
             )}

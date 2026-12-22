@@ -51,6 +51,54 @@ export function reportFactHash(
   return pageKey ? `${base}/${encodeURIComponent(pageKey)}` : base;
 }
 
+export type ExactDirectReportTarget = ActiveView & {
+  tool: 'yandex_search' | 'yandex_rsya';
+  campaignId: string;
+  pageKey: string;
+  reportId: string;
+  periodStart: string;
+  periodEnd: string;
+};
+
+export function directReportHash(
+  tool: EvaluationTool,
+  productId: string | null | undefined,
+  campaignId: string,
+  pageKey: string,
+  reportId: string,
+  period: { start: string; end: string },
+) {
+  return `${reportFactHash(tool, productId)}/report/${[campaignId, pageKey, reportId, period.start, period.end].map(encodeURIComponent).join('/')}`;
+}
+
+export function exactDirectReportTarget(
+  hash: string,
+): ExactDirectReportTarget | null {
+  const view = reportFactView(hash);
+  if (!view || (view.tool !== 'yandex_search' && view.tool !== 'yandex_rsya'))
+    return null;
+  const parts = hash.slice(reportFactPrefix.length).split('/');
+  if (parts.length !== 8 || parts[2] !== 'report') return null;
+  try {
+    const [campaignId, pageKey, reportId, periodStart, periodEnd] = parts
+      .slice(3)
+      .map(decodeURIComponent);
+    if (!campaignId || !pageKey || !reportId || !periodStart || !periodEnd)
+      return null;
+    return {
+      ...view,
+      tool: view.tool,
+      campaignId,
+      pageKey,
+      reportId,
+      periodStart,
+      periodEnd,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function businessFactHash(
   tool: EvaluationTool,
   productId: string | null | undefined,

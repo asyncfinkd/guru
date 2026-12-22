@@ -5,7 +5,7 @@ import {
   type EvalSearchCurrent,
   unwrap,
 } from '@guru/api-client';
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, skipToken } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
 import { evaluationKey } from './import-api';
@@ -85,6 +85,33 @@ export const searchReportQuery = (
           },
         }),
       ),
+  });
+
+export const exactDirectReportQuery = (
+  projectId: string,
+  target: import('./active-tool').ExactDirectReportTarget | null,
+) =>
+  queryOptions({
+    queryKey: [...evaluationKey(projectId), 'exact-direct-report', target],
+    queryFn: target
+      ? () =>
+          unwrap(
+            api.GET('/api/projects/{id}/evaluation/direct-report/{report_id}', {
+              params: {
+                path: { id: projectId, report_id: target.reportId },
+                query: {
+                  campaign_id: target.campaignId,
+                  product_id: target.productId || undefined,
+                  page_key: target.pageKey,
+                  placement: target.tool,
+                  period_start: target.periodStart,
+                  period_end: target.periodEnd,
+                },
+              },
+            }),
+          )
+      : skipToken,
+    retry: false,
   });
 
 /** A ratio from the API as a percentage for display (0.2 → «20»); unknown stays unknown. */
