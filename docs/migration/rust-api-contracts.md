@@ -106,11 +106,13 @@ The initial 24 operations cover the following groups.
 - Catalog – create/rename/delete category; create/update/delete product.
 - Unit Economics – company summary, selected product get/save.
 
-The rest of the 386 operations remain F02.2. The current generator deliberately
-rejects unsupported selected `allOf`, unions, non-JSON bodies and other shapes.
-Extend the generator or share an existing wire type when migrating each feature,
-with contract, native/WASM and real browser tests. Binary, export and richer
-request cancellation workflows are part of those future operation groups.
+The remaining operations are tracked under F02.2. The initial adapter
+deliberately rejects unsupported schema shapes. Each migrated feature extends
+the generator or shares an existing wire type with contract, native/WASM and
+real browser tests.
+[F02.2 Unit Economics and project shell increment](rust-economics-contracts.md)
+records the current 32-operation set, including typed JSON exports. Other binary
+formats and remaining endpoint groups are tracked in F02.2.
 
 ## Real API verification
 

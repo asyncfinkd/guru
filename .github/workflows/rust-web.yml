@@ -106,6 +106,11 @@ jobs:
             http://127.0.0.1:58207/query_probe.js >/dev/null
           GURU_QUERY_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_QUERY_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-query 2>&1 | tee "$log_dir/query-smoke.log"
+          cargo build --locked -p guru-api-client --example browser_probe --target wasm32-unknown-unknown
+          wasm-bindgen --target web --out-dir "$RUNNER_TEMP/guru-query-probe" \
+            target/wasm32-unknown-unknown/debug/examples/browser_probe.wasm
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+            pnpm --filter @guru/web test:rust-economics-contract 2>&1 | tee "$log_dir/economics-contract-smoke.log"
       - name: Build and verify standalone release artifacts
         shell: bash
         run: |

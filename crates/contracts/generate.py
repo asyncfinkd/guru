@@ -46,6 +46,10 @@ DEFAULT_FIELDS = {
     ("JournalTaskInput", "task"),
 }
 DEFAULT_ENUMS = {"BusinessRecordKind": "lead"}
+SKIP_NONE_FIELDS = {
+    ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
+    ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),
+}
 JSON_ATTACHMENTS = {"export_gate", "export_project"}
 PASSWORD_TYPES = {"LoginRequest", "RegisterRequest"}
 RUST_KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen"}
@@ -207,7 +211,8 @@ def structure(name, schema):
         lines.extend(doc(info.get("description"), "    "))
         if default:
             lines.append("    #[serde(default)]")
-        if name == "ErrorDetail" and key == "details":
+        if (name, key) in SKIP_NONE_FIELDS:
+            require(ty.startswith("Option<"), f"invalid skip-none field {name}.{key}")
             lines.append('    #[serde(skip_serializing_if = "Option::is_none")]')
         lines.append(f"    pub {rust_field(key)}: {ty},")
     return lines + ["}"]

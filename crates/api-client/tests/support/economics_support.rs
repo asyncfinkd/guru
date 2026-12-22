@@ -101,6 +101,13 @@ pub async fn exercise(
     );
     assert_eq!(period.context.target.page_key, format!("product:{product}"));
     assert_eq!(period.context.currency, "RUB");
+    let canonical_json = serde_json::to_value(&business[0]).unwrap();
+    assert!(canonical_json.get("period").is_none());
+    assert!(canonical_json.get("report_source").is_none());
+    assert_eq!(
+        canonical_json["context"]["target"]["report_id"],
+        fixture.report.to_string()
+    );
     assert_eq!(period.records.len(), 1);
     let lead = &period.records[0].lead;
     assert_eq!(lead.lead_id, "SYNTHETIC-ECO-LEAD");

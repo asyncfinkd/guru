@@ -79,6 +79,7 @@ pub struct BusinessEconomics {
 pub struct BusinessLead {
     #[serde(default)]
     pub closed_without_sale: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub customer_link: Option<CustomerLink>,
     pub date: NaiveDate,
     pub lead_id: String,
@@ -139,8 +140,10 @@ pub struct BusinessPayment {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BusinessPeriod {
     pub accepts_new: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub clicks: Option<String>,
     pub context: BusinessContext,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub economics: Option<BusinessEconomics>,
     pub metrics: BusinessMetrics,
     pub net_profit: Option<String>,
