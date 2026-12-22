@@ -211,51 +211,68 @@ function ToolCard({
         </span>
       </summary>
       {open && (
-        <DisclosureScope name={`tool:${tool.tool}`}>
-          <div className='flex flex-col gap-4 border-t border-line px-4 py-3'>
-            {ctx.exactReport?.placement === tool.tool && ctx.exactHash && (
-              <ExactDirectReportCard
-                projectId={ctx.projectId}
-                report={ctx.exactReport}
-                hash={ctx.exactHash}
-              />
-            )}
-            {tool.tool === 'yandex_search' ? (
-              <SearchWorkspace
-                key={`${ctx.projectId}:${ctx.scope.kind === 'product' ? ctx.scope.id : 'company'}:${ctx.exactReport?.report_id ?? 'latest'}`}
-                projectId={ctx.projectId}
-                productId={ctx.scope.kind === 'product' ? ctx.scope.id : null}
-                exactReport={
-                  ctx.exactReport?.placement === tool.tool
-                    ? ctx.exactReport
-                    : undefined
-                }
-              />
-            ) : (
-              <>
-                {tool.tool === 'yandex_organic' &&
-                  ctx.scope.kind === 'company' && (
-                    <WebmasterMonitoring projectId={ctx.projectId} />
-                  )}
-                <ActiveCard
-                  key={`${ctx.projectId}:${ctx.scope.kind === 'product' ? ctx.scope.id : 'company'}:${ctx.exactReport?.report_id ?? 'latest'}`}
-                  projectId={ctx.projectId}
-                  tool={tool.tool}
-                  place={place}
-                  scope={ctx.scope}
-                  data={data}
-                  exactReport={
-                    ctx.exactReport?.placement === tool.tool
-                      ? ctx.exactReport
-                      : undefined
-                  }
-                />
-              </>
-            )}
-          </div>
-        </DisclosureScope>
+        <ToolWorkspace ctx={ctx} tool={tool} place={place} data={data} />
       )}
     </details>
+  );
+}
+
+function ToolWorkspace({
+  ctx,
+  tool,
+  place,
+  data,
+}: {
+  ctx: Ctx;
+  tool: EvaluationToolView;
+  place: GuidePlace;
+  data: AnalysisData;
+}) {
+  const exactReport =
+    ctx.exactReport?.placement === tool.tool ? ctx.exactReport : undefined;
+  const productId = ctx.scope.kind === 'product' ? ctx.scope.id : null;
+  const workspaceKey = JSON.stringify([
+    ctx.projectId,
+    productId,
+    exactReport?.campaign_id,
+    exactReport?.page.key,
+    exactReport?.report_id,
+  ]);
+  return (
+    <DisclosureScope name={`tool:${tool.tool}`}>
+      <div className='flex flex-col gap-4 border-t border-line px-4 py-3'>
+        {exactReport && ctx.exactHash && (
+          <ExactDirectReportCard
+            projectId={ctx.projectId}
+            report={exactReport}
+            hash={ctx.exactHash}
+          />
+        )}
+        {tool.tool === 'yandex_search' ? (
+          <SearchWorkspace
+            key={workspaceKey}
+            projectId={ctx.projectId}
+            productId={productId}
+            exactReport={exactReport}
+          />
+        ) : (
+          <>
+            {tool.tool === 'yandex_organic' && ctx.scope.kind === 'company' && (
+              <WebmasterMonitoring projectId={ctx.projectId} />
+            )}
+            <ActiveCard
+              key={workspaceKey}
+              projectId={ctx.projectId}
+              tool={tool.tool}
+              place={place}
+              scope={ctx.scope}
+              data={data}
+              exactReport={exactReport}
+            />
+          </>
+        )}
+      </div>
+    </DisclosureScope>
   );
 }
 

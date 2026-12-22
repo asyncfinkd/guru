@@ -28,6 +28,72 @@ import { ExactDirectReportUnavailable } from './exact-direct-report';
 
 const k = 'evaluation';
 
+function useExactDirectSource(
+  projectId: string,
+  hash: string,
+  savedProduct: string | null,
+) {
+  const navigate = useNavigate();
+  const target = exactDirectReportTarget(hash);
+  const query = useQuery(exactDirectReportQuery(projectId, target));
+  const report =
+    target && query.isSuccess && !query.isFetching ? query.data : null;
+  const dismiss = () => {
+    if (target)
+      void navigate({
+        to: '/projects/$projectId/gates/$gateSlug',
+        params: { projectId, gateSlug: 'evaluation' },
+        hash: '',
+        replace: true,
+      });
+  };
+  return {
+    target,
+    report,
+    selectedProduct: report?.page.product_id ?? savedProduct,
+    dismiss,
+    pending: query.isPending || query.isFetching,
+    unavailable: query.isError,
+  };
+}
+
+function linkedView(
+  exact: ReturnType<typeof useExactDirectSource>,
+  temporary: ActiveView | null,
+): ActiveView | null {
+  if (exact.report && exact.target) return exact.target;
+  return temporary?.scope === 'product' &&
+    temporary.productId !== exact.selectedProduct
+    ? null
+    : temporary;
+}
+
+function ExactSourceNotice({
+  projectId,
+  exact,
+  savedProduct,
+}: {
+  projectId: string;
+  exact: ReturnType<typeof useExactDirectSource>;
+  savedProduct: string | null;
+}) {
+  const { t } = useTranslation();
+  if (!exact.target) return null;
+  if (exact.pending)
+    return (
+      <p role='status' className='text-sm text-ink-muted'>
+        {t('evaluation.exactReport.loading')}
+      </p>
+    );
+  return exact.unavailable ? (
+    <ExactDirectReportUnavailable
+      projectId={projectId}
+      target={exact.target}
+      selectedProduct={savedProduct}
+    />
+  ) : null;
+}
+
 /** Gate 4 «Оценка и оптимизация» (docs/domain/02-gates-3-5.md «Gate 4 · Live structure»): the company tool groups,
  * then the product section with «Для какого продукта / услуги оцениваем трафик?» and the product's tool groups. One
  * tool of either scope is active and shows its full card (02 «Active tool»). */
@@ -43,23 +109,16 @@ export function Gate4Page({
   const catalog = useQuery(catalogQuery(projectId));
   const selection = useSelectedProduct(projectId);
   const hash = useLocation({ select: (location) => location.hash });
-  const navigate = useNavigate();
-  const exactTarget = exactDirectReportTarget(hash);
-  const exact = useQuery(exactDirectReportQuery(projectId, exactTarget));
-  const exactReport = exactTarget && exact.isSuccess ? exact.data : null;
   const savedProduct =
     catalog.data?.products.find((p) => p.id === selection.data?.product_id)
       ?.id ?? null;
-  const selectedProduct = exactReport?.page.product_id ?? savedProduct;
-  const dismissExact = () => {
-    if (exactTarget)
-      void navigate({
-        to: '/projects/$projectId/gates/$gateSlug',
-        params: { projectId, gateSlug: 'evaluation' },
-        hash: '',
-        replace: true,
-      });
-  };
+  const exact = useExactDirectSource(projectId, hash, savedProduct);
+  const {
+    target: exactTarget,
+    report: exactReport,
+    selectedProduct,
+    dismiss: dismissExact,
+  } = exact;
   const tools = useQuery(evaluationToolsQuery(projectId, selectedProduct));
   type ToolChoice = { view: ActiveView; closed: boolean };
   const [company, saveCompany] = useDisclosurePreference<ToolChoice>(
@@ -93,13 +152,7 @@ export function Gate4Page({
   }, [hash, selectedProduct, exactReport]);
   const choice =
     scopeChoice === 'product' && selectedProduct ? product : company;
-  const target =
-    exactReport && exactTarget
-      ? exactTarget
-      : temporary?.scope === 'product' &&
-          temporary.productId !== selectedProduct
-        ? null
-        : temporary;
+  const target = linkedView(exact, temporary);
   const active = tools.data
     ? resolveActive(
         target ?? choice?.view ?? null,
@@ -135,7 +188,10 @@ export function Gate4Page({
       exactHash: exactReport ? hash : undefined,
       onSelect: (tool: EvaluationTool) => {
         const view = viewOf(tool);
-        const next = { view, closed: sameView(active, view) && !closed };
+        const next = {
+          view,
+          closed: !exactTarget && sameView(active, view) && !closed,
+        };
         dismissExact();
         setTemporary(null);
         saveScope(scope.kind);
@@ -162,18 +218,11 @@ export function Gate4Page({
         <h1 className='mt-1 text-2xl font-semibold'>{gate.title}</h1>
         <GateExports gate={gate} projectId={projectId} />
       </header>
-      {exactTarget && exact.isPending && (
-        <p role='status' className='text-sm text-ink-muted'>
-          {t('evaluation.exactReport.loading')}
-        </p>
-      )}
-      {exactTarget && exact.isError && (
-        <ExactDirectReportUnavailable
-          projectId={projectId}
-          target={exactTarget}
-          selectedProduct={savedProduct}
-        />
-      )}
+      <ExactSourceNotice
+        projectId={projectId}
+        exact={exact}
+        savedProduct={savedProduct}
+      />
       <section data-gate-scope='company'>
         <div className='mb-4'>
           <h2 className='text-lg font-semibold'>{t(`${k}.company`)}</h2>

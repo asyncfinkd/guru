@@ -92,7 +92,7 @@ export const exactDirectReportQuery = (
   target: import('./active-tool').ExactDirectReportTarget | null,
 ) =>
   queryOptions({
-    queryKey: [...evaluationKey(projectId), 'exact-direct-report', target],
+    queryKey: ['project', projectId, 'exact-direct-report', target],
     queryFn: target
       ? () =>
           unwrap(
@@ -112,6 +112,9 @@ export const exactDirectReportQuery = (
           )
       : skipToken,
     retry: false,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
   });
 
 /** A ratio from the API as a percentage for display (0.2 → «20»); unknown stays unknown. */
