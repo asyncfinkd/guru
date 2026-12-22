@@ -103,17 +103,26 @@ async fn status(
         .await?
         .map(|j| {
             let result = j.result.as_ref().map(|r| r.0.clone()).unwrap_or_default();
+            // The import card describes its company window, including while another scope polls.
+            let core = if j.status == "done" {
+                &result
+            } else {
+                result["completed_windows"]
+                    .as_array()
+                    .and_then(|windows| windows.first())
+                    .unwrap_or(&result)
+            };
             DirectImportJob {
                 exhausted: j.status == "failed"
                     && j.last_error
                         .as_deref()
                         .is_some_and(|e| RETRYABLE.contains(&e)),
-                imports: result["imports"]
+                imports: core["imports"]
                     .as_array()
                     .map(|a| a.iter().map(item).collect())
                     .unwrap_or_default(),
-                main_reports_ready: result["main_reports_ready"].as_bool(),
-                auxiliary: serde_json::from_value(result["auxiliary"].clone()).ok(),
+                main_reports_ready: core["main_reports_ready"].as_bool(),
+                auxiliary: serde_json::from_value(core["auxiliary"].clone()).ok(),
                 note: j
                     .note
                     .or_else(|| result["note"].as_str().map(str::to_owned)),
@@ -189,21 +198,24 @@ pub async fn start_direct_import(
     if target.is_none() || acc.resource_id.is_none() || acc.resource_target != target {
         return Err(refused("binding_required"));
     }
-    // This passport action imports the advertiser for the company scope. Product and category dates
-    // are not used to select an advertiser-wide report.
-    let settings = guru_db::passport_periods::list(&state.pool, user.id, id)
-        .await?
+    let periods = guru_db::passport_periods::list(&state.pool, user.id, id).await?;
+    let settings = periods
         .iter()
-        .find(|r| r.scope == crate::jobs::passport_fetch::SCOPE)
+        .find(|r| r.scope == "company")
         .map(crate::routes::passport_metrics::settings)
         .unwrap_or_default();
     let now = Utc::now();
-    let period = passport_metrics::plan(&settings, passport_metrics::control_day(now));
+    let today = passport_metrics::control_day(now);
+    let period = passport_metrics::plan(&settings, today);
     let window = DirectImportWindow::new(now, &period);
+    let windows =
+        crate::routes::passport_metrics::direct_scope_windows(&state, &user, id, now, window)
+            .await?;
     let mut job = guru_jobs::NewJob::new(
         KIND,
         serde_json::to_value(DirectImportPayload {
             window,
+            windows,
             account_id: acc.resource_id,
         })
         .map_err(|e| ApiError::Internal(e.to_string()))?,

@@ -1285,6 +1285,173 @@ async fn direct_import_uses_passport_coverage_and_reuses_the_complete_report(poo
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn direct_import_uses_distinct_scope_windows_and_retries_only_pending_window(pool: PgPool) {
+    use chrono::{Days, Utc};
+    use std::collections::BTreeSet;
+    use uuid::Uuid;
+
+    let stub = MockServer::start().await;
+    mount_account(&stub, "RUB").await;
+    let perf = PERF.replace("7200\tПицца", "72057594037927937\tПицца");
+    let (_, last) = guru_domain::evaluation_api::direct_window(Utc::now());
+    let company = last - Days::new(20);
+    let product_start = last - Days::new(13);
+    let category_start = company;
+    let product_baseline = product_start - Days::new(8);
+    let category_baseline = category_start - Days::new(8);
+    let expected = [company, product_start, product_baseline, category_baseline]
+        .into_iter()
+        .map(|from| (from.to_string(), (from + Days::new(6)).to_string()))
+        .collect::<BTreeSet<_>>();
+    report("AD_PERFORMANCE_REPORT")
+        .and(body_partial_json(
+            json!({"params":{"SelectionCriteria":{"DateFrom":product_start.to_string()}}}),
+        ))
+        .respond_with(ResponseTemplate::new(201).insert_header("retryIn", "60"))
+        .up_to_n_times(1)
+        .mount(&stub)
+        .await;
+    report("AD_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(perf))
+        .mount(&stub)
+        .await;
+    report("SEARCH_QUERY_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string(QUERIES))
+        .mount(&stub)
+        .await;
+    report("CAMPAIGN_PERFORMANCE_REPORT")
+        .respond_with(ResponseTemplate::new(200).set_body_string("CampaignId\tAdNetworkType\tSlot\tImpressions\tClicks\tCost\n72057594037927937\tSEARCH\tOTHER\t2000\t80\t4500.50\n"))
+        .mount(&stub).await;
+    let state = state(pool.clone(), &stub.uri());
+    let app = guru_http::router(state.clone());
+    let worker = guru_jobs::Worker::new(
+        pool.clone(),
+        guru_jobs::WorkerConfig::default(),
+        guru_http::jobs::handlers(state),
+    );
+    let (cookie, project) = connected_project(&app, "direct-scoped@example.com").await;
+    let c = Some(cookie.as_str());
+    let project_id: Uuid = project.parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let category = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name":"Catalog"})),
+    )
+    .await;
+    assert_eq!(category.status, StatusCode::CREATED, "{:?}", category.body);
+    let category = category.body["id"].as_str().unwrap();
+    let product = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Goat","primary_category_id":category})),
+    )
+    .await;
+    assert_eq!(product.status, StatusCode::CREATED, "{:?}", product.body);
+    let product = product.body["id"].as_str().unwrap();
+    let platform = call(&app, "PUT", &format!("{root}/marketing-system"), c, Some(json!({"platform":{"categories":{category:"https://pizza.ru/catalog"},"products":{product:"https://pizza.ru/goat"}},"infra":[],"channels":[]}))).await;
+    assert_eq!(platform.status, StatusCode::OK, "{:?}", platform.body);
+    let campaign = Uuid::new_v4();
+    sqlx::query("insert into evaluation_campaigns(id,project_id,tool,family,account_id,external_id,name) values($1,$2,'yandex_search','yandex_direct','pizza-ads','72057594037927937','Fixture')")
+        .bind(campaign).bind(project_id).execute(&pool).await.unwrap();
+    for (scope, url, product_id, placement, from) in [
+        ("company".to_owned(), "", None, "", company),
+        (
+            format!("product:{product}"),
+            "https://pizza.ru/goat",
+            Some(product.parse::<Uuid>().unwrap()),
+            "yandex_search",
+            product_start,
+        ),
+        (
+            format!("category:{category}"),
+            "https://pizza.ru/catalog",
+            None,
+            "yandex_rsya",
+            category_start,
+        ),
+    ] {
+        guru_db::passport_periods::save(
+            &pool,
+            project_id,
+            &guru_db::passport_periods::Row {
+                scope: scope.clone(),
+                change: (from - Days::new(1)).to_string(),
+                duration: "7".into(),
+                custom: String::new(),
+                from_date: (from - Days::new(8)).to_string(),
+                after_date: from.to_string(),
+            },
+        )
+        .await
+        .unwrap();
+        if !url.is_empty() {
+            sqlx::query("insert into evaluation_campaign_landings(id,campaign_id,placement,entity_kind,entity_id,page_key,page_url,product_id,confirmed_url) values($1,$2,$3,'campaign','',$4,$5,$6,$5)")
+                .bind(Uuid::new_v4()).bind(campaign).bind(placement).bind(scope).bind(url).bind(product_id).execute(&pool).await.unwrap();
+        }
+    }
+    let uri = format!("{root}/yandex/direct/import");
+    let first = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(first.status, StatusCode::ACCEPTED, "{:?}", first.body);
+    let second = call(&app, "POST", &uri, c, None).await;
+    assert_eq!(first.body["job"]["id"], second.body["job"]["id"]);
+    let first_claims = worker.run_due().await.unwrap();
+    assert!(first_claims >= 2);
+    let pending = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(
+        pending.body["job"]["status"], "queued",
+        "{:?}",
+        pending.body
+    );
+    assert_eq!(pending.body["job"]["imports"].as_array().unwrap().len(), 3);
+    make_due(&pool).await;
+    assert_eq!(
+        first_claims + worker.run_due().await.unwrap(),
+        expected.len() + 1
+    );
+    let done = call(&app, "GET", &uri, c, None).await;
+    assert_eq!(done.body["job"]["status"], "done", "{:?}", done.body);
+    let windows: BTreeSet<(String, String)> = sqlx::query_as("select distinct meta->'meta'->>'period_start',meta->'meta'->>'period_end' from evaluation_imports where status in ('imported','updated')")
+        .fetch_all(&pool).await.unwrap().into_iter().collect();
+    assert_eq!(windows, expected);
+    let request_counts = |requests: Vec<wiremock::Request>| {
+        requests
+            .into_iter()
+            .filter_map(|req| {
+                let body: Value = serde_json::from_slice(&req.body).ok()?;
+                let params = &body["params"];
+                matches!(
+                    params["ReportType"].as_str(),
+                    Some("AD_PERFORMANCE_REPORT" | "SEARCH_QUERY_PERFORMANCE_REPORT")
+                )
+                .then_some((
+                    params["ReportType"].as_str()?.to_owned(),
+                    params["SelectionCriteria"]["DateFrom"].as_str()?.to_owned(),
+                ))
+            })
+            .fold(std::collections::BTreeMap::new(), |mut counts, key| {
+                *counts.entry(key).or_insert(0) += 1;
+                counts
+            })
+    };
+    let counts = request_counts(stub.received_requests().await.unwrap());
+    assert_eq!(counts.len(), expected.len() * 2);
+    assert_eq!(counts.values().sum::<usize>(), expected.len() * 2 + 1);
+    let before = imports(&pool).await.len();
+    call(&app, "POST", &uri, c, None).await;
+    assert!(worker.run_due().await.unwrap() >= 1);
+    assert_eq!(imports(&pool).await.len(), before);
+    assert_eq!(
+        request_counts(stub.received_requests().await.unwrap()),
+        counts
+    );
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn delegated_direct_import_uses_advertiser_identity_and_currency(pool: PgPool) {
     let stub = MockServer::start().await;
     mount_account(&stub, "RUB").await;

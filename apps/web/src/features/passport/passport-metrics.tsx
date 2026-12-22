@@ -397,7 +397,8 @@ function Progress({ scope }: { scope: PassportScope }) {
               {t(`${k}.sourceCoverage`, {
                 baseline: source.baseline_days,
                 current: source.current_days,
-                expected: timing.n,
+                baselineExpected: timing.n,
+                currentExpected: timing.elapsed,
               })}
               {' · '}
               {source.last_success_at

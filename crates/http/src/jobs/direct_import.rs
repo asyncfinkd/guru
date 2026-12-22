@@ -76,6 +76,8 @@ pub struct DirectImportPayload {
     #[serde(flatten)]
     pub window: DirectImportWindow,
     #[serde(default)]
+    pub windows: Vec<DirectImportWindow>,
+    #[serde(default)]
     pub account_id: Option<String>,
 }
 
@@ -149,7 +151,7 @@ pub(super) async fn save_progress(
     let saved = guru_jobs::checkpoint(
         &state.pool,
         job,
-        &json!({"grant_id": acc.id, "ready_reports": progress}),
+        &checkpoint_value(job, json!({"grant_id": acc.id, "ready_reports": progress})),
     )
     .await
     .map_err(db)?;
@@ -285,12 +287,93 @@ async fn read_main_report(
     }
 }
 
+fn checkpoint_value(job: &Job, mut value: Value) -> Value {
+    if let Some(result) = job.result.as_ref() {
+        for field in ["completed_windows", "window_started_at"] {
+            if let Some(saved) = result.0.get(field) {
+                value[field] = saved.clone();
+            }
+        }
+    }
+    value
+}
+
 async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
+    let payload: DirectImportPayload = serde_json::from_value(job.payload.0.clone())
+        .map_err(|_| JobError::fatal("invalid_payload"))?;
+    if payload.windows.is_empty() {
+        return run_window(state, job, &payload, payload.window).await;
+    }
+    let mut completed: Vec<Value> = job
+        .result
+        .as_ref()
+        .and_then(|r| serde_json::from_value(r.0["completed_windows"].clone()).ok())
+        .unwrap_or_default();
+    let mut windows = std::iter::once(payload.window).chain(payload.windows.iter().copied());
+    if let Some(window) = windows.nth(completed.len()) {
+        // Each window receives a full job lease and its own provider polling deadline. A
+        // completed window is checkpointed before an immediate, attempt-resetting requeue.
+        let mut current = job.clone();
+        if let Some(started) = job
+            .result
+            .as_ref()
+            .and_then(|r| serde_json::from_value(r.0["window_started_at"].clone()).ok())
+        {
+            current.created_at = started;
+        }
+        match run_window(state, &current, &payload, window).await? {
+            Outcome::Again { after, note } => return Ok(Outcome::Again { after, note }),
+            Outcome::Done(result) => {
+                completed.push(result);
+                let progress =
+                    json!({"completed_windows": completed, "window_started_at": Utc::now()});
+                if !guru_jobs::checkpoint(&state.pool, job, &progress)
+                    .await
+                    .map_err(db)?
+                {
+                    return Err(JobError::fatal("stale_job"));
+                }
+                if completed.len() <= payload.windows.len() {
+                    return Ok(Outcome::Again {
+                        after: Duration::ZERO,
+                        note: None,
+                    });
+                }
+            }
+        }
+    }
+    let mut result = completed.first().cloned().unwrap_or_default();
+    if completed.iter().skip(1).any(|r| {
+        matches!(
+            r["note"].as_str(),
+            Some("partial_auxiliary" | "no_statistics")
+        ) || r["imports"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|i| !i["failure"].is_null()))
+    }) {
+        result["note"] = json!("partial_auxiliary");
+    }
+    if result["note"] == "reused"
+        && completed
+            .iter()
+            .skip(1)
+            .any(|r| r["note"] != "reused" && !imports_empty(r))
+    {
+        result["note"] = Value::Null;
+    }
+    result["completed_windows"] = json!(completed);
+    Ok(Outcome::Done(result))
+}
+
+async fn run_window(
+    state: &AppState,
+    job: &Job,
+    payload: &DirectImportPayload,
+    window: DirectImportWindow,
+) -> Result<Outcome, JobError> {
     let (Some(project), Some(user_id)) = (job.project_id, job.requested_by) else {
         return Err(JobError::fatal("authorization_required"));
     };
-    let payload: DirectImportPayload = serde_json::from_value(job.payload.0.clone())
-        .map_err(|_| JobError::fatal("invalid_payload"))?;
     // The job acts for the member who asked; access is checked again at run time.
     let user = CurrentUser {
         id: user_id,
@@ -318,12 +401,17 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     if payload.account_id.as_ref().is_some_and(|id| id != &bound) {
         return Err(JobError::fatal("binding_mismatch"));
     }
-    let window = payload.window;
     let (from, to) = (window.from, window.to);
     if to < from {
         return Ok(Outcome::Done(json!({ "note": "awaiting_period" })));
     }
-    let cache_complete = window.requested_to == Some(to);
+    let primary = window.from == payload.window.from && to == payload.window.to;
+    let cache_complete = window.requested_to == Some(to)
+        && (primary
+            || guru_domain::passport_assessment::direct_mature(
+                to,
+                guru_domain::passport_metrics::control_day(Utc::now()),
+            ));
     let mut campaigns = acc.resource_campaigns.clone();
     campaigns.sort_unstable();
     campaigns.dedup();
@@ -598,7 +686,7 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     };
     let auxiliary_pending = gallery_pending.max(goal_reports.pending);
     if auxiliary_pending > 0 {
-        let saved = guru_jobs::checkpoint(&state.pool, job, &json!({"grant_id": acc.id, "ready_reports": progress, "main_reports_ready": true, "auxiliary": diagnostics})).await.map_err(db)?;
+        let saved = guru_jobs::checkpoint(&state.pool, job, &checkpoint_value(job, json!({"grant_id": acc.id, "ready_reports": progress, "main_reports_ready": true, "auxiliary": diagnostics}))).await.map_err(db)?;
         if !saved {
             return Err(JobError::fatal("stale_job"));
         }

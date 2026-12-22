@@ -314,10 +314,19 @@ and Webmaster «Обновить» = re-check, then the passport fetch (below).
   (refresh before expiry, one retry on 401, a refused refresh marks the grant
   `reauthorize`); the grant is re-read before each call. Tokens are never
   logged; the job logs row counts only.
-- The import uses the confirmed company evaluation period from the passport. It
-  requests completed Moscow days only and records the actual and requested
-  dates. The fallback is the last 30 completed days. A completed passport period
-  reuses its saved active report set for the same project and advertiser.
+- The import uses the confirmed company evaluation period from the passport,
+  plus the distinct baseline and completed evaluation windows of confirmed
+  product/category landings. The company passport totals retain their own
+  campaign report and comparable baseline calculation. All dates stop at the
+  last completed Moscow day, and the original requested end is retained. The
+  company fallback remains the last 30 completed days. A scoped window already
+  covered by complete exact facts or disjoint complete daily facts is reused.
+  The same existing import job polls and commits each missing window, remembers
+  completed windows across retries, and reuses the active receipt for completed
+  periods of the same advertiser. Overlapping aggregates are never clipped or
+  added. The scoped coverage denominator for the current period is elapsed
+  completed days; auxiliary goal and gallery results remain independent of core
+  reports.
 - Retryable codes (legacy `GURU_PASSPORT_RETRYABLE`): `network_unavailable`,
   `api_unavailable`, `rate_limit` (after `Retry-After`), `report_pending`,
   `api_schema`, `database`; backoff 30 s doubling to 1 h, 5 attempts, then

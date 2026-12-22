@@ -123,6 +123,35 @@ impl DirectImportWindow {
         }
     }
 
+    /// Scope-specific completed evaluation and baseline windows; the company fallback is handled separately.
+    pub fn scoped(now: DateTime<Utc>, timing: &crate::passport_metrics::Timing) -> Vec<Self> {
+        let today = crate::passport_metrics::control_day(now);
+        let Some(plan) = crate::passport_assessment::fetch_plan(timing, today) else {
+            return Vec::new();
+        };
+        let current = Self::new(now, timing);
+        let mut windows = vec![current];
+        let mut baseline = vec![plan.baseline.clone()];
+        if let Some((before, _)) = plan.pair(current.to)
+            && before != plan.baseline
+        {
+            baseline.push(before);
+        }
+        for period in baseline {
+            if let (Some(from), Some(to)) = (
+                crate::passport_metrics::date(&period.start),
+                crate::passport_metrics::date(&period.end),
+            ) {
+                windows.push(Self {
+                    from,
+                    to,
+                    requested_to: Some(to),
+                });
+            }
+        }
+        windows
+    }
+
     pub fn partial_end(self) -> Option<NaiveDate> {
         self.requested_to.filter(|end| *end > self.to)
     }
@@ -474,6 +503,38 @@ mod tests {
         let complete = DirectImportWindow::new(later, &plan(&settings, control_day(later)));
         assert_eq!(complete.to.to_string(), "2026-12-13");
         assert_eq!(complete.partial_end(), None);
+    }
+
+    #[test]
+    fn scoped_import_windows_preserve_independent_completed_periods() {
+        use crate::passport_metrics::{PeriodLength, Settings, control_day, plan};
+        let now = Utc.with_ymd_and_hms(2026, 12, 22, 10, 0, 0).unwrap();
+        let settings = Settings {
+            change: "2026-12-06".into(),
+            from: "2026-11-13".into(),
+            after: "2026-12-07".into(),
+            duration: PeriodLength::Custom,
+            custom: "23".into(),
+        };
+        let windows = DirectImportWindow::scoped(now, &plan(&settings, control_day(now)));
+        let dates = windows
+            .iter()
+            .map(|w| (w.from.to_string(), w.to.to_string()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            dates,
+            vec![
+                ("2026-12-07".into(), "2026-12-21".into()),
+                ("2026-11-13".into(), "2026-12-05".into()),
+                ("2026-11-21".into(), "2026-12-05".into()),
+            ]
+        );
+        assert_eq!((windows[0].to - windows[0].from).num_days() + 1, 15);
+        assert_eq!(windows[0].partial_end().unwrap().to_string(), "2026-12-29");
+        assert!(
+            DirectImportWindow::scoped(now, &plan(&Settings::default(), control_day(now)))
+                .is_empty()
+        );
     }
 
     #[test]

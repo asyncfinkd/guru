@@ -56,6 +56,7 @@ fn range(start: NaiveDate, end: NaiveDate) -> Range {
 pub(super) struct Facts {
     pub slices: Vec<Slice>,
     pub last_success: HashMap<Provider, DateTime<Utc>>,
+    pub direct_bound: bool,
 }
 impl Facts {
     pub fn success(&mut self, provider: Provider, at: DateTime<Utc>) {
@@ -333,6 +334,7 @@ pub(super) fn direct(
             }
         }
     }
+    out.direct_bound = !expected.is_empty();
     for ((start, end, currency), rows) in periods {
         let period = range(start, end);
         let Some(role) = role(page.timing, &period, page.today) else {
@@ -393,5 +395,150 @@ pub(super) fn direct(
                 metrics,
             );
         }
+    }
+    // A total can be assembled from complete, disjoint daily observations, never a clipped
+    // multi-day total. Keep the original report observations and dates intact.
+    if let Some(plan) = assessment::fetch_plan(page.timing, page.today) {
+        let mut wanted = vec![plan.baseline.clone(), plan.current.clone()];
+        if let Some(through) = domain::date(&plan.current.end)
+            && let Some((before, _)) = plan.pair(through)
+            && before != plan.baseline
+        {
+            wanted.push(before);
+        }
+        for period in wanted {
+            if let Some(slice) = direct_daily_slice(&out.slices, &period, page) {
+                out.slices.push(slice);
+            }
+        }
+    }
+}
+
+fn direct_daily_slice(slices: &[Slice], period: &Range, page: &Page<'_>) -> Option<Slice> {
+    let (start, end) = (domain::date(&period.start)?, domain::date(&period.end)?);
+    if slices.iter().any(|slice| {
+        slice.provider == Provider::Direct && slice.complete && &slice.period == period
+    }) {
+        return None;
+    }
+    let mut currency = None;
+    let mut received_at = String::new();
+    let mut totals = [Decimal::ZERO; 3];
+    let mut day = start;
+    while day <= end {
+        let day_text = day.to_string();
+        let mut candidates = slices.iter().filter(|s| {
+            s.provider == Provider::Direct
+                && s.complete
+                && s.period.start == day_text
+                && s.period.end == day_text
+        });
+        let first = candidates.next()?;
+        if candidates.any(|s| s.currency != first.currency || s.metrics != first.metrics)
+            || currency.is_some_and(|c| c != first.currency)
+        {
+            return None;
+        }
+        currency = Some(first.currency.as_str());
+        received_at = received_at.max(first.received_at.clone());
+        for (total, metric) in
+            totals
+                .iter_mut()
+                .zip([Metric::Impressions, Metric::Clicks, Metric::Cost])
+        {
+            let value = first.metrics.iter().find(|(m, _)| *m == metric)?.1;
+            *total = total.checked_add(Decimal::try_from(value).ok()?)?;
+        }
+        day = day.succ_opt()?;
+    }
+    let [impressions, clicks, cost] = [
+        totals[0].to_f64()?,
+        totals[1].to_f64()?,
+        totals[2].to_f64()?,
+    ];
+    let mut metrics = vec![
+        (Metric::Impressions, impressions),
+        (Metric::Clicks, clicks),
+        (Metric::Cost, cost),
+    ];
+    if impressions > 0.0 {
+        metrics.push((Metric::Ctr, 100.0 * clicks / impressions));
+    }
+    Some(Slice {
+        provider: Provider::Direct,
+        role: role(page.timing, period, page.today)?,
+        period: period.clone(),
+        complete: true,
+        currency: currency?.to_owned(),
+        received_at,
+        metrics,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn daily_direct_facts_are_reused_without_clipping_or_double_counting() {
+        let today = domain::date("2026-12-22").unwrap();
+        let timing = domain::plan(
+            &domain::Settings {
+                change: "2026-12-06".into(),
+                from: "2026-11-13".into(),
+                after: "2026-12-07".into(),
+                duration: domain::PeriodLength::Custom,
+                custom: "23".into(),
+            },
+            today,
+        );
+        let page = Page {
+            key: "product:test",
+            url: "https://example.com/product",
+            product: None,
+            goal: None,
+            timing: &timing,
+            today,
+        };
+        let make = |start: &str, end: &str, complete| Slice {
+            provider: Provider::Direct,
+            role: Role::After,
+            period: Range {
+                start: start.into(),
+                end: end.into(),
+            },
+            complete,
+            currency: "RUB".into(),
+            received_at: "2026-12-22T00:00:00Z".into(),
+            metrics: vec![
+                (Metric::Impressions, 100.0),
+                (Metric::Clicks, 10.0),
+                (Metric::Cost, 12.5),
+            ],
+        };
+        let wanted = Range {
+            start: "2026-12-07".into(),
+            end: "2026-12-08".into(),
+        };
+        let mut slices = vec![
+            make("2026-12-05", "2026-12-08", true),
+            make("2026-12-07", "2026-12-07", true),
+        ];
+        assert!(direct_daily_slice(&slices, &wanted, &page).is_none());
+        slices.push(make("2026-12-08", "2026-12-08", false));
+        assert!(direct_daily_slice(&slices, &wanted, &page).is_none());
+        slices.push(make("2026-12-08", "2026-12-08", true));
+        let sum = direct_daily_slice(&slices, &wanted, &page).unwrap();
+        assert_eq!(
+            sum.metrics,
+            vec![
+                (Metric::Impressions, 200.0),
+                (Metric::Clicks, 20.0),
+                (Metric::Cost, 25.0),
+                (Metric::Ctr, 10.0)
+            ]
+        );
+        slices.push(sum);
+        assert!(direct_daily_slice(&slices, &wanted, &page).is_none());
     }
 }
