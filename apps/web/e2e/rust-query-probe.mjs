@@ -28,7 +28,13 @@ try {
         query: url.search,
       });
   });
-  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.error(message.text());
+  });
+  page.on('pageerror', (error) => {
+    errors.push(error.message);
+    console.error(error.stack ?? error.message);
+  });
   page.on('requestfailed', (request) =>
     errors.push(
       `${new URL(request.url()).pathname}: ${request.failure()?.errorText}`,
@@ -50,10 +56,14 @@ try {
   await page.waitForFunction(
     () => {
       const result = document.querySelector('#query-probe-result');
-      return result && result.textContent !== 'running';
+      return (
+        result &&
+        (result.textContent === 'passed' ||
+          result.textContent.startsWith('failed:'))
+      );
     },
     null,
-    { timeout: 30000 },
+    { timeout: 60000 },
   );
   assert.equal(await page.locator('#query-probe-result').innerText(), 'passed');
   const count = (pattern) =>

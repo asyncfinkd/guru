@@ -1579,6 +1579,7 @@ dependencies = [
 name = "guru-web"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "gloo-timers",
  "guru-api-client",
  "guru-contracts",

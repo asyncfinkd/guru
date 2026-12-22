@@ -1,10 +1,19 @@
 //! GURU policies layered on leptos-fetch's single shared cache.
+use futures::{
+    channel::oneshot,
+    future::{Either, select},
+};
 use guru_api_client::ApiError;
 use guru_contracts::Uuid;
 use leptos::{prelude::*, task::spawn_local_scoped};
 use leptos_fetch::{QueryClient, QueryOptions, QueryScopeLocal};
 use std::{
-    cell::OnceCell, collections::BTreeMap, fmt::Debug, future::Future, rc::Rc, time::Duration,
+    cell::{OnceCell, RefCell},
+    collections::{BTreeMap, HashMap},
+    fmt::Debug,
+    future::Future,
+    rc::Rc,
+    time::Duration,
 };
 
 use super::keys::*;
@@ -253,6 +262,50 @@ impl Default for QueryCache {
     }
 }
 
+/// A save can arrive while a query is loading for the first time. The
+/// confirmed response is handed directly to that fetch instead of inserting
+/// a cache entry while leptos-fetch is resolving its initial resource. In
+/// 0.4.10 that insert makes the resource hit its CachedUpdated panic branch.
+struct InitialWrite<T> {
+    value: Option<T>,
+    ready: Option<oneshot::Sender<()>>,
+}
+type InitialWrites<K, T> = Rc<RefCell<HashMap<K, Rc<RefCell<InitialWrite<T>>>>>>;
+
+struct InitialFetch<K: QueryKey, T> {
+    key: K,
+    writes: InitialWrites<K, T>,
+}
+impl<K: QueryKey, T> Drop for InitialFetch<K, T> {
+    fn drop(&mut self) {
+        self.writes.borrow_mut().remove(&self.key);
+    }
+}
+
+async fn initial_fetch<K: QueryKey, T>(
+    writes: InitialWrites<K, T>,
+    key: K,
+    request: impl Future<Output = Result<T, ApiError>>,
+) -> Result<T, ApiError> {
+    let (ready, notified) = oneshot::channel();
+    let write = Rc::new(RefCell::new(InitialWrite {
+        value: None,
+        ready: Some(ready),
+    }));
+    writes.borrow_mut().insert(key.clone(), write.clone());
+    let _guard = InitialFetch { key, writes };
+    let result = select(Box::pin(request), notified).await;
+    if let Some(saved) = write.borrow_mut().value.take() {
+        // A confirmed save supersedes the earlier initial read, even when
+        // that read became ready in the same browser event loop turn.
+        return Ok(saved);
+    }
+    match result {
+        Either::Left((result, _)) => result,
+        Either::Right(_) => unreachable!("initial save signalled without a value"),
+    }
+}
+
 /// One typed query definition. Construct each scope once in the application
 /// query context. Every observer with the same typed key shares its cache.
 pub struct TypedQuery<K, T> {
@@ -260,6 +313,7 @@ pub struct TypedQuery<K, T> {
     scope: Rc<OnceCell<QueryScopeLocal<K, QueryRecord<T>>>>,
     policy: QueryPolicy,
     version: Option<fn(&T) -> i64>,
+    initial_writes: InitialWrites<K, T>,
 }
 impl<K, T> Clone for TypedQuery<K, T> {
     fn clone(&self) -> Self {
@@ -268,6 +322,7 @@ impl<K, T> Clone for TypedQuery<K, T> {
             scope: self.scope.clone(),
             policy: self.policy,
             version: self.version,
+            initial_writes: self.initial_writes.clone(),
         }
     }
 }
@@ -286,9 +341,12 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         let fetcher = Rc::new(fetcher);
         let slot: Rc<OnceCell<QueryScopeLocal<K, QueryRecord<T>>>> = Rc::new(OnceCell::new());
         let weak = Rc::downgrade(&slot);
+        let initial_writes: InitialWrites<K, T> = Rc::new(RefCell::new(HashMap::new()));
+        let writes = initial_writes.clone();
         let scope = QueryScopeLocal::new(move |key: K| {
             let fetcher = fetcher.clone();
             let weak = weak.clone();
+            let writes = writes.clone();
             async move {
                 if !cache.key_current(&key) {
                     return QueryRecord {
@@ -296,8 +354,17 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
                         error: None,
                     };
                 }
-                let result =
-                    retry(policy, || cache.key_current(&key), || fetcher(key.clone())).await;
+                let previous = || {
+                    weak.upgrade()
+                        .and_then(|slot| slot.get().cloned())
+                        .and_then(|scope| cache.client.get_cached_query(scope, &key))
+                };
+                let request = retry(policy, || cache.key_current(&key), || fetcher(key.clone()));
+                let result = if previous().is_none() {
+                    initial_fetch(writes, key.clone(), request).await
+                } else {
+                    request.await
+                };
                 if !cache.key_current(&key) {
                     return QueryRecord {
                         data: None,
@@ -306,11 +373,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
                 }
                 // Reading the current record after the network response preserves
                 // a newer saved version and the last confirmed value on errors.
-                let previous = weak
-                    .upgrade()
-                    .and_then(|slot| slot.get().cloned())
-                    .and_then(|scope| cache.client.get_cached_query(scope, &key));
-                QueryRecord::merge(previous, result, version)
+                QueryRecord::merge(previous(), result, version)
             }
         })
         .with_options(policy.options());
@@ -320,6 +383,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             scope: slot,
             policy,
             version,
+            initial_writes,
         };
         let registered = this.clone();
         cache.registry.update_value(|r| {
@@ -358,14 +422,26 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         if !self.cache.key_current(&key) {
             return;
         }
+        if let Some(write) = self.initial_writes.borrow().get(&key).cloned() {
+            let mut write = write.borrow_mut();
+            if let (Some(version), Some(current)) = (self.version, write.value.as_ref())
+                && version(current) > version(&value)
+            {
+                return;
+            }
+            write.value = Some(value);
+            if let Some(ready) = write.ready.take() {
+                let _ = ready.send(());
+            }
+            return;
+        }
         let previous = self.cached(&key);
         if let (Some(version), Some(current)) = (
             self.version,
             previous.as_ref().and_then(|record| record.data.as_ref()),
-        ) {
-            if version(current) > version(&value) {
-                return;
-            }
+        ) && version(current) > version(&value)
+        {
+            return;
         }
         let record = QueryRecord::merge(previous, Ok(value), self.version);
         self.cache

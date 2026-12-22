@@ -164,7 +164,13 @@ impl ApiQueries {
         } else {
             self.cache.replace_session(Some(me.id))
         };
-        self.me.set_saved(epoch, me);
+        if !self
+            .me
+            .cached(&epoch)
+            .is_some_and(|record| record.error.is_none() && record.data.as_ref() == Some(&me))
+        {
+            self.me.set_saved(epoch, me);
+        }
         true
     }
 

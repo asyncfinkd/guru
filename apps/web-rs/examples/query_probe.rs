@@ -10,7 +10,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use wasm_bindgen::prelude::*;
 
 async fn until(label: &str, check: impl Fn() -> bool) -> Result<(), String> {
-    for _ in 0..200 {
+    for _ in 0..400 {
         if untrack(&check) {
             return Ok(());
         }
@@ -31,6 +31,9 @@ fn error_message(error: ApiError) -> String {
 
 #[wasm_bindgen]
 pub fn mount_probe(origin: String, email: String) {
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&info.to_string().into());
+    }));
     leptos::mount::mount_to_body(move || view! {<Probe origin email/>});
 }
 
@@ -374,10 +377,19 @@ fn Probe(origin: String, email: String) -> impl IntoView {
             let race_view = versioned.observe(move || Some(race_key));
             TimeoutFuture::new(30).await;
             versioned.set_saved(race_key, 8);
+            versioned.set_saved(race_key, 7);
             TimeoutFuture::new(200).await;
             require(
                 untrack(|| race_view.data()) == Some(8),
                 "late query response replaced newer saved version",
+            )?;
+            versioned.invalidate_exact(&race_key);
+            TimeoutFuture::new(30).await;
+            versioned.set_saved(race_key, 9);
+            TimeoutFuture::new(200).await;
+            require(
+                untrack(|| race_view.data()) == Some(9),
+                "late background refresh replaced newer saved version",
             )?;
 
             let gc = TypedQuery::new(
@@ -399,6 +411,13 @@ fn Probe(origin: String, email: String) -> impl IntoView {
             until("unused cache entry collected", || gc.cached(&()).is_none()).await?;
 
             let old_epoch = untrack(|| cache.auth_epoch());
+            // A deliberately delayed private query is still in
+            // flight when the account changes. Its result cannot repopulate
+            // the private cache, even if the request itself finishes.
+            slow_key.set(untrack(|| cache.project_key(Some(Uuid::from_u128(41)))));
+            let delayed_old_key = untrack(|| slow_key.get()).unwrap();
+            slow.invalidate_exact(&delayed_old_key);
+            TimeoutFuture::new(25).await;
             raw.logout().await.map_err(error_message)?;
             require(
                 api.clear_session(old_epoch),
@@ -416,6 +435,11 @@ fn Probe(origin: String, email: String) -> impl IntoView {
             require(
                 !api.accept_me(original_epoch, me),
                 "late auth response restored old session",
+            )?;
+            TimeoutFuture::new(300).await;
+            require(
+                untrack(|| slow_view.data()).is_none() && slow.cached(&delayed_old_key).is_none(),
+                "late private read restored old session data",
             )?;
             project.set(None);
             product.set(None);
@@ -441,6 +465,10 @@ fn Probe(origin: String, email: String) -> impl IntoView {
             project.set(Some(third.id));
             until("new account private query", || {
                 first.data().is_some_and(|p| p.id == third.id)
+                    && sidebar.data().is_some()
+                    && summary.data().is_some()
+                    && company_navigator.data().is_some()
+                    && product_navigator.data().is_none()
             })
             .await?;
             require(
