@@ -1579,10 +1579,12 @@ dependencies = [
 name = "guru-web"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "futures",
  "gloo-timers",
  "guru-api-client",
  "guru-contracts",
+ "js-sys",
  "leptos",
  "leptos-fetch",
  "leptos_router",
