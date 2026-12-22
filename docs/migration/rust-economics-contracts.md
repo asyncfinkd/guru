@@ -111,3 +111,13 @@ expected unauthenticated 401 and two invalid-resource 404s, zero unexpected HTTP
 errors, page exceptions or failed transport. Native and same-origin downloads
 confirmed server filenames, while the cross-origin run verified the absent
 header and unchanged JSON bytes.
+
+The expanded real query probe passed with 48 API requests, including exactly the
+expected initial 401. It checked the four added shared query definitions across
+projects and products, separate canonical/variant reads (each refreshed once on
+Unit Economics save), a real journal mutation without a duplicate journal read,
+and a real unversioned product-selection save superseding a deliberately delayed
+old response. Previous-session and stale-version checks also passed. All seven
+native transport/schema tests, the two query tests, and native/WASM all-target
+Clippy passed with warnings denied. The final native API replay passed in 4.27
+seconds including the flattened serialization check.
