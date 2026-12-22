@@ -185,6 +185,12 @@ its test artifacts, SHA-256 and gzip size metrics, and test logs for seven days.
 Deployment builds separately with its environment-specific API origin. Future
 integrated browser crates and real product journeys will extend these checks.
 
+The [paired visual harness](migration/rust-visual-harness.md) reuses the actual
+S0.3 fixture and shared browser actions, records identified frontend builds and
+capture slices, and compares validated PNGs and per-capture state with exact
+RGBA differences. The Rust web workflow also runs its checker regressions.
+Actual feature visual qualification requires matching paired evidence.
+
 F02–F05 add the typed client, query/form state, shared UI and locale, and actual
 authenticated product screens. The React frontend and existing CI continue to
 run throughout coexistence; X02 owns the integrated WASM/browser parity jobs.

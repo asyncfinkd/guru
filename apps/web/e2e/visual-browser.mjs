@@ -121,9 +121,22 @@ export async function captureVisualPage(
     caret: 'hide',
     scale: 'css',
   });
+  const wasmAssets = await page.evaluate(() => [
+    ...new Set(
+      performance
+        .getEntriesByType('resource')
+        .map((entry) => new URL(entry.name))
+        .filter(
+          (url) =>
+            url.origin === location.origin && url.pathname.endsWith('.wasm'),
+        )
+        .map((url) => url.pathname),
+    ),
+  ]);
   return {
     bytes,
     state,
+    wasmAssets,
     dimensions: {
       width: bytes.readUInt32BE(16),
       height: bytes.readUInt32BE(20),
@@ -163,6 +176,7 @@ export async function comparePng(page, leftBytes, rightBytes) {
       let differingPixels = 0;
       let maxChannelDelta = 0;
       let bounds = null;
+      const points = [];
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const offset = (y * width + x) * 4;
@@ -190,6 +204,19 @@ export async function comparePng(page, leftBytes, rightBytes) {
             bounds.top = Math.min(bounds.top, y);
             bounds.right = Math.max(bounds.right, x);
             bounds.bottom = Math.max(bounds.bottom, y);
+            if (points.length < 128) {
+              const color = (image) => {
+                if (x >= image.width || y >= image.height) return null;
+                const start = (y * image.width + x) * 4;
+                return Array.from(image.rgba.subarray(start, start + 4));
+              };
+              points.push({
+                x,
+                y,
+                reference: color(left),
+                candidate: color(right),
+              });
+            }
           }
           // Unchanged pixels are white; every changed/missing pixel is red.
           diff.data[offset] = 255;
@@ -209,6 +236,7 @@ export async function comparePng(page, leftBytes, rightBytes) {
         differingPixels,
         maxChannelDelta,
         bounds,
+        points,
         diffBase64,
       };
     },
