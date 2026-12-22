@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 guru-domain = { path = "crates/domain" }
+guru-contracts = { path = "crates/contracts" }
 guru-db = { path = "crates/db" }
 guru-auth = { path = "crates/auth" }
 guru-http = { path = "crates/http" }

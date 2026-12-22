@@ -103,6 +103,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -114,3 +116,5 @@ jobs:
         run: pnpm gen
       - name: Fail if generated files are stale
         run: git diff --exit-code -- packages/api-client
+      - name: Verify generated Rust API contracts and operations
+        run: python3 crates/contracts/generate.py --check
