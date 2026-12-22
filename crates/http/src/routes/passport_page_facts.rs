@@ -489,7 +489,6 @@ mod tests {
                 after: "2026-12-07".into(),
                 duration: domain::PeriodLength::Custom,
                 custom: "23".into(),
-                ..Default::default()
             },
             today,
         );

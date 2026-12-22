@@ -515,7 +515,6 @@ mod tests {
             after: "2026-12-07".into(),
             duration: PeriodLength::Custom,
             custom: "23".into(),
-            ..Default::default()
         };
         let windows = DirectImportWindow::scoped(now, &plan(&settings, control_day(now)));
         let dates = windows
