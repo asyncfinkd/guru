@@ -4,15 +4,27 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium, request } from 'playwright';
+import {
+  FIXED_VISUAL_TIME,
+  captureVisualPage,
+  localVisualOrigin,
+  openVisualPage,
+  settleVisualPage,
+} from './visual-browser.mjs';
+import {
+  VISUAL_GATES,
+  VISUAL_SLICES,
+  includesVisualCase,
+  requiredVisualCases,
+} from './visual-cases.mjs';
 
 // Capture the real reference application against a dedicated seeded test account.
 // This file deliberately uses the same browser interactions as future Rust captures.
 const require = createRequire(import.meta.url);
 const { version: playwrightVersion } = require('playwright/package.json');
-const origin = new URL(
+const origin = localVisualOrigin(
   process.env.GURU_REFERENCE_ORIGIN ?? 'http://127.0.0.1:5187',
 );
-assert(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname));
 assert(
   process.env.GURU_REFERENCE_FIXTURE,
   'Set GURU_REFERENCE_FIXTURE to a disposable account fixture JSON file.',
@@ -40,17 +52,54 @@ for (const key of [
 assert.notEqual(fixture.productId, fixture.controlProductId);
 const output = resolve(process.env.GURU_REFERENCE_OUTPUT);
 await mkdir(output, { recursive: true });
-const fixedTime = '2026-12-22T12:00:00.000Z';
+const fixedTime = FIXED_VISUAL_TIME;
 const root = `/projects/${fixture.projectId}`;
-const gates = [
-  'starting-point',
-  'analytics',
-  'traffic-readiness',
-  'implementation',
-  'evaluation',
-  'forecasting',
-  'reports',
-];
+const gates = VISUAL_GATES;
+const slice = process.env.GURU_VISUAL_SLICE || 'all';
+assert(VISUAL_SLICES.includes(slice), `Unknown visual slice: ${slice}`);
+const includes = (name) => includesVisualCase(slice, name);
+const implementation = process.env.GURU_VISUAL_IMPLEMENTATION || 'react';
+assert(['react', 'rust'].includes(implementation));
+const referenceRevision =
+  process.env.GURU_VISUAL_REFERENCE_REVISION ||
+  '0757f439681b8b280b9328cd1d8dd28463d22a03';
+const revision = process.env.GURU_VISUAL_REVISION || referenceRevision;
+assert(
+  /^[a-f0-9]{40}$/.test(referenceRevision) && /^[a-f0-9]{40}$/.test(revision),
+  'Use full source commit hashes',
+);
+if (implementation === 'rust')
+  assert(
+    process.env.GURU_VISUAL_REVISION,
+    'Supply the Rust build source revision',
+  );
+// Keep the archived S0.3 capture format and resume behavior for its original command.
+const identifiedCapture = Boolean(
+  process.env.GURU_VISUAL_IMPLEMENTATION ||
+  process.env.GURU_VISUAL_REVISION ||
+  process.env.GURU_VISUAL_REFERENCE_REVISION ||
+  process.env.GURU_VISUAL_SLICE,
+);
+
+async function currentBuild() {
+  const api = await request.newContext({ baseURL: origin.origin });
+  try {
+    const response = await api.get(`/version.json?t=${Date.now()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    assert(response.ok(), 'Could not read frontend build manifest');
+    const { build } = await response.json();
+    assert(
+      typeof build === 'string' && build.startsWith(revision.slice(0, 12)),
+      'Build identity does not match the declared source revision',
+    );
+    return build;
+  } finally {
+    await api.dispose();
+  }
+}
+const buildId = identifiedCapture ? await currentBuild() : null;
+
 const viewports = [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
@@ -63,8 +112,11 @@ const versionProbe = await chromium.launch();
 const browserVersion = versionProbe.version();
 await versionProbe.close();
 const manifest = {
-  version: 1,
-  reference: '0757f439681b8b280b9328cd1d8dd28463d22a03',
+  version: identifiedCapture ? 2 : 1,
+  reference: referenceRevision,
+  ...(identifiedCapture
+    ? { implementation, revision, buildId, slice, buildVerified: false }
+    : {}),
   browser: browserVersion,
   playwright: playwrightVersion,
   os: process.platform,
@@ -81,6 +133,15 @@ const manifest = {
     categoryId: fixture.categoryId,
     productId: fixture.productId,
     controlProductId: fixture.controlProductId,
+    ...(identifiedCapture
+      ? {
+          ...(fixture.emptyProjectId
+            ? { emptyProjectId: fixture.emptyProjectId }
+            : {}),
+          ...(fixture.serviceId ? { serviceId: fixture.serviceId } : {}),
+          hasEmptyAccount: Boolean(fixture.emptyEmail && fixture.emptyPassword),
+        }
+      : {}),
   },
   images,
   journeys,
@@ -93,35 +154,10 @@ const writeManifest = () =>
 
 function verifyJourney({ writes, failedRequests, pageErrors }, retained) {
   const captured = new Set(retained.map((image) => image.name));
-  for (const required of [
-    'auth-login',
-    'auth-login-error',
-    'auth-register',
-    'projects',
-    'projects-repeat',
-    'projects-rename-form',
-    ...(fixture.emptyProjectId
-      ? ['passport-empty', 'gate-0-empty-project']
-      : []),
-    ...(fixture.emptyEmail && fixture.emptyPassword ? ['projects-empty'] : []),
-    ...(fixture.serviceId ? ['gate-1-analytics-service'] : []),
-    'passport',
-    'navigation-open',
-    'calendar',
-    'calendar-route-redirect',
-    'not-found',
-    ...gates.flatMap((gate, index) => {
-      const prefix = `gate-${index}-${gate}`;
-      return gate === 'forecasting'
-        ? [`${prefix}-company`, `${prefix}-product`, `${prefix}-control`]
-        : [
-            `${prefix}-full`,
-            `${prefix}-company`,
-            `${prefix}-product`,
-            `${prefix}-control`,
-          ];
-    }),
-  ]) {
+  for (const required of requiredVisualCases(slice, {
+    ...fixture,
+    hasEmptyAccount: Boolean(fixture.emptyEmail && fixture.emptyPassword),
+  })) {
     assert(captured.has(required), `Missing required capture: ${required}`);
   }
   assert.deepEqual(pageErrors, [], 'Browser errors');
@@ -143,11 +179,12 @@ function verifyJourney({ writes, failedRequests, pageErrors }, retained) {
       ),
   );
   assert.deepEqual(unexpected, [], 'Unexpected API errors');
-  assert.equal(
-    retained.find((image) => image.name === 'projects').sha256,
-    retained.find((image) => image.name === 'projects-repeat').sha256,
-    'Identical-state capture hashes changed',
-  );
+  if (includes('projects'))
+    assert.equal(
+      retained.find((image) => image.name === 'projects').sha256,
+      retained.find((image) => image.name === 'projects-repeat').sha256,
+      'Identical-state capture hashes changed',
+    );
 }
 
 // Resume completed combinations only; revalidate every retained PNG and the
@@ -159,9 +196,15 @@ if (process.env.GURU_REFERENCE_RESUME === '1') {
   const {
     images: previousImages,
     journeys: previousJourneys,
+    buildVerified: _previousBuildVerified,
     ...previousSettings
   } = previous;
-  const { images: _images, journeys: _journeys, ...currentSettings } = manifest;
+  const {
+    images: _images,
+    journeys: _journeys,
+    buildVerified: _buildVerified,
+    ...currentSettings
+  } = manifest;
   assert.deepEqual(
     previousSettings,
     currentSettings,
@@ -203,92 +246,18 @@ if (process.env.GURU_REFERENCE_RESUME === '1') {
   }
 }
 
-async function ready(page) {
-  await page.waitForLoadState('networkidle', { timeout: 60000 });
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(
-      [...document.images]
-        .filter((image) => image.complete)
-        .map((image) => image.decode().catch(() => undefined)),
-    );
-  });
-  // Wait for font/layout changes and async disclosures to settle, without injecting CSS.
-  let previous;
-  let stable = 0;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const current = await page.evaluate(() =>
-      JSON.stringify([
-        document.body.scrollHeight,
-        document.body.scrollWidth,
-        document.body.innerText,
-        [...document.querySelectorAll('details')].map((e) => e.open),
-      ]),
-    );
-    stable = current === previous ? stable + 1 : 0;
-    if (stable >= 2) return;
-    previous = current;
-    await page.waitForTimeout(150);
-  }
-  throw new Error(`Layout did not settle at ${page.url()}`);
-}
+const ready = settleVisualPage;
 
-async function capture(
-  page,
-  run,
-  name,
-  { fullPage = false, target, top = false } = {},
-) {
-  await ready(page);
-  if (target) {
-    await target.waitFor({ state: 'visible', timeout: 60000 });
-    await target.evaluate((node) =>
-      node.scrollIntoView({ block: 'start', behavior: 'instant' }),
-    );
-  } else if (top) {
-    await page.evaluate(() => window.scrollTo(0, 0));
-  }
-  await ready(page);
-  const state = await page.evaluate(() => ({
-    path: location.pathname + location.search + location.hash,
-    scroll: { x: scrollX, y: scrollY },
-    document: {
-      width: document.documentElement.scrollWidth,
-      height: document.documentElement.scrollHeight,
-    },
-    font: {
-      family: getComputedStyle(document.body).fontFamily,
-      size: getComputedStyle(document.body).fontSize,
-      faces: [...document.fonts].map((font) => ({
-        family: font.family,
-        weight: font.weight,
-        status: font.status,
-      })),
-    },
-    theme: document.documentElement.dataset.theme,
-    selected: [...document.querySelectorAll('main select')]
-      .filter((element) => element.getClientRects().length)
-      .map((element) => ({
-        label:
-          element.getAttribute('aria-label') ??
-          element.labels?.[0]?.textContent?.trim() ??
-          '',
-        value: element.value,
-      })),
-    open: [...document.querySelectorAll('main details[open] > summary')].map(
-      (element) => element.innerText.trim(),
-    ),
-  }));
+async function capture(page, run, name, options = {}) {
+  assert(includes(name), `Capture outside requested slice: ${name}`);
+  const { bytes, state, dimensions, fullPage, wasmAssets } =
+    await captureVisualPage(page, options);
+  if (implementation === 'rust')
+    assert(wasmAssets.length > 0, 'No Rust WASM asset was loaded');
   assert.equal(state.theme, run.theme, 'Unexpected theme');
   const path = join(output, run.name, `${name}.png`);
   await mkdir(dirname(path), { recursive: true });
-  const bytes = await page.screenshot({
-    path,
-    fullPage,
-    animations: 'disabled',
-    caret: 'hide',
-    scale: 'css',
-  });
+  await writeFile(path, bytes);
   const image = {
     name,
     theme: run.theme,
@@ -296,12 +265,10 @@ async function capture(
     file: relative(output, path),
     sha256: sha256(bytes),
     bytes: bytes.length,
-    dimensions: {
-      width: bytes.readUInt32BE(16),
-      height: bytes.readUInt32BE(20),
-    },
+    dimensions,
     fullPage,
     ...state,
+    ...(identifiedCapture ? { wasmAssets } : {}),
   };
   images.push(image);
   await writeManifest();
@@ -395,24 +362,13 @@ async function runTheme(theme, viewport) {
   const run = { name: `${theme}-${viewport.width}`, theme, viewport };
   const browser = await chromium.launch();
   assert.equal(browser.version(), browserVersion);
-  const context = await browser.newContext({
-    viewport,
-    colorScheme: theme,
-    locale: 'ru-RU',
-    timezoneId: 'Europe/Moscow',
-    deviceScaleFactor: 1,
-    reducedMotion: 'reduce',
-  });
-  await context.addInitScript(
-    (theme) => localStorage.setItem('guru:theme', theme),
-    theme,
-  );
-  const page = await context.newPage();
-  await page.clock.setFixedTime(new Date(fixedTime));
-  const pageErrors = [],
-    writes = [],
+  const {
+    page,
+    context,
+    errors: pageErrors,
+  } = await openVisualPage(browser, { origin, theme, viewport, fixedTime });
+  const writes = [],
     failedRequests = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (
@@ -428,19 +384,21 @@ async function runTheme(theme, viewport) {
   });
   let initial;
   try {
-    await goto(page, '/login');
-    await capture(page, run, 'auth-login', { fullPage: true, top: true });
-    await page
-      .getByLabel('Email', { exact: true })
-      .fill('invalid-reference@example.invalid');
-    await page
-      .getByLabel('Пароль', { exact: true })
-      .fill('invalid-reference-password');
-    await page.getByRole('button', { name: 'Войти', exact: true }).click();
-    await page.getByRole('alert').waitFor({ state: 'visible' });
-    await capture(page, run, 'auth-login-error', { top: true });
-    await goto(page, '/register');
-    await capture(page, run, 'auth-register', { fullPage: true, top: true });
+    if (includes('auth-login')) {
+      await goto(page, '/login');
+      await capture(page, run, 'auth-login', { fullPage: true, top: true });
+      await page
+        .getByLabel('Email', { exact: true })
+        .fill('invalid-reference@example.invalid');
+      await page
+        .getByLabel('Пароль', { exact: true })
+        .fill('invalid-reference-password');
+      await page.getByRole('button', { name: 'Войти', exact: true }).click();
+      await page.getByRole('alert').waitFor({ state: 'visible' });
+      await capture(page, run, 'auth-login-error', { top: true });
+      await goto(page, '/register');
+      await capture(page, run, 'auth-register', { fullPage: true, top: true });
+    }
     await goto(page, '/login');
     await page.getByLabel('Email', { exact: true }).fill(fixture.email);
     await page.getByLabel('Пароль', { exact: true }).fill(fixture.password);
@@ -451,58 +409,68 @@ async function runTheme(theme, viewport) {
       .first()
       .waitFor({ state: 'visible' });
     initial = await accountSelection(context);
-    const projects = await capture(page, run, 'projects', {
-      fullPage: true,
-      top: true,
-    });
-    const repeat = await capture(page, run, 'projects-repeat', {
-      fullPage: true,
-      top: true,
-    });
-    assert.equal(
-      repeat.sha256,
-      projects.sha256,
-      'Identical projects state produced different screenshots',
-    );
-    const row = page
-      .locator(`main a[href*="${fixture.projectId}"]`)
-      .first()
-      .locator('xpath=ancestor::li[1]');
-    await row
-      .getByRole('button', { name: 'Переименовать', exact: true })
-      .click();
-    await capture(page, run, 'projects-rename-form', { top: true });
-    await page.getByRole('button', { name: 'Отмена', exact: true }).click();
-    if (fixture.emptyProjectId) {
+    if (includes('projects')) {
+      const projects = await capture(page, run, 'projects', {
+        fullPage: true,
+        top: true,
+      });
+      const repeat = await capture(page, run, 'projects-repeat', {
+        fullPage: true,
+        top: true,
+      });
+      assert.equal(
+        repeat.sha256,
+        projects.sha256,
+        'Identical projects state produced different screenshots',
+      );
+      const row = page
+        .locator(`main a[href*="${fixture.projectId}"]`)
+        .first()
+        .locator('xpath=ancestor::li[1]');
+      await row
+        .getByRole('button', { name: 'Переименовать', exact: true })
+        .click();
+      await capture(page, run, 'projects-rename-form', { top: true });
+      await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+    }
+    if (fixture.emptyProjectId && includes('passport-empty')) {
       await goto(page, `/projects/${fixture.emptyProjectId}/passport`);
       await capture(page, run, 'passport-empty', { fullPage: true, top: true });
+    }
+    if (fixture.emptyProjectId && includes('gate-0-empty-project')) {
       await goto(page, `/projects/${fixture.emptyProjectId}`);
       await capture(page, run, 'gate-0-empty-project', {
         fullPage: true,
         top: true,
       });
     }
-    await goto(page, root + '/passport');
-    await capture(page, run, 'passport', { fullPage: true, top: true });
-    const passportSummary = await expand(page.locator('main'));
-    if (passportSummary)
-      await capture(page, run, 'passport-expanded', {
-        target: passportSummary,
-      });
-
-    await goto(page, root);
-    assert.equal(new URL(page.url()).pathname, root + '/gates/starting-point');
-    if (viewport.width === 390)
-      await page.getByRole('button', { name: 'Ворота', exact: true }).click();
-    const navigator = page.locator('#navigator-title');
-    await navigator.waitFor({ state: 'visible' });
-    await capture(page, run, 'navigation-open', { target: navigator });
-    if (viewport.width === 390)
-      await page.getByRole('button', { name: 'Ворота', exact: true }).click();
-
+    if (includes('passport')) {
+      await goto(page, root + '/passport');
+      await capture(page, run, 'passport', { fullPage: true, top: true });
+      const passportSummary = await expand(page.locator('main'));
+      if (passportSummary)
+        await capture(page, run, 'passport-expanded', {
+          target: passportSummary,
+        });
+    }
+    if (includes('navigation-open')) {
+      await goto(page, root);
+      assert.equal(
+        new URL(page.url()).pathname,
+        root + '/gates/starting-point',
+      );
+      if (viewport.width === 390)
+        await page.getByRole('button', { name: 'Ворота', exact: true }).click();
+      const navigator = page.locator('#navigator-title');
+      await navigator.waitFor({ state: 'visible' });
+      await capture(page, run, 'navigation-open', { target: navigator });
+      if (viewport.width === 390)
+        await page.getByRole('button', { name: 'Ворота', exact: true }).click();
+    }
     for (const [index, gate] of gates.entries()) {
-      await goto(page, root + '/gates/' + gate);
       const prefix = `gate-${index}-${gate}`;
+      if (!includes(`${prefix}-company`)) continue;
+      await goto(page, root + '/gates/' + gate);
       if (gate === 'forecasting') {
         await selection(page, '', true);
         await capture(page, run, `${prefix}-company`, {
@@ -570,16 +538,24 @@ async function runTheme(theme, viewport) {
       }
       await selection(page, fixture.productId);
     }
-    await goto(page, root + '/gates/calendar');
-    await capture(page, run, 'calendar-route-redirect', {
-      target: page.locator('#marketing-calendar'),
-    });
-    await page.goto(origin.origin + '/reference-invalid-route');
-    await page
-      .getByText('Страница не найдена.', { exact: true })
-      .waitFor({ state: 'visible' });
-    await capture(page, run, 'not-found', { top: true });
-    if (fixture.emptyEmail && fixture.emptyPassword) {
+    if (includes('calendar-route-redirect')) {
+      await goto(page, root + '/gates/calendar');
+      await capture(page, run, 'calendar-route-redirect', {
+        target: page.locator('#marketing-calendar'),
+      });
+    }
+    if (includes('not-found')) {
+      await page.goto(origin.origin + '/reference-invalid-route');
+      await page
+        .getByText('Страница не найдена.', { exact: true })
+        .waitFor({ state: 'visible' });
+      await capture(page, run, 'not-found', { top: true });
+    }
+    if (
+      fixture.emptyEmail &&
+      fixture.emptyPassword &&
+      includes('projects-empty')
+    ) {
       await restoreSelection(context, initial);
       initial = undefined;
       await goto(page, '/');
@@ -661,6 +637,14 @@ try {
         continue;
       await runTheme(theme, viewport);
     }
+  }
+  if (identifiedCapture) {
+    assert.equal(
+      await currentBuild(),
+      buildId,
+      'Frontend build changed during visual capture',
+    );
+    manifest.buildVerified = true;
   }
 } finally {
   await writeManifest();

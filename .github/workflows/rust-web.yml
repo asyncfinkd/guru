@@ -60,6 +60,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run:
           pnpm --filter @guru/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @guru/web test:visual:checker
       - name: Check browser target
         run: |
           cargo check --locked -p guru-web --target wasm32-unknown-unknown
