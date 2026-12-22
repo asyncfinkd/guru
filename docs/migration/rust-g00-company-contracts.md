@@ -83,3 +83,11 @@ The Chromium probe counts the 23 distinct company operation paths and methods,
 asserts exact expected 401/404/409/422 responses, and checks for transport or
 page exceptions. It runs in the existing Rust web CI with the other typed
 contract probes.
+
+2026-12-23, disposable PostgreSQL/API, Chromium 160.0.8195.19. The native real
+API test passed in 2.10 seconds. The credentialed browser probe passed with 60
+actual API requests and all 23 company operations. Exactly the expected
+unauthenticated 401, three resource 404s, six version conflicts and three
+validation 422s occurred. There were no unexpected HTTP failures, failed
+transports or page exceptions. Native and WASM all-target Clippy and the seven
+existing native transport/schema tests passed.
