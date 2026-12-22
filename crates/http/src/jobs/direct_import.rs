@@ -288,12 +288,12 @@ async fn read_main_report(
 }
 
 fn checkpoint_value(job: &Job, mut value: Value) -> Value {
-    if let Some(results) = job
-        .result
-        .as_ref()
-        .and_then(|r| r.0.get("completed_windows"))
-    {
-        value["completed_windows"] = results.clone();
+    if let Some(result) = job.result.as_ref() {
+        for field in ["completed_windows", "window_started_at"] {
+            if let Some(saved) = result.0.get(field) {
+                value[field] = saved.clone();
+            }
+        }
     }
     value
 }
@@ -304,26 +304,41 @@ async fn run(state: &AppState, job: &Job) -> Result<Outcome, JobError> {
     if payload.windows.is_empty() {
         return run_window(state, job, &payload, payload.window).await;
     }
-    let mut current = job.clone();
     let mut completed: Vec<Value> = job
         .result
         .as_ref()
         .and_then(|r| serde_json::from_value(r.0["completed_windows"].clone()).ok())
         .unwrap_or_default();
-    let windows = std::iter::once(payload.window).chain(payload.windows.iter().copied());
-    for window in windows.skip(completed.len()) {
+    let mut windows = std::iter::once(payload.window).chain(payload.windows.iter().copied());
+    if let Some(window) = windows.nth(completed.len()) {
+        // Each window receives a full job lease and its own provider polling deadline. A
+        // completed window is checkpointed before an immediate, attempt-resetting requeue.
+        let mut current = job.clone();
+        if let Some(started) = job
+            .result
+            .as_ref()
+            .and_then(|r| serde_json::from_value(r.0["window_started_at"].clone()).ok())
+        {
+            current.created_at = started;
+        }
         match run_window(state, &current, &payload, window).await? {
             Outcome::Again { after, note } => return Ok(Outcome::Again { after, note }),
             Outcome::Done(result) => {
                 completed.push(result);
-                let progress = json!({"completed_windows": completed});
+                let progress =
+                    json!({"completed_windows": completed, "window_started_at": Utc::now()});
                 if !guru_jobs::checkpoint(&state.pool, job, &progress)
                     .await
                     .map_err(db)?
                 {
                     return Err(JobError::fatal("stale_job"));
                 }
-                current.result = Some(sqlx::types::Json(progress));
+                if completed.len() <= payload.windows.len() {
+                    return Ok(Outcome::Again {
+                        after: Duration::ZERO,
+                        note: None,
+                    });
+                }
             }
         }
     }

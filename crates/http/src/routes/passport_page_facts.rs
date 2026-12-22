@@ -434,7 +434,7 @@ fn direct_daily_slice(slices: &[Slice], period: &Range, page: &Page<'_>) -> Opti
                 && s.period.end == day_text
         });
         let first = candidates.next()?;
-        if candidates.any(|s| s.currency != first.currency)
+        if candidates.any(|s| s.currency != first.currency || s.metrics != first.metrics)
             || currency.is_some_and(|c| c != first.currency)
         {
             return None;
