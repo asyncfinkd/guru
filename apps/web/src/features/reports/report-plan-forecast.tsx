@@ -5,7 +5,7 @@ import { api, errorMessage } from '../../lib/api';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 
-import { reportFactHash } from '../evaluation/active-tool';
+import { directReportHash, reportFactHash } from '../evaluation/active-tool';
 import { fmt, fmtDate, fmtDateTime } from '../evaluation/import-api';
 import { useOpenTarget } from '../navigator/use-open-target';
 
@@ -16,6 +16,24 @@ const k = 'reports.sections.comparison';
 const cell = 'px-2 py-1 text-left align-top';
 const number = 'px-2 py-1 text-right align-top tabular-nums';
 const links = 'self-start text-brand underline underline-offset-2';
+
+function sourceHash(
+  scope: Comparison['scope'],
+  reportId: string | null | undefined,
+  period: Schemas['ReportFactPeriod'],
+) {
+  return reportId &&
+    (scope.tool === 'yandex_search' || scope.tool === 'yandex_rsya')
+    ? directReportHash(
+        scope.tool,
+        scope.product_id,
+        scope.source_id,
+        scope.page_key,
+        reportId,
+        period,
+      )
+    : reportFactHash(scope.tool, scope.product_id, scope.page_key);
+}
 
 function range(period: Schemas['ReportFactPeriod']) {
   return `${fmtDate(period.start)} — ${fmtDate(period.end)}`;
@@ -53,6 +71,7 @@ export function ReportPlanForecast({
             row.period.end,
             row.plan_id,
             row.forecast_id,
+            row.report_id,
           ])}
           row={row}
           projectId={projectId}
@@ -109,7 +128,7 @@ function CampaignComparison({
           <Link
             to='/projects/$projectId/gates/$gateSlug'
             params={{ projectId, gateSlug: 'evaluation' }}
-            hash={reportFactHash(scope.tool, scope.product_id, scope.page_key)}
+            hash={sourceHash(scope, row.report_id, row.period)}
             title={row.report_id}
             className={links}
           >
@@ -354,7 +373,7 @@ function IntervalEvidence({
       <Link
         to='/projects/$projectId/gates/$gateSlug'
         params={{ projectId, gateSlug: 'evaluation' }}
-        hash={reportFactHash(scope.tool, scope.product_id, scope.page_key)}
+        hash={sourceHash(scope, source.report_id, source.period)}
         className={links}
       >
         {source.source}

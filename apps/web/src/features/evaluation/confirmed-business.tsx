@@ -2,16 +2,21 @@ import { CustomerLinkEditor } from './customer-link';
 import { LifecycleSummary } from '../analytics/customer-lifecycle';
 import { type Schemas, unwrap } from '@guru/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Alert } from '../../components/ui';
 import { api, catalogQuery, errorMessage } from '../../lib/api';
-import { businessFactHash, businessFactTarget } from './active-tool';
 import { businessKey, businessPath, businessQuery } from './business-api';
+import {
+  periodKey,
+  useBusinessSelection,
+  type BusinessSelection,
+  type Period,
+  type Placement,
+} from './business-selection';
 import { fmt } from './import-api';
 
-type Period = Schemas['BusinessPeriod'];
 type Revision = Schemas['BusinessRevision'];
 type Lead = Schemas['BusinessLead'];
 type Order = Schemas['BusinessOrder'];
@@ -41,16 +46,6 @@ const COSTS = [
   'other',
 ] as const;
 
-function periodKey(period: Period) {
-  const { target } = period.context;
-  return [
-    target.campaign_id,
-    target.placement,
-    target.report_id,
-    target.page_key,
-  ].join(':');
-}
-
 function Label({ name, children }: { name: string; children: ReactNode }) {
   const { t } = useTranslation();
   return (
@@ -61,81 +56,98 @@ function Label({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function businessSelection(
-  periods: Period[],
-  picked: string,
-  productId: string | null,
-  placement: 'yandex_search' | 'yandex_rsya' | undefined,
-  editable: boolean,
-  hash: string,
+function reportSource(
+  period: Period,
+  t: ReturnType<typeof useTranslation>['t'],
 ) {
-  const requested = businessFactTarget(hash);
-  const target =
-    requested &&
-    requested.tool === placement &&
-    requested.productId === (productId ?? '')
-      ? requested
-      : null;
-  const linked =
-    target &&
-    periods.find((period) => {
-      const { target: source } = period.context;
-      return (
-        source.campaign_id === target.campaignId &&
-        source.page_key === target.pageKey &&
-        (!target.reportId || source.report_id === target.reportId)
-      );
-    });
-  const targetId =
-    editable && target
-      ? businessFactHash(
-          target.tool,
-          productId,
-          target.campaignId,
-          target.pageKey,
-          target.reportId ?? undefined,
-        )
-      : undefined;
-  const current =
-    periods.find((p) => periodKey(p) === picked) ??
-    linked ??
-    periods.find((p) => p.records.length > 0) ??
-    periods[0];
-  return {
-    current,
-    targetId,
-    unavailable: editable && !!target && !linked && !picked,
-  };
+  return period.report_source
+    ? t(`${k}.reportSources.${period.report_source}`, {
+        defaultValue: period.report_source,
+      })
+    : t(`${k}.reportSourceUnknown`);
 }
 
-export function ConfirmedBusiness({
+function PeriodIdentity({ period }: { period: Period }) {
+  const { t } = useTranslation();
+  const c = period.context;
+  return (
+    <div className='space-y-1 break-words text-xs text-ink-muted'>
+      <p>
+        {t(`evaluation.tools.${c.target.placement}.label`)} ·{' '}
+        {c.campaign || c.external_campaign_id} · № {c.external_campaign_id} ·{' '}
+        {c.account_id}
+      </p>
+      <p>
+        {c.page_url} · {c.period_start} — {c.period_end}
+      </p>
+      <p>
+        {reportSource(period, t)} ·{' '}
+        {t(`${k}.reportIdentifier`, { id: c.target.report_id })} ·{' '}
+        {t(`${k}.vatMode`, { value: c.vat || '—' })}
+      </p>
+      {period.read_only_variant && <p>{t(`${k}.historicalVariant`)}</p>}
+      {!period.read_only_variant &&
+        period.records.some(
+          (row) => row.target.report_id !== c.target.report_id,
+        ) && <p>{t(`${k}.cohortVersions`)}</p>}
+      {period.report_status && (
+        <p>
+          {t(`${k}.reportImportStatus`)} ·{' '}
+          {t(`evaluation.imports.status.${period.report_status}`, {
+            defaultValue: period.report_status,
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type BusinessProps = {
+  projectId: string;
+  productId: string | null;
+  placement?: Placement;
+  editable?: boolean;
+  selection?: BusinessSelection;
+  shared?: boolean;
+};
+export function ConfirmedBusiness(props: BusinessProps) {
+  if (props.selection)
+    return <SelectedBusiness {...props} selection={props.selection} shared />;
+  return <IndependentBusiness {...props} />;
+}
+function IndependentBusiness({
   projectId,
   productId,
   placement,
   editable = false,
-}: {
-  projectId: string;
-  productId: string | null;
-  placement?: 'yandex_search' | 'yandex_rsya';
-  editable?: boolean;
-}) {
-  const { t } = useTranslation();
-  const result = useQuery(businessQuery(projectId, productId));
-  const [picked, setPicked] = useState('');
-  const catalog = useQuery(catalogQuery(projectId));
-  const periods = (result.data ?? []).filter(
-    (p) =>
-      (!placement || p.context.target.placement === placement) &&
-      (editable || p.records.length > 0),
-  );
-  const { current, targetId, unavailable } = businessSelection(
-    periods,
-    picked,
+}: BusinessProps) {
+  const selection = useBusinessSelection({
+    projectId,
     productId,
     placement,
     editable,
-    window.location.hash.slice(1),
+    variants: false,
+  });
+  return (
+    <SelectedBusiness
+      projectId={projectId}
+      productId={productId}
+      placement={placement}
+      editable={editable}
+      selection={selection}
+    />
   );
+}
+function SelectedBusiness({
+  projectId,
+  productId,
+  editable = false,
+  selection,
+  shared = false,
+}: BusinessProps & { selection: BusinessSelection }) {
+  const { t } = useTranslation();
+  const catalog = useQuery(catalogQuery(projectId));
+  const { current, targetId, unavailable, result, periods, locked } = selection;
   if (result.isPending)
     return (
       <p id={targetId} role='status'>
@@ -144,56 +156,165 @@ export function ConfirmedBusiness({
     );
   if (result.isError)
     return <Alert>{errorMessage(result.error, t('errors.generic'))}</Alert>;
-  if (!current)
-    return (
-      <p id={targetId} className='text-sm text-ink-muted'>
-        {t(`${k}.${editable ? 'noPeriod' : 'noFacts'}`)}
-      </p>
-    );
-
   return (
     <section
       id={targetId}
-      className='flex flex-col gap-3 text-sm'
+      className='flex min-w-0 flex-col gap-3 text-sm'
       aria-label={t(`${k}.title`)}
+      data-business-report-id={current?.context.target.report_id}
+      data-business-campaign-id={current?.context.target.campaign_id}
+      onChangeCapture={(event) => {
+        const form = (event.target as HTMLElement).closest('form');
+        if (form) selection.markDirty(form);
+      }}
     >
       {unavailable && (
         <p role='status' className='text-status-work'>
-          {t(`${k}.linkedUnavailable`)}
+          {t(`${k}.${locked ? 'exactUnavailable' : 'linkedUnavailable'}`)}
         </p>
       )}
-      <Label name='period'>
-        <select
-          className={`${field} w-full`}
-          value={periodKey(current)}
-          onChange={(event) => setPicked(event.target.value)}
-        >
-          {periods.map((p) => {
-            const c = p.context;
-            return (
-              <option key={periodKey(p)} value={periodKey(p)}>
-                {t(`evaluation.tools.${c.target.placement}.label`)} ·{' '}
-                {c.campaign || c.external_campaign_id} · №{' '}
-                {c.external_campaign_id} · {c.account_id} · {c.page_url} ·{' '}
-                {c.period_start} — {c.period_end}
-              </option>
-            );
-          })}
-        </select>
-      </Label>
-      <p className='break-words text-xs text-ink-muted'>
-        {current.context.attribution &&
-          t(`${k}.attribution`, { value: current.context.attribution })}{' '}
-        {t(`${k}.cohort`)} {current.context.time_zone}
-      </p>
-      <PeriodBusinessContent
-        current={current}
-        productId={productId}
-        projectId={projectId}
-        editable={editable}
-        products={catalog.data?.products ?? []}
-      />
+      <PeriodSelector selection={selection} />
+      {current ? (
+        <>
+          <PeriodIdentity period={current} />
+          <p className='break-words text-xs text-ink-muted'>
+            {current.context.attribution &&
+              t(`${k}.attribution`, {
+                value: current.context.attribution,
+              })}{' '}
+            {t(`${k}.cohort`)} {current.context.time_zone}
+          </p>
+          <PeriodBusinessContent
+            current={current}
+            productId={productId}
+            projectId={projectId}
+            editable={editable && !current.read_only_variant}
+            products={catalog.data?.products ?? []}
+            selection={selection}
+            shared={shared}
+          />
+        </>
+      ) : (
+        (!unavailable || (!locked && !periods.length)) && (
+          <p className='text-sm text-ink-muted'>
+            {t(
+              `${k}.${selection.hasCampaign ? 'noCampaignPeriod' : editable ? 'noPeriod' : 'noFacts'}`,
+            )}
+          </p>
+        )
+      )}
     </section>
+  );
+}
+
+function PeriodSelector({ selection }: { selection: BusinessSelection }) {
+  const { t } = useTranslation();
+  const { periods, current, locked } = selection;
+  return periods.length > 0 ? (
+    <Label name='period'>
+      <select
+        className={`${field} min-w-0 w-full`}
+        value={current ? periodKey(current) : ''}
+        disabled={locked}
+        onChange={(event) => {
+          if (!selection.selectPeriod(event.target.value))
+            event.target.value = current ? periodKey(current) : '';
+        }}
+      >
+        {!current && (
+          <option value='' disabled>
+            {t(`${k}.choosePeriod`)}
+          </option>
+        )}
+        {periods.map((p) => {
+          const c = p.context;
+          return (
+            <option key={periodKey(p)} value={periodKey(p)}>
+              {t(`evaluation.tools.${c.target.placement}.label`)} ·{' '}
+              {c.campaign || c.external_campaign_id} · №{' '}
+              {c.external_campaign_id} · {c.account_id} · {c.page_url} ·{' '}
+              {c.period_start} — {c.period_end} · {reportSource(p, t)} ·{' '}
+              {c.target.report_id}
+            </option>
+          );
+        })}
+      </select>
+    </Label>
+  ) : null;
+}
+
+export function ConfirmedBusinessFinance({
+  productId,
+  selection,
+}: {
+  projectId: string;
+  productId: string | null;
+  selection: BusinessSelection;
+}) {
+  const { t } = useTranslation();
+  const { current, result, targetId, unavailable } = selection;
+  if (result.isPending) return <p role='status'>{t(`${k}.loading`)}</p>;
+  if (result.isError)
+    return <Alert>{errorMessage(result.error, t('errors.generic'))}</Alert>;
+  if (!current)
+    return (
+      <p className='text-sm text-ink-muted'>
+        {t(
+          `${k}.${unavailable ? (selection.locked ? 'exactUnavailable' : 'linkedUnavailable') : selection.hasCampaign ? 'noCampaignPeriod' : 'noFacts'}`,
+        )}
+      </p>
+    );
+  const acquisition = !productId || current.context.product_id === productId;
+  return (
+    <section
+      className='flex min-w-0 flex-col gap-3 text-sm'
+      aria-label={t(`${k}.financeSelection`)}
+      data-business-report-id={current.context.target.report_id}
+      data-business-campaign-id={current.context.target.campaign_id}
+    >
+      <PeriodIdentity period={current} />
+      {acquisition ? (
+        <Outcomes period={current} mode='finance' />
+      ) : (
+        <ScopedSalesFinance period={current} />
+      )}
+      <a
+        className='self-start text-brand underline'
+        href={`#${targetId}`}
+        onClick={(event) => {
+          event.preventDefault();
+          const target = targetId && document.getElementById(targetId);
+          if (!target) return;
+          for (
+            let detail = target.closest('details');
+            detail;
+            detail = detail.parentElement?.closest('details') ?? null
+          )
+            detail.open = true;
+          target.scrollIntoView?.({ block: 'start' });
+        }}
+      >
+        {t(`${k}.toLeads`)}
+      </a>
+    </section>
+  );
+}
+function ScopedSalesFinance({ period }: { period: Period }) {
+  const { t } = useTranslation();
+  const sales = period.scope_sales;
+  return (
+    <dl className='grid grid-cols-2 gap-3'>
+      {(['received', 'paid_order_cost'] as const).map((label) => (
+        <div key={label} className='min-w-0 break-words'>
+          <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
+          <dd>
+            {sales?.[label] == null
+              ? '—'
+              : `${fmt(String(sales[label]))} ${period.context.currency}`}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -203,18 +324,24 @@ function PeriodBusinessContent({
   projectId,
   editable,
   products,
+  selection,
+  shared,
 }: {
   current: Period;
   productId: string | null;
   projectId: string;
   editable: boolean;
   products: ProductChoice[];
+  selection: BusinessSelection;
+  shared: boolean;
 }) {
   const acquisitionScope =
     !productId || current.context.product_id === productId;
   return (
     <>
-      {acquisitionScope && <Outcomes period={current} />}
+      {acquisitionScope && (
+        <Outcomes period={current} mode={shared ? 'business' : 'all'} />
+      )}
       {editable && (
         <LifecycleSummary
           projectId={projectId}
@@ -239,6 +366,7 @@ function PeriodBusinessContent({
           projectId={projectId}
           productId={productId}
           period={current}
+          selection={selection}
         />
       )}
       {editable && acquisitionScope && (
@@ -248,6 +376,7 @@ function PeriodBusinessContent({
           productId={productId}
           period={current}
           products={products}
+          selection={selection}
         />
       )}
     </>
@@ -258,15 +387,17 @@ function ProfitConfirmation({
   projectId,
   productId,
   period,
+  selection,
 }: {
   projectId: string;
   productId: string | null;
   period: Period;
+  selection: BusinessSelection;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const confirm = useMutation({
-    mutationFn: (costs: string) =>
+    mutationFn: ({ costs }: { costs: string; form: HTMLFormElement }) =>
       unwrap(
         api.PUT('/api/projects/{id}/evaluation/business/close', {
           params: {
@@ -281,8 +412,12 @@ function ProfitConfirmation({
           },
         }),
       ),
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: businessKey(projectId) }),
+    onMutate: selection.markSaving,
+    onSuccess: (_, { form }) => selection.clearDirty(form),
+    onSettled: () => {
+      selection.finishSaving();
+      return client.invalidateQueries({ queryKey: businessKey(projectId) });
+    },
   });
   return (
     <details className='border-t border-line pt-3'>
@@ -293,9 +428,10 @@ function ProfitConfirmation({
         className='mt-3 flex flex-col gap-3'
         onSubmit={(event) => {
           event.preventDefault();
-          confirm.mutate(
-            text(new FormData(event.currentTarget), 'period_costs'),
-          );
+          confirm.mutate({
+            costs: text(new FormData(event.currentTarget), 'period_costs'),
+            form: event.currentTarget,
+          });
         }}
       >
         <Label name='period_costs'>
@@ -364,7 +500,7 @@ function SoldProducts({
                 ['paid_order_cost', value.paid_order_cost],
               ] as const
             ).map(([label, amount]) => (
-              <div key={label}>
+              <div key={label} className='min-w-0 break-words'>
                 <dt className='text-xs text-ink-muted'>{t(k + '.' + label)}</dt>
                 <dd>
                   {amount == null ? '—' : fmt(String(amount))}
@@ -397,7 +533,13 @@ function SoldProducts({
   );
 }
 
-function Outcomes({ period }: { period: Period }) {
+function Outcomes({
+  period,
+  mode = 'all',
+}: {
+  period: Period;
+  mode?: 'all' | 'business' | 'finance';
+}) {
   const { t } = useTranslation();
   const { metrics: m, spend } = period;
   const includedCosts = COSTS.filter((category) =>
@@ -430,30 +572,36 @@ function Outcomes({ period }: { period: Period }) {
   ] as const;
   return (
     <>
-      <h4 className='font-medium'>{t(k + '.acquisitionTotals')}</h4>
+      {mode !== 'finance' && (
+        <h4 className='font-medium'>{t(k + '.acquisitionTotals')}</h4>
+      )}
       <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
-        {counts.map(([label, value]) => (
-          <div key={label}>
-            <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
-            <dd>{value == null ? '—' : fmt(String(value))}</dd>
-          </div>
-        ))}
-        {money.map(([label, value]) => (
-          <div key={label}>
-            <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
-            <dd>
-              {value == null ? '—' : `${fmt(value)} ${period.context.currency}`}
-            </dd>
-          </div>
-        ))}
+        {mode !== 'finance' &&
+          counts.map(([label, value]) => (
+            <div key={label} className='min-w-0 break-words'>
+              <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
+              <dd>{value == null ? '—' : fmt(String(value))}</dd>
+            </div>
+          ))}
+        {mode !== 'business' &&
+          money.map(([label, value]) => (
+            <div key={label} className='min-w-0 break-words'>
+              <dt className='text-xs text-ink-muted'>{t(`${k}.${label}`)}</dt>
+              <dd>
+                {value == null
+                  ? '—'
+                  : `${fmt(value)} ${period.context.currency}`}
+              </dd>
+            </div>
+          ))}
       </dl>
-      {period.economics && (
+      {mode !== 'finance' && period.economics && (
         <EconomicDiagnostic
           economics={period.economics}
           currency={period.context.currency}
         />
       )}
-      {includedCosts.length > 0 && (
+      {mode !== 'business' && includedCosts.length > 0 && (
         <p className='text-xs text-ink-muted'>
           {t(`${k}.includedCosts`, {
             categories: includedCosts
@@ -462,7 +610,7 @@ function Outcomes({ period }: { period: Period }) {
           })}
         </p>
       )}
-      {period.net_profit == null && (
+      {mode !== 'business' && period.net_profit == null && (
         <p className='text-xs text-ink-muted'>{t(`${k}.profitPending`)}</p>
       )}
     </>
@@ -561,7 +709,7 @@ function EconomicDiagnostic({
       )}
       <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
         {values.map(([key, value]) => (
-          <div key={key}>
+          <div key={key} className='min-w-0 break-words'>
             <dt className='text-xs text-ink-muted'>{t(`${order}.${key}`)}</dt>
             <dd>{value == null ? '—' : `${fmt(String(value))} ${currency}`}</dd>
           </div>
@@ -615,13 +763,16 @@ function BusinessEditor({
   productId,
   period,
   products,
+  selection,
 }: {
   projectId: string;
   productId: string | null;
   period: Period;
   products: ProductChoice[];
+  selection: BusinessSelection;
 }) {
   const { t } = useTranslation();
+  const submitted = useRef<HTMLFormElement | null>(null);
   const client = useQueryClient();
   const [selected, setSelected] = useState('');
   const record = period.records.find((row) => recordKey(row) === selected);
@@ -637,7 +788,9 @@ function BusinessEditor({
           body: { lead, target: record?.target ?? period.context.target },
         }),
       ),
+    onMutate: selection.markSaving,
     onSuccess: async (saved) => {
+      if (submitted.current) selection.clearDirty(submitted.current);
       setSelected(recordKey(saved));
       await Promise.all([
         client.invalidateQueries({
@@ -660,10 +813,16 @@ function BusinessEditor({
     },
     onError: () =>
       client.invalidateQueries({ queryKey: businessKey(projectId) }),
+    onSettled: selection.finishSaving,
   });
 
   return (
-    <details className='border-t border-line pt-3'>
+    <details
+      className='border-t border-line pt-3'
+      onSubmitCapture={(event) => {
+        submitted.current = event.target as HTMLFormElement;
+      }}
+    >
       <summary className='cursor-pointer font-medium'>
         {t(`${k}.manual`)}
       </summary>

@@ -23,6 +23,7 @@ import { ImportFlow } from './import-dialog';
 import { AiButton, CompareSection, FactCard, PlanSection } from './plan-fact';
 import { ApprovedComparisons } from './approved-comparison';
 import { DirectGoalHistory } from './direct-goal-facts';
+import { reportFactHash } from './active-tool';
 import { MetrikaLandingFacts } from './metrika-landing-facts';
 import { LifecycleSummary } from '../analytics/customer-lifecycle';
 import { EcommerceEvidence } from '../traffic/ecommerce-evidence';
@@ -65,12 +66,14 @@ export function ActiveCard({
   place,
   scope,
   data,
+  exactReport,
 }: {
   projectId: string;
   tool: EvaluationTool;
   place: GuidePlace;
   scope: GuideScope;
   data: AnalysisData;
+  exactReport?: Schemas['EvalExactDirectReport'];
 }) {
   const { t } = useTranslation();
   const productId = scope.kind === 'product' ? scope.id : null;
@@ -85,6 +88,19 @@ export function ActiveCard({
   const mine = (view.data?.history ?? []).filter(
     (h) => importIds.has(h.id) || (h.tool === tool && h.direct_goals?.length),
   );
+  if (exactReport)
+    return (
+      <AnalysisBlocks
+        data={data}
+        direct={tool === 'yandex_rsya'}
+        view={view.data}
+        scope={scope.kind}
+        showSharedHeading={showSharedHeading}
+        projectId={projectId}
+        productId={productId}
+        exactReport={exactReport}
+      />
+    );
   return (
     <>
       <Step>
@@ -115,6 +131,7 @@ export function ActiveCard({
         )}
         <ExtraImport projectId={projectId} history={view.data?.history ?? []} />
         <RememberedDetails
+          id={reportFactHash(tool, productId, 'history')}
           preference='active-card:ActiveCard'
           className={disclosure}
           open

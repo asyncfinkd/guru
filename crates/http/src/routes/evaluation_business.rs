@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::types::Json as DbJson;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::evaluation_data::EvaluationScopeQuery;
@@ -85,7 +85,7 @@ impl BusinessContext {
     }
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct BusinessRevision {
     pub target: BusinessTarget,
     pub version: i64,
@@ -137,6 +137,26 @@ pub struct BusinessPeriod {
     pub profit_basis: Option<String>,
     pub net_profit: Option<Decimal>,
     pub period_costs: Option<Decimal>,
+}
+
+/// Presentation-only report variants. The canonical cohort returned to forecast consumers is unchanged.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BusinessPeriodView {
+    #[serde(flatten)]
+    pub period: BusinessPeriod,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_only_variant: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct BusinessScopeQuery {
+    pub product_id: Option<Uuid>,
+    /// Include exact historical/file/API report identities for the Gate 4 selection UI.
+    pub variants: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -248,6 +268,17 @@ async fn available_from_data(
     product: Option<Uuid>,
     data: &guru_db::evaluation::EvaluationData,
 ) -> ApiResult<Vec<AvailablePeriod>> {
+    available_from_data_mode(state, user, project, product, data, false).await
+}
+
+async fn available_from_data_mode(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+    data: &guru_db::evaluation::EvaluationData,
+    variants: bool,
+) -> ApiResult<Vec<AvailablePeriod>> {
     let pages: BTreeMap<_, _> = landings::pages(state, user, project)
         .await?
         .into_iter()
@@ -265,7 +296,12 @@ async fn available_from_data(
             let Some(history) = histories.get(&campaign.id) else {
                 continue;
             };
-            let Ok(sources) = Sources::for_report(data, campaign.id, key, None) else {
+            let sources = if variants {
+                Sources::all_report_variants(data, campaign.id, key)
+            } else {
+                Sources::for_report(data, campaign.id, key, None)
+            };
+            let Ok(sources) = sources else {
                 continue;
             };
             let reports: BTreeMap<_, _> = sources
@@ -308,10 +344,13 @@ async fn available_from_data(
                     vat: meta.vat.clone(),
                     coverage: meta.coverage.clone(),
                 };
-                if !contexts
-                    .iter()
-                    .any(|(other, _, _)| context.same_scope(other))
-                {
+                if !contexts.iter().any(|(other, _, _)| {
+                    if variants {
+                        context.target == other.target
+                    } else {
+                        context.same_scope(other)
+                    }
+                }) {
                     let spend = result.spend.filter(|spend| {
                         result.complete_scope
                             && !result.incomplete.contains(&Metric::Spend)
@@ -332,17 +371,31 @@ async fn available_from_data(
 }
 
 #[utoipa::path(get, path = "/api/projects/{id}/evaluation/business", tag = "evaluation",
-    params(("id" = Uuid, Path), EvaluationScopeQuery),
-    responses((status = 200, body = Vec<BusinessPeriod>), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    params(("id" = Uuid, Path), BusinessScopeQuery),
+    responses((status = 200, body = Vec<BusinessPeriodView>), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn get_business(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<Uuid>,
-    Query(query): Query<EvaluationScopeQuery>,
-) -> ApiResult<Json<Vec<BusinessPeriod>>> {
+    Query(query): Query<BusinessScopeQuery>,
+) -> ApiResult<Json<Vec<BusinessPeriodView>>> {
     require_project(&state, &user, id).await?;
+    if query.variants.unwrap_or(false) {
+        return Ok(Json(
+            period_views(&state, &user, id, query.product_id).await?,
+        ));
+    }
     Ok(Json(
-        periods_for_scope(&state, &user, id, query.product_id).await?,
+        periods_for_scope(&state, &user, id, query.product_id)
+            .await?
+            .into_iter()
+            .map(|period| BusinessPeriodView {
+                period,
+                report_source: None,
+                report_status: None,
+                read_only_variant: None,
+            })
+            .collect(),
     ))
 }
 
@@ -353,7 +406,17 @@ pub(super) async fn periods_for_scope(
     product_id: Option<Uuid>,
 ) -> ApiResult<Vec<BusinessPeriod>> {
     let data = guru_db::evaluation::load(&state.pool, user.id, id).await?;
-    let mut periods: Vec<_> = available_from_data(state, user, id, None, &data)
+    periods_from_data(state, user, id, product_id, &data).await
+}
+
+async fn periods_from_data(
+    state: &AppState,
+    user: &CurrentUser,
+    id: Uuid,
+    product_id: Option<Uuid>,
+    data: &guru_db::evaluation::EvaluationData,
+) -> ApiResult<Vec<BusinessPeriod>> {
+    let mut periods: Vec<_> = available_from_data(state, user, id, None, data)
         .await?
         .into_iter()
         .map(|(context, spend, clicks)| {
@@ -423,24 +486,7 @@ pub(super) async fn periods_for_scope(
     }
     for period in &mut periods {
         recalculate(period);
-        let product_ids: std::collections::BTreeSet<_> = period
-            .records
-            .iter()
-            .flat_map(|row| &row.lead.orders)
-            .flat_map(|order| &order.items)
-            .map(|item| item.product_id)
-            .collect();
-        let sales = |product| {
-            evaluation_business::product_sales(
-                period.records.iter().map(|row| &row.lead),
-                product,
-                period
-                    .spend
-                    .filter(|_| period.context.product_id == Some(product)),
-            )
-        };
-        period.scope_sales = product_id.map(sales);
-        period.sold_products = product_ids.into_iter().map(|id| (id, sales(id))).collect();
+        fill_product_sales(period, product_id);
         if period.accepts_new && period.context.visible(product_id) {
             let source = if let Some(product) = period.context.product_id {
                 match economics.entry(product) {
@@ -457,7 +503,7 @@ pub(super) async fn periods_for_scope(
                 period,
                 source,
                 &versions,
-                learning_diagnostic(period, &data, account.as_ref(), snapshot.as_ref()),
+                learning_diagnostic(period, data, account.as_ref(), snapshot.as_ref()),
             ));
         }
         if let Some(closure) = current_closure(period, &closures) {
@@ -466,6 +512,137 @@ pub(super) async fn periods_for_scope(
         }
     }
     Ok(periods)
+}
+
+fn fill_product_sales(period: &mut BusinessPeriod, product_id: Option<Uuid>) {
+    let product_ids: std::collections::BTreeSet<_> = period
+        .records
+        .iter()
+        .flat_map(|row| &row.lead.orders)
+        .flat_map(|order| &order.items)
+        .map(|item| item.product_id)
+        .collect();
+    let sales = |product| {
+        evaluation_business::product_sales(
+            period.records.iter().map(|row| &row.lead),
+            product,
+            period
+                .spend
+                .filter(|_| period.context.product_id == Some(product)),
+        )
+    };
+    period.scope_sales = product_id.map(sales);
+    period.sold_products = product_ids.into_iter().map(|id| (id, sales(id))).collect();
+}
+
+async fn period_views(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    product: Option<Uuid>,
+) -> ApiResult<Vec<BusinessPeriodView>> {
+    let mut data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
+    let canonical = periods_from_data(state, user, project, product, &data).await?;
+    // Normal evaluation loading intentionally excludes superseded rows. Add only
+    // the historical Direct report rows for this presentation-only projection,
+    // after the canonical cohort has been calculated.
+    let historical: Vec<_> = data
+        .imports
+        .iter()
+        .filter(|row| {
+            row.status == "superseded"
+                && matches!(row.tool.as_deref(), Some("yandex_search" | "yandex_rsya"))
+                && matches!(
+                    row.report_type.as_deref(),
+                    Some("perf" | "search_placement")
+                )
+        })
+        .map(|row| row.id)
+        .collect();
+    if !historical.is_empty() {
+        data.records.extend(
+            guru_db::evaluation_plans::import_records(&state.pool, user.id, project, &historical)
+                .await?,
+        );
+    }
+    let contexts = available_from_data_mode(state, user, project, None, &data, true).await?;
+    let closures = db::closures(&state.pool, user.id, project).await?;
+    let mut variants = Vec::new();
+    for (context, spend, clicks) in contexts {
+        if canonical
+            .iter()
+            .any(|period| period.accepts_new && period.context.target == context.target)
+        {
+            continue;
+        }
+        let records = canonical
+            .iter()
+            .filter(|period| period.context.same_scope(&context))
+            .flat_map(|period| &period.records)
+            .filter(|record| record.target == context.target)
+            .cloned()
+            .collect::<Vec<_>>();
+        if !context.visible(product)
+            && !product.is_some_and(|id| {
+                records.iter().any(|record| {
+                    record
+                        .lead
+                        .orders
+                        .iter()
+                        .any(|order| order.items.iter().any(|item| item.product_id == id))
+                })
+            })
+        {
+            continue;
+        }
+        let mut variant = period(context, spend, false);
+        variant.clicks = clicks;
+        variant.records = records;
+        recalculate(&mut variant);
+        fill_product_sales(&mut variant, product);
+        if let Some(closure) = current_closure(&variant, &closures) {
+            variant.period_costs = Some(closure.period_costs);
+            variant.net_profit = period_profit(&variant, closure.period_costs);
+        }
+        variants.push(variant);
+    }
+    let view = |period: BusinessPeriod, variant: bool| {
+        let import = data
+            .imports
+            .iter()
+            .find(|row| row.id == period.context.target.report_id);
+        BusinessPeriodView {
+            period,
+            report_source: import.map(|row| row.source.clone()),
+            report_status: import.map(|row| row.status.clone()),
+            read_only_variant: variant.then_some(true),
+        }
+    };
+    let exact_history: std::collections::BTreeSet<_> = variants
+        .iter()
+        .map(|period| {
+            (
+                period.context.target.report_id,
+                period.context.target.campaign_id,
+                period.context.target.page_key.clone(),
+            )
+        })
+        .collect();
+    let mut views = canonical
+        .into_iter()
+        .filter(|period| {
+            period.accepts_new
+                || !exact_history.contains(&(
+                    period.context.target.report_id,
+                    period.context.target.campaign_id,
+                    period.context.target.page_key.clone(),
+                ))
+        })
+        .map(|period| view(period, false))
+        .chain(variants.into_iter().map(|period| view(period, true)))
+        .collect::<Vec<_>>();
+    views.sort_by_key(|row| std::cmp::Reverse(row.period.context.period_end));
+    Ok(views)
 }
 
 fn period_economics(

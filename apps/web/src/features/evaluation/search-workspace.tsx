@@ -1,4 +1,4 @@
-import { reportFactHash } from './active-tool';
+import { businessFactTarget, reportFactHash } from './active-tool';
 import { ApprovedComparisons } from './approved-comparison';
 import type {
   EvalImportPreview,
@@ -9,6 +9,7 @@ import type {
   EvalSearchMetric,
   EvalSearchPanel,
   EvaluationDataView,
+  Schemas,
 } from '@guru/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
@@ -18,8 +19,10 @@ import { Disclosure as RememberedDetails } from '../../components/disclosure';
 import { errorMessage } from '../../lib/api';
 import {
   ConfirmedBusiness,
+  ConfirmedBusinessFinance,
   ScopedEconomicDiagnostics,
 } from './confirmed-business';
+import { useBusinessSelection } from './business-selection';
 import { SearchDirectGoals } from './direct-goal-facts';
 import {
   commitImport,
@@ -76,23 +79,7 @@ const SAVE =
   'https://yandex.ru/support/direct/ru/statistics/new-reports-wizard/settings/save-report';
 const link = 'text-xs font-medium underline underline-offset-2';
 
-/**
- * «Яндекс Директ → Поиск» as the active tool (docs/domain/02-gates-3-5.md «Yandex Direct «Search» workspace»): the
- * «Поисковые запросы» and «Эффективность» panels, each with «Загрузить XLSX», the check before saving, the loaded
- * report with «Уровень анализа», «История загрузок» (any saved revision opens with «Открыть»), «Все показатели» and
- * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
- */
-export function SearchWorkspace({
-  projectId,
-  productId,
-}: {
-  projectId: string;
-  productId: string | null;
-}) {
-  const { t } = useTranslation();
-  const view = useQuery(evaluationDataQuery(projectId, productId));
-  const [selected, setSelected] = useState('');
-  const panels = view.data?.search ?? [];
+function searchCampaignChoices(panels: EvalSearchPanel[]) {
   const campaigns = new Map<string, EvalSearchImport>();
   for (const panel of panels) {
     for (const item of panel.imports) {
@@ -122,43 +109,71 @@ export function SearchWorkspace({
   )
     ? (both ?? '')
     : '';
+  return { campaigns, defaultCampaign };
+}
+
+/**
+ * «Яндекс Директ → Поиск» as the active tool (docs/domain/02-gates-3-5.md «Yandex Direct «Search» workspace»): the
+ * «Поисковые запросы» and «Эффективность» panels, each with «Загрузить XLSX», the check before saving, the loaded
+ * report with «Уровень анализа», «История загрузок» (any saved revision opens with «Открыть»), «Все показатели» and
+ * «Динамика». «Результаты анализа» shows live's texts with the AI call disabled (no AI features, docs/TECH.md).
+ */
+export function SearchWorkspace({
+  projectId,
+  productId,
+  exactReport,
+}: {
+  projectId: string;
+  productId: string | null;
+  exactReport?: Schemas['EvalExactDirectReport'];
+}) {
+  const { t } = useTranslation();
+  const view = useQuery(evaluationDataQuery(projectId, productId));
+  const [selected, setSelected] = useState('');
+  const panels = view.data?.search ?? [];
+  const { campaigns, defaultCampaign } = searchCampaignChoices(panels);
+  const linked = businessFactTarget(window.location.hash.slice(1));
+  const linkedCampaign =
+    linked?.tool === 'yandex_search' && linked.productId === (productId ?? '')
+      ? linked.campaignId
+      : '';
   const campaignId =
-    campaigns.has(selected) || selected === 'latest'
-      ? selected
-      : defaultCampaign;
+    exactReport?.campaign_id ?? (selected || linkedCampaign || defaultCampaign);
   const activeCampaign = campaignId === 'latest' ? '' : campaignId;
+  const selection = useBusinessSelection({
+    projectId,
+    productId,
+    placement: 'yandex_search',
+    campaignId: activeCampaign || null,
+    exactReport,
+  });
   return (
     <div className='flex flex-col gap-3' data-evaluation-search-workspace>
-      {campaigns.size > 1 && (
-        <label className='flex flex-col gap-1 text-xs font-medium'>
-          {t(`${s}.apiCampaign`)}
-          <select
-            className='rounded border border-line bg-surface px-2 py-1'
-            value={campaignId || 'latest'}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            <option value='latest'>{t(`${s}.latestReports`)}</option>
-            {[...campaigns].map(([id, item]) => (
-              <option key={id} value={id}>
-                {item.campaign_name || item.campaign_id} · {item.account_id} · №{' '}
-                {item.campaign_id}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <SearchDirectGoals data={view.data} campaign={activeCampaign} />
-      <SearchGalleryFacts data={view.data} campaign={activeCampaign} />
-      {PANELS.map((panel) => (
-        <Panel
-          key={`${panel}:${campaignId}`}
-          projectId={projectId}
-          productId={productId}
-          kind={panel}
-          campaignId={activeCampaign || null}
-          data={panels.find((p) => p.kind === panel)}
+      {!exactReport && (
+        <SearchCampaignPicker
+          campaigns={campaigns}
+          campaignId={campaignId}
+          onSelect={(id) => {
+            if (selection.confirmChange()) setSelected(id);
+          }}
         />
-      ))}
+      )}
+      {!exactReport && (
+        <>
+          <SearchDirectGoals data={view.data} campaign={activeCampaign} />
+          <SearchGalleryFacts data={view.data} campaign={activeCampaign} />
+          {PANELS.map((panel) => (
+            <Panel
+              key={`${panel}:${campaignId}`}
+              projectId={projectId}
+              productId={productId}
+              kind={panel}
+              campaignId={activeCampaign || null}
+              data={panels.find((p) => p.kind === panel)}
+            />
+          ))}
+        </>
+      )}
       <RememberedDetails
         preference='evaluation-search:business'
         className={disclosure}
@@ -171,6 +186,7 @@ export function SearchWorkspace({
             projectId={projectId}
             productId={productId}
             placement='yandex_search'
+            selection={selection}
             editable
           />
         </div>
@@ -184,14 +200,48 @@ export function SearchWorkspace({
           {t('evaluation.blocks.finance.title')}
         </summary>
         <div className='border-t border-line p-3'>
-          <ConfirmedBusiness
+          <ConfirmedBusinessFinance
             projectId={projectId}
             productId={productId}
-            placement='yandex_search'
+            selection={selection}
           />
         </div>
       </RememberedDetails>
     </div>
+  );
+}
+
+function SearchCampaignPicker({
+  campaigns,
+  campaignId,
+  onSelect,
+}: {
+  campaigns: Map<string, EvalSearchImport>;
+  campaignId: string;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const unavailable =
+    campaignId && campaignId !== 'latest' && !campaigns.has(campaignId);
+  if (campaigns.size <= 1 && !unavailable) return null;
+  return (
+    <label className='flex flex-col gap-1 text-xs font-medium'>
+      {t(`${s}.apiCampaign`)}
+      <select
+        className='rounded border border-line bg-surface px-2 py-1'
+        value={campaignId || 'latest'}
+        onChange={(e) => onSelect(e.target.value)}
+      >
+        <option value='latest'>{t(`${s}.latestReports`)}</option>
+        {unavailable && <option value={campaignId}>{campaignId}</option>}
+        {[...campaigns].map(([id, item]) => (
+          <option key={id} value={id}>
+            {item.campaign_name || item.campaign_id} · {item.account_id} · №{' '}
+            {item.campaign_id}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -536,7 +586,12 @@ function Panel({
       {current ? (
         <Loaded
           key={`${current.import.id}:${current.import.registry_campaign_id ?? ''}`}
-          panel={data as EvalSearchPanel}
+          panel={{
+            ...(data as EvalSearchPanel),
+            imports: (data?.imports ?? []).filter(
+              (item) => !campaignId || item.registry_campaign_id === campaignId,
+            ),
+          }}
           projectId={projectId}
           productId={productId}
           current={current}
@@ -548,6 +603,11 @@ function Panel({
         (['history', 'metrics', 'trend', 'analysis'] as const).map(
           (section) => (
             <RememberedDetails
+              id={
+                kind === 'search' && section === 'history'
+                  ? reportFactHash('yandex_search', productId, 'history')
+                  : undefined
+              }
               preference={`search-section:${section}`}
               key={section}
               className={disclosure}
@@ -633,6 +693,11 @@ function Loaded({
 
   const section = (key: string, children: ReactNode) => (
     <RememberedDetails
+      id={
+        panel.kind === 'search' && key === 'history'
+          ? reportFactHash('yandex_search', productId, 'history')
+          : undefined
+      }
       preference='search-workspace:Loaded'
       className={disclosure}
     >

@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   type ActiveView,
   catalogTools,
+  directReportHash,
+  exactDirectReportTarget,
+  reportFactHash,
   resolveActive,
   recommendationIterationHash,
   recommendationIterationId,
@@ -57,6 +60,49 @@ describe('Active tool', () => {
       });
     },
   );
+
+  it('preserves exact report identity for same-date API and file versions and leaves old hashes intact', () => {
+    const period = { start: '2026-12-08', end: '2026-12-11' };
+    const links = Array.from({ length: 13 }, (_, index) =>
+      directReportHash(
+        index < 4 ? 'yandex_rsya' : 'yandex_search',
+        index < 4 ? null : 'goat',
+        'campaign',
+        index < 4 ? 'fixed:catalog' : 'product:goat',
+        `report-${index}`,
+        period,
+      ),
+    );
+    expect(new Set(links).size).toBe(13);
+    expect(exactDirectReportTarget(links[0]!)).toEqual({
+      scope: 'company',
+      productId: '',
+      tool: 'yandex_rsya',
+      campaignId: 'campaign',
+      pageKey: 'fixed:catalog',
+      reportId: 'report-0',
+      periodStart: period.start,
+      periodEnd: period.end,
+    });
+    expect(exactDirectReportTarget(links[12]!)).toEqual({
+      scope: 'product',
+      productId: 'goat',
+      tool: 'yandex_search',
+      campaignId: 'campaign',
+      pageKey: 'product:goat',
+      reportId: 'report-12',
+      periodStart: period.start,
+      periodEnd: period.end,
+    });
+    expect(
+      exactDirectReportTarget(
+        reportFactHash('yandex_search', 'goat', 'product:goat'),
+      ),
+    ).toBeNull();
+    expect(
+      reportFactView(reportFactHash('yandex_search', 'goat', 'product:goat')),
+    ).toEqual({ scope: 'product', productId: 'goat', tool: 'yandex_search' });
+  });
 
   it('lists every tool of a scope', () => {
     expect(catalogTools(full)).toEqual([

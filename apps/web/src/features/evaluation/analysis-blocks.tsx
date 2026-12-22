@@ -13,8 +13,14 @@ import { StatusPill } from '../starting-point/status-pill';
 import { directRegistryHash, reportFactHash } from './active-tool';
 import {
   ConfirmedBusiness,
+  ConfirmedBusinessFinance,
   ScopedEconomicDiagnostics,
 } from './confirmed-business';
+import {
+  useBusinessSelection,
+  type BusinessSelection,
+  type ExactBusinessReport,
+} from './business-selection';
 import { fmt, fmtDate, fmtDateTime } from './import-api';
 import { IterationComparisons } from './iteration-comparisons';
 import { JournalBody } from './journal';
@@ -100,6 +106,7 @@ export function AnalysisBlocks({
   showSharedHeading,
   projectId,
   productId,
+  exactReport,
 }: {
   data: AnalysisData;
   direct: boolean;
@@ -108,8 +115,17 @@ export function AnalysisBlocks({
   showSharedHeading: boolean;
   projectId: string;
   productId: string | null;
+  exactReport?: ExactBusinessReport | null;
 }) {
   const { t } = useTranslation();
+  const selection = useBusinessSelection({
+    projectId,
+    productId,
+    placement: 'yandex_rsya',
+    enabled: direct,
+    exactReport,
+    campaignId: exactReport?.campaign_id,
+  });
   const headingId = useId();
   const scopeLabel = t(`evaluation.active.scope.${scope}`);
   const registry = directRegistryHash(productId);
@@ -141,47 +157,50 @@ export function AnalysisBlocks({
           {t('evaluation.active.sharedCampaignSections', { scope: scopeLabel })}
         </h4>
       )}
-      {data.blocks.map((block, n) => (
-        <RememberedDetails
-          preference={`analysis:${block.block}`}
-          key={block.block}
-          id={
-            block.block === 'registry'
-              ? registry
-              : direct && block.block === 'finance'
-                ? reportFactHash('yandex_rsya', productId, 'finance')
-                : undefined
-          }
-          className='rounded-lg border border-line'
-          data-evaluation-block={block.block}
-        >
-          <summary className='cursor-pointer px-4 py-3'>
-            <span className='flex flex-col gap-0.5'>
-              <span className='flex flex-wrap items-center gap-2'>
-                <strong className='text-sm font-medium'>
-                  {t('evaluation.active.blockTitle', {
-                    n,
-                    title: t(`${b}.${block.block}.title`),
-                    scope: scopeLabel,
-                  })}
-                </strong>
-                <StatusPill status={block.status} />
+      {data.blocks.map((block, n) =>
+        exactReport && !['bridge', 'finance'].includes(block.block) ? null : (
+          <RememberedDetails
+            preference={`analysis:${block.block}`}
+            key={block.block}
+            id={
+              block.block === 'registry'
+                ? registry
+                : direct && block.block === 'finance'
+                  ? reportFactHash('yandex_rsya', productId, 'finance')
+                  : undefined
+            }
+            className='rounded-lg border border-line'
+            data-evaluation-block={block.block}
+          >
+            <summary className='cursor-pointer px-4 py-3'>
+              <span className='flex flex-col gap-0.5'>
+                <span className='flex flex-wrap items-center gap-2'>
+                  <strong className='text-sm font-medium'>
+                    {t('evaluation.active.blockTitle', {
+                      n,
+                      title: t(`${b}.${block.block}.title`),
+                      scope: scopeLabel,
+                    })}
+                  </strong>
+                  <StatusPill status={block.status} />
+                </span>
+                <span className={note}>{t(`${b}.${block.block}.lead`)}</span>
               </span>
-              <span className={note}>{t(`${b}.${block.block}.lead`)}</span>
-            </span>
-          </summary>
-          <div className='flex flex-col gap-3 border-t border-line px-4 py-3 text-sm'>
-            <BlockBody
-              block={block.block}
-              direct={direct}
-              checks={data.finance_checks}
-              view={view}
-              projectId={projectId}
-              productId={productId}
-            />
-          </div>
-        </RememberedDetails>
-      ))}
+            </summary>
+            <div className='flex flex-col gap-3 border-t border-line px-4 py-3 text-sm'>
+              <BlockBody
+                block={block.block}
+                direct={direct}
+                checks={data.finance_checks}
+                view={view}
+                projectId={projectId}
+                productId={productId}
+                selection={selection}
+              />
+            </div>
+          </RememberedDetails>
+        ),
+      )}
     </div>
   );
 }
@@ -325,6 +344,7 @@ function BlockBody({
   view,
   projectId,
   productId,
+  selection,
 }: {
   block: EvaluationBlock;
   direct: boolean;
@@ -332,6 +352,7 @@ function BlockBody({
   view: EvaluationDataView | undefined;
   projectId: string;
   productId: string | null;
+  selection: BusinessSelection;
 }) {
   const { t } = useTranslation();
   const k = `${b}.${block}`;
@@ -381,46 +402,55 @@ function BlockBody({
           )}
         </>
       );
-    case 'bridge':
-      return (
-        <>
-          {direct && (
+    case 'bridge': {
+      const history = table(
+        view?.bridge.map((r) => [
+          fmtDateTime(r.created_at),
+          fmt(r.leads),
+          fmt(r.orders),
+          fmt(r.lead_to_order),
+          fmt(r.spend),
+          fmt(r.cac),
+          fmt(r.revenue),
+          r.source,
+        ]),
+      );
+      if (direct)
+        return (
+          <>
             <ConfirmedBusiness
               projectId={projectId}
               productId={productId}
               placement='yandex_rsya'
               editable
+              selection={selection}
             />
-          )}
+            <details className='border-t border-line pt-3'>
+              <summary className='cursor-pointer text-xs text-ink-muted'>
+                {t('evaluation.business.fileImportHistory')}
+              </summary>
+              {history}
+            </details>
+          </>
+        );
+      return (
+        <>
           {(view?.bridge.length ?? 0) === 0 && (
             <p className={note}>{t(`${k}.none`)}</p>
           )}
-          {table(
-            view?.bridge.map((r) => [
-              fmtDateTime(r.created_at),
-              fmt(r.leads),
-              fmt(r.orders),
-              fmt(r.lead_to_order),
-              fmt(r.spend),
-              fmt(r.cac),
-              fmt(r.revenue),
-              r.source,
-            ]),
-          )}
+          {history}
         </>
       );
+    }
     case 'finance':
-      return (
-        <>
-          <FinanceBody checks={checks} view={view} />
-          {direct && (
-            <ConfirmedBusiness
-              projectId={projectId}
-              productId={productId}
-              placement='yandex_rsya'
-            />
-          )}
-        </>
+      return direct ? (
+        <ConfirmedBusinessFinance
+          projectId={projectId}
+          productId={productId}
+          selection={selection}
+        />
+      ) : (
+        <FinanceBody checks={checks} view={view} />
       );
     case 'journal':
       return (

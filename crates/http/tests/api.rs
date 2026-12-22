@@ -18573,6 +18573,239 @@ async fn eval_post(app: &Router, cookie: &str, uri: &str, body: Value) -> Res {
     call(app, "POST", uri, Some(cookie), Some(body), None).await
 }
 
+/// #308: the linked source is an exact saved import and confirmed page slice,
+/// including a superseded revision on the same dates; opening has no writes.
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn evaluation_exact_direct_reports_preserve_saved_scope_and_versions(pool: PgPool) {
+    let app = app(pool.clone(), true);
+    let cookie = register(&app, "exact-direct-report@example.com").await;
+    let c = Some(cookie.as_str());
+    let project = new_project(&app, &cookie).await;
+    let root = format!("/api/projects/{project}");
+    let base = format!("{root}/evaluation");
+    let product = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Коза","continuum":"pure_product"})),
+        None,
+    )
+    .await;
+    let product = product.body["id"].as_str().unwrap();
+    let service = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name":"Установка","continuum":"pure_service"})),
+        None,
+    )
+    .await;
+    let service = service.body["id"].as_str().unwrap();
+    let configured = call(&app,"PUT",&format!("{root}/marketing-system"),c,Some(json!({"platform":{"fixed":{"catalog":"https://shop.example/catalog"},"products":{product:"https://shop.example/goat",service:"https://shop.example/service"}},"infra":[],"channels":[]})),Some("0")).await;
+    assert_eq!(configured.status, StatusCode::OK, "{:?}", configured.body);
+    let submit = |external: &'static str,
+                  placement: &'static str,
+                  start: u32,
+                  end: u32,
+                  spend: String,
+                  mode: &'static str| {
+        let app = &app;
+        let cookie = &cookie;
+        let base = &base;
+        async move {
+            let mut sheets = eval_direct_search(&spend);
+            let rows = sheets[0]["rows"].as_array_mut().unwrap();
+            rows[2][0] = json!(format!("Период: {start:02}.12.2026 - {end:02}.12.2026"));
+            let network = placement == "yandex_rsya";
+            let label = if network { "РСЯ" } else { "Поиск" };
+            if network {
+                rows[0][0] = json!("Отчёт: API Директа · РСЯ · Эффективность");
+            }
+            rows[7][0] = json!(format!("Фильтры отчёта: Тип площадки = {label}"));
+            for row in &mut rows[9..11] {
+                row[0] = json!(external);
+                row[1] = json!("Одинаковое название");
+                row[4] = json!(label);
+            }
+            let entry = json!({"tool":placement,"product_id":null});
+            let preview = eval_post(
+                app,
+                cookie,
+                &format!("{base}/imports/preview"),
+                json!({"file_name":"fixture.xlsx","sheets":sheets,"entry":entry}),
+            )
+            .await;
+            let mut meta = preview.body["report"]["meta"].clone();
+            assert!(meta.is_object(), "{:?}", preview.body);
+            meta["confirmed"] = json!(true);
+            let saved = eval_post(app,cookie,&format!("{base}/imports"),json!({"file_name":"fixture.xlsx","sheets":sheets,"entry":entry,"meta":meta,"mode":mode})).await;
+            assert!(
+                matches!(
+                    saved.body["outcome"]["kind"].as_str(),
+                    Some("imported" | "updated")
+                ),
+                "{:?}",
+                saved.body
+            );
+            saved.body["import_id"].as_str().unwrap().to_owned()
+        }
+    };
+    let mut fixtures = Vec::new();
+    for (external, placement, owner, count) in [
+        ("7123456", "yandex_search", None, 2),
+        ("7123456", "yandex_rsya", None, 2),
+        ("7123457", "yandex_search", Some(product), 4),
+        ("7123457", "yandex_rsya", Some(product), 4),
+        ("7123458", "yandex_search", Some(service), 1),
+    ] {
+        for index in 0..count {
+            let end = 8 + index;
+            let spend = 2000 + index * 100;
+            let report = submit(external, placement, 5, end, spend.to_string(), "skip").await;
+            fixtures.push((
+                external,
+                placement,
+                owner,
+                report,
+                5,
+                end,
+                spend + 1500,
+                false,
+                false,
+            ));
+        }
+    }
+    let old = fixtures
+        .iter_mut()
+        .find(|row| row.0 == "7123457" && row.1 == "yandex_search" && row.5 == 8)
+        .unwrap();
+    old.7 = true;
+    let revised = submit("7123457", "yandex_search", 5, 8, "2800".into(), "update").await;
+    // The local fixture's revised import represents an already saved API version.
+    sqlx::query("update evaluation_imports set source='api' where id=$1")
+        .bind(revised.parse::<uuid::Uuid>().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    fixtures.push((
+        "7123457",
+        "yandex_search",
+        Some(product),
+        revised,
+        5,
+        8,
+        4300,
+        false,
+        true,
+    ));
+    let data = call(&app, "GET", &format!("{base}/data"), c, None, None).await;
+    let campaign = |external: &str| {
+        data.body["registry"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["external_id"] == external)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    for (external, placement, owner) in [
+        ("7123456", "yandex_search", None),
+        ("7123456", "yandex_rsya", None),
+        ("7123457", "yandex_search", Some(product)),
+        ("7123457", "yandex_rsya", Some(product)),
+        ("7123458", "yandex_search", Some(service)),
+    ] {
+        let page = owner.map_or_else(|| "fixed:catalog".to_owned(), |id| format!("product:{id}"));
+        let url = if owner == Some(product) {
+            "https://shop.example/goat"
+        } else if owner == Some(service) {
+            "https://shop.example/service"
+        } else {
+            "https://shop.example/catalog"
+        };
+        let confirm = call(&app,"PUT",&format!("{base}/registry/{}/landings?placement={placement}",campaign(external)),c,Some(json!({"level":"campaign","entity_id":"","page_key":page,"checked_url":url,"same_destination":true})),None).await;
+        assert_eq!(confirm.status, StatusCode::OK, "{:?}", confirm.body);
+    }
+    let count = || async {
+        sqlx::query_scalar::<_, i64>("select count(*) from evaluation_imports where project_id=$1")
+            .bind(project.parse::<uuid::Uuid>().unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let before = count().await;
+    let mut links = std::collections::BTreeSet::new();
+    for (external, placement, owner, report, start, end, spend, historical, from_api) in &fixtures {
+        let page = owner.map_or_else(|| "fixed:catalog".to_owned(), |id| format!("product:{id}"));
+        let product_query = owner.map_or_else(String::new, |id| format!("&product_id={id}"));
+        let url = format!(
+            "{base}/direct-report/{report}?campaign_id={}&placement={placement}&page_key={page}&period_start=2026-12-{start:02}&period_end=2026-12-{end:02}{product_query}",
+            campaign(external)
+        );
+        assert!(links.insert(url.clone()));
+        let exact = call(&app, "GET", &url, c, None, None).await;
+        assert_eq!(exact.status, StatusCode::OK, "{:?}", exact.body);
+        assert_eq!(exact.body["report_id"], report.as_str());
+        assert_eq!(exact.body["campaign_id"], campaign(external));
+        assert_eq!(exact.body["external_id"], *external);
+        assert_eq!(exact.body["account_id"], "coffee-shop");
+        assert_eq!(exact.body["page"]["key"], page);
+        assert_eq!(
+            exact.body["result"]["period_end"],
+            format!("2026-12-{end:02}")
+        );
+        assert_eq!(exact.body["result"]["spend"], spend.to_string());
+        assert_eq!(exact.body["historical"], *historical);
+        assert_eq!(exact.body["from_api"], *from_api);
+        assert_eq!(exact.body["vat"], "без НДС");
+    }
+    assert_eq!(fixtures.iter().filter(|row| row.2.is_none()).count(), 4);
+    assert_eq!(
+        fixtures.iter().filter(|row| row.2 == Some(product)).count(),
+        9
+    );
+    assert_eq!(count().await, before);
+    let valid = links.iter().next().unwrap();
+    let outsider = register(&app, "exact-direct-report-outsider@example.com").await;
+    assert_eq!(
+        call(&app, "GET", valid, Some(&outsider), None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let foreign = new_project(&app, &cookie).await;
+    assert_eq!(
+        call(
+            &app,
+            "GET",
+            &valid.replace(&project, &foreign),
+            c,
+            None,
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    let (path, query) = valid.split_once('?').unwrap();
+    let missing = format!("{base}/direct-report/{}?{query}", uuid::Uuid::new_v4());
+    assert_ne!(missing, format!("{path}?{query}"));
+    assert_eq!(
+        call(&app, "GET", &missing, c, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let wrong = valid.replace("period_start=2026-12-05", "period_start=2026-12-06");
+    assert_eq!(
+        call(&app, "GET", &wrong, c, None, None).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(count().await, before);
+}
+
 /// Gate 5 · immutable page and campaign projections reuse the exact Gate 4 baseline.
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn forecasting_locks_company_and_product_campaigns_before_launch(pool: PgPool) {
@@ -19481,6 +19714,79 @@ async fn evaluation_business_manual_outcomes_follow_exact_confirmed_cohort(pool:
     assert_eq!(goat["metrics"], company["metrics"]);
     assert_eq!(goat["scope_sales"]["received"], "0");
     assert_eq!(goat["scope_sales"]["paid_order_cost"], Value::Null);
+    // Gate 4 can inspect a file and an API version of the same confirmed RSYA
+    // report independently, while the canonical business cohort remains singular.
+    let network_target = network["context"]["target"].clone();
+    let pending = save(network_target.clone(), json!({"source":"crm","lead_id":"RSYA-review","date":"2026-11-03","qualification":"unverified","orders":[]}), "0").await;
+    assert_eq!(pending.status, StatusCode::OK, "{:?}", pending.body);
+    let old_report: uuid::Uuid = network_target["report_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let api_report = uuid::Uuid::new_v4();
+    sqlx::query("insert into evaluation_imports (id,project_id,product_id,kind,source,tool,report_type,search_kind,file_name,status,import_key,import_axis,entity_ids,digest,direct_digest,meta,direct,source_columns,counts,created_by,created_at)
+        select $1,project_id,product_id,kind,'api',tool,report_type,search_kind,'api fixture','imported',import_key,import_axis,entity_ids,digest,direct_digest,meta,direct,source_columns,counts,created_by,created_at+interval '1 second' from evaluation_imports where id=$2")
+        .bind(api_report).bind(old_report).execute(&pool).await.unwrap();
+    sqlx::query("insert into evaluation_rows(import_id,project_id,campaign_id,record) select $1,project_id,campaign_id,jsonb_set(record,'{metrics,spend}','\"2400\"'::jsonb) from evaluation_rows where import_id=$2")
+        .bind(api_report).bind(old_report).execute(&pool).await.unwrap();
+    sqlx::query("update evaluation_imports set status='superseded',superseded_by=$1 where id=$2")
+        .bind(api_report)
+        .bind(old_report)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let canonical = call(&app, "GET", &scoped, c, None, None).await;
+    assert_eq!(canonical.status, StatusCode::OK, "{:?}", canonical.body);
+    let rsya = |body: &Value| {
+        body.as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["context"]["target"]["placement"] == "yandex_rsya")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let current = rsya(&canonical.body);
+    assert_eq!(current.len(), 1);
+    assert_eq!(
+        current[0]["context"]["target"]["report_id"],
+        json!(api_report)
+    );
+    assert_eq!(current[0]["metrics"]["unverified_leads"], 1);
+    assert_eq!(current[0]["metrics"]["paid_orders"], Value::Null);
+    let versions = call(
+        &app,
+        "GET",
+        &format!("{scoped}&variants=true"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(versions.status, StatusCode::OK, "{:?}", versions.body);
+    let versions = rsya(&versions.body);
+    assert_eq!(versions.len(), 2, "{versions:?}");
+    let file = versions
+        .iter()
+        .find(|row| row["context"]["target"]["report_id"] == json!(old_report))
+        .unwrap();
+    let api = versions
+        .iter()
+        .find(|row| row["context"]["target"]["report_id"] == json!(api_report))
+        .unwrap();
+    assert_eq!(file["report_source"], "file");
+    assert_eq!(file["read_only_variant"], true);
+    assert_eq!(file["spend"], "2000");
+    assert_eq!(api["report_source"], "api");
+    assert_eq!(api["spend"], "2400");
+    assert_eq!(file["context"]["vat"], api["context"]["vat"]);
+    assert_eq!(file["metrics"]["unverified_leads"], 1);
+    assert_eq!(file["metrics"]["paid_orders"], Value::Null);
+    assert_eq!(file["records"][0]["target"]["report_id"], json!(old_report));
+    assert_eq!(
+        call(&app, "GET", &scoped, c, None, None).await.body,
+        canonical.body
+    );
     let outsider = register(&app, "other-business-evidence@example.com").await;
     assert_eq!(
         call(&app, "GET", &scoped, Some(&outsider), None, None)

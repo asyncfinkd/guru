@@ -20,8 +20,12 @@ const k = 'evaluation.picker';
 export function EvaluationPicker({
   projectId,
   children,
+  targetProductId,
+  onChoose,
 }: {
   projectId: string;
+  targetProductId?: string;
+  onChoose?: () => void;
   children: (selected: Product | null) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -50,9 +54,12 @@ export function EvaluationPicker({
     },
   ].filter((g) => g.items.length);
   const selected =
-    products.find((p) => p.id === selection.data?.product_id) ?? null;
+    products.find(
+      (p) => p.id === (targetProductId ?? selection.data?.product_id),
+    ) ?? null;
 
   const choose = (id: string) => {
+    onChoose?.();
     const product = products.find((p) => p.id === id) ?? null;
     const category = product?.primary_category_id ?? null;
     saveSelection.mutate({
