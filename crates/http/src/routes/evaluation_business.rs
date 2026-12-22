@@ -541,8 +541,30 @@ async fn period_views(
     project: Uuid,
     product: Option<Uuid>,
 ) -> ApiResult<Vec<BusinessPeriodView>> {
-    let data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
+    let mut data = guru_db::evaluation::load(&state.pool, user.id, project).await?;
     let canonical = periods_from_data(state, user, project, product, &data).await?;
+    // Normal evaluation loading intentionally excludes superseded rows. Add only
+    // the historical Direct report rows for this presentation-only projection,
+    // after the canonical cohort has been calculated.
+    let historical: Vec<_> = data
+        .imports
+        .iter()
+        .filter(|row| {
+            row.status == "superseded"
+                && matches!(row.tool.as_deref(), Some("yandex_search" | "yandex_rsya"))
+                && matches!(
+                    row.report_type.as_deref(),
+                    Some("perf" | "search_placement")
+                )
+        })
+        .map(|row| row.id)
+        .collect();
+    if !historical.is_empty() {
+        data.records.extend(
+            guru_db::evaluation_plans::import_records(&state.pool, user.id, project, &historical)
+                .await?,
+        );
+    }
     let contexts = available_from_data_mode(state, user, project, None, &data, true).await?;
     let closures = db::closures(&state.pool, user.id, project).await?;
     let mut variants = Vec::new();
