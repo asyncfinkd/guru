@@ -242,6 +242,9 @@ fn Probe(origin: String, email: String) -> impl IntoView {
             until("dependency refresh", || {
                 !sidebar.fetching.get()
                     && !summary.fetching.get()
+                    && summary
+                        .data()
+                        .is_some_and(|summary| summary.status == saved.status)
                     && calculator
                         .data()
                         .is_some_and(|d| d.version == saved.version)
