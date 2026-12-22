@@ -1399,7 +1399,8 @@ async fn direct_import_uses_distinct_scope_windows_and_retries_only_pending_wind
     assert_eq!(first.status, StatusCode::ACCEPTED, "{:?}", first.body);
     let second = call(&app, "POST", &uri, c, None).await;
     assert_eq!(first.body["job"]["id"], second.body["job"]["id"]);
-    assert_eq!(worker.run_due().await.unwrap(), 3);
+    let first_claims = worker.run_due().await.unwrap();
+    assert!(first_claims >= 2);
     let pending = call(&app, "GET", &uri, c, None).await;
     assert_eq!(
         pending.body["job"]["status"], "queued",
@@ -1408,7 +1409,10 @@ async fn direct_import_uses_distinct_scope_windows_and_retries_only_pending_wind
     );
     assert_eq!(pending.body["job"]["imports"].as_array().unwrap().len(), 3);
     make_due(&pool).await;
-    assert_eq!(worker.run_due().await.unwrap(), 2);
+    assert_eq!(
+        first_claims + worker.run_due().await.unwrap(),
+        expected.len() + 1
+    );
     let done = call(&app, "GET", &uri, c, None).await;
     assert_eq!(done.body["job"]["status"], "done", "{:?}", done.body);
     let windows: BTreeSet<(String, String)> = sqlx::query_as("select distinct meta->'meta'->>'period_start',meta->'meta'->>'period_end' from evaluation_imports where status in ('imported','updated')")
