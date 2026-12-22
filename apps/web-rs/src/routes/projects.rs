@@ -130,13 +130,13 @@ fn ProjectRow(id: Uuid, projects: QueryView<Vec<Project>>) -> impl IntoView {
         if editing.get()
             && let Some(input) = rename_input.get()
         {
+            let _ = input.focus();
+            // Focus immediately as in the reference. The horizontal scroll
+            // needs the mounted value and layout, which are ready next frame.
+            let end = input.value().encode_utf16().count() as u32;
+            let _ = input.set_selection_range(end, end);
             request_animation_frame(move || {
-                if input.is_connected() {
-                    let _ = input.focus();
-                    // The initial value and layout are now attached; restore the
-                    // reference's end-of-draft caret and horizontal scroll.
-                    let end = input.value().encode_utf16().count() as u32;
-                    let _ = input.set_selection_range(end, end);
+                if input.is_connected() && input.scroll_width() > input.client_width() {
                     input.set_scroll_left(input.scroll_width());
                 }
             });
