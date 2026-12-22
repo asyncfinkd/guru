@@ -29,12 +29,17 @@ pub struct ProductKey {
     pub product_id: Uuid,
 }
 
-/// Navigator company and product paths have distinct cached data.
+/// Company and product observations have distinct cached data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct NavigatorKey {
+pub struct CompanyProductKey {
     pub project: ProjectKey,
     pub product_id: Option<Uuid>,
 }
+
+pub type NavigatorKey = CompanyProductKey;
+pub type LifecycleKey = CompanyProductKey;
+/// Canonical and historical report variants are distinct cache entries.
+pub type BusinessKey = FeatureKey<CompanyProductKey, bool>;
 
 /// Additional feature inputs (period, priority, filters) form part of the key.
 /// The project/product identity remains available for targeted invalidation.
@@ -91,7 +96,7 @@ impl QueryKey for ProductKey {
         Some(self.product_id)
     }
 }
-impl QueryKey for NavigatorKey {
+impl QueryKey for CompanyProductKey {
     fn epoch(&self) -> Option<AuthEpoch> {
         self.project.epoch()
     }
@@ -127,12 +132,15 @@ pub enum QueryFamily {
     Navigator,
     UnitEconomics,
     ProductUnitEconomics,
+    ProductFoundation,
+    Lifecycle,
     ProductGoal,
     Evaluation,
     Forecast,
     PaidTools,
     Calendar,
     Journal,
+    ReportSections,
     ContentPlan,
     Visualization,
 }

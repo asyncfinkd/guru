@@ -1,6 +1,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod support {
+    pub mod economics_support;
     pub mod journey;
 }
 /// Start a disposable PostgreSQL/API with registration enabled before running.
@@ -38,4 +39,15 @@ async fn real_api_forbidden_signup() {
         .unwrap_err();
     assert_eq!(err.status(), Some(403));
     assert_eq!(err.code(), Some("signup_disabled"));
+}
+
+#[tokio::test]
+#[ignore = "requires a seeded local disposable GURU API (GURU_ECONOMICS_FIXTURE_OUTPUT)"]
+async fn economics_support_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let fixture_path = std::env::var("GURU_ECONOMICS_FIXTURE_OUTPUT").expect("seed fixture path");
+    let fixture = serde_json::from_slice(&std::fs::read(fixture_path).unwrap()).unwrap();
+    support::economics_support::exercise(&origin, fixture, true)
+        .await
+        .unwrap();
 }

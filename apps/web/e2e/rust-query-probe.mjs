@@ -119,6 +119,49 @@ try {
     ),
     'Product navigator request missing.',
   );
+  const business = requests.filter(
+    (request) =>
+      request.method === 'GET' &&
+      request.path === `${firstProject}/evaluation/business`,
+  );
+  assert.equal(
+    business.length,
+    4,
+    'Unit Economics mutation must refresh both canonical and variant business scopes exactly once.',
+  );
+  assert.equal(
+    business.filter(
+      ({ query }) => new URLSearchParams(query).get('variants') === 'true',
+    ).length,
+    2,
+  );
+  assert.equal(
+    business.filter(({ query }) => !new URLSearchParams(query).has('variants'))
+      .length,
+    2,
+  );
+  assert.equal(
+    count(
+      /^\/api\/projects\/[0-9a-f-]{36}\/products\/[0-9a-f-]{36}\/foundation$/,
+    ).length,
+    2,
+  );
+  assert.equal(
+    count(/^\/api\/projects\/[0-9a-f-]{36}\/customer-lifecycle$/).length,
+    2,
+  );
+  assert.equal(
+    count(/^\/api\/projects\/[0-9a-f-]{36}\/journal$/).length,
+    3,
+    'Journal save should update cache without duplicate journal reads.',
+  );
+  assert.equal(
+    requests.filter(
+      ({ method, path }) =>
+        method === 'PUT' && path.endsWith('/product-selection'),
+    ).length,
+    1,
+  );
   assert.deepEqual(
     responses.filter(({ status }) => status >= 400),
     [{ path: '/api/auth/me', status: 401 }],

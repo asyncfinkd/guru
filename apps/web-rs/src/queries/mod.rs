@@ -24,6 +24,10 @@ pub struct ApiQueries {
     pub navigator: TypedQuery<NavigatorKey, Navigator>,
     pub unit_economics: TypedQuery<ProjectKey, UnitEconomics>,
     pub product_unit_economics: TypedQuery<ProductKey, ProductUnitEconomics>,
+    pub product_foundation: TypedQuery<ProductKey, ProductFoundation>,
+    pub lifecycle: TypedQuery<LifecycleKey, LifecycleView>,
+    pub business: TypedQuery<BusinessKey, Vec<BusinessPeriodView>>,
+    pub journal: TypedQuery<ProjectKey, Journal>,
 }
 
 impl ApiQueries {
@@ -131,6 +135,48 @@ impl ApiQueries {
                 }
             },
         );
+        let product_foundation =
+            TypedQuery::new(cache, QueryFamily::ProductFoundation, default, None, {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_foundation(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            });
+        let lifecycle = TypedQuery::new(cache, QueryFamily::Lifecycle, default, None, {
+            let api = api.clone();
+            move |key: LifecycleKey| {
+                let api = api.clone();
+                async move {
+                    api.get_lifecycle(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let business = TypedQuery::new(cache, QueryFamily::Evaluation, default, None, {
+            let api = api.clone();
+            move |key: BusinessKey| {
+                let api = api.clone();
+                async move {
+                    api.get_business(
+                        key.scope.project.project_id,
+                        key.scope.product_id,
+                        key.params.then_some(true),
+                    )
+                    .await
+                }
+            }
+        });
+        let journal = TypedQuery::new(cache, QueryFamily::Journal, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_journal(key.project_id).await }
+            }
+        });
         Ok(Self {
             cache,
             api,
@@ -145,6 +191,10 @@ impl ApiQueries {
             navigator,
             unit_economics,
             product_unit_economics,
+            product_foundation,
+            lifecycle,
+            business,
+            journal,
         })
     }
 
@@ -193,6 +243,19 @@ impl ApiQueries {
             self.cache.replace_session(None);
         }
         true
+    }
+
+    /// The quick-task mutation replaces the journal and refreshes the report
+    /// sections and sidebar, as in the React journal mutation handler.
+    pub fn journal_created(&self, key: ProjectKey, created: JournalCreated) {
+        self.journal.set_saved(key, created.journal);
+        self.cache.mutation_succeeded(
+            key.session.epoch,
+            &[Invalidation::ProjectFamily(
+                key.project_id,
+                QueryFamily::ReportSections,
+            )],
+        );
     }
 
     /// The Unit Economics save's exact cache update and dependent invalidation

@@ -25,6 +25,8 @@ SELECTED = {
     "save_product_selection", "get_product_unit_economics",
     "save_product_unit_economics", "get_sidebar", "get_unit_economics",
     "get_profile", "save_profile", "get_navigator",
+    "get_product_foundation", "get_lifecycle", "get_business",
+    "get_journal", "add_journal_task", "export_gate", "export_project",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -37,7 +39,18 @@ SHARED = {
 }
 # Confirmed backend #[serde(default)] fields. Other optional non-null fields
 # require an explicit mapping before generation can continue.
-DEFAULT_FIELDS = {("ProductRequest", "additional_category_ids"), ("ProductSelection", "uncategorized")}
+DEFAULT_FIELDS = {
+    ("ProductRequest", "additional_category_ids"), ("ProductSelection", "uncategorized"),
+    ("BusinessLead", "closed_without_sale"), ("BusinessLead", "record_kind"),
+    ("BusinessOrder", "items"), ("BusinessOrder", "items_complete"),
+    ("JournalTaskInput", "task"),
+}
+DEFAULT_ENUMS = {"BusinessRecordKind": "lead"}
+SKIP_NONE_FIELDS = {
+    ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
+    ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),
+}
+JSON_ATTACHMENTS = {"export_gate", "export_project"}
 PASSWORD_TYPES = {"LoginRequest", "RegisterRequest"}
 RUST_KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen"}
 
@@ -108,8 +121,11 @@ def rust_type(schema, location):
         return f"Vec<{rust_type(schema['items'], location + '[]')}>"
     if kind == "object" and location == "ErrorDetail.details":
         return "serde_json::Value"  # intentionally arbitrary server error details
+    if kind == "object" and location == "ExportTable.rows[]":
+        return "serde_json::Map<String, serde_json::Value>"  # arbitrary stored DB rows
     if kind == "object" and isinstance(schema.get("additionalProperties"), dict):
-        return f"std::collections::BTreeMap<String, {rust_type(schema['additionalProperties'], location + '{}')}>"
+        key = rust_type(schema.get("propertyNames", {"type": "string"}), location + " key")
+        return f"std::collections::BTreeMap<{key}, {rust_type(schema['additionalProperties'], location + '{}')}>"
     raise ValueError(f"unsupported type at {location}: {schema}")
 
 
@@ -128,14 +144,30 @@ def doc(text, indent=""):
 
 
 def structure(name, schema):
-    require(not (schema.keys() & {"allOf", "anyOf"}), f"unsupported composed schema {name}")
+    if "allOf" in schema:
+        require(name == "BusinessPeriodView", f"unsupported composed schema {name}")
+        base, extension = schema["allOf"]
+        require(base == {"$ref": "#/components/schemas/BusinessPeriod"} and extension.get("type") == "object", f"unexpected flattened business shape {name}")
+        lines = doc(schema.get("description"))
+        lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", f"pub struct {name} {{", "    #[serde(flatten)]", "    pub period: BusinessPeriod,"]
+        for field, info in sorted(extension["properties"].items()):
+            ty, default = field_type(name, field, info, field in extension.get("required", []))
+            require(not default and ty.startswith("Option<"), f"unexpected business extension {field}")
+            lines += ['    #[serde(skip_serializing_if = "Option::is_none")]', f"    pub {rust_field(field)}: {ty},"]
+        return lines + ["}"]
+    require("anyOf" not in schema, f"unsupported composed schema {name}")
     if name in SHARED:
         return [f"pub use crate::unit_model::{SHARED[name]} as {name};"]
     lines = doc(schema.get("description"))
     if "enum" in schema:
         require(schema.get("type") == "string", f"unsupported enum {name}")
-        lines += ["#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]", f"pub enum {name} {{"]
+        default = DEFAULT_ENUMS.get(name)
+        derive = ", Default" if default is not None else ""
+        require(default is None or default in schema["enum"], f"unknown enum default {name}")
+        lines += [f"#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize{derive})]", f"pub enum {name} {{"]
         for value in schema["enum"]:
+            if value == default:
+                lines.append("    #[default]")
             lines += [f'    #[serde(rename = {json.dumps(value)})]', f"    {camel(value)},"]
         lines.append("}")
         # Gate navigation and selectors use stable wire strings directly.
@@ -179,7 +211,8 @@ def structure(name, schema):
         lines.extend(doc(info.get("description"), "    "))
         if default:
             lines.append("    #[serde(default)]")
-        if name == "ErrorDetail" and key == "details":
+        if (name, key) in SKIP_NONE_FIELDS:
+            require(ty.startswith("Option<"), f"invalid skip-none field {name}.{key}")
             lines.append('    #[serde(skip_serializing_if = "Option::is_none")]')
         lines.append(f"    pub {rust_field(key)}: {ty},")
     return lines + ["}"]
@@ -192,17 +225,21 @@ def operation(path, method, op):
         key = param["name"]
         ty = rust_type(param["schema"], op["operationId"] + "." + key)
         if param["in"] == "path":
-            require(param["required"] and ty == "Uuid", f"unsupported path parameter {param}")
-            args.append(f"{rust_field(key)}: Uuid")
-            params[key] = rust_field(key)
+            require(param["required"] and ty in ("Uuid", "GateSlug"), f"unsupported path parameter {param}")
+            field = rust_field(key)
+            args.append(f"{field}: {ty}")
+            params[key] = f"&{field}.to_string()" if ty == "Uuid" else f"{field}.as_str()"
         elif param["in"] == "query":
             if key == "include_archived" and ty == "bool" and not param["required"]:
                 # The existing React UI always sends a boolean.
                 args.append(f"{key}: bool")
                 queries.append(f'url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }});')
-            elif key == "product_id" and ty == "Option<Uuid>" and not param["required"]:
+            elif key == "product_id" and ty in ("Uuid", "Option<Uuid>") and not param["required"]:
                 args.append("product_id: Option<Uuid>")
                 queries.append('if let Some(product_id) = product_id { url.query_pairs_mut().append_pair("product_id", &product_id.to_string()); }')
+            elif key == "variants" and ty == "Option<bool>" and not param["required"]:
+                args.append("variants: Option<bool>")
+                queries.append('if let Some(variants) = variants { url.query_pairs_mut().append_pair("variants", if variants { "true" } else { "false" }); }')
             else:
                 raise ValueError(f"unsupported query {param}")
         elif param["in"] == "header":
@@ -215,7 +252,7 @@ def operation(path, method, op):
     for segment in path.strip("/").split("/"):
         if segment.startswith("{") and segment.endswith("}"):
             name = segment[1:-1]
-            path_parts.append("&" + params.pop(name) + ".to_string()")
+            path_parts.append(params.pop(name))
         else:
             path_parts.append(json.dumps(segment))
     require(not params, f"extra path parameters in {path}")
@@ -236,6 +273,9 @@ def operation(path, method, op):
         require(list(response["content"]) == ["application/json"], f"unsupported response {path}")
         output = rust_type(response["content"]["application/json"]["schema"], path + " response")
         send = "send_json"
+        if op["operationId"] in JSON_ATTACHMENTS:
+            output = f"JsonAttachment<{output}>"
+            send = "send_attachment"
     lines = doc(op.get("summary"), "    ")
     lines += [f"    pub async fn {op['operationId']}({', '.join(args)}) -> Result<{output}, ApiError> {{", f"        let {'mut ' if queries else ''}url = self.url(&[{', '.join(path_parts)}])?;"]
     lines += ["        " + query for query in queries]
@@ -277,7 +317,7 @@ def main():
     models = header + ["use chrono::{DateTime, NaiveDate, Utc};", "use serde::{Deserialize, Serialize};", "use uuid::Uuid;", ""]
     for name in sorted(closure):
         models.extend(structure(name, schemas[name]) + [""])
-    ops = header + ["use crate::{ApiClient, ApiError};", "use guru_contracts::*;", "use reqwest::Method;", "", "impl ApiClient {"]
+    ops = header + ["use crate::{ApiClient, ApiError, JsonAttachment};", "use guru_contracts::*;", "use reqwest::Method;", "", "impl ApiClient {"]
     for path, method, op in selected_ops.values():
         ops.extend(operation(path, method, op) + [""])
     ops.append("}")

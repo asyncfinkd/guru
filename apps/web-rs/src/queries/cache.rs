@@ -189,14 +189,32 @@ impl QueryCache {
             product_id: product?,
         })
     }
+    pub fn company_product_key(
+        self,
+        project: Option<Uuid>,
+        product: Option<Uuid>,
+    ) -> Option<CompanyProductKey> {
+        Some(CompanyProductKey {
+            project: self.project_key(project)?,
+            product_id: product,
+        })
+    }
     pub fn navigator_key(
         self,
         project: Option<Uuid>,
         product: Option<Uuid>,
     ) -> Option<NavigatorKey> {
-        Some(NavigatorKey {
-            project: self.project_key(project)?,
-            product_id: product,
+        self.company_product_key(project, product)
+    }
+    pub fn business_key(
+        self,
+        project: Option<Uuid>,
+        product: Option<Uuid>,
+        variants: bool,
+    ) -> Option<BusinessKey> {
+        Some(FeatureKey {
+            scope: self.company_product_key(project, product)?,
+            params: variants,
         })
     }
     pub fn is_current(self, epoch: AuthEpoch) -> bool {
@@ -267,47 +285,53 @@ impl Default for QueryCache {
     }
 }
 
-/// A save can arrive while a query is loading for the first time. The
-/// confirmed response is handed directly to that fetch instead of inserting
-/// a cache entry while leptos-fetch is resolving its initial resource. In
-/// 0.4.10 that insert makes the resource hit its CachedUpdated panic branch.
-struct InitialWrite<T> {
+/// A confirmed save supersedes a pending read, including unversioned resources
+/// such as product selection. Hand the saved response to the existing fetch
+/// and drop its earlier network future. During initial loading, avoid inserting
+/// a new library cache entry until that resource resolves (leptos-fetch 0.4.10
+/// otherwise hits its CachedUpdated panic branch).
+struct PendingWrite<T> {
     value: Option<T>,
     ready: Option<oneshot::Sender<()>>,
 }
-type InitialWrites<K, T> = Rc<RefCell<HashMap<K, Rc<RefCell<InitialWrite<T>>>>>>;
+type PendingWrites<K, T> = Rc<RefCell<HashMap<K, Rc<RefCell<PendingWrite<T>>>>>>;
 
-struct InitialFetch<K: QueryKey, T> {
+struct PendingFetch<K: QueryKey, T> {
     key: K,
-    writes: InitialWrites<K, T>,
+    writes: PendingWrites<K, T>,
 }
-impl<K: QueryKey, T> Drop for InitialFetch<K, T> {
+impl<K: QueryKey, T> Drop for PendingFetch<K, T> {
     fn drop(&mut self) {
         self.writes.borrow_mut().remove(&self.key);
     }
 }
 
-async fn initial_fetch<K: QueryKey, T>(
-    writes: InitialWrites<K, T>,
+async fn fetch_with_save<K: QueryKey, T>(
+    writes: PendingWrites<K, T>,
     key: K,
     request: impl Future<Output = Result<T, ApiError>>,
+    version: Option<fn(&T) -> i64>,
 ) -> Result<T, ApiError> {
     let (ready, notified) = oneshot::channel();
-    let write = Rc::new(RefCell::new(InitialWrite {
+    let write = Rc::new(RefCell::new(PendingWrite {
         value: None,
         ready: Some(ready),
     }));
     writes.borrow_mut().insert(key.clone(), write.clone());
-    let _guard = InitialFetch { key, writes };
+    let _guard = PendingFetch { key, writes };
     let result = select(Box::pin(request), notified).await;
-    if let Some(saved) = write.borrow_mut().value.take() {
-        // A confirmed save supersedes the earlier initial read, even when
-        // that read became ready in the same browser event loop turn.
-        return Ok(saved);
-    }
-    match result {
-        Either::Left((result, _)) => result,
-        Either::Right(_) => unreachable!("initial save signalled without a value"),
+    let saved = write.borrow_mut().value.take();
+    // A confirmed save supersedes the earlier read. If both became ready
+    // together, keep a demonstrably newer server version.
+    match (saved, result) {
+        (Some(saved), Either::Left((Ok(current), _)))
+            if version.is_some_and(|version| version(&current) > version(&saved)) =>
+        {
+            Ok(current)
+        }
+        (Some(saved), _) => Ok(saved),
+        (None, Either::Left((result, _))) => result,
+        (None, Either::Right(_)) => unreachable!("pending save signalled without a value"),
     }
 }
 
@@ -318,7 +342,7 @@ pub struct TypedQuery<K, T> {
     scope: Rc<OnceCell<QueryScopeLocal<K, QueryRecord<T>>>>,
     policy: QueryPolicy,
     version: Option<fn(&T) -> i64>,
-    initial_writes: InitialWrites<K, T>,
+    pending_writes: PendingWrites<K, T>,
 }
 impl<K, T> Clone for TypedQuery<K, T> {
     fn clone(&self) -> Self {
@@ -327,7 +351,7 @@ impl<K, T> Clone for TypedQuery<K, T> {
             scope: self.scope.clone(),
             policy: self.policy,
             version: self.version,
-            initial_writes: self.initial_writes.clone(),
+            pending_writes: self.pending_writes.clone(),
         }
     }
 }
@@ -346,8 +370,8 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         let fetcher = Rc::new(fetcher);
         let slot: Rc<OnceCell<QueryScopeLocal<K, QueryRecord<T>>>> = Rc::new(OnceCell::new());
         let weak = Rc::downgrade(&slot);
-        let initial_writes: InitialWrites<K, T> = Rc::new(RefCell::new(HashMap::new()));
-        let writes = initial_writes.clone();
+        let pending_writes: PendingWrites<K, T> = Rc::new(RefCell::new(HashMap::new()));
+        let writes = pending_writes.clone();
         let scope = QueryScopeLocal::new(move |key: K| {
             let fetcher = fetcher.clone();
             let weak = weak.clone();
@@ -365,11 +389,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
                         .and_then(|scope| cache.client.get_cached_query(scope, &key))
                 };
                 let request = retry(policy, || cache.key_current(&key), || fetcher(key.clone()));
-                let result = if previous().is_none() {
-                    initial_fetch(writes, key.clone(), request).await
-                } else {
-                    request.await
-                };
+                let result = fetch_with_save(writes, key.clone(), request, version).await;
                 if !cache.key_current(&key) {
                     return QueryRecord {
                         data: None,
@@ -388,7 +408,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             scope: slot,
             policy,
             version,
-            initial_writes,
+            pending_writes,
         };
         let registered = this.clone();
         let session_scope = this.clone();
@@ -456,19 +476,6 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         if !self.cache.key_current(&key) {
             return;
         }
-        if let Some(write) = self.initial_writes.borrow().get(&key).cloned() {
-            let mut write = write.borrow_mut();
-            if let (Some(version), Some(current)) = (self.version, write.value.as_ref())
-                && version(current) > version(&value)
-            {
-                return;
-            }
-            write.value = Some(value);
-            if let Some(ready) = write.ready.take() {
-                let _ = ready.send(());
-            }
-            return;
-        }
         let previous = self.cached(&key);
         if let (Some(version), Some(current)) = (
             self.version,
@@ -476,6 +483,22 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         ) && version(current) > version(&value)
         {
             return;
+        }
+        if let Some(write) = self.pending_writes.borrow().get(&key).cloned() {
+            let mut write = write.borrow_mut();
+            if let (Some(version), Some(current)) = (self.version, write.value.as_ref())
+                && version(current) > version(&value)
+            {
+                return;
+            }
+            write.value = Some(value.clone());
+            if let Some(ready) = write.ready.take() {
+                let _ = ready.send(());
+            }
+            if previous.is_none() {
+                // The initial resource will publish the save when it resolves.
+                return;
+            }
         }
         let record = QueryRecord::merge(previous, Ok(value), self.version);
         self.cache

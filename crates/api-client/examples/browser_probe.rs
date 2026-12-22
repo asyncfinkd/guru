@@ -1,6 +1,9 @@
 //! Browser-launchable WASM probe of the same real API journey. Compile this
 //! example as a cdylib and run wasm-bindgen with --target web.
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/economics_support.rs"]
+mod economics_support;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/journey.rs"]
 mod journey;
 #[cfg(target_arch = "wasm32")]
@@ -9,6 +12,20 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub async fn verify(origin: String, email: String) -> Result<(), JsValue> {
     journey::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_economics_support(
+    origin: String,
+    fixture: String,
+    attachment_headers: bool,
+) -> Result<(), JsValue> {
+    let fixture =
+        serde_json::from_str(&fixture).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    economics_support::exercise(&origin, fixture, attachment_headers)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }

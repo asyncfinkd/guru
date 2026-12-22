@@ -64,6 +64,21 @@ fn Probe(origin: String, email: String) -> impl IntoView {
     let calculator = api
         .product_unit_economics
         .observe(move || cache.product_key(project.get(), product.get()));
+    let foundation = api
+        .product_foundation
+        .observe(move || cache.product_key(project.get(), product.get()));
+    let lifecycle = api
+        .lifecycle
+        .observe(move || cache.company_product_key(project.get(), Some(product.get()?)));
+    let business = api
+        .business
+        .observe(move || cache.business_key(project.get(), Some(product.get()?), false));
+    let variants = api
+        .business
+        .observe(move || cache.business_key(project.get(), Some(product.get()?), true));
+    let journal = api
+        .journal
+        .observe(move || cache.project_key(project.get()));
     let result = RwSignal::new("running".to_owned());
 
     // Controlled fetch timing proves reactivity and races independently of
@@ -218,6 +233,13 @@ fn Probe(origin: String, email: String) -> impl IntoView {
                     && calculator
                         .data()
                         .is_some_and(|p| p.product_id == product_a.id)
+                    && foundation
+                        .data()
+                        .is_some_and(|data| data.product_name == "Product A")
+                    && lifecycle.data().is_some()
+                    && business.data().is_some()
+                    && variants.data().is_some()
+                    && journal.data().is_some()
             })
             .await?;
             let old = untrack(|| calculator.data()).unwrap();
@@ -242,6 +264,8 @@ fn Probe(origin: String, email: String) -> impl IntoView {
             until("dependency refresh", || {
                 !sidebar.fetching.get()
                     && !summary.fetching.get()
+                    && !business.fetching.get()
+                    && !variants.fetching.get()
                     && summary
                         .data()
                         .is_some_and(|summary| summary.status == saved.status)
@@ -272,6 +296,97 @@ fn Probe(origin: String, email: String) -> impl IntoView {
                     && calculator
                         .data()
                         .is_some_and(|p| p.product_id == product_b.id)
+                    && foundation
+                        .data()
+                        .is_some_and(|data| data.product_name == "Product B")
+                    && lifecycle.data().is_some()
+                    && business.data().is_some()
+                    && variants.data().is_some()
+                    && journal.data().is_some()
+            })
+            .await?;
+
+            let project_b = untrack(|| cache.project_key(Some(b.id))).unwrap();
+            // A real unversioned ProductSelection response must supersede a
+            // slower earlier GET. Capture the old server value and delay its
+            // delivery so the race is deterministic regardless of API speed.
+            let prior = raw
+                .get_product_selection(b.id)
+                .await
+                .map_err(error_message)?;
+            let started = Rc::new(Cell::new(false));
+            let stale_selection = TypedQuery::new(
+                cache,
+                QueryFamily::ProductSelection,
+                QueryPolicy::default(),
+                None,
+                {
+                    let prior = prior.clone();
+                    let started = started.clone();
+                    move |_: ProjectKey| {
+                        let prior = prior.clone();
+                        let started = started.clone();
+                        async move {
+                            started.set(true);
+                            TimeoutFuture::new(900).await;
+                            Ok(prior)
+                        }
+                    }
+                },
+            );
+            stale_selection.set_saved(project_b, prior.clone());
+            let selection_view = stale_selection.observe(move || Some(project_b));
+            stale_selection.invalidate_exact(&project_b);
+            until("unversioned read started", || started.get()).await?;
+            let selected = raw
+                .save_product_selection(
+                    b.id,
+                    &ProductSelection {
+                        category_id: None,
+                        product_id: Some(product_b.id),
+                        uncategorized: true,
+                    },
+                )
+                .await
+                .map_err(error_message)?;
+            require(
+                selected != prior,
+                "selection fixture must change persisted state",
+            )?;
+            stale_selection.set_saved(project_b, selected.clone());
+            require(
+                untrack(|| selection_view.data()) == Some(selected.clone()),
+                "confirmed selection unavailable immediately",
+            )?;
+            TimeoutFuture::new(950).await;
+            require(
+                untrack(|| selection_view.data()) == Some(selected.clone()),
+                "late unversioned read replaced confirmed selection",
+            )?;
+            require(
+                api.selection.fetch(project_b).await.and_then(|r| r.data) == Some(selected),
+                "actual selection reread did not match",
+            )?;
+
+            let created = raw
+                .add_journal_task(
+                    b.id,
+                    &JournalTaskInput {
+                        section: JournalSection::New,
+                        task: "Synthetic quick task".into(),
+                    },
+                )
+                .await
+                .map_err(error_message)?;
+            let task = created.id;
+            api.journal_created(project_b, created);
+            until("journal mutation cache", || {
+                journal.data().is_some_and(|j| {
+                    j.sections
+                        .iter()
+                        .flat_map(|s| &s.tasks)
+                        .any(|t| t.id == task)
+                }) && !sidebar.fetching.get()
             })
             .await?;
 
@@ -472,6 +587,16 @@ fn Probe(origin: String, email: String) -> impl IntoView {
                     && summary.data().is_some()
                     && company_navigator.data().is_some()
                     && product_navigator.data().is_none()
+                    && foundation.data().is_none()
+                    && lifecycle.data().is_none()
+                    && business.data().is_none()
+                    && variants.data().is_none()
+                    && journal.data().is_some_and(|j| {
+                        j.sections
+                            .iter()
+                            .flat_map(|section| &section.tasks)
+                            .all(|row| row.id != task)
+                    })
             })
             .await?;
             require(

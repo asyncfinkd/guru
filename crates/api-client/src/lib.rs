@@ -87,6 +87,16 @@ impl ApiError {
     }
 }
 
+/// An existing JSON download keeps its exact server bytes as well as the
+/// typed envelope used by the UI. Content-Disposition is optional because the
+/// browser may not expose it on a credentialed cross-origin response.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JsonAttachment<T> {
+    pub bytes: Vec<u8>,
+    pub content_disposition: Option<String>,
+    pub data: T,
+}
+
 /// One API origin and session transport. Clone for use by query functions; the
 /// native cookie jar and browser's cookie store are shared across clones.
 #[derive(Clone)]
@@ -193,6 +203,29 @@ impl ApiClient {
         serde_json::from_slice(&bytes).map_err(|error| ApiError::Decode {
             status: expected,
             message: error.to_string(),
+        })
+    }
+
+    async fn send_attachment<T: DeserializeOwned>(
+        &self,
+        request: RequestBuilder,
+        expected: u16,
+    ) -> Result<JsonAttachment<T>, ApiError> {
+        let response = self.response(request, expected).await?;
+        let content_disposition = response
+            .headers()
+            .get(header::CONTENT_DISPOSITION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let bytes = response.bytes().await.map_err(transport)?.to_vec();
+        let data = serde_json::from_slice(&bytes).map_err(|error| ApiError::Decode {
+            status: expected,
+            message: error.to_string(),
+        })?;
+        Ok(JsonAttachment {
+            bytes,
+            content_disposition,
+            data,
         })
     }
 
