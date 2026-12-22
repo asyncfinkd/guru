@@ -595,7 +595,7 @@ function Outcomes({
             </div>
           ))}
       </dl>
-      {mode !== 'business' && period.economics && (
+      {mode !== 'finance' && period.economics && (
         <EconomicDiagnostic
           economics={period.economics}
           currency={period.context.currency}

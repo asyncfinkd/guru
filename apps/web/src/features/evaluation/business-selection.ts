@@ -123,6 +123,10 @@ function resolveSelection(
     ? eligible.filter((p) => matchPeriod(p, requested))
     : [];
   const periods = locked ? matches : eligible;
+  const acquisition = productId
+    ? periods.filter((p) => p.context.product_id === productId)
+    : periods;
+  const defaults = acquisition.length ? acquisition : periods;
   const current =
     selectedKey != null
       ? periods.find((p) => periodKey(p) === selectedKey)
@@ -130,7 +134,7 @@ function resolveSelection(
         ? matches.length === 1
           ? matches[0]
           : undefined
-        : (periods.find((p) => p.records.length > 0) ?? periods[0]);
+        : (defaults.find((p) => p.records.length > 0) ?? defaults[0]);
   const targetId = current
     ? businessFactHash(
         current.context.target.placement,
