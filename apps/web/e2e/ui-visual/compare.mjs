@@ -425,8 +425,258 @@ async function verifyBackdropNoise(
   };
 }
 
+async function verifyExtras(page) {
+  const tooltip = page.getByRole('button', {
+    name: 'Редактировать',
+    exact: true,
+  });
+  const remove = page.getByRole('button', { name: 'Удалить', exact: true });
+  assert.equal(await tooltip.getAttribute('title'), 'Редактировать запись');
+  const cell = page.getByRole('cell', { name: 'Нет данных', exact: true });
+  assert.equal(await cell.getAttribute('colspan'), '2');
+  assert.equal(await page.getByRole('columnheader').count(), 2);
+  for (const accept of [false, true]) {
+    let observed;
+    page.once('dialog', async (dialog) => {
+      observed = { type: dialog.type(), message: dialog.message() };
+      if (accept) await dialog.accept();
+      else await dialog.dismiss();
+    });
+    await remove.click();
+    assert.deepEqual(observed, { type: 'confirm', message: 'Удалить запись?' });
+    await page.waitForFunction(
+      (count) =>
+        document.querySelector('[data-confirmed]').textContent === count,
+      String(Number(accept)),
+    );
+  }
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Shift+Tab');
+  assert(
+    await tooltip.evaluate(
+      (el) => el === document.activeElement && el.matches(':focus-visible'),
+    ),
+  );
+}
+
+async function runExtras() {
+  const reactUrl = new URL(react);
+  reactUrl.searchParams.set('extras', '1');
+  const rustUrl = new URL(rust);
+  rustUrl.searchParams.set('extras', '1');
+  for (const theme of ['light', 'dark']) {
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      const reference = await open(reactUrl, theme, viewport);
+      const migrated = await open(rustUrl, theme, viewport);
+      try {
+        for (const state of ['extras-initial', 'extras-confirmed']) {
+          if (state === 'extras-confirmed') {
+            await verifyExtras(reference.page);
+            await verifyExtras(migrated.page);
+          }
+          const a = await screenshot(reference.page);
+          const b = await screenshot(migrated.page);
+          const { diff, ...comparison } = await compare(reference.page, a, b);
+          const prefix = `${theme}-${viewport.width}-${state}`;
+          await Promise.all([
+            writeFile(join(output, `${prefix}-react.png`), a),
+            writeFile(join(output, `${prefix}-rust.png`), b),
+            writeFile(
+              join(output, `${prefix}-diff.png`),
+              Buffer.from(diff, 'base64'),
+            ),
+          ]);
+          results.push({
+            theme,
+            viewport,
+            state,
+            ...comparison,
+            sha256: { react: sha256(a), rust: sha256(b) },
+          });
+          console.log(prefix, comparison.differing, 'differing pixels');
+        }
+        assert.deepEqual(reference.errors, []);
+        assert.deepEqual(migrated.errors, []);
+      } finally {
+        await reference.context.close();
+        await migrated.context.close();
+      }
+    }
+  }
+}
+
+// Auxiliary native-confirm raster evidence is kept separate from modal backdrop
+// evidence. Reproduction must be at the exact same reference pixel and color.
+async function repeatAuxiliaryReference(item, original, prefix) {
+  if (
+    item.state !== 'extras-confirmed' ||
+    item.differing !== item.points.length ||
+    item.maxDelta > 1
+  )
+    return null;
+  const unresolved = new Map(
+    item.points.map((point) => [`${point.x},${point.y}`, point]),
+  );
+  const confirmed = [],
+    repeats = [];
+  const url = new URL(react);
+  url.searchParams.set('extras', '1');
+  let buttonRect;
+  for (let attempt = 1; attempt <= 6 && unresolved.size; attempt++) {
+    const instance = await chromium.launch();
+    const repeat = await open(url, item.theme, item.viewport, instance);
+    try {
+      await verifyExtras(repeat.page);
+      buttonRect = await repeat.page
+        .getByRole('button', { name: 'Удалить', exact: true })
+        .evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        });
+      const atRoundedRightEdge = (point) =>
+        point.x >= buttonRect.right - 3 &&
+        point.x < buttonRect.right &&
+        (point.y <= buttonRect.top + 8 || point.y >= buttonRect.bottom - 8);
+      if (
+        item.points.some(
+          (point) =>
+            !atRoundedRightEdge(point) || point.left?.[3] !== point.right?.[3],
+        )
+      )
+        return null;
+      const bytes = await screenshot(repeat.page);
+      const { diff, ...self } = await compare(repeat.page, original, bytes);
+      const file = `${prefix}-react-confirm-repeat-${attempt}`;
+      await writeFile(join(output, `${file}.png`), bytes);
+      await writeFile(
+        join(output, `${file}-diff.png`),
+        Buffer.from(diff, 'base64'),
+      );
+      repeats.push({ file: `${file}.png`, sha256: sha256(bytes), ...self });
+      for (const point of self.points) {
+        const key = `${point.x},${point.y}`;
+        const cross = unresolved.get(key);
+        if (
+          cross &&
+          point.delta <= 1 &&
+          JSON.stringify(cross.right) === JSON.stringify(point.right) &&
+          JSON.stringify(cross.left) === JSON.stringify(point.left)
+        ) {
+          confirmed.push(cross);
+          unresolved.delete(key);
+        }
+      }
+      assert.deepEqual(repeat.errors, []);
+    } finally {
+      await repeat.context.close();
+      await instance.close();
+    }
+  }
+  return {
+    reason:
+      'Independent React native-confirm state rounded secondary button edge raster evidence',
+    buttonRect,
+    repeats,
+    confirmed,
+    unresolved: [...unresolved.values()],
+  };
+}
+
+async function verifyAuxiliaryGeometry(item) {
+  const reactUrl = new URL(react);
+  reactUrl.searchParams.set('extras', '1');
+  const rustUrl = new URL(rust);
+  rustUrl.searchParams.set('extras', '1');
+  const reference = await open(reactUrl, item.theme, item.viewport);
+  const migrated = await open(rustUrl, item.theme, item.viewport);
+  const geometry = async (page) => {
+    await verifyExtras(page);
+    await page.waitForTimeout(250);
+    return page.evaluate(() => ({
+      text: document.querySelector('#ui-fixture').innerText,
+      focus: {
+        text: document.activeElement.textContent,
+        visible: document.activeElement.matches(':focus-visible'),
+      },
+      elements: [
+        ...document.querySelectorAll(
+          '#ui-fixture, #ui-fixture button, #ui-fixture [data-confirmed], #ui-fixture table, #ui-fixture th, #ui-fixture td',
+        ),
+      ].map((el) => {
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          tag: el.tagName,
+          text: el.innerText,
+          rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+          font: style.font,
+          color: style.color,
+          background: style.backgroundColor,
+          border: style.border,
+          borderRadius: style.borderRadius,
+          outline: style.outline,
+        };
+      }),
+    }));
+  };
+  try {
+    const actualReact = await geometry(reference.page);
+    const actualRust = await geometry(migrated.page);
+    assert.deepEqual(actualReact, actualRust);
+    assert.deepEqual(reference.errors, []);
+    assert.deepEqual(migrated.errors, []);
+    return { equal: true, react: actualReact, rust: actualRust };
+  } finally {
+    await reference.context.close();
+    await migrated.context.close();
+  }
+}
+
 try {
-  if (process.env.GURU_UI_VISUAL_RESUME_NOISE === '1') {
+  if (process.env.GURU_UI_VISUAL_REPEAT_EXTRAS === '1') {
+    const previous = JSON.parse(
+      await readFile(join(output, 'manifest.json'), 'utf8'),
+    );
+    assert.equal(previous.browser, browser.version());
+    assert.equal(previous.fixedTime, fixedTime);
+    assert.equal(previous.results.length, 8);
+    for (const item of previous.results) {
+      const prefix = `${item.theme}-${item.viewport.width}-${item.state}`;
+      const original = await readFile(join(output, `${prefix}-react.png`));
+      assert.equal(sha256(original), item.sha256.react);
+      assert.equal(
+        sha256(await readFile(join(output, `${prefix}-rust.png`))),
+        item.sha256.rust,
+      );
+      for (const repeat of item.auxiliaryNoise?.repeats ?? [])
+        assert.equal(
+          sha256(await readFile(join(output, repeat.file))),
+          repeat.sha256,
+        );
+      if (item.differing) {
+        if (item.auxiliaryNoise?.confirmed.length !== item.differing)
+          item.auxiliaryNoise = await repeatAuxiliaryReference(
+            item,
+            original,
+            prefix,
+          );
+        if (item.auxiliaryNoise?.confirmed.length === item.differing)
+          item.geometryVerification = await verifyAuxiliaryGeometry(item);
+        console.log(
+          prefix,
+          item.auxiliaryNoise?.confirmed.length ?? 0,
+          'confirmed repeated reference pixels of',
+          item.differing,
+        );
+      }
+      results.push(item);
+    }
+  } else if (process.env.GURU_UI_VISUAL_EXTRAS === '1') {
+    await runExtras();
+  } else if (process.env.GURU_UI_VISUAL_RESUME_NOISE === '1') {
     const previous = JSON.parse(
       await readFile(join(output, 'manifest.json'), 'utf8'),
     );
@@ -560,7 +810,9 @@ try {
     results.every(
       (result) =>
         result.differing === 0 ||
-        result.backdropNoise?.confirmed.length === result.differing,
+        result.backdropNoise?.confirmed.length === result.differing ||
+        (result.auxiliaryNoise?.confirmed.length === result.differing &&
+          result.geometryVerification?.equal),
     ),
     'Unexplained pixel differences',
   );

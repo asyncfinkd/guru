@@ -21,6 +21,52 @@ import '../../src/styles.css';
 const longText =
   'Керамическая фигурка ручной работы в подарочной упаковке. Доставка по Москве и всей России.';
 
+function Extras() {
+  const [confirmed, setConfirmed] = useState(0);
+  return (
+    <main className='mx-auto max-w-3xl px-6 py-10' id='ui-fixture'>
+      <Card className='flex flex-col gap-5 p-5'>
+        <div className='flex flex-wrap gap-2'>
+          <Button variant='ghost' title='Редактировать запись'>
+            Редактировать
+          </Button>
+          <Button
+            variant='secondary'
+            onClick={() => {
+              if (window.confirm('Удалить запись?'))
+                setConfirmed((value) => value + 1);
+            }}
+          >
+            Удалить
+          </Button>
+        </div>
+        <output data-confirmed>{confirmed}</output>
+        <div className='overflow-x-auto'>
+          <table className='w-full text-left text-xs'>
+            <thead>
+              <tr className='border-b border-line text-ink-muted uppercase'>
+                <th scope='col' className='px-2 py-1.5 font-medium'>
+                  Показатель
+                </th>
+                <th scope='col' className='px-2 py-1.5 font-medium'>
+                  Значение
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colSpan={2} className='px-2 py-1.5 text-ink-muted'>
+                  Нет данных
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </main>
+  );
+}
+
 function Overlays() {
   const [picked, setPicked] = useState(false);
   const [popover, setPopover] = useState(false);
@@ -235,4 +281,10 @@ function Reference() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Reference />);
+createRoot(document.getElementById('root')!).render(
+  new URLSearchParams(location.search).has('extras') ? (
+    <Extras />
+  ) : (
+    <Reference />
+  ),
+);

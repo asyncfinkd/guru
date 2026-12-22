@@ -5,6 +5,26 @@ const LONG_TEXT: &str =
     "Керамическая фигурка ручной работы в подарочной упаковке. Доставка по Москве и всей России.";
 
 #[component]
+fn Extras() -> impl IntoView {
+    let (confirmed, set_confirmed) = signal(0);
+    view! {
+        <main class="mx-auto max-w-3xl px-6 py-10" id="ui-fixture">
+            <Card class_name="flex flex-col gap-5 p-5">
+                <div class="flex flex-wrap gap-2">
+                    <Button variant=ButtonVariant::Ghost attr:title="Редактировать запись">"Редактировать"</Button>
+                    <Button variant=ButtonVariant::Secondary on:click=move |_| { if confirm("Удалить запись?") {set_confirmed.update(|value| *value += 1);} }>"Удалить"</Button>
+                </div>
+                <output data-confirmed>{confirmed}</output>
+                <DataTable>
+                    <TableHead><HeaderCell>"Показатель"</HeaderCell><HeaderCell>"Значение"</HeaderCell></TableHead>
+                    <tbody><EmptyTableRow columns=2>"Нет данных"</EmptyTableRow></tbody>
+                </DataTable>
+            </Card>
+        </main>
+    }
+}
+
+#[component]
 fn Overlays() -> impl IntoView {
     let (picked, set_picked) = signal(false);
     let (popover, set_popover) = signal(false);
@@ -98,5 +118,14 @@ fn Fixture() -> impl IntoView {
 
 fn main() {
     #[cfg(target_arch = "wasm32")]
-    leptos::mount::mount_to_body(|| view! { <Fixture /> });
+    {
+        let extras = location().search().is_ok_and(|query| query == "?extras=1");
+        leptos::mount::mount_to_body(move || {
+            if extras {
+                view! { <Extras /> }.into_any()
+            } else {
+                view! { <Fixture /> }.into_any()
+            }
+        });
+    }
 }
