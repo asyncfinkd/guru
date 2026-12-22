@@ -41,6 +41,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify static release lifecycle
+        run:
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests
+          -v
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -113,6 +117,13 @@ jobs:
           (cd apps/web-rs && GURU_WEB_API_ORIGIN=https://guru-api.example.test node scripts/trunk.mjs build) \
             2>&1 | tee "$log_dir/release.log"
           python3 apps/web-rs/scripts/asset-metrics.py | tee "$log_dir/assets.json"
+          python3 deploy/rust-web-release.py prepare apps/web-rs/dist "$RUNNER_TEMP/rust-web-prepared"
+          python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" publish "$RUNNER_TEMP/rust-web-prepared"
+          cmp apps/web-rs/dist/version.json "$RUNNER_TEMP/rust-web-publication/guru-rust/version.json"
+          python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" rollback react
+          test ! -f "$RUNNER_TEMP/rust-web-publication/guru-rust/index.html"
+          python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" rollback
+          cmp apps/web-rs/dist/index.html "$RUNNER_TEMP/rust-web-publication/guru-rust/index.html"
           python3 apps/web-rs/scripts/serve-static.py --port 5188 > "$log_dir/static.log" 2>&1 &
           static_pid=$!
           trap 'kill "$static_pid" 2>/dev/null || true; wait "$static_pid" 2>/dev/null || true' EXIT
