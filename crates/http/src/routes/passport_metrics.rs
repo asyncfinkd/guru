@@ -482,6 +482,8 @@ async fn load_pages(
     } else {
         None
     };
+    let direct_job =
+        guru_db::jobs::latest(pool, user.id, project, crate::jobs::direct_import::KIND).await?;
     let mut histories = Vec::new();
     let mut direct_data = None;
     if direct.is_some()
@@ -531,6 +533,10 @@ async fn load_pages(
         };
         let mut sources = page_connections(connections);
         sources.metrika = source_state(counter.is_some(), jobs.get(&key));
+        sources.direct = source_state(
+            sources.direct.connected,
+            direct_job.as_ref().filter(|j| j.status != "done"),
+        );
         let mut facts = PageFacts::default();
         if let Some(counter) = counter {
             let current: Vec<_> = stored_rows
@@ -575,6 +581,9 @@ async fn load_pages(
             sources.webmaster.notice = Some("page_organic_unavailable".into());
         }
         if sources.direct.connected
+            && sources.direct.notice.is_none()
+            && sources.direct.error.is_none()
+            && !sources.direct.fetching
             && !facts
                 .slices
                 .iter()
@@ -669,6 +678,9 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         &jobs,
     )
     .await?;
+    fetching |= guru_db::jobs::latest(pool, user.id, pid, crate::jobs::direct_import::KIND)
+        .await?
+        .is_some_and(|job| matches!(job.status.as_str(), "queued" | "running"));
     Ok(Loaded {
         site,
         counter,
@@ -684,6 +696,46 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         page_evidence,
         pages,
     })
+}
+
+/// Request only distinct windows whose scoped facts are still missing. A complete slice is already
+/// restricted to the confirmed page, campaign, placement and account by `load_pages`.
+pub(crate) async fn direct_scope_windows(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    now: chrono::DateTime<Utc>,
+    primary: guru_domain::evaluation_api::DirectImportWindow,
+) -> ApiResult<Vec<guru_domain::evaluation_api::DirectImportWindow>> {
+    use guru_domain::evaluation_api::DirectImportWindow;
+    let loaded = load(state, user, project, false).await?;
+    let day = domain::control_day(now);
+    let mut seen = std::collections::BTreeSet::from([(primary.from, primary.to)]);
+    let mut windows = Vec::new();
+    // Only live, unique canonical pages appear in `pages`.
+    let mut pages = loaded.pages.iter().collect::<Vec<_>>();
+    pages.sort_by_key(|(id, _)| *id);
+    for (id, page) in pages {
+        if !page.facts.direct_bound {
+            continue;
+        }
+        let setting = loaded.saved.get(&stored(id)).cloned().unwrap_or_default();
+        let timing = domain::plan(&setting, day);
+        for window in DirectImportWindow::scoped(now, &timing) {
+            if page.facts.slices.iter().any(|slice| {
+                slice.provider == Provider::Direct
+                    && slice.complete
+                    && slice.period.start == window.from.to_string()
+                    && slice.period.end == window.to.to_string()
+            }) {
+                continue;
+            }
+            if seen.insert((window.from, window.to)) {
+                windows.push(window);
+            }
+        }
+    }
+    Ok(windows)
 }
 
 fn scope(l: &Loaded, id: &str, today: NaiveDate) -> PassportScope {

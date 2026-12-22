@@ -5554,7 +5554,7 @@
     "progress": "Завершённость периода",
     "covered": "Данные получены за {{covered}} из {{elapsed}} прошедших дней. ",
     "coverage": "Полнота проверяется по каждому показателю.",
-    "sourceCoverage": "Исходный период: {{baseline}} из {{expected}} дн. · Текущий: {{current}} из {{expected}} дн.",
+    "sourceCoverage": "Исходный период: {{baseline}} из {{baselineExpected}} дн. · Текущий: {{current}} из {{currentExpected}} дн.",
     "sourceUpdated": "Последнее получение данных: {{at}}",
     "sourceNeverUpdated": "Подтверждённые данные ещё не получены",
     "status": {

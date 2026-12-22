@@ -172,10 +172,17 @@ category and as «Name ↗» (opens it) under additional ones.
   · доступный срез» when its period differs from the header, «Неполный срез»; a
   known row shows its source instead of «Ожидаемый источник: …» and «Даты и
   источник» (Исходный / Текущий срез: period · source · API · received).
-- Not ported yet: page facts (entry-page Metrika and per-ad Direct, Webmaster
-  `url-monitoring`), product / category goals (the company reads the Gate 2
-  «Главная цель»), site-scan redirects of landings, manual / report baselines
-  (legacy `guruPassportMetricModel` fallbacks).
+- Product/category Direct facts use the scope's own confirmed dates, account,
+  landing and campaign placement. Refresh requests the missing distinct baseline
+  and elapsed current windows. Complete exact slices or disjoint complete daily
+  slices can be reused; overlapping aggregate reports cannot be clipped or
+  summed. Source coverage reports received days against the full baseline and
+  elapsed current days in Moscow. For example, 08–12 December is five of the
+  fifteen completed days of a 07–29 December evaluation as of 22 December.
+  Unconfirmed assignments and missing reports leave the corresponding metrics
+  unknown. Auxiliary goal reports are independent of core traffic metrics.
+- Site-scan redirects of landings and manual / report baselines (legacy
+  `guruPassportMetricModel` fallbacks) are not ported yet.
 
 ### Gate page: two sections
 
