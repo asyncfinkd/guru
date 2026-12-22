@@ -23,7 +23,7 @@ impl ButtonVariant {
 /// Additional native attributes and events are forwarded to the button itself.
 #[component]
 pub fn Button(
-    #[prop(optional)] variant: ButtonVariant,
+    #[prop(default = ButtonVariant::Primary.into(), into)] variant: Signal<ButtonVariant>,
     #[prop(optional, into)] class_name: TextProp,
     #[prop(default = "button".to_owned(), into)] button_type: String,
     children: Children,
@@ -33,7 +33,7 @@ pub fn Button(
             type=button_type
             class=move || format!(
                 "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed {} {}",
-                variant.classes(),
+                variant.get().classes(),
                 class_name.get(),
             )
         >

@@ -157,7 +157,7 @@ fn persist(_key: &str, _value: &str) {}
 pub fn Disclosure(
     #[prop(optional, into)] preference: Option<String>,
     #[prop(optional, into)] id: Option<String>,
-    #[prop(optional)] open: bool,
+    #[prop(default = false.into(), into)] open: Signal<bool>,
     #[prop(optional, into)] class_name: TextProp,
     #[prop(default = true)] scope_children: bool,
     #[prop(optional)] on_toggle: Option<Callback<bool>>,
@@ -174,7 +174,7 @@ pub fn Disclosure(
         <details
             id=id
             node_ref=node
-            open=move || current.get().unwrap_or(open)
+            open=move || current.get().unwrap_or_else(|| open.get())
             class=move || class_name.get().to_string()
             on:click=move |event| {
                 if let Some(details) = node.get_untracked() && manual_activation(&event, &details) { manual.set_value(Some(!details.open())); }

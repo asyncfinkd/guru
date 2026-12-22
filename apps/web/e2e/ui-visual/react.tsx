@@ -21,6 +21,39 @@ import '../../src/styles.css';
 const longText =
   'Керамическая фигурка ручной работы в подарочной упаковке. Доставка по Москве и всей России.';
 
+function Reactive() {
+  const [active, setActive] = useState(false);
+  return (
+    <main className='mx-auto max-w-3xl px-6 py-10' id='ui-fixture'>
+      <Card className='flex flex-col gap-5 p-5'>
+        <Button
+          className='self-start'
+          variant={active ? 'primary' : 'secondary'}
+          onClick={() => setActive(!active)}
+        >
+          Переключить
+        </Button>
+        <ProjectDisclosureScope
+          userId='fixture-user'
+          projectId='fixture-project'
+        >
+          <Disclosure
+            id='reactive-detail'
+            preference='reactive-detail'
+            open={active}
+            className='rounded-lg border border-line'
+          >
+            <summary className='cursor-pointer px-3 py-2 text-sm font-medium'>
+              Подробности
+            </summary>
+            <p className='px-3 py-2 text-sm'>Информация о продукте</p>
+          </Disclosure>
+        </ProjectDisclosureScope>
+      </Card>
+    </main>
+  );
+}
+
 function Extras() {
   const [confirmed, setConfirmed] = useState(0);
   return (
@@ -282,7 +315,9 @@ function Reference() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  new URLSearchParams(location.search).has('extras') ? (
+  new URLSearchParams(location.search).has('reactive') ? (
+    <Reactive />
+  ) : new URLSearchParams(location.search).has('extras') ? (
     <Extras />
   ) : (
     <Reference />

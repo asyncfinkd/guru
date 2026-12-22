@@ -5,6 +5,24 @@ const LONG_TEXT: &str =
     "Керамическая фигурка ручной работы в подарочной упаковке. Доставка по Москве и всей России.";
 
 #[component]
+fn Reactive() -> impl IntoView {
+    let (active, set_active) = signal(false);
+    view! {
+        <main class="mx-auto max-w-3xl px-6 py-10" id="ui-fixture">
+            <Card class_name="flex flex-col gap-5 p-5">
+                <Button class_name="self-start" variant=Signal::derive(move || if active.get() { ButtonVariant::Primary } else { ButtonVariant::Secondary }) on:click=move |_| set_active.update(|value| *value = !*value)>"Переключить"</Button>
+                <ProjectDisclosureScope user_id="fixture-user" project_id="fixture-project">
+                    <Disclosure id="reactive-detail" preference="reactive-detail" open=active class_name="rounded-lg border border-line">
+                        <summary class="cursor-pointer px-3 py-2 text-sm font-medium">"Подробности"</summary>
+                        <p class="px-3 py-2 text-sm">"Информация о продукте"</p>
+                    </Disclosure>
+                </ProjectDisclosureScope>
+            </Card>
+        </main>
+    }
+}
+
+#[component]
 fn Extras() -> impl IntoView {
     let (confirmed, set_confirmed) = signal(0);
     view! {
@@ -119,9 +137,11 @@ fn Fixture() -> impl IntoView {
 fn main() {
     #[cfg(target_arch = "wasm32")]
     {
-        let extras = location().search().is_ok_and(|query| query == "?extras=1");
+        let sample = location().search().unwrap_or_default();
         leptos::mount::mount_to_body(move || {
-            if extras {
+            if sample == "?reactive=1" {
+                view! { <Reactive /> }.into_any()
+            } else if sample == "?extras=1" {
                 view! { <Extras /> }.into_any()
             } else {
                 view! { <Fixture /> }.into_any()

@@ -459,11 +459,51 @@ async function verifyExtras(page) {
   );
 }
 
-async function runExtras() {
+const reactivePreference =
+  'guru:disclosure:["fixture-user","fixture-project"]/reactive-detail';
+async function verifyReactive(page) {
+  const button = page.getByRole('button', { name: 'Переключить', exact: true });
+  const detail = page.locator('#reactive-detail');
+  assert((await button.getAttribute('class')).includes('bg-surface'));
+  assert.equal(await detail.evaluate((el) => el.open), false);
+  await button.click();
+  await page.waitForFunction(
+    () => document.querySelector('#reactive-detail').open,
+  );
+  await page.waitForTimeout(100);
+  assert((await button.getAttribute('class')).includes('bg-brand'));
+  assert.equal(
+    await page.evaluate((key) => localStorage.getItem(key), reactivePreference),
+    null,
+  );
+  await page.mouse.move(0, 0);
+}
+async function verifyReactivePersistence(page) {
+  await page.locator('#reactive-detail summary').click();
+  await page.waitForFunction(
+    (key) => localStorage.getItem(key) === 'false',
+    reactivePreference,
+  );
+  const button = page.getByRole('button', { name: 'Переключить', exact: true });
+  await button.click();
+  await button.click();
+  await page.waitForTimeout(100);
+  assert((await button.getAttribute('class')).includes('bg-brand'));
+  assert.equal(
+    await page.locator('#reactive-detail').evaluate((el) => el.open),
+    false,
+  );
+  assert.equal(
+    await page.evaluate((key) => localStorage.getItem(key), reactivePreference),
+    'false',
+  );
+}
+
+async function runSimpleFixture(query, states, interact, finalize) {
   const reactUrl = new URL(react);
-  reactUrl.searchParams.set('extras', '1');
+  reactUrl.searchParams.set(query, '1');
   const rustUrl = new URL(rust);
-  rustUrl.searchParams.set('extras', '1');
+  rustUrl.searchParams.set(query, '1');
   for (const theme of ['light', 'dark']) {
     for (const viewport of [
       { width: 1440, height: 900 },
@@ -472,10 +512,10 @@ async function runExtras() {
       const reference = await open(reactUrl, theme, viewport);
       const migrated = await open(rustUrl, theme, viewport);
       try {
-        for (const state of ['extras-initial', 'extras-confirmed']) {
-          if (state === 'extras-confirmed') {
-            await verifyExtras(reference.page);
-            await verifyExtras(migrated.page);
+        for (const state of states) {
+          if (state === states[1]) {
+            await interact(reference.page);
+            await interact(migrated.page);
           }
           const a = await screenshot(reference.page);
           const b = await screenshot(migrated.page);
@@ -497,6 +537,10 @@ async function runExtras() {
             sha256: { react: sha256(a), rust: sha256(b) },
           });
           console.log(prefix, comparison.differing, 'differing pixels');
+        }
+        if (finalize) {
+          await finalize(reference.page);
+          await finalize(migrated.page);
         }
         assert.deepEqual(reference.errors, []);
         assert.deepEqual(migrated.errors, []);
@@ -674,8 +718,19 @@ try {
       }
       results.push(item);
     }
+  } else if (process.env.GURU_UI_VISUAL_REACTIVE === '1') {
+    await runSimpleFixture(
+      'reactive',
+      ['reactive-initial', 'reactive-active'],
+      verifyReactive,
+      verifyReactivePersistence,
+    );
   } else if (process.env.GURU_UI_VISUAL_EXTRAS === '1') {
-    await runExtras();
+    await runSimpleFixture(
+      'extras',
+      ['extras-initial', 'extras-confirmed'],
+      verifyExtras,
+    );
   } else if (process.env.GURU_UI_VISUAL_RESUME_NOISE === '1') {
     const previous = JSON.parse(
       await readFile(join(output, 'manifest.json'), 'utf8'),
