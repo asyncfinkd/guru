@@ -29,3 +29,7 @@ create-user email name:
 # Build and deploy to production (docs/DEPLOY.md).
 deploy:
     ./deploy/deploy.sh
+
+# Publish an accepted Rust frontend build independently.
+deploy-rust-web:
+    ./deploy/deploy-rust-web.sh
