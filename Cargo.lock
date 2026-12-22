@@ -1494,6 +1494,8 @@ dependencies = [
  "leptos",
  "leptos_router",
  "percent-encoding",
+ "serde",
+ "serde_json",
  "wasm-bindgen",
  "web-sys",
 ]
