@@ -12,7 +12,10 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:journeys": "node e2e/gate-journeys.mjs",
-    "test:unit-economics-autosave": "node e2e/unit-economics-autosave.mjs"
+    "test:unit-economics-autosave": "node e2e/unit-economics-autosave.mjs",
+    "test:reference:fixture": "node e2e/react-reference-fixture.mjs",
+    "test:reference:visual": "node e2e/react-reference-visual.mjs",
+    "test:reference:performance": "node e2e/react-reference-performance.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",
