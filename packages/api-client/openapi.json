@@ -2371,7 +2371,6 @@
           {
             "name": "product_id",
             "in": "query",
-            "description": "The product subsection; absent = the company.",
             "required": false,
             "schema": {
               "type": [
@@ -2379,6 +2378,18 @@
                 "null"
               ],
               "format": "uuid"
+            }
+          },
+          {
+            "name": "variants",
+            "in": "query",
+            "description": "Include exact historical/file/API report identities for the Gate 4 selection UI.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           }
         ],
@@ -2389,7 +2400,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/BusinessPeriod"
+                    "$ref": "#/components/schemas/BusinessPeriodView"
                   }
                 }
               }
@@ -2631,6 +2642,118 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EvaluationDataView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/evaluation/direct-report/{report_id}": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "operationId": "get_exact_direct_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "placement",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EvaluationTool"
+            }
+          },
+          {
+            "name": "page_key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period_start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "period_end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalExactDirectReport"
                 }
               }
             }
@@ -28342,6 +28465,37 @@
           }
         }
       },
+      "BusinessPeriodView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BusinessPeriod"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "read_only_variant": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "report_source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "report_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Presentation-only report variants. The canonical cohort returned to forecast consumers is unchanged."
+      },
       "BusinessRecordKind": {
         "type": "string",
         "enum": [
@@ -36360,6 +36514,81 @@
           "period_start": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "EvalExactDirectReport": {
+        "type": "object",
+        "description": "A saved Direct import and its exact, confirmed page slice. Its identity is\ndistinct from the current campaign observation and the commercial cohort.",
+        "required": [
+          "report_id",
+          "campaign_id",
+          "campaign_name",
+          "external_id",
+          "account_id",
+          "placement",
+          "page",
+          "created_at",
+          "from_api",
+          "historical",
+          "complete_scope",
+          "vat",
+          "attribution",
+          "time_zone",
+          "coverage",
+          "result"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "attribution": {
+            "type": "string"
+          },
+          "campaign_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "campaign_name": {
+            "type": "string"
+          },
+          "complete_scope": {
+            "type": "boolean"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "from_api": {
+            "type": "boolean"
+          },
+          "historical": {
+            "type": "boolean"
+          },
+          "page": {
+            "$ref": "#/components/schemas/EvalLandingPage"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/EvaluationTool"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "result": {
+            "$ref": "#/components/schemas/EvalLandingResult"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "vat": {
+            "type": "string"
           }
         }
       },

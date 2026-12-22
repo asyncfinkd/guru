@@ -629,6 +629,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/evaluation/direct-report/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_exact_direct_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/evaluation/imports": {
         parameters: {
             query?: never;
@@ -6402,6 +6418,12 @@ export interface components {
             };
             spend?: string | null;
         };
+        /** @description Presentation-only report variants. The canonical cohort returned to forecast consumers is unchanged. */
+        BusinessPeriodView: components["schemas"]["BusinessPeriod"] & {
+            read_only_variant?: boolean | null;
+            report_source?: string | null;
+            report_status?: string | null;
+        };
         /** @enum {string} */
         BusinessRecordKind: "lead" | "direct_order";
         BusinessRefund: {
@@ -8524,6 +8546,31 @@ export interface components {
             period_end: string;
             /** Format: date */
             period_start: string;
+        };
+        /**
+         * @description A saved Direct import and its exact, confirmed page slice. Its identity is
+         *     distinct from the current campaign observation and the commercial cohort.
+         */
+        EvalExactDirectReport: {
+            account_id: string;
+            attribution: string;
+            /** Format: uuid */
+            campaign_id: string;
+            campaign_name: string;
+            complete_scope: boolean;
+            coverage: string;
+            /** Format: date-time */
+            created_at: string;
+            external_id: string;
+            from_api: boolean;
+            historical: boolean;
+            page: components["schemas"]["EvalLandingPage"];
+            placement: components["schemas"]["EvaluationTool"];
+            /** Format: uuid */
+            report_id: string;
+            result: components["schemas"]["EvalLandingResult"];
+            time_zone: string;
+            vat: string;
         };
         /** @description «5. Финансовая оценка». */
         EvalFinanceView: {
@@ -19588,8 +19635,9 @@ export interface operations {
     get_business: {
         parameters: {
             query?: {
-                /** @description The product subsection; absent = the company. */
                 product_id?: string | null;
+                /** @description Include exact historical/file/API report identities for the Gate 4 selection UI. */
+                variants?: boolean | null;
             };
             header?: never;
             path: {
@@ -19604,7 +19652,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BusinessPeriod"][];
+                    "application/json": components["schemas"]["BusinessPeriodView"][];
                 };
             };
             401: {
@@ -19766,6 +19814,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationDataView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_exact_direct_report: {
+        parameters: {
+            query: {
+                campaign_id: string;
+                product_id?: string | null;
+                placement: components["schemas"]["EvaluationTool"];
+                page_key: string;
+                period_start: string;
+                period_end: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalExactDirectReport"];
                 };
             };
             401: {
