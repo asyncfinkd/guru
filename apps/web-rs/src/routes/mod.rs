@@ -1,4 +1,7 @@
 //! Canonical routing entry points. F05 and individual gate workstreams supply the real screens.
+
+pub mod auth;
+pub use auth::{AuthGuard, LoginRoute, RegisterRoute};
 use leptos::prelude::*;
 use leptos_router::{
     NavigateOptions,
@@ -54,27 +57,19 @@ fn FoundationRoute(route: &'static str) -> impl IntoView {
 }
 
 #[component]
-pub fn LoginRoute() -> impl IntoView {
-    view! { <FoundationRoute route="login" /> }
-}
-
-#[component]
-pub fn RegisterRoute() -> impl IntoView {
-    view! { <FoundationRoute route="register" /> }
-}
-
-#[component]
 pub fn ProjectsRoute() -> impl IntoView {
-    view! { <FoundationRoute route="projects" /> }
+    view! { <AuthGuard><FoundationRoute route="projects" /></AuthGuard> }
 }
 
 #[component]
 pub fn ProjectLayout() -> impl IntoView {
     let params = use_params_map();
     view! {
-        <div data-project-id=move || params.read().get("projectId")>
-            <Outlet />
-        </div>
+        <AuthGuard>
+            <div data-project-id=move || params.read().get("projectId")>
+                <Outlet />
+            </div>
+        </AuthGuard>
     }
 }
 
