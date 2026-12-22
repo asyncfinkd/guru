@@ -276,6 +276,9 @@ mod tests {
                 .delay,
             0
         );
+        let stored = serde_json::json!({"id":"legacy","version":3,"model":{"pricing":{"actual":"1700"}},"delay":500});
+        let recovered = Draft::<serde_json::Value>::from_storage(&stored.to_string()).unwrap();
+        assert_eq!(serde_json::to_value(recovered).unwrap(), stored);
         assert_eq!(
             unit_economics_draft_key("u", "p", "x"),
             "guru:unit-economics-draft:u:p:x"

@@ -22,8 +22,9 @@ preserving the original base version. The model has no browser dependency.
 
 ## Verification and remaining integration
 
-Six focused native transition tests passed in an isolated crate, and the same
-source compiled for `wasm32-unknown-unknown`. They cover reload recovery, serial
+Six focused native transition tests passed both in an isolated crate and in the
+actual F01 Leptos app. Native/WASM Clippy with `-D warnings` and
+`wasm32-unknown-unknown` check also passed. They cover reload recovery, serial
 saves and latest-edit rebasing, concurrent-tab conflict preservation, retry,
 stale timers/older mount storage identity, monotonic cache versions, failed
 storage and legacy draft parsing.
