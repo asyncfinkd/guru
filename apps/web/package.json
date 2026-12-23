@@ -24,6 +24,7 @@
     "test:rust-foundation": "node e2e/rust-foundation.mjs",
     "test:rust-contract": "node e2e/rust-contract-probe.mjs",
     "test:rust-economics-contract": "node e2e/rust-economics-contract-probe.mjs",
+    "test:rust-g00-company-contract": "node e2e/rust-g00-company-contract.mjs",
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",
     "test:rust-unit-economics-autosave": "node e2e/rust-unit-economics-autosave.mjs",
