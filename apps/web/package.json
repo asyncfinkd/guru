@@ -28,6 +28,7 @@
     "test:rust-g00-company-contract": "node e2e/rust-g00-company-contract.mjs",
     "test:rust-g00-product-contract": "node e2e/rust-g00-product-contract.mjs",
     "test:rust-g01-demand-contract": "node e2e/rust-g01-demand-contract.mjs",
+    "test:rust-g01-comparison-contract": "node e2e/rust-g01-comparison-contract.mjs",
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-product-selection": "node e2e/rust-product-selection.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",

@@ -38,6 +38,7 @@ pub struct CompanyProductKey {
 
 pub type NavigatorKey = CompanyProductKey;
 pub type LifecycleKey = CompanyProductKey;
+pub type MarketKey = CompanyProductKey;
 /// Canonical and historical report variants are distinct cache entries.
 pub type BusinessKey = FeatureKey<CompanyProductKey, bool>;
 
@@ -155,6 +156,10 @@ pub enum QueryFamily {
     ProductKeywords,
     CompanyDemand,
     ProductDemand,
+    CompanyComparison,
+    ProductComparison,
+    TargetAudience,
+    Market,
     Evaluation,
     Forecast,
     PaidTools,
