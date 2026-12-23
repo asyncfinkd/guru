@@ -54,21 +54,19 @@ async function seed(context, origin, { filled, offer }) {
   });
   const root = `/projects/${project.id}`;
   if (offer) {
-    // Two saves record two versions of the wording and of the primary CTA.
-    let current = await api(context, origin, root + '/offers', 'POST');
-    for (const unified of ['Платье за неделю', 'Платье по фигуре за 7 дней'])
-      current = await api(
-        context,
-        origin,
-        `${root}/offers/${current.id}`,
-        'PATCH',
-        {
-          unified,
-          rational: 'Примерка на дому',
-          cta_primary: `Записаться: ${unified}`,
-        },
-        current.version,
-      );
+    const created = await api(context, origin, root + '/offers', 'POST');
+    await api(
+      context,
+      origin,
+      `${root}/offers/${created.id}`,
+      'PATCH',
+      {
+        unified: 'Платье по фигуре за 7 дней',
+        rational: 'Примерка на дому',
+        cta_primary: 'Записаться на примерку',
+      },
+      created.version,
+    );
   }
   if (!filled) return { root };
   const profile = await api(context, origin, root + '/profile');
@@ -340,8 +338,9 @@ const scenarios = [
     },
   },
   {
-    // Offer and CTA histories. Approval times differ between the seeds and the
-    // Gate 1 fields need a portrait, so both sides get the same fixed values.
+    // Offer and CTA histories. Approval times differ between the seeds, saves
+    // close together form one version, and the Gate 1 fields need a portrait,
+    // so both sides get the same fixed history and confirmed keywords.
     name: 'offer-history',
     offer: true,
     before: ({ page, seeded }) =>
@@ -349,6 +348,8 @@ const scenarios = [
         const response = await route.fetch();
         const json = await response.json();
         const { history } = json.offers[0];
+        const first = history.find((v) => v.field === 'unified');
+        history.unshift({ ...first, value: 'Платье за неделю' });
         history.forEach((version, i) => {
           version.approved_at = `2026-12-0${i + 1}T09:05:07.123456Z`;
         });
@@ -373,15 +374,18 @@ const scenarios = [
         .getByRole('button', { name: 'История оффера', exact: true })
         .click();
       await s.getByRole('button', { name: /^История: / }).click();
-      for (const text of ['Потребность', 'Выгоды']) {
-        const summary = s.locator('ol summary').filter({ hasText: text });
-        if (await summary.count()) await summary.first().click();
-      }
+      // Both evidence lists share one remembered preference.
+      await s
+        .locator('ol summary')
+        .filter({ hasText: 'Потребность на момент' })
+        .click();
+      await s.locator('ol details[open]').nth(1).waitFor();
       await s
         .locator('details > summary')
         .filter({ hasText: '2 ключевых слова' })
         .click();
       assert.equal(await s.locator('ol').count(), 2);
+      await s.getByText('Было: Платье за неделю').waitFor();
     },
   },
   {
@@ -742,24 +746,17 @@ try {
 
 async function comparePair(browser, comparer, { theme, viewport, scenario }) {
   const name = `${theme}-${viewport.width}-${scenario.name}`;
-  // The reference must be reproducible: capture it until two consecutive
-  // captures are byte-identical.
-  const referenceAttempts = [];
-  let react;
-  let reproducible = false;
-  while (!reproducible && referenceAttempts.length < 4) {
-    const next = await capture(
-      browser,
-      reactOrigin,
-      theme,
-      viewport,
-      scenario,
-      false,
-    );
-    referenceAttempts.push(digest(next.bytes));
-    reproducible = referenceAttempts.at(-1) === referenceAttempts.at(-2);
-    react = next;
-  }
+  // The reference must be reproducible: capture it twice at once, then again
+  // until two consecutive captures are byte-identical.
+  const reference = () =>
+    capture(browser, reactOrigin, theme, viewport, scenario, false);
+  const attempts = await Promise.all([reference(), reference()]);
+  const hashes = () => attempts.map((attempt) => digest(attempt.bytes));
+  const repeated = () => hashes().at(-1) === hashes().at(-2);
+  while (!repeated() && attempts.length < 4) attempts.push(await reference());
+  const reproducible = repeated();
+  const referenceAttempts = hashes();
+  const react = attempts.at(-1);
   const rust = await capture(
     browser,
     rustOrigin,
