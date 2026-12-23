@@ -5,7 +5,9 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+use serde_json::value::RawValue;
 use sqlx::types::Json;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
@@ -99,7 +101,16 @@ pub struct LinkRow {
 pub struct RecordRow {
     pub import_id: Uuid,
     pub campaign_id: Uuid,
-    pub record: Json<Value>,
+    /// The stored JSON text. A project can have tens of thousands of rows and a parsed `Value` takes several times
+    /// more memory, so each reader parses only the rows it uses.
+    pub record: Json<Box<RawValue>>,
+}
+
+impl RecordRow {
+    /// The row as `T`; `None` when the stored JSON has another shape.
+    pub fn parse<T: DeserializeOwned>(&self) -> Option<T> {
+        serde_json::from_str(self.record.0.get()).ok()
+    }
 }
 
 #[derive(Debug, Clone, FromRow)]

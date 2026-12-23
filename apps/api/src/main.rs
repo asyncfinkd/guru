@@ -6,6 +6,11 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
+/// glibc keeps the peak of large project reads (evaluation reports) in its per-thread arenas for the process lifetime.
+/// jemalloc returns unused pages to the system from a background thread.
+#[global_allocator]
+static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 #[derive(Parser)]
 #[command(name = "guru-api", version)]
 struct Cli {
