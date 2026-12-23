@@ -140,7 +140,9 @@ fn StatementForm(
     let conflict = RwSignal::new(false);
     let serial = Serial::new();
     let save = move |_| {
-        let next = draft.get_untracked();
+        let Some(next) = draft.try_get_untracked() else {
+            return; // blurred by its own removal
+        };
         if saved.with_untracked(|saved| *saved == next) {
             return;
         }

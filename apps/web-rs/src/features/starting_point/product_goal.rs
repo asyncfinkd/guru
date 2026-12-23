@@ -295,7 +295,10 @@ fn Editor(
                 .unwrap_or_default()
         })
     };
-    let flush = move |_| session.with_value(|s| s.flush());
+    // Removing a focused field blurs it after the form is disposed.
+    let flush = move |_| {
+        session.try_with_value(|s| s.flush());
+    };
     let edit = move |now: bool, change: fn(&mut GoalDraft, String)| {
         Callback::new(move |value: String| {
             session.with_value(|s| s.edit(now, |draft| change(draft, value)));
@@ -533,8 +536,7 @@ fn plan_targets(goal: &ProductGoal) -> impl IntoView + use<> {
                     view! {
                         <li>
                             {gap.then(|| view! { <span class="block">"…"</span> })}
-                            {format!("{} – {} · ", day(week.from), day(week.to))}
-                            <b>{format!("≥ {value}")}</b>
+                            {day(week.from)}{" – "}{day(week.to)}{" ·"}{" "}<b>{"≥ "}{value.clone()}</b>
                         </li>
                     }
                 })

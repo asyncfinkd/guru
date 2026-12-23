@@ -1,16 +1,14 @@
-//! Interim Gate 1 product section mount for the Unit Economics calculator.
+//! Interim Gate 1 content for the Unit Economics calculator.
 //!
-//! F05.2b owns the project shell, header, sidebar, product picker and the rest
-//! of the gate page. Until it lands, this frame reproduces only the geometry of
-//! the React `ProjectLayout` main column and the disclosure scopes the block
-//! depends on, so the calculator has the same width, storage keys and
-//! behavior. Replace `AnalyticsGate` with the shell's gate page and keep
-//! `UnitEconomicsBlock` (plus `ProductScope`) as its last product child.
+//! The project shell (F05.2b3) supplies the header, sidebar, main column and
+//! the `ProjectDisclosureScope` → pathname disclosure scopes. Until the rest of
+//! the Gate 1 page (heading, product picker and other blocks) is ported, this
+//! renders the page stack with `<ProductScope><UnitEconomicsBlock/></ProductScope>`
+//! as its product child for the saved product selection.
 
 use guru_contracts::Uuid;
-use guru_ui::{DisclosureScope, ProjectDisclosureScope};
 use leptos::prelude::*;
-use leptos_router::hooks::{use_location, use_params_map};
+use leptos_router::hooks::use_params_map;
 
 use crate::features::analytics::unit_economics::{ProductScope, UnitEconomicsBlock};
 use crate::queries::use_api_queries;
@@ -32,38 +30,18 @@ pub fn AnalyticsGate() -> impl IntoView {
         .selection
         .observe(move || cache.project_key(project.get()));
     let product = Memo::new(move |_| selection.data().and_then(|s| s.product_id));
-    let user = Memo::new(move |_| cache.session_key().map(|s| s.user_id.to_string()));
-    let pathname = use_location().pathname;
-    (move || {
-        let (Some(project), Some(user)) = (project.get(), user.get()) else {
-            return ().into_any();
-        };
-        let path = pathname.get_untracked();
-        view! {
-            <ProjectDisclosureScope user_id=user project_id=project.to_string()>
-                <div class="flex min-h-screen flex-col">
-                    <div class="flex min-w-0 flex-1 flex-col lg:flex-row">
-                        <aside class="min-w-0 shrink-0 border-b border-line bg-surface lg:w-72 lg:border-r lg:border-b-0"></aside>
-                        <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-                            <DisclosureScope name=path>
-                                <div class="flex flex-col gap-10">
-                                    <section>
-                                        {move || product.get().map(|product| view! {
-                                            <ProductScope product>
-                                                <div class="mt-2 flex min-w-0 flex-col gap-4">
-                                                    <UnitEconomicsBlock project product />
-                                                </div>
-                                            </ProductScope>
-                                        })}
-                                    </section>
-                                </div>
-                            </DisclosureScope>
-                        </main>
-                    </div>
-                </div>
-            </ProjectDisclosureScope>
-        }
-        .into_any()
-    })
+    view! {
+        <div class="flex flex-col gap-10">
+            <section>
+                {move || project.get().zip(product.get()).map(|(project, product)| view! {
+                    <ProductScope product>
+                        <div class="mt-2 flex min-w-0 flex-col gap-4">
+                            <UnitEconomicsBlock project product />
+                        </div>
+                    </ProductScope>
+                })}
+            </section>
+        </div>
+    }
     .into_any()
 }

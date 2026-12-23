@@ -1,12 +1,11 @@
-// G00b2 paired React/Rust verification of the whole Gate 0 page content (gate
-// header with exports, company section, product section) with the product path
-// in its states; see rust-g00-pair-runner.mjs.
+// G00b2 paired React/Rust verification of the Gate 0 «Продукт/Услуга» section
+// in its states; see rust-g00-pair-runner.mjs. The company section has its own
+// pairs, the shared gate header belongs to F05.2b4.
 import {
   api,
   block,
   blur,
   hold,
-  loaded,
   open,
   routeGets,
   runPairs,
@@ -141,7 +140,77 @@ async function seed(context, origin, scenario) {
   return seeded;
 }
 
-const gate = (page) => page.locator('main div.gap-10').first();
+/** One confirmed period of `/evaluation/business`. */
+function businessPeriod(product_id, [placement, campaign, limit, gap]) {
+  const id = '00000000-0000-4000-8000-000000000001';
+  return {
+    accepts_new: true,
+    context: {
+      account_id: '1',
+      attribution: 'last',
+      campaign,
+      coverage: 'full',
+      currency: 'RUB',
+      external_campaign_id: '1',
+      page_url: 'https://example.com',
+      period_start: '2026-11-01',
+      period_end: '2026-11-30',
+      product_id,
+      target: { campaign_id: id, page_key: campaign, placement, report_id: id },
+      time_zone: 'Europe/Moscow',
+      vat: 'included',
+    },
+    economics: {
+      allowed_cpc: null,
+      allowed_cpl: limit,
+      approved_plan: null,
+      approved_source: null,
+      budget_risk: false,
+      conversion: {
+        multiple_orders: 1,
+        paid: 12,
+        pending: 3,
+        qualified: 40,
+        ratio: '0.3',
+        unverified: 2,
+      },
+      cpa_difference: null,
+      cpl_difference: null,
+      goal_cpl_difference: gap,
+      learning: null,
+      over_limit: false,
+      remaining_approved_budget: null,
+      source: null,
+    },
+    metrics: {
+      excluded_leads: 0,
+      orders: null,
+      paid_order_cost: null,
+      paid_orders: null,
+      payment_events: null,
+      payments: null,
+      qualified_cpl: null,
+      qualified_leads: null,
+      received: null,
+      refund_events: null,
+      refunds: null,
+      unverified_leads: 0,
+      verified_costs: null,
+    },
+    net_profit: null,
+    period_costs: null,
+    profit_basis: null,
+    records: [],
+    scope_sales: null,
+    sold_products: {},
+    spend: null,
+  };
+}
+
+const section = (page) =>
+  page
+    .getByRole('heading', { level: 2, name: 'Продукт/Услуга', exact: true })
+    .locator('xpath=../..');
 const goal = (page) => block(page, 'product-goal');
 const foundation = (page) => page.locator('#gate0-product-foundation');
 const popover = (page) => page.locator('body > div .z-50, body > .z-50').last();
@@ -181,9 +250,8 @@ const scenarios = [
     pending: true,
     before: ({ page, seeded }) =>
       routeGets(page, seeded, ['/starting-point/status'], hold),
-    ready: gate,
-    action: ({ page }) =>
-      page.locator('main [aria-busy="true"]').nth(1).waitFor(),
+    ready: section,
+    action: async () => {},
   },
   {
     name: 'gate-error',
@@ -438,6 +506,23 @@ const scenarios = [
     },
   },
   {
+    // Confirmed periods need a whole Gate 4 import, so both sides get the same
+    // fixed ones: with a limit above the plan, and without a limit.
+    name: 'goal-lead-limits',
+    product: true,
+    before: ({ page, seeded }) =>
+      routeGets(page, seeded, ['/evaluation/business'], (route) =>
+        route.fulfill({
+          json: [
+            ['yandex_search', 'Платья · поиск', '900.5', '120.25'],
+            ['vk_ads', 'Весна', null, '-35'],
+            ['site', 'Лендинг', '1500', null],
+          ].map((row) => businessPeriod(seeded.path.split('/').at(-1), row)),
+        }),
+      ),
+    action: ({ page }) => goal(page).getByRole('link').nth(2).waitFor(),
+  },
+  {
     // A plan of money by dates with a note about the average price.
     name: 'goal-range',
     product: true,
@@ -517,41 +602,11 @@ const scenarios = [
       await goal(page).getByText('Не удалось сохранить').waitFor();
     },
   },
-  {
-    // The result panel shows a measured time and a size that includes ids.
-    name: 'export-error',
-    empty: true,
-    action: async ({ page }) => {
-      await page.route('**/export/project', serverError);
-      await page
-        .getByRole('button', {
-          name: 'Экспортировать весь проект с диагностикой',
-        })
-        .click();
-      await page.getByText('Проект не экспортирован').waitFor();
-    },
-  },
-  {
-    name: 'export-progress',
-    empty: true,
-    pending: true,
-    ready: (page) => page.locator('#gate0-block-product'),
-    action: async ({ page }) => {
-      await loaded(page);
-      await page.route('**/export/project', hold);
-      await page
-        .getByRole('button', {
-          name: 'Экспортировать весь проект с диагностикой',
-        })
-        .click();
-      await page.getByText('Экспорт проекта…').waitFor();
-    },
-  },
 ];
 
 await runPairs({
   scenarios,
   seed,
-  section: gate,
+  section,
   ready: (page) => block(page, 'product'),
 });

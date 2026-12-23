@@ -331,6 +331,31 @@ async function journey(origin) {
   observed.otherOffers = await api(other + '/offers');
   observed.dialogs = dialogs;
 
+  // Going back while a field has the focus removes it without a blur save.
+  await page.goto(origin + root + '/passport');
+  await page.goto(origin + '/projects');
+  await page.goBack();
+  await page.waitForURL('**' + root + '/passport');
+  await page
+    .getByRole('link', { name: /Стартовая точка|Gate 0/ })
+    .first()
+    .click();
+  await body.waitFor();
+  if (!(await body.evaluate((details) => details.open)))
+    await body.locator(':scope > summary').click();
+  await usp.waitFor();
+  await quiet();
+  await usp.fill('не сохранено');
+  await page.goBack();
+  await page.waitForURL('**' + root + '/passport');
+  await body.waitFor({ state: 'detached' });
+  await quiet();
+  observed.unblurred = (await api(other + '/usp')).unified;
+  await page.goForward();
+  await body.waitFor();
+  await usp.waitFor();
+  await quiet();
+
   // Leaving: the first save is held, the second is queued by the blur of the
   // click on a link that unmounts the gate.
   await block('basic-info').locator(':scope > summary').click();

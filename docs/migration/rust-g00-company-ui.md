@@ -89,15 +89,15 @@ the authenticated project route.
 
 ## Mount and shell boundary
 
-F05.2b owns the project shell and the gate page (header, gate exports, progress,
-product section). Until it lands, `routes/starting_point.rs` mounts
-`CompanySection` in an interim frame that copies the React `ProjectLayout` main
-column, its sticky sidebar scroller (empty) and the disclosure scopes. The route
-wrapper carries `data-route="gate-starting-point-company"` with the build and
-API origin attributes; the foundation smoke expects it, the company heading, the
+`routes/starting_point.rs` renders `CompanySection` as the first section of the
+page stack inside the F05.2b3 project shell
+([project-shell.md](project-shell.md)), which provides the header, sidebar, main
+column and disclosure scopes. The gate header, exports, progress and product
+section are still to come. The route wrapper carries
+`data-route="gate-starting-point-company"` with the build and API origin
+attributes; the foundation smoke expects it, the company heading, the
 segmentation block and the foundation panel on Starting Point, and the
-placeholder marker on the remaining gates. Replace `StartingPointGate` with the
-shell's gate page and keep `CompanySection` as its first section.
+placeholder marker on the remaining gates.
 
 Known differences until the remaining slices land:
 
@@ -187,14 +187,20 @@ and `manifest.json`, SHA-256
 
 How the pairs are made comparable, and what they do not cover:
 
-- Only the company `<section>` is compared. The candidate gets empty spacers
-  above it and the React sidebar scroller's height, because the app header, gate
-  header and sidebar content belong to F05.2b.
+- Only the company `<section>` is compared. The candidate gets an empty spacer
+  in place of the gate header, which is not ported yet. (The runs before F05.2b3
+  also used spacers for the app header and sidebar height; the pair now asserts
+  that the real shell has React's geometry instead.)
 - Both browsers run with `--disable-partial-raster`; with partial raster, two
   React captures of the same state could differ on anti-aliased edges.
 - In the offer history state both sides receive the same fixed history and
   keywords in the real `company-foundation` response, since approval times
   differ between seeds and Gate 1 approvals need a portrait.
+
+After moving the section into the F05.2b3 shell, both journeys and all 92 pairs
+passed again, exact (`manifest.json` SHA-256
+`ae075bad2bf9a9256471a971aeb311efe9a8d60080cadfbca496e5b4852889ce`); see
+[project-shell.md](project-shell.md).
 
 The browser checks found these defects in the first version of the port, all
 fixed here: a save queued by leaving the gate was dropped; the economics form
@@ -208,6 +214,6 @@ React does not show them.
 - G00b2: the product path (picker section, product block with the product
   keyword list and its overlaps, product goal, product foundation panel).
 - G00c: the marketing system body and XLS/XLSX keyword import, both after the
-  F02.2g contracts; mount in the F05.2b gate page, remove the interim frame and
-  alignment, and re-run the pairs on full pages.
+  F02.2g contracts; add the gate header with exports and progress, remove the
+  alignment spacer, and re-run the pairs on full pages.
 - Gate 1 portrait link in segments (with G01A).

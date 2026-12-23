@@ -76,6 +76,12 @@ SELECTED = {
     "add_landing_page", "remove_landing_page", "rename_landing_page",
     "set_landing_page_needed", "set_landing_page_field",
     "approve_site_audit_cookie", "set_site_tilda_codes", "upload_site_image",
+    "spreadsheet_rows", "get_marketing_system", "save_marketing_system",
+    "get_passport_metrics", "fetch_passport_metrics", "set_passport_period",
+    "get_yandex_sources", "connect_yandex_source", "discover_yandex_resource",
+    "bind_yandex_resource", "check_yandex_access", "disconnect_yandex_source",
+    "set_direct_advertiser", "get_direct_import", "start_direct_import",
+    "get_webmaster_summary",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -112,14 +118,40 @@ DEFAULT_FIELDS = {
     ("CompetitorAddInput", "title"),
     ("CompetitorAddInput", "name"),
     ("AudienceApproveInput", "reason"),
+    ("AuxiliaryReport", "retained"),
+    ("CustomPage", "name"),
+    ("CustomPage", "page_type"),
+    ("CustomPage", "url"),
+    ("ManualIntent", "secondary"),
+    ("PassportPeriodInput", "value"),
+    # Omitted by the server when a scope has no page-level sources.
+    ("PassportScope", "source_coverage"),
+    ("PlatformInput", "categories"),
+    ("PlatformInput", "fixed"),
+    ("PlatformInput", "intents"),
+    ("PlatformInput", "legal"),
+    ("PlatformInput", "pages"),
+    ("PlatformInput", "products"),
 }
-DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "ProductGoalMode": "range"}
+DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "PageType": "landing", "ProductGoalMode": "range"}
+# Wire values that are not Rust identifiers on their own.
+VARIANT_NAMES = {
+    ("PassportPeriodLength", "7"): "Days7",
+    ("PassportPeriodLength", "14"): "Days14",
+    ("PassportPeriodLength", "28"): "Days28",
+}
+# Map keys that Utoipa inlines although the backend type is a named enum. The
+# inline values must stay equal to that enum's; it also derives an ordering.
+MAP_KEY_ENUMS = {"PageIntent.examples": "Intent"}
+# Path segments documented as plain strings whose values are a named enum. The
+# server answers 404 for a member without the endpoint (Wordstat has no OAuth).
+PATH_ENUMS = {"source": "YandexSource"}
 SKIP_NONE_FIELDS = {
     ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
     ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),
 }
 # Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
-BINARY_BODIES = {"upload_site_image"}
+BINARY_BODIES = {"upload_site_image", "spreadsheet_rows"}
 JSON_ATTACHMENTS = {"export_gate", "export_project"}
 PASSWORD_TYPES = {"LoginRequest", "RegisterRequest"}
 RUST_KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen"}
@@ -138,6 +170,10 @@ def rust_field(name):
 def camel(value):
     require(re.fullmatch(r"[a-zA-Z][a-zA-Z_0-9-]*", value), f"unsupported enum value {value}")
     return "".join(token[:1].upper() + token[1:] for token in re.split(r"[-_]", value))
+
+
+def variant_name(name, value):
+    return VARIANT_NAMES.get((name, value)) or camel(value)
 
 
 def ref_name(value):
@@ -194,7 +230,12 @@ def rust_type(schema, location):
     if kind == "object" and location == "ExportTable.rows[]":
         return "serde_json::Map<String, serde_json::Value>"  # arbitrary stored DB rows
     if kind == "object" and isinstance(schema.get("additionalProperties"), dict):
-        key = rust_type(schema.get("propertyNames", {"type": "string"}), location + " key")
+        names = schema.get("propertyNames", {"type": "string"})
+        if location in MAP_KEY_ENUMS:
+            key = MAP_KEY_ENUMS[location]
+            require(names == {"type": "string", "enum": SCHEMAS[key]["enum"]}, f"map key enum mismatch at {location}")
+        else:
+            key = rust_type(names, location + " key")
         return f"std::collections::BTreeMap<{key}, {rust_type(schema['additionalProperties'], location + '{}')}>"
     raise ValueError(f"unsupported type at {location}: {schema}")
 
@@ -233,17 +274,18 @@ def structure(name, schema):
         require(schema.get("type") == "string", f"unsupported enum {name}")
         default = DEFAULT_ENUMS.get(name)
         derive = ", Default" if default is not None else ""
+        derive += ", PartialOrd, Ord" if name in MAP_KEY_ENUMS.values() else ""
         require(default is None or default in schema["enum"], f"unknown enum default {name}")
         lines += [f"#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize{derive})]", f"pub enum {name} {{"]
         for value in schema["enum"]:
             if value == default:
                 lines.append("    #[default]")
-            lines += [f'    #[serde(rename = {json.dumps(value)})]', f"    {camel(value)},"]
+            lines += [f'    #[serde(rename = {json.dumps(value)})]', f"    {variant_name(name, value)},"]
         lines.append("}")
         # Gate navigation and selectors use stable wire strings directly.
         lines += [f"impl {name} {{", "    pub const fn as_str(self) -> &'static str {", "        match self {"]
         for value in schema["enum"]:
-            lines.append(f"            Self::{camel(value)} => {json.dumps(value)},")
+            lines.append(f"            Self::{variant_name(name, value)} => {json.dumps(value)},")
         lines += ["        }", "    }", "}"]
         return lines
     if "oneOf" in schema:
@@ -303,6 +345,10 @@ def operation(path, method, op):
         ty = rust_type(param["schema"], op["operationId"] + "." + key)
         if param["in"] == "path":
             # A string enum path segment uses its generated exact wire value (`as_str`).
+            if key in PATH_ENUMS and ty == "String":
+                ty = PATH_ENUMS[key]
+                require(is_string_enum(SCHEMAS[ty]), f"path enum {ty} is not a string enum")
+                param = {**param, "schema": {"$ref": f"#/components/schemas/{ty}"}}
             enum_ref = "$ref" in param["schema"] and is_string_enum(SCHEMAS[ref_name(param["schema"]["$ref"])])
             require(param["required"] and (ty in ("Uuid", "GateSlug") or enum_ref), f"unsupported path parameter {param}")
             field = rust_field(key)
@@ -316,9 +362,9 @@ def operation(path, method, op):
             elif key == "product_id" and ty in ("Uuid", "Option<Uuid>") and not param["required"]:
                 args.append("product_id: Option<Uuid>")
                 queries.append('if let Some(product_id) = product_id { url.query_pairs_mut().append_pair("product_id", &product_id.to_string()); }')
-            elif key == "variants" and ty == "Option<bool>" and not param["required"]:
-                args.append("variants: Option<bool>")
-                queries.append('if let Some(variants) = variants { url.query_pairs_mut().append_pair("variants", if variants { "true" } else { "false" }); }')
+            elif key in ("variants", "metrika_write") and ty in ("bool", "Option<bool>") and not param["required"]:
+                args.append(f"{key}: Option<bool>")
+                queries.append(f'if let Some({key}) = {key} {{ url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }}); }}')
             elif key == "page" and ty == "String" and param["required"]:
                 # Page semantics address `product:<id>` or `service:<id>`.
                 args.append("page: &str")

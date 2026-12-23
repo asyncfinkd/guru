@@ -27,6 +27,7 @@
     "test:rust-economics-contract": "node e2e/rust-economics-contract-probe.mjs",
     "test:rust-g00-company-contract": "node e2e/rust-g00-company-contract.mjs",
     "test:rust-g00-product-contract": "node e2e/rust-g00-product-contract.mjs",
+    "test:rust-g00-passport-contract": "node e2e/rust-g00-passport-contract.mjs",
     "test:rust-g01-demand-contract": "node e2e/rust-g01-demand-contract.mjs",
     "test:rust-g01-comparison-contract": "node e2e/rust-g01-comparison-contract.mjs",
     "test:rust-g01-site-audit-contract": "node e2e/rust-g01-site-audit-contract.mjs",
@@ -49,7 +50,8 @@
     "test:rust-g00-product-pair": "node e2e/rust-g00-product-pair.mjs",
     "test:rust-g00-product-journey": "node e2e/rust-g00-product-journey.mjs",
     "test:rust-g00-company-journey": "node e2e/rust-g00-company-journey.mjs",
-    "test:rust-g00-offers-keywords-journey": "node e2e/rust-g00-offers-keywords-journey.mjs"
+    "test:rust-g00-offers-keywords-journey": "node e2e/rust-g00-offers-keywords-journey.mjs",
+    "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",

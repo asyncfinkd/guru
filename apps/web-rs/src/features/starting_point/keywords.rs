@@ -395,7 +395,9 @@ fn KeywordRow(
         }
     });
     let save = move |_| {
-        let next = value.get_untracked();
+        let Some(next) = value.try_get_untracked() else {
+            return; // blurred by its own removal
+        };
         if saved.with_untracked(|saved| *saved == next) {
             return;
         }

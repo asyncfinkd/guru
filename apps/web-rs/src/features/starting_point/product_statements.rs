@@ -253,7 +253,9 @@ fn RecordForm(
     };
     let submit = StoredValue::new_local(submit);
     let save = StoredValue::new_local(move || {
-        let next = draft.get_untracked();
+        let Some(next) = draft.try_get_untracked() else {
+            return; // blurred by its own removal
+        };
         // An untouched draft creates nothing: the product keeps inheriting.
         let untouched = version.get_untracked() == 0 && !next.any_filled();
         if saved.with_untracked(|saved| *saved == next) || untouched {
@@ -284,7 +286,7 @@ fn RecordForm(
                     conflict.set(false);
                     draft.update(|d| *d = d.with(key, text));
                 })
-                on:blur=move |_| save.with_value(|save| save()) />
+                on:blur=move |_| { save.try_with_value(|save| save()); } />
         }
     };
     let content = match kind {
@@ -511,7 +513,7 @@ fn DescriptionForm(
                         conflict.set(false);
                         text.set(next);
                     })
-                    on:blur=move |_| save(text.get_untracked()) />
+                    on:blur=move |_| if let Some(text) = text.try_get_untracked() { save(text) } />
                 <p class="text-xs text-ink-faint" aria-hidden="true">
                     {move || ta("startingPoint.product.description.meter", &[("count", &text.with(|t| t.chars().count()).to_string())])}
                 </p>

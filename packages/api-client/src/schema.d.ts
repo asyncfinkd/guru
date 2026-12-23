@@ -11366,6 +11366,11 @@ export interface components {
             tracking_consent?: boolean | null;
         };
         /**
+         * @description Whether the answers make a legal page necessary.
+         * @enum {string}
+         */
+        LegalDecision: "required" | "recommended" | "not_required" | "unknown";
+        /**
          * @description Label under the row name.
          * @enum {string}
          */
@@ -11450,7 +11455,7 @@ export interface components {
         LegalRow: {
             /** @description Cookie banner: no URL («Проверяется в аудите сайта»). */
             banner: boolean;
-            decision: components["schemas"]["Decision"];
+            decision: components["schemas"]["LegalDecision"];
             /** @description The user agreement lives in the offer: shows «Используется адрес оферты». */
             in_offer: boolean;
             label: components["schemas"]["LegalLabel"];

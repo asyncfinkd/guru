@@ -257,7 +257,12 @@ fn GoalEntry(
             draft.update(|d| *d = d.with(field, text));
         })
     };
-    let blur = { move |_| save(draft.get_untracked()) };
+    // A field blurred by its own removal has no draft any more.
+    let blur = move |_| {
+        if let Some(next) = draft.try_get_untracked() {
+            save(next);
+        }
+    };
     let text = move |field: &'static str| t(&format!("startingPoint.goal.fields.{field}"));
     let hint = move |field: &'static str| t(&format!("startingPoint.goal.hints.{field}"));
     let value = move |field: &'static str| Signal::derive(move || draft.with(|d| d.get(field)));
@@ -406,7 +411,9 @@ fn EconomicsForm(project: Uuid, initial: ProjectEconomics, queries: ApiQueries) 
     let state = RwSignal::new(SaveState::Idle);
     let serial = Serial::new();
     let save = move |_| {
-        let next = draft.get_untracked();
+        let Some(next) = draft.try_get_untracked() else {
+            return; // blurred by its own removal
+        };
         if saved.with_untracked(|saved| *saved == next) {
             return;
         }

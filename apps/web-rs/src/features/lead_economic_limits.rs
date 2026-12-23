@@ -51,19 +51,17 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
         } else {
             "text-ink-muted"
         };
-        view! { <span class=class>" · "{order("cpl_plan_gap", &[("gap", &fmt(&gap))])}</span> }
+        view! { <span class=class>{" "}{"·"}{" "}{order("cpl_plan_gap", &[("gap", &fmt(&gap))])}</span> }
     });
-    let text = format!(
-        " · {} — {} · {limit} · {cohort}",
-        context.period_start, context.period_end
-    );
+    // Text nodes are split as in React: the browser shapes each on its own.
     Some(view! {
         <p class="text-ink-muted">
             <a class="text-brand underline-offset-2 hover:underline"
                 href=format!("/projects/{project}/gates/evaluation#g4-report-fact/{tool}/{product}/finance")>
-                {t(&format!("evaluation.tools.{tool}.label"))}" · "{context.campaign}
+                {t(&format!("evaluation.tools.{tool}.label"))}{" · "}{context.campaign}
             </a>
-            {text}
+            {" "}{"· "}{context.period_start.to_string()}{" — "}{context.period_end.to_string()}{" ·"}{" "}
+            {limit}{" "}{"· "}{cohort}
             {gap}
         </p>
     })

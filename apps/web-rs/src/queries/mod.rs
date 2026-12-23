@@ -54,6 +54,13 @@ pub struct ApiQueries {
     pub target_audience: TypedQuery<ProjectKey, TargetAudience>,
     pub market: TypedQuery<MarketKey, MarketView>,
     pub site_audit: TypedQuery<ProjectKey, SiteAudit>,
+    pub marketing_system: TypedQuery<ProjectKey, MarketingSystem>,
+    /// Polled by the panel every 3 s while `fetching`, as in React.
+    pub passport_metrics: TypedQuery<ProjectKey, PassportMetrics>,
+    pub yandex_sources: TypedQuery<ProjectKey, YandexSources>,
+    /// Polled by the card every 2 s while its job is queued or running.
+    pub direct_import: TypedQuery<ProjectKey, DirectImportStatus>,
+    pub webmaster_summary: TypedQuery<ProjectKey, YandexHostSummary>,
 }
 
 impl ApiQueries {
@@ -456,6 +463,54 @@ impl ApiQueries {
                 async move { api.get_site_audit(key.project_id).await }
             }
         });
+        let marketing_system = TypedQuery::new(
+            cache,
+            QueryFamily::MarketingSystem,
+            default,
+            Some(|value: &MarketingSystem| value.version),
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_marketing_system(key.project_id).await }
+                }
+            },
+        );
+        let passport_metrics =
+            TypedQuery::new(cache, QueryFamily::PassportMetrics, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_passport_metrics(key.project_id).await }
+                }
+            });
+        let yandex_sources = TypedQuery::new(cache, QueryFamily::YandexSources, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_yandex_sources(key.project_id).await }
+            }
+        });
+        let direct_import = TypedQuery::new(cache, QueryFamily::DirectImport, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_direct_import(key.project_id).await }
+            }
+        });
+        let webmaster_summary = TypedQuery::new(
+            cache,
+            QueryFamily::WebmasterSummary,
+            QueryPolicy::provider_read(),
+            None,
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_webmaster_summary(key.project_id).await }
+                }
+            },
+        );
         Ok(Self {
             cache,
             api,
@@ -500,6 +555,11 @@ impl ApiQueries {
             target_audience,
             market,
             site_audit,
+            marketing_system,
+            passport_metrics,
+            yandex_sources,
+            direct_import,
+            webmaster_summary,
         })
     }
 
@@ -556,6 +616,17 @@ impl ApiQueries {
         if self.cache.is_current(key.session.epoch) {
             self.cache
                 .invalidate(&[Invalidation::Project(key.project_id)]);
+        }
+    }
+
+    /// Every Yandex source action, including a refused one, refreshes the cards,
+    /// the Direct import and the Webmaster summary: React's `yandex` key prefix.
+    pub fn yandex_changed(&self, key: ProjectKey) {
+        if self.cache.is_current(key.session.epoch) {
+            self.cache.invalidate(
+                &QueryFamily::YANDEX
+                    .map(|family| Invalidation::ProjectFamily(key.project_id, family)),
+            );
         }
     }
 

@@ -220,7 +220,12 @@ fn OfferEntry(
             draft.update(|d| *d = d.with(key, text));
         })
     };
-    let blur = move |_| save(draft.get_untracked());
+    // A field blurred by its own removal has no draft any more.
+    let blur = move |_| {
+        if let Some(next) = draft.try_get_untracked() {
+            save(next);
+        }
+    };
     let area = move |key: &'static str, label: String| {
         view! {
             <TextAreaField label hint=to(&format!("hints.{key}")) attr:placeholder=to(&format!("placeholders.{key}"))
