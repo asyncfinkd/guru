@@ -4,9 +4,9 @@ This increment starts G01B «Аудит сайта». It types the full `SiteAud
 the 20 writes behind «Карточка товара», «Страница услуги», their card-level
 decisions and «Семантика страницы». React reads them in `site-audit.tsx`,
 `site-audit-product.tsx` and `site-audit-product-parts.tsx`,
-`site-audit-service.tsx` and `site-audit-semantics.tsx`. The remaining 24 G01B
-operations are F02.2f2: company cards, cases, links, categories, landing pages,
-cookie and Tilda codes.
+`site-audit-service.tsx` and `site-audit-semantics.tsx`. The remaining G01B
+operations (company cards, cases, links, categories, landing pages, cookie,
+Tilda codes and image upload) are [F02.2f2](rust-g01-site-pages-contracts.md).
 
 | React consumer  | Typed operations                                                                                                                                                                                                                                            |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -67,6 +67,15 @@ SELECTED = {
     "set_service_page_field", "set_service_page_needed", "set_page_semantics",
     "analyze_page_semantics", "import_page_semantics", "preview_page_semantics_import",
     "pick_page_semantic", "get_page_semantic_sources",
+    "set_site_audit_decision", "set_site_audit_page_needed", "set_site_audit_field",
+    "add_site_audit_case", "update_site_audit_case", "remove_site_audit_case",
+    "set_site_audit_links", "approve_site_audit_links",
+    "set_site_audit_category_description", "move_site_audit_category", "move_category_product",
+    "add_category_page", "remove_category_page", "rename_category_page",
+    "set_category_page_needed", "set_category_page_field", "edit_category_page_links",
+    "add_landing_page", "remove_landing_page", "rename_landing_page",
+    "set_landing_page_needed", "set_landing_page_field",
+    "approve_site_audit_cookie", "set_site_tilda_codes", "upload_site_image",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -109,6 +118,8 @@ SKIP_NONE_FIELDS = {
     ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
     ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),
 }
+# Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
+BINARY_BODIES = {"upload_site_image"}
 JSON_ATTACHMENTS = {"export_gate", "export_project"}
 PASSWORD_TYPES = {"LoginRequest", "RegisterRequest"}
 RUST_KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen"}
@@ -312,6 +323,10 @@ def operation(path, method, op):
                 # Page semantics address `product:<id>` or `service:<id>`.
                 args.append("page: &str")
                 queries.append('url.query_pairs_mut().append_pair("page", page);')
+            elif key == "name" and ty == "String" and op["operationId"] in BINARY_BODIES:
+                # The uploaded file's name; the React UI always sends it.
+                args.append("name: &str")
+                queries.append('url.query_pairs_mut().append_pair("name", name);')
             else:
                 raise ValueError(f"unsupported query {param}")
         elif param["in"] == "header":
@@ -329,7 +344,12 @@ def operation(path, method, op):
             path_parts.append(json.dumps(segment))
     require(not params, f"extra path parameters in {path}")
     body = op.get("requestBody")
-    if body:
+    binary = op["operationId"] in BINARY_BODIES
+    if binary:
+        byte = {"type": "integer", "format": "int32", "minimum": 0}
+        require(body and list(body["content"]) == ["application/octet-stream"] and body["content"]["application/octet-stream"]["schema"] == {"type": "array", "items": byte}, f"unsupported binary body {path}")
+        args.append("body: Vec<u8>")
+    elif body:
         require(body["required"] and list(body["content"]) == ["application/json"], f"unsupported body {path}")
         ty = rust_type(body["content"]["application/json"]["schema"], path + " body")
         args.append(f"body: &{ty}")
@@ -352,7 +372,9 @@ def operation(path, method, op):
     lines += [f"    pub async fn {op['operationId']}({', '.join(args)}) -> Result<{output}, ApiError> {{", f"        let {'mut ' if queries else ''}url = self.url(&[{', '.join(path_parts)}])?;"]
     lines += ["        " + query for query in queries]
     lines += [f"        let request = self.request(Method::{method.upper()}, url){''.join(headers)};"]
-    if body:
+    if binary:
+        lines.append("        let request = self.bytes_body(request, body);")
+    elif body:
         lines.append("        let request = self.json_body(request, body)?;")
     lines += [f"        self.{send}(request, {code}).await", "    }"]
     return lines
