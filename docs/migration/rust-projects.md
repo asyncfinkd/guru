@@ -104,3 +104,27 @@ SHA-256 is `24ffaaa3472e0698aad99085ac568bd73aec689b06e2841e34bdb58a432e3d6f`.
 The final verified optimized build was `899ea0eed3d4-mxz60tqe-965c8c79`, its
 WASM SHA-256 was
 `4fb3e03def3f9009a4f1c71221e1ea8efd14df7803a8b8ed4343dc0070f92aab`.
+
+## Re-verification after rebase (2026-12-23)
+
+The branch was rebased onto `main` after F05.1a (#351), F05.2b1 (#349), F05.2c
+(#352) and F02.2c (#353) were merged. It was then verified again with a fresh
+isolated PostgreSQL database, a freshly built API, a fresh React production
+preview and the optimized Trunk candidate build `05fdc72eccd8-mxzr2lfq-e7363ad0`
+(WASM SHA-256
+`3c11a782627d154249e921819be991a1a78a9f30d1d0e37c48d39f7ff9f33a1b`).
+
+- `cargo fmt --check`, native and WASM Clippy with warnings denied and all 19
+  `guru-web` library tests passed.
+- The mutation journey and the separately promoted administrator's
+  cross-organization access passed on both frontends.
+- 31 of 36 raw pairs were exact. The five others had identical route, layout,
+  font, theme and selection state and differed by at most one channel value
+  (10–29 anti-aliased rounded-border pixels). Each of those states had an exact
+  pair in an independent fresh-browser recapture (first or third attempt). The
+  raw differences are retained; no tolerance or masking was applied.
+
+Evidence: `guru-rust-baseline-evidence/F05.1/coord-2026-12-23/`. The
+`index.json` file (SHA-256
+`39cb78eb0f5abad074be8060c9362aaa0c346fae5d2934e2af0b5eac5c6dc0e2`) lists the
+complete-run manifest and every recheck manifest with its hash.
