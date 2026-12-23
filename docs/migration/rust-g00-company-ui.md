@@ -1,33 +1,33 @@
 # Gate 0 in Leptos (G00a, G00b)
 
-G00a, G00b1 and G00b2 port the company and product paths of Gate 0 «Стартовая точка» from
-`apps/web/src/features/starting-point` to the Rust frontend
-(`apps/web-rs/src/features/starting_point`). It consumes the typed F02.2b
-and F02.2c contracts ([company](rust-g00-company-contracts.md),
+G00a, G00b1 and G00b2 port the company and product paths of Gate 0 «Стартовая
+точка» from `apps/web/src/features/starting-point` to the Rust frontend
+(`apps/web-rs/src/features/starting_point`). They consume the typed F02.2b and
+F02.2c contracts ([company](rust-g00-company-contracts.md),
 [product](rust-g00-product-contracts.md)) through the shared query cache.
 
 ## Scope
 
-| React reference                                                                                                                                              | Rust                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
-| `gate0-page.tsx` `CompanySection`, `Block`, `BasicInfo`, `SectionHeader`; `lazy-details.tsx`; `status-pill.tsx`; `gates/workflow-group.tsx`; `skeletons.tsx` | `company.rs`                      |
-| `project-goal.tsx` (goals, primary/archive/restore, economics)                                                                                               | `goals.rs`                        |
-| `brand-purpose.tsx`, `positioning.tsx`                                                                                                                       | `statements.rs`                   |
-| `usp.tsx`                                                                                                                                                    | `usp.rs`                          |
-| `segmentation.tsx`, `segment-visibility.ts`                                                                                                                  | `segments.rs`, `company_model.rs` |
-| `company-foundation.tsx`, `offer-history.tsx`                                                                                                                | `foundation.rs`                   |
-| `offers.tsx`                                                                                                                                                 | `offers.rs`                       |
-| `keywords.tsx` (company list, import dialog), `use-keyword-draft.ts`                                                                                         | `keywords.rs`                     |
-| `keyword-csv.ts`                                                                                                                                             | `keyword_csv.rs`                  |
-| `gate0-page.tsx` `Gate0Page`, `ProductSection` | `gate.rs` |
-| `product.tsx` (block, JTBD, chosen segments) | `product.rs` |
-| `product.tsx` positioning, `product-offers.tsx` УТП, `product-description.tsx` | `product_statements.rs` |
-| `product-offers.tsx` offers and «Из существующих», `cta-choices.ts` | `product_offers.rs`, `product_model.rs` |
-| `product-goal.tsx` | `product_goal.rs`, `product_model.rs` |
-| `product-foundation.tsx` | `foundation.rs` |
-| `keywords.tsx` (product list, overlaps) | `keywords.rs`, `product_model.rs` |
-| `evaluation/lead-economic-limits.tsx` | `features/lead_economic_limits.rs` |
-| `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`            |
+| React reference                                                                                                                                              | Rust                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `gate0-page.tsx` `CompanySection`, `Block`, `BasicInfo`, `SectionHeader`; `lazy-details.tsx`; `status-pill.tsx`; `gates/workflow-group.tsx`; `skeletons.tsx` | `company.rs`                            |
+| `project-goal.tsx` (goals, primary/archive/restore, economics)                                                                                               | `goals.rs`                              |
+| `brand-purpose.tsx`, `positioning.tsx`                                                                                                                       | `statements.rs`                         |
+| `usp.tsx`                                                                                                                                                    | `usp.rs`                                |
+| `segmentation.tsx`, `segment-visibility.ts`                                                                                                                  | `segments.rs`, `company_model.rs`       |
+| `company-foundation.tsx`, `offer-history.tsx`                                                                                                                | `foundation.rs`                         |
+| `offers.tsx`                                                                                                                                                 | `offers.rs`                             |
+| `keywords.tsx` (company list, import dialog), `use-keyword-draft.ts`                                                                                         | `keywords.rs`                           |
+| `keyword-csv.ts`                                                                                                                                             | `keyword_csv.rs`                        |
+| `gate0-page.tsx` `Gate0Page`, `ProductSection`                                                                                                               | `gate.rs`                               |
+| `product.tsx` (block, JTBD, chosen segments)                                                                                                                 | `product.rs`                            |
+| `product.tsx` positioning, `product-offers.tsx` УТП, `product-description.tsx`                                                                               | `product_statements.rs`                 |
+| `product-offers.tsx` offers and «Из существующих», `cta-choices.ts`                                                                                          | `product_offers.rs`, `product_model.rs` |
+| `product-goal.tsx`                                                                                                                                           | `product_goal.rs`, `product_model.rs`   |
+| `product-foundation.tsx`                                                                                                                                     | `foundation.rs`                         |
+| `keywords.tsx` (product list, overlaps)                                                                                                                      | `keywords.rs`, `product_model.rs`       |
+| `evaluation/lead-economic-limits.tsx`                                                                                                                        | `features/lead_economic_limits.rs`      |
+| `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`                  |
 
 The company section renders all nine company blocks with their titles and
 statuses from `starting_point_status`, in the three workflow groups, plus the
@@ -138,7 +138,42 @@ Known differences until the remaining slices land:
 - «→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate
   1 jump fallback belongs to the Gate 1 panel.
 
-@@V@@
+## Verification of G00b2 (2026-12-23)
+
+The stack, the React reference build and the commands are those of G00a below,
+plus `test:rust-g00-product-journey` and `test:rust-g00-product-pair`.
+Candidate: optimized Trunk release `bab894970f87-my08lund-c700a2f2`, built from
+this work with `main` at `2e97c0c5` (F05.2b4 and F02.2g2) merged. The React
+sources are unchanged since the reference build.
+
+- Formatting, native and WASM Clippy with `-D warnings`, 48/48 `guru-web` unit
+  tests, ESLint, knip and the optimized Trunk release passed (WASM 7,980,535
+  bytes, 2,564,096 gzip).
+- Foundation proxy smoke: 12 routes, 3 redirects, 4 theme states.
+- All three journeys: React and Rust observations are identical, apart from the
+  five-digit year above, which the product journey removes from React's list of
+  writes. The journeys now list writes in the order they were sent; the
+  selection and goal saves of one product switch are sorted by path, because
+  they run side by side.
+- Pairs: 188/188 exact decoded-RGBA pairs with equal states, without a mask or
+  tolerance, in light/dark × 1440/390: 24 states of the product path (96) and
+  the 23 company states (92).
+
+The pairs cover the whole page: shell, gate header and both sections, over the
+full scroll height. Exceptions are the open popovers, where the viewport is
+compared, and the import dialogs, where the dialog element is compared. Shell
+geometry and the section's position must also equal React's. Every React
+reference was captured at least twice with identical bytes. In
+`goal-lead-limits` both sides receive the same fixed `/evaluation/business`
+response.
+
+Evidence on the build host, in `/tmp/guru-agent-c/g00b2`: `product/` and
+`company/` (`manifest.json` SHA-256
+`83462a52926ae2e5db6d136982770837a8b3a8b49f84f8b3485e9a624f5062c3` and
+`a8196abd116903fcc2b7310dc49501461a97c5b7afc165af75b29c1a2415c486`), three
+`*-journey.log`, `pairs-product.log`, `pairs-company.log`, `smoke.log`,
+`checks.log` and `trunk.log`.
+
 ## Verification of G00b1 (2026-12-23)
 
 The stack, the React reference build and the commands are those of G00a below,
@@ -220,10 +255,11 @@ and `manifest.json`, SHA-256
 
 How the pairs are made comparable, and what they do not cover:
 
-- Only the company `<section>` is compared. Since F05.2b4 the candidate has the
-  real gate header and needs no spacer. (The runs before that used empty spacers
-  for the parts that were not ported yet; the pair now asserts that the real
-  shell has React's geometry instead.)
+- G00a and G00b1 compared only the company `<section>`; since G00b2 the whole
+  page is compared. Since F05.2b4 the candidate has the real gate header and
+  needs no spacer. (The runs before that used empty spacers for the parts that
+  were not ported yet; the pair now asserts that the real shell has React's
+  geometry instead.)
 - Both browsers run with `--disable-partial-raster`; with partial raster, two
   React captures of the same state could differ on anti-aliased edges.
 - In the offer history state both sides receive the same fixed history and
