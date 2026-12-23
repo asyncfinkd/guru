@@ -1,6 +1,6 @@
-# Gate 0 company section in Leptos (G00a)
+# Gate 0 company section in Leptos (G00a, G00b1)
 
-G00a ports the company path of Gate 0 «Стартовая точка» from
+G00a and G00b1 port the company path of Gate 0 «Стартовая точка» from
 `apps/web/src/features/starting-point` to the Rust frontend
 (`apps/web-rs/src/features/starting_point`). It consumes the typed F02.2b
 contracts ([company contracts](rust-g00-company-contracts.md)) through the
@@ -16,15 +16,18 @@ shared query cache.
 | `usp.tsx`                                                                                                                                                    | `usp.rs`                          |
 | `segmentation.tsx`, `segment-visibility.ts`                                                                                                                  | `segments.rs`, `company_model.rs` |
 | `company-foundation.tsx`, `offer-history.tsx`                                                                                                                | `foundation.rs`                   |
+| `offers.tsx`                                                                                                                                                 | `offers.rs`                       |
+| `keywords.tsx` (company list, import dialog), `use-keyword-draft.ts`                                                                                         | `keywords.rs`                     |
+| `keyword-csv.ts`                                                                                                                                             | `keyword_csv.rs`                  |
 | `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`            |
 
 The company section renders all nine company blocks with their titles and
 statuses from `starting_point_status`, in the three workflow groups, plus the
-«Стратегическая основа · Компания» panel. Six block bodies are migrated: basic
+«Стратегическая основа · Компания» panel. Eight block bodies are migrated: basic
 info, project goal and constraints (with company economics), brand purpose,
-segmentation, positioning and USP. The bodies of offer and CTA, keyword
-foundation and the marketing system follow in G00b with the product path; their
-summaries and statuses are already complete.
+segmentation, positioning and USP (G00a), offer and CTA and keyword foundation
+(G00b1). The marketing system body follows in G00c; its summary and status are
+already complete.
 
 Elements, classes and strings follow the React components. Domain values come
 from the API; the Rust side only converts drafts to request bodies.
@@ -69,6 +72,21 @@ open state is the remembered disclosure preference in the project scope; the
 legacy unscoped `guru:open:*` fallback (no signed-in user) is not needed inside
 the authenticated project route.
 
+## Offers and keywords (G00b1)
+
+- An offer's segment select saves at once; the texts and CTAs save on blur with
+  the same queue. A segment that is archived leaves the select empty with
+  «Сегмент недоступен», as in React.
+- A keyword row keeps its own draft and queue. A conflict restores the server
+  phrase and says so; the × request ignores an HTTP error, the other actions
+  show it.
+- `keyword_csv.rs` is pure and has the cases of `keyword-csv.test.ts` as native
+  tests. In the browser the letter/digit classes of file names and duplicate
+  keys come from the browser's own `RegExp`, as in React.
+- **Gap:** choosing an XLS/XLSX file shows «Не удалось прочитать файл.» instead
+  of importing it. It needs the typed `spreadsheet_rows` operation (F02.2g);
+  `parse_keyword_tables` already takes several sheets.
+
 ## Mount and shell boundary
 
 F05.2b owns the project shell and the gate page (header, gate exports, progress,
@@ -88,7 +106,39 @@ Known differences until the remaining slices land:
 - «→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate
   1 jump fallback belongs to the Gate 1 panel.
 
-## Verification (2026-12-23)
+## Verification of G00b1 (2026-12-23)
+
+The stack, the React reference build and the commands are those of G00a below,
+plus `pnpm --filter @guru/web test:rust-g00-offers-keywords-journey`. Candidate:
+optimized Trunk release `d6c455b14f63-mxzzn00u-9f059729`, built from `main` at
+`d6c455b1` plus this work. The React sources are unchanged since the reference
+build.
+
+- Formatting, native and WASM Clippy with `-D warnings`, 37/37 `guru-web` unit
+  tests, ESLint, knip and the optimized Trunk release passed (WASM 5,908,947
+  bytes, 1,967,949 gzip).
+- Foundation proxy smoke: 12 routes, 3 redirects, 4 theme states.
+- Both journeys: React and Rust observations are identical. The new one covers
+  offers (add, serial saves, segment choice, conflict and retry), keywords
+  (generate, focus on the added row, edit during a refetch, confirm, remove,
+  conflict), CSV export bytes and file name, import (wrong type, empty file,
+  cancel, add, dismissed and accepted replacement), buttons pressed while a blur
+  save refreshes the project, and leaving the gate with a queued phrase.
+- Pairs: 92/92 exact decoded-RGBA pairs with equal states, without a mask or
+  tolerance: 23 states × light/dark × 1440/390. New states: five offers, offer
+  validation, segment error, offer conflict, failed offer requests, keyword
+  errors, and the import dialog for our own and an external CSV; the loading,
+  load error, empty and filled states now include both blocks. In the import
+  states the dialog element is compared, in the others the company section. The
+  segment error is a fixed 422 response on both sides.
+
+Evidence on the build host, in `/tmp/guru-agent-c/g00b1`: `paired/`
+(`manifest.json` SHA-256
+`fdb06829a33d97cdf5cf684ee68a15843cecdbbe9fbc08b153c4e5eb10554469`),
+`journey-a.log`, `journey-b.log`, `pairs.log`, `smoke.log`, `checks.log` and
+`trunk.log`.
+
+## Verification of G00a (2026-12-23)
 
 Isolated stack: disposable PostgreSQL 16 database `guru_agent_c_g00` on
 `127.0.0.1:5400`, the worktree's `guru-api` on `5401` (signup enabled,
@@ -153,10 +203,11 @@ and rows were recreated by a refetch, losing focus and the click in progress;
 and HTTP errors of «Сделать основной» and «Архивировать» were shown although
 React does not show them.
 
-## Remaining (G00b and later)
+## Remaining
 
-- G00b: offer and CTA, keyword foundation, marketing system, and the product
-  path (picker section, product block, product goal, product foundation panel).
-- Mount in the F05.2b gate page and remove the interim frame and alignment;
-  re-run the pairs on full pages.
+- G00b2: the product path (picker section, product block with the product
+  keyword list and its overlaps, product goal, product foundation panel).
+- G00c: the marketing system body and XLS/XLSX keyword import, both after the
+  F02.2g contracts; mount in the F05.2b gate page, remove the interim frame and
+  alignment, and re-run the pairs on full pages.
 - Gate 1 portrait link in segments (with G01A).

@@ -23,7 +23,7 @@ fn ts(key: &str) -> String {
 }
 
 /// «Дополнительный сегмент N» numbers the non-primary segments in display order.
-fn title_of(active: &[CompanySegment], segment: &CompanySegment) -> String {
+pub(super) fn title_of(active: &[CompanySegment], segment: &CompanySegment) -> String {
     if let Some(name) = segment.name.as_deref().filter(|name| !name.is_empty()) {
         return name.to_owned();
     }
@@ -369,7 +369,7 @@ fn SegmentEntry(
 }
 
 #[component]
-fn SegmentationSkeleton() -> impl IntoView {
+pub(super) fn SegmentationSkeleton() -> impl IntoView {
     view! {
         <Loading class_name="flex flex-col gap-4">
             <Skeleton class_name="h-4 w-full" />
