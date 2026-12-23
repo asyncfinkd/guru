@@ -14,7 +14,7 @@ use super::{
     sidebar_anchors::{StepAnchor, step_anchor, step_title},
 };
 use crate::{
-    features::quick_task::QuickTask,
+    features::{navigator::targets::ProductSidebar, quick_task::QuickTask},
     i18n::{Options, t, translate},
     queries::{ProjectKey, use_api_queries},
 };
@@ -27,8 +27,18 @@ struct SidebarItem {
     key: String,
     title: String,
     status: Option<BlockStatus>,
-    anchor: Option<StepAnchor>,
-    remember: bool,
+    opens: Opens,
+}
+
+/// What a click on a block does.
+#[derive(Clone, PartialEq)]
+enum Opens {
+    /// A company step: the navigator remembers it, then its anchor is revealed.
+    Company(Option<StepAnchor>),
+    Anchor(StepAnchor),
+    /// A step of this product: it opens through the navigator, which selects
+    /// the product first.
+    Product(String),
 }
 
 /// The company block list of a gate, with the Gate 3 «Визуализация» link.
@@ -41,8 +51,7 @@ fn company_items(gate: GateSlug, list: Option<&SidebarGate>) -> Vec<SidebarItem>
             key: step.key.clone(),
             title: step_title(t, gate, &step.key, step.title.as_deref()),
             status: Some(step.status),
-            anchor: step_anchor(gate, &step.key),
-            remember: true,
+            opens: Opens::Company(step_anchor(gate, &step.key)),
         })
         .collect::<Vec<_>>();
     if gate == GateSlug::Implementation && !items.is_empty() {
@@ -50,14 +59,24 @@ fn company_items(gate: GateSlug, list: Option<&SidebarGate>) -> Vec<SidebarItem>
             key: "visualization".into(),
             title: t("gates.sidebar.visualization"),
             status: None,
-            anchor: Some(StepAnchor {
-                id: "g4-company-visualization".into(),
-                parent: None,
-            }),
-            remember: false,
+            opens: Opens::Anchor(StepAnchor::new("g4-company-visualization")),
         });
     }
     items
+}
+
+/// The steps of «Продукт или услуга целиком» in one gate.
+fn product_items(gate: GateSlug, sidebar: &ProductSidebar) -> Vec<SidebarItem> {
+    sidebar
+        .items(gate)
+        .into_iter()
+        .map(|(key, title, status)| SidebarItem {
+            key,
+            title,
+            status: Some(status),
+            opens: Opens::Product(sidebar.product.clone()),
+        })
+        .collect()
 }
 
 fn show_progress(gate: GateSlug, list: Option<&SidebarGate>) -> Option<(u32, u32)> {
@@ -76,18 +95,109 @@ fn status_name(status: BlockStatus) -> &'static str {
     }
 }
 
+/// The parts of the shell that need the browser: the navigator's stored state
+/// and its deep links.
 #[cfg(target_arch = "wasm32")]
-fn open_step(project: Uuid, gate: GateSlug, item: &SidebarItem) {
-    if item.remember {
-        crate::features::navigator::NavigatorStore::for_project(&project.to_string())
-            .update(|state| state.remember_company_step(gate.as_str(), &item.key));
+mod browser {
+    use super::*;
+    use crate::{
+        features::navigator::{
+            Level, NavigatorStore, View,
+            open_target::{NavTarget, use_open_target},
+            targets::nav_target,
+        },
+        routes::sidebar_anchors::reveal,
+    };
+
+    /// The product lists while the navigator shows «Продукт или услуга целиком»
+    /// for a product; `None`: the company lists.
+    pub fn use_product_sidebar(
+        project_id: &str,
+        project: Option<ProjectKey>,
+    ) -> Memo<Option<ProductSidebar>> {
+        let store = NavigatorStore::for_project(project_id);
+        let product = Memo::new(move |_| {
+            let state = store.state();
+            (state.view == View::Product)
+                .then_some(state.quick_product_id)
+                .flatten()
+        });
+        let queries = use_api_queries().expect("API context");
+        let cache = queries.cache;
+        let navigator = queries.navigator.observe(move || {
+            let product = product.get()?.parse::<Uuid>().ok()?;
+            cache.navigator_key(project.map(|project| project.project_id), Some(product))
+        });
+        Memo::new(move |_| {
+            Some(ProductSidebar {
+                product: product.get()?,
+                steps: navigator.data()?.product_path?.steps,
+            })
+        })
     }
-    if let Some(anchor) = item.anchor.clone() {
-        super::sidebar_anchors::reveal(anchor, std::time::Duration::from_millis(5000));
+
+    #[derive(Clone, Copy)]
+    pub struct OpenStep {
+        project: Uuid,
+        open: Callback<NavTarget>,
+    }
+
+    pub fn use_open_step(project: Option<ProjectKey>) -> Option<OpenStep> {
+        project.map(|project| OpenStep {
+            project: project.project_id,
+            open: use_open_target(project.project_id),
+        })
+    }
+
+    impl OpenStep {
+        pub(super) fn run(self, gate: GateSlug, item: &SidebarItem) {
+            let store = NavigatorStore::for_project(&self.project.to_string());
+            let anchor = match &item.opens {
+                Opens::Product(product) => {
+                    store.update(|state| {
+                        state.remember_product_step(product, gate.as_str(), &item.key)
+                    });
+                    let product = product.parse().ok();
+                    if let Some(target) = nav_target(gate, &item.key, Level::Product, product) {
+                        self.open.run(target);
+                    }
+                    return;
+                }
+                Opens::Company(anchor) => {
+                    store.update(|state| state.remember_company_step(gate.as_str(), &item.key));
+                    anchor.clone()
+                }
+                Opens::Anchor(anchor) => Some(anchor.clone()),
+            };
+            if let Some(anchor) = anchor {
+                reveal(anchor, std::time::Duration::from_millis(5000));
+            }
+        }
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
-fn open_step(_project: Uuid, _gate: GateSlug, _item: &SidebarItem) {}
+mod browser {
+    use super::*;
+
+    pub fn use_product_sidebar(
+        _project_id: &str,
+        _project: Option<ProjectKey>,
+    ) -> Memo<Option<ProductSidebar>> {
+        Memo::new(|_| None)
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct OpenStep;
+
+    pub fn use_open_step(_project: Option<ProjectKey>) -> Option<OpenStep> {
+        None
+    }
+
+    impl OpenStep {
+        pub(super) fn run(self, _gate: GateSlug, _item: &SidebarItem) {}
+    }
+}
+use browser::{OpenStep, use_open_step, use_product_sidebar};
 
 #[cfg(target_arch = "wasm32")]
 #[component]
@@ -133,6 +243,8 @@ fn ShellFrame(project_id: String, key: Option<ProjectKey>) -> impl IntoView {
     let project = queries.project.observe(move || key);
     let gates = queries.gates.observe(move || Some(()));
     let sidebar = queries.sidebar.observe(move || key);
+    let product = use_product_sidebar(&project_id, key);
+    let open_step = use_open_step(key);
     let pathname = use_location().pathname;
     let nav_gates = Memo::new(move |_| {
         gates
@@ -178,7 +290,7 @@ fn ShellFrame(project_id: String, key: Option<ProjectKey>) -> impl IntoView {
                                     move |gate| {
                                         let slug = gate.slug;
                                         let list = Signal::derive(move || sidebar.data().and_then(|lists| lists.into_iter().find(|list| list.slug == slug)));
-                                        view! { <GateLink gate project_id=project_id.clone() list /> }
+                                        view! { <GateLink gate project_id=project_id.clone() list product open_step /> }
                                     }
                                 } />
                             </ul>
@@ -223,18 +335,31 @@ fn GateLink(
     gate: GateDefinition,
     project_id: String,
     list: Signal<Option<SidebarGate>>,
+    product: Memo<Option<ProductSidebar>>,
+    open_step: Option<OpenStep>,
 ) -> impl IntoView {
     let slug = gate.slug;
     let name = format!("{}. {}", gate.display_number, gate.title);
     let href = format!("/projects/{project_id}/gates/{}", slug.as_str());
-    let project = project_id.parse::<Uuid>().ok();
     let pathname = use_location().pathname;
-    let expanded = disclosure_preference::<bool>(Some(&format!("gate:{}:company", slug.as_str())));
-    let is_expanded = {
-        let expanded = expanded.clone();
-        Signal::derive(move || expanded.get().unwrap_or(false))
+    // Remembered per product and for the company, in the sidebar's scope.
+    let scope_name = Memo::new(move |_| {
+        product.with(|sidebar| {
+            let scope = sidebar.as_ref().map_or("company", |s| s.product.as_str());
+            format!("gate:{}:{scope}", slug.as_str())
+        })
+    });
+    let owner = StoredValue::new(Owner::current().expect("component owner"));
+    let expanded = move |name: &str| {
+        owner.with_value(|owner| owner.with(|| disclosure_preference::<bool>(Some(name))))
     };
-    let items = Memo::new(move |_| company_items(slug, list.get().as_ref()));
+    let is_expanded = Memo::new(move |_| expanded(&scope_name.get()).get().unwrap_or(false));
+    let items = Memo::new(move |_| {
+        product.with(|sidebar| match sidebar {
+            Some(sidebar) => product_items(slug, sidebar),
+            None => company_items(slug, list.get().as_ref()),
+        })
+    });
     let list_id = format!("sidebar-blocks-{}", slug.as_str());
     let toggle_name = name.clone();
     let toggle_label = move || {
@@ -282,7 +407,7 @@ fn GateLink(
                         class="absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-md text-ink-faint hover:bg-canvas hover:text-ink"
                         aria-expanded=move || is_expanded.get().to_string() aria-controls=control_id.clone()
                         aria-label=toggle_label.clone() title=toggle_label.clone()
-                        on:click={ let expanded = expanded.clone(); move |_| expanded.set(!is_expanded.get_untracked()) }>
+                        on:click=move |_| expanded(&scope_name.get_untracked()).set(!is_expanded.get_untracked())>
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
                             class=move || format!("transition-transform motion-reduce:transition-none {}", if is_expanded.get() { "rotate-90" } else { "" })>
@@ -303,7 +428,11 @@ fn GateLink(
                             view! {
                                 <li>
                                     <A href=list_href.clone() attr:title=title
-                                        on:click=move |_| if let Some(project) = project { open_step(project, slug, &clicked) }
+                                        on:click=move |event| {
+                                            // A product step opens through the navigator instead of the link.
+                                            if matches!(clicked.opens, Opens::Product(_)) { event.prevent_default(); }
+                                            if let Some(open) = open_step { open.run(slug, &clicked); }
+                                        }
                                         attr:class="flex items-start gap-2 rounded-md px-1.5 py-1.5 text-xs leading-snug text-ink-muted hover:bg-canvas hover:text-ink">
                                         {match status {
                                             None => view! { <span aria-hidden="true" class="mt-0.5 h-2 w-2 shrink-0"></span> }.into_any(),

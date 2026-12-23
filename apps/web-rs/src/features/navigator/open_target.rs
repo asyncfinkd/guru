@@ -11,6 +11,7 @@ use leptos_router::hooks::use_navigate;
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlDetailsElement, HtmlElement};
 
+pub use super::targets::{NavTarget, TargetPage, id_selector};
 use crate::{forms::product_selection::use_selection_mutations, queries::use_api_queries};
 
 pub const PRODUCT_SELECTION_EVENT: &str = "guru:product-selection";
@@ -28,31 +29,6 @@ pub fn peek_navigator_forecast_product() -> Option<Uuid> {
 
 pub fn take_navigator_forecast_product() -> Option<Uuid> {
     FORECAST_PRODUCT.take()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetPage {
-    Gate(GateSlug),
-    Passport,
-}
-
-/// A page and the element to open there (CSS selectors).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NavTarget {
-    pub page: TargetPage,
-    /// The element to open, scroll to and focus.
-    pub selector: String,
-    /// Optional route fragment for a source link.
-    pub hash: Option<String>,
-    /// A lazily mounted ancestor to open first.
-    pub parent: Option<String>,
-    /// The product the page must show, selected before opening it.
-    pub product: Option<Uuid>,
-}
-
-/// `#id` with the id escaped for a CSS selector.
-pub fn id_selector(id: &str) -> String {
-    format!("#{}", web_sys::css::escape(id))
 }
 
 /// Opens a target: the shared «категория → позиция» selection (for a product

@@ -247,6 +247,13 @@ this document provides the technical requirements and acceptance criteria.
         G06 also uses.
   - [ ] G06 Reports / Gate 6, report views, period attribution and exports.
   - [ ] X01 Navigator and Passport complete.
+    - [ ] X01a Navigator: goal route, both quick routes, «Не хватает:» panels,
+          product sidebar lists and deep links. [Status](docs/migration/navigator.md).
+      - [x] X01a.1 All views and lists; targets on the ported Gate 0 and
+            Gate 1 (company demand, Unit Economics) blocks.
+      - [ ] X01a.2 Check the targets on the remaining Gate 1 blocks, Gates 2–6
+            and the passport on their real pages as each one is ported.
+    - [ ] X01b Passport page (`features/passport`).
   - [ ] X03.1 Integrate gate pages, cross-feature dependencies, and reconcile
         original source/test inventory including updates made during migration.
   - [ ] S3.1 Every feature has passed its assigned API-backed functional checks

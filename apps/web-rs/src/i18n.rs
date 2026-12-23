@@ -83,6 +83,11 @@ pub fn t(key: &str) -> String {
     translate(key, Options::default())
 }
 
+/// Whether the dictionary has the key (i18next `exists`).
+pub fn exists(key: &str) -> bool {
+    dictionary().exists(key, &json!({}))
+}
+
 /// Translate a key with interpolation, Russian count forms and optional fallback.
 pub fn translate(key: &str, options: Options<'_>) -> String {
     match translate_inner(key, options, false) {
