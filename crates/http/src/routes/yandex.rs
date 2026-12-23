@@ -974,6 +974,7 @@ pub async fn connect_yandex_source(
     State(state): State<AppState>,
     user: CurrentUser,
     jar: CookieJar,
+    headers: HeaderMap,
     Path((id, source)): Path<(Uuid, String)>,
     Query(query): Query<ConnectQuery>,
 ) -> ApiResult<(CookieJar, Json<ConnectStart>)> {
@@ -1017,6 +1018,10 @@ pub async fn connect_yandex_source(
     }
     .map_err(yerr)?;
     let state_hash = digest(&oauth_state);
+    let frontend_origin = headers
+        .get(header::ORIGIN)
+        .and_then(|origin| origin.to_str().ok())
+        .filter(|origin| trusted_frontend_origin(&state, origin));
     db::insert_state(
         &state.pool,
         &state_hash,
@@ -1025,6 +1030,7 @@ pub async fn connect_yandex_source(
         user.id,
         source.key(),
         &pkce.verifier,
+        frontend_origin,
         upgrade
             .as_ref()
             .map(|(grant, counter, target)| (*grant, counter.as_str(), target.as_str())),
@@ -1103,14 +1109,34 @@ pub async fn yandex_callback(
             }
         }
     };
+    let frontend_origin = taken
+        .frontend_origin
+        .as_deref()
+        .filter(|origin| trusted_frontend_origin(&state, origin))
+        .unwrap_or(&state.integrations.web_origin);
     let location = format!(
         "{}/projects/{}/passport?yandex={}&result={}",
-        state.integrations.web_origin.trim_end_matches('/'),
+        frontend_origin.trim_end_matches('/'),
         taken.project_id,
         taken.source,
         result
     );
     (jar.remove(clear), no_store(), Redirect::to(&location)).into_response()
+}
+
+// The browser Origin is an origin tuple, never a return URL. Use the same
+// explicitly configured allowlist as credentialed CORS, including on callback.
+fn trusted_frontend_origin(state: &AppState, origin: &str) -> bool {
+    let Ok(url) = url::Url::parse(origin) else {
+        return false;
+    };
+    matches!(url.scheme(), "https" | "http")
+        && url.origin().ascii_serialization() == origin
+        && state
+            .config
+            .cors_origins
+            .iter()
+            .any(|allowed| allowed.trim().trim_end_matches('/') == origin)
 }
 
 fn no_store() -> [(header::HeaderName, &'static str); 2] {
