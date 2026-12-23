@@ -36,6 +36,17 @@ pub struct ApiQueries {
     pub positioning: TypedQuery<ProjectKey, CompanyPositioning>,
     pub usp: TypedQuery<ProjectKey, UspState>,
     pub segments: TypedQuery<ProjectKey, CompanySegments>,
+    pub product_goal: TypedQuery<ProductKey, ProductGoal>,
+    pub jtbd: TypedQuery<ProductKey, Vec<ProductJtbd>>,
+    pub product_segments: TypedQuery<ProductKey, ProductSegments>,
+    pub product_positioning: TypedQuery<ProductKey, ProductPositioning>,
+    pub product_description: TypedQuery<ProductKey, ProductDescription>,
+    pub product_usp: TypedQuery<ProductKey, CompanyUsp>,
+    pub offers: TypedQuery<ProjectKey, Vec<CompanyOffer>>,
+    pub product_offers: TypedQuery<ProductKey, Vec<ProductOffer>>,
+    pub project_product_offers: TypedQuery<ProjectKey, Vec<ProductOffer>>,
+    pub company_keywords: TypedQuery<ProjectKey, KeywordFoundation>,
+    pub product_keywords: TypedQuery<ProductKey, KeywordFoundation>,
 }
 
 impl ApiQueries {
@@ -261,6 +272,126 @@ impl ApiQueries {
                 async move { api.list_segments(key.project_id).await }
             }
         });
+        let product_goal = TypedQuery::new(
+            cache,
+            QueryFamily::ProductGoal,
+            default,
+            Some(|value: &ProductGoal| value.version),
+            {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_goal(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            },
+        );
+        let jtbd = TypedQuery::new(cache, QueryFamily::Jtbd, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move { api.list_jtbd(key.project.project_id, key.product_id).await }
+            }
+        });
+        let product_segments = TypedQuery::new(
+            cache,
+            QueryFamily::ProductSegments,
+            default,
+            Some(|value: &ProductSegments| value.version),
+            {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_segments(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            },
+        );
+        let product_positioning =
+            TypedQuery::new(cache, QueryFamily::ProductPositioning, default, None, {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_positioning(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            });
+        let product_description = TypedQuery::new(
+            cache,
+            QueryFamily::ProductDescription,
+            default,
+            Some(|value: &ProductDescription| value.version),
+            {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_description(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            },
+        );
+        let product_usp = TypedQuery::new(cache, QueryFamily::ProductUsp, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_product_usp(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let offers = TypedQuery::new(cache, QueryFamily::Offers, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.list_offers(key.project_id).await }
+            }
+        });
+        let product_offers = TypedQuery::new(cache, QueryFamily::ProductOffers, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move {
+                    api.list_product_offers(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let project_product_offers =
+            TypedQuery::new(cache, QueryFamily::ProjectProductOffers, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.list_project_product_offers(key.project_id).await }
+                }
+            });
+        let company_keywords =
+            TypedQuery::new(cache, QueryFamily::CompanyKeywords, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_keywords(key.project_id).await }
+                }
+            });
+        let product_keywords =
+            TypedQuery::new(cache, QueryFamily::ProductKeywords, default, None, {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_keywords(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            });
         Ok(Self {
             cache,
             api,
@@ -287,6 +418,17 @@ impl ApiQueries {
             positioning,
             usp,
             segments,
+            product_goal,
+            jtbd,
+            product_segments,
+            product_positioning,
+            product_description,
+            product_usp,
+            offers,
+            product_offers,
+            project_product_offers,
+            company_keywords,
+            product_keywords,
         })
     }
 

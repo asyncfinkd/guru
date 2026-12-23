@@ -7,6 +7,9 @@ mod economics_support;
 #[path = "../tests/support/g00_company.rs"]
 mod g00_company;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g00_product.rs"]
+mod g00_product;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/journey.rs"]
 mod journey;
 #[cfg(target_arch = "wasm32")]
@@ -37,6 +40,14 @@ pub async fn verify_economics_support(
 #[wasm_bindgen]
 pub async fn verify_g00_company(origin: String, email: String) -> Result<(), JsValue> {
     g00_company::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g00_product(origin: String, email: String) -> Result<(), JsValue> {
+    g00_product::exercise(&origin, email)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
