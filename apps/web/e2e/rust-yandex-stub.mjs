@@ -245,6 +245,10 @@ function answer(method, url, headers, body) {
       return json({
         counter: { ...counters[0], time_zone_name: 'Europe/Moscow' },
       });
+    case 'GET /management/v1/counter/2001':
+      return json({
+        counter: { ...counters[1], time_zone_name: 'Europe/Moscow' },
+      });
     case 'GET /management/v1/counter/3001':
       return json({ counter: { ...counters[3], visit_threshold: 1800 } });
     case 'GET /management/v1/counter/3001/goals':

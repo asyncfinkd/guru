@@ -556,6 +556,33 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         }
         failed
     }
+    /// React `refetchInterval`: while `active` holds for the shown data, reads it
+    /// again `every` interval after the last answer, but not in a hidden tab.
+    #[cfg(target_arch = "wasm32")]
+    pub fn poll(&self, view: QueryView<T>, key: K, every: Duration, active: fn(&T) -> bool) {
+        let query = self.clone();
+        Effect::new(move |_| {
+            let wanted = view
+                .value
+                .with(|record| record.as_ref()?.data.as_ref().map(active))
+                .unwrap_or(false);
+            if view.fetching.get() || !wanted {
+                return;
+            }
+            let (query, key) = (query.clone(), key.clone());
+            let timer = set_interval_with_handle(
+                move || {
+                    if document().visibility_state() != web_sys::VisibilityState::Hidden {
+                        query.invalidate_exact(&key);
+                    }
+                },
+                every,
+            );
+            if let Ok(timer) = timer {
+                on_cleanup(move || timer.clear());
+            }
+        });
+    }
     pub fn observe(&self, keyer: impl Fn() -> Option<K> + 'static) -> QueryView<T> {
         let cache = self.cache;
         let keyer = Rc::new(move || {

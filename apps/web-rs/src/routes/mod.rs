@@ -18,6 +18,8 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
 use guru_contracts::{GateDefinition, GateSlug, Uuid};
 
+#[cfg(target_arch = "wasm32")]
+use crate::features::passport::PassportPage;
 use crate::{AppConfig, BUILD_ID, features::gates::GateHeader, i18n::t, queries::use_api_queries};
 
 const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
@@ -77,6 +79,24 @@ pub fn ProjectIndexRoute() -> impl IntoView {
 
 #[component]
 pub fn PassportRoute() -> impl IntoView {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let config = expect_context::<AppConfig>();
+        let params = use_params_map();
+        // The shell shows the project error instead for an invalid id.
+        let project = Memo::new(move |_| {
+            params
+                .read()
+                .get("projectId")
+                .and_then(|id| id.parse::<Uuid>().ok())
+        });
+        view! {
+            <div data-route="passport" data-build-id=BUILD_ID data-api-origin=config.api_origin>
+                {move || project.get().map(|project| view! { <PassportPage project /> })}
+            </div>
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     view! { <FoundationRoute route="passport" /> }
 }
 
