@@ -126,6 +126,6 @@ Evidence: `guru-rust-baseline-evidence/F05.2/picker-paired/` (96 PNGs, run log,
   the React shell always renders; a pixel-exact shell pair requires them.
 - `GatePage` not-found within the shell (`<p class="text-ink-muted">`), gate
   placeholder card, history and calendar redirect parity.
-- Gate exports (`features/gates/gate-exports.tsx`, `export-format.ts`) and
-  `WorkflowGroup`.
+- Done in [gate-page.md](gate-page.md): gate exports
+  (`features/gates/gate-exports.tsx`, `export-format.ts`) and `WorkflowGroup`.
 - Mounting the picker inside each gate page is owned by the gate workstreams.

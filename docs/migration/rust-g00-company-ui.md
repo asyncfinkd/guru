@@ -92,8 +92,9 @@ the authenticated project route.
 `routes/starting_point.rs` renders `CompanySection` as the first section of the
 page stack inside the F05.2b3 project shell
 ([project-shell.md](project-shell.md)), which provides the header, sidebar, main
-column and disclosure scopes. The gate header, exports, progress and product
-section are still to come. The route wrapper carries
+column and disclosure scopes. The page starts with the shared gate header,
+exports and progress line ([gate-page.md](gate-page.md)); the product section is
+still to come. The route wrapper carries
 `data-route="gate-starting-point-company"` with the build and API origin
 attributes; the foundation smoke expects it, the company heading, the
 segmentation block and the foundation panel on Starting Point, and the
@@ -187,10 +188,10 @@ and `manifest.json`, SHA-256
 
 How the pairs are made comparable, and what they do not cover:
 
-- Only the company `<section>` is compared. The candidate gets an empty spacer
-  in place of the gate header, which is not ported yet. (The runs before F05.2b3
-  also used spacers for the app header and sidebar height; the pair now asserts
-  that the real shell has React's geometry instead.)
+- Only the company `<section>` is compared. Since F05.2b4 the candidate has the
+  real gate header and needs no spacer. (The runs before that used empty spacers
+  for the parts that were not ported yet; the pair now asserts that the real
+  shell has React's geometry instead.)
 - Both browsers run with `--disable-partial-raster`; with partial raster, two
   React captures of the same state could differ on anti-aliased edges.
 - In the offer history state both sides receive the same fixed history and
@@ -214,6 +215,5 @@ React does not show them.
 - G00b2: the product path (picker section, product block with the product
   keyword list and its overlaps, product goal, product foundation panel).
 - G00c: the marketing system body and XLS/XLSX keyword import, both after the
-  F02.2g contracts; add the gate header with exports and progress, remove the
-  alignment spacer, and re-run the pairs on full pages.
+  F02.2g contracts; re-run the pairs on full pages.
 - Gate 1 portrait link in segments (with G01A).

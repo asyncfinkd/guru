@@ -1,6 +1,6 @@
 //! Gate 0 «Компания» section. Port of `CompanySection`, `Block`, `BasicInfo`
-//! and `SectionHeader` in `gate0-page.tsx`, `LazyDetails`, `StatusPill`,
-//! `WorkflowGroup` and the company skeletons. Classes, elements and strings
+//! and `SectionHeader` in `gate0-page.tsx`, `LazyDetails`, `StatusPill` and the
+//! company skeletons. Classes, elements and strings
 //! follow the React reference.
 
 use guru_api_client::ApiError;
@@ -16,6 +16,7 @@ use super::offers::OffersBlock;
 use super::segments::SegmentationBlock;
 use super::statements::{BrandPurposeBlock, PositioningBlock};
 use super::usp::UspBlock;
+use crate::features::gates::WorkflowGroup;
 use crate::forms::serial_save::{self, SaveState, is_field_error};
 use crate::i18n::{Options, t, translate};
 use crate::queries::{QueryView, use_api_queries};
@@ -143,30 +144,6 @@ pub(super) fn SectionHeader(title: String, lead: String) -> impl IntoView {
             <h2 class="text-lg font-semibold">{title}</h2>
             <p class="mt-1 text-sm text-ink-muted">{lead}</p>
         </div>
-    }
-}
-
-/// `features/gates/workflow-group.tsx`.
-#[component]
-pub fn WorkflowGroup(
-    title: String,
-    scope: &'static str,
-    #[prop(into)] label_id: String,
-    children: Children,
-) -> impl IntoView {
-    let heading = ta(
-        "gates.workflow.label",
-        &[
-            ("title", &title),
-            ("scope", &t(&format!("gates.workflow.{scope}"))),
-        ],
-    );
-    let heading_id = label_id.clone();
-    view! {
-        <section aria-labelledby=label_id class="flex min-w-0 flex-col gap-2">
-            <h3 id=heading_id class="text-sm font-semibold text-ink-muted">{heading}</h3>
-            {children()}
-        </section>
     }
 }
 

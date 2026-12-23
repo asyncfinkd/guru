@@ -137,13 +137,14 @@ prefixed `rebased-`).
 
 After moving the block into the F05.2b3 project shell, the autosave journey
 (React and Rust), the cache journey and all 28 pairs passed again, exact; see
-[project-shell.md](project-shell.md).
+[project-shell.md](project-shell.md). They passed again with the shared gate
+header above the block ([gate-page.md](gate-page.md)).
 
 ## Remaining (G01C.2b)
 
-- Add the Gate 1 heading, the real product picker and the blocks above the
-  calculator, then remove the spacer alignment and re-run the pair on full pages
-  (the interim frame is already replaced by the project shell).
+- Add the real product picker and the blocks above the calculator, then remove
+  the spacer alignment and re-run the pair on full pages (the interim frame is
+  already replaced by the project shell).
 - Navigator open-target behavior of the destination links and the Gate 0 jump
   fallback (F05.2).
 - Browser checks of JSON import (valid, invalid JSON, non-object), reset

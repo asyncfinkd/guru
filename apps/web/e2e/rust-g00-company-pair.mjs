@@ -874,21 +874,10 @@ async function capture(
     const offset = () =>
       element.evaluate((node) => node.getBoundingClientRect().top + scrollY);
     if (alignTo !== undefined) {
-      // The project shell must have React's own geometry. The gate header
-      // (title, exports, progress) above the section is not ported yet;
-      // Chromium rasterizes anti-aliased edges relative to the document, so an
-      // empty spacer replaces it. The section and its pixels are untouched.
+      // The project shell and the gate header above the section are the real
+      // ones, so both must have React's own geometry.
       const { shell, offset: target } = alignTo;
       assert.deepEqual(await shellGeometry(opened.page), shell);
-      const delta = target - (await offset());
-      assert(delta >= 0, `React section is above the candidate by ${-delta}px`);
-      await element.evaluate((node, height) => {
-        const spacer = document.createElement('div');
-        spacer.dataset.g00Alignment = '';
-        spacer.style.height = `${height}px`;
-        node.closest('main').prepend(spacer);
-      }, delta);
-      await settle();
       assert.equal(await offset(), target);
     }
     await opened.page.mouse.move(0, 0);
