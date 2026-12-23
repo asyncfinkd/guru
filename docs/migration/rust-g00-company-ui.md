@@ -168,22 +168,28 @@ as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01Ad).
 
 The stack, the React reference build and the commands are those of G00a below,
 plus `test:rust-g00-marketing-journey` and `test:rust-g00-marketing-pair`.
-Candidate: optimized Trunk release `a932d287557f-my0cwk2d-0e6dd06a`, built from
-this work with `main` at `8e97c657` (G01C.2b) merged. The React sources are
-unchanged since the reference build.
+Candidate: optimized Trunk release `8fc6f530810a-my0gf8bg-afb02c82`, built from
+this work with `main` at `e6652013` (G01Aa) merged. #371, merged afterwards,
+changes only the API. The React sources are unchanged since the reference build.
 
-- Formatting, native and WASM Clippy with `-D warnings`, 52/52 `guru-web` unit
-  tests, ESLint, knip and the optimized Trunk release passed (WASM 8,466,268
-  bytes, 2,723,719 gzip).
-- @@SMOKE@@
+- Formatting, native and WASM Clippy with `-D warnings`, 55/55 `guru-web` unit
+  tests, ESLint, knip and the optimized Trunk release passed (WASM 8,811,374
+  bytes, 2,819,595 gzip).
+- Foundation proxy smoke: 12 routes, 3 redirects, 4 theme states.
 - All four Gate 0 journeys: React and Rust observations are identical, apart
   from the five-digit year above. The Gate 1 Unit Economics journey is identical
   too. The new journey covers pages, legal answers, tools, channels and intents,
   a conflict, failed saves, focus while a save refreshes, a segment's portrait
   link, leaving the gate with a queued save, and XLSX and XLS import for the
   company and a product, with an unreadable file and a failed request.
-- @@PAIRS@@
-- @@AUTH@@
+- Pairs: 252/252 exact decoded-RGBA pairs with equal states, without a mask or
+  tolerance, in light/dark × 1440/390: 16 new states (64), 24 product states
+  (96) and 23 company states (92). New: the marketing system loading, without
+  its catalog, failed, empty, filled, with details, without questions, saved, in
+  conflict, invalid and with a failed save; intent panels and their edit; the
+  portrait link; and the import dialogs for XLSX (company) and XLS (product).
+- Auth pages with the changed `rust-auth-pair.mjs` (partial raster disabled):
+  68/68 exact and all five auth behaviours pass.
 
 The pair runner now also waits until API requests have been quiet for 400 ms. In
 `marketing-conflict` React itself was captured both before and after the refresh
@@ -195,7 +201,13 @@ React. The search and a phrase added by «+ Добавить вручную» ar
 mount. The product and keyword journeys check both without animation frames; the
 checks failed on the build before the fix.
 
-Evidence on the build host, in `/tmp/guru-agent-c/g00c`: @@EV@@
+Evidence on the build host, in `/tmp/guru-agent-c/g00c`: `marketing/`,
+`product/` and `company/` (`manifest.json` SHA-256
+`a16f214eee6596005a56ddd6cbb2b64705eb7ebbb729dfb2bc6739c790f7e601`,
+`cebb21750b57402aaa870217bede4256422950eca399e4d45a00664f08f76edb` and
+`de484429875357becab04a686d0e05016dcbde3a22107d74951859f19994fc67`), five
+`*-journey.log`, three `pairs-*.log`, `smoke.log`, `auth.log`, `checks.log` and
+`trunk.log`. The differing pair is in `superseded/product/`.
 
 ## Verification of G00b2 (2026-12-23)
 
