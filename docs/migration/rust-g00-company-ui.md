@@ -1,10 +1,10 @@
-# Gate 0 company section in Leptos (G00a, G00b1)
+# Gate 0 in Leptos (G00a, G00b)
 
-G00a and G00b1 port the company path of Gate 0 «Стартовая точка» from
+G00a, G00b1 and G00b2 port the company and product paths of Gate 0 «Стартовая точка» from
 `apps/web/src/features/starting-point` to the Rust frontend
 (`apps/web-rs/src/features/starting_point`). It consumes the typed F02.2b
-contracts ([company contracts](rust-g00-company-contracts.md)) through the
-shared query cache.
+and F02.2c contracts ([company](rust-g00-company-contracts.md),
+[product](rust-g00-product-contracts.md)) through the shared query cache.
 
 ## Scope
 
@@ -19,6 +19,14 @@ shared query cache.
 | `offers.tsx`                                                                                                                                                 | `offers.rs`                       |
 | `keywords.tsx` (company list, import dialog), `use-keyword-draft.ts`                                                                                         | `keywords.rs`                     |
 | `keyword-csv.ts`                                                                                                                                             | `keyword_csv.rs`                  |
+| `gate0-page.tsx` `Gate0Page`, `ProductSection` | `gate.rs` |
+| `product.tsx` (block, JTBD, chosen segments) | `product.rs` |
+| `product.tsx` positioning, `product-offers.tsx` УТП, `product-description.tsx` | `product_statements.rs` |
+| `product-offers.tsx` offers and «Из существующих», `cta-choices.ts` | `product_offers.rs`, `product_model.rs` |
+| `product-goal.tsx` | `product_goal.rs`, `product_model.rs` |
+| `product-foundation.tsx` | `foundation.rs` |
+| `keywords.tsx` (product list, overlaps) | `keywords.rs`, `product_model.rs` |
+| `evaluation/lead-economic-limits.tsx` | `features/lead_economic_limits.rs` |
 | `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`            |
 
 The company section renders all nine company blocks with their titles and
@@ -87,18 +95,41 @@ the authenticated project route.
   of importing it. It needs the typed `spreadsheet_rows` operation (F02.2g);
   `parse_keyword_tables` already takes several sheets.
 
-## Mount and shell boundary
+## Product path (G00b2)
 
-`routes/starting_point.rs` renders `CompanySection` as the first section of the
-page stack inside the F05.2b3 project shell
-([project-shell.md](project-shell.md)), which provides the header, sidebar, main
-column and disclosure scopes. The page starts with the shared gate header,
-exports and progress line ([gate-page.md](gate-page.md)); the product section is
-still to come. The route wrapper carries
-`data-route="gate-starting-point-company"` with the build and API origin
-attributes; the foundation smoke expects it, the company heading, the
-segmentation block and the foundation panel on Starting Point, and the
-placeholder marker on the remaining gates.
+- The shared picker ([product-picker.md](product-picker.md)) gets its readiness
+  and option suffix from `starting_point_status`. It renders the blocks anew for
+  each product, so drafts, queues and open states never pass to another one.
+- JTBD, offers, positioning, УТП and description use the serial blur saves. A
+  blank positioning or УТП (version 0) saves nothing, so the product keeps
+  inheriting; «Переопределить» copies the company text, × deletes the own one.
+- The description replaces the text on a refetch only while it is not edited.
+  Any 409 loads the current version.
+- The segment boxes follow the saved choice; the last one cannot be cleared.
+- The goal saves 600 ms after typing stops, on blur, and at once for choices and
+  dates. A conflict keeps the draft and locks the form until the user picks a
+  version. Leaving the form sends a pending edit. As in React, the save
+  refreshes only forecasts, unit economics and this product's report
+  (`product_goal_saved`), not the project or the sidebar.
+- `guru_ui::TextField` writes a native input's value only when it differs, as
+  React does. Writing "" back while «1.» is typed erased the number.
+- React renders adjacent expressions as separate text nodes and the browser
+  shapes each on its own. Text that must match to the pixel keeps the same split
+  (the goal's week list, the lead limits).
+- Removing a focused field blurs it after its form is disposed. Blur handlers
+  therefore read the draft with `try_get_untracked`; before, going back or
+  switching the product while typing stopped the app. This also fixes the
+  company blocks.
+- **Known difference:** a date input accepts a five-digit year, which the typed
+  request cannot hold. For the company goal's deadline React sends it and shows
+  the API's refusal; Rust shows the same error without the request.
+
+## Page
+
+`gate.rs` is the whole Gate 0 page inside the project shell
+([project-shell.md](project-shell.md)) with the shared header
+([gate-page.md](gate-page.md)). A status error replaces the page; while the
+status loads, both sections show their skeletons.
 
 Known differences until the remaining slices land:
 
@@ -107,6 +138,7 @@ Known differences until the remaining slices land:
 - «→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate
   1 jump fallback belongs to the Gate 1 panel.
 
+@@V@@
 ## Verification of G00b1 (2026-12-23)
 
 The stack, the React reference build and the commands are those of G00a below,
@@ -212,8 +244,6 @@ React does not show them.
 
 ## Remaining
 
-- G00b2: the product path (picker section, product block with the product
-  keyword list and its overlaps, product goal, product foundation panel).
-- G00c: the marketing system body and XLS/XLSX keyword import, both after the
-  F02.2g contracts; re-run the pairs on full pages.
+- G00c: the marketing system body and XLS/XLSX keyword import. Both use the
+  F02.2g1 contracts, which are on `main`.
 - Gate 1 portrait link in segments (with G01A).

@@ -409,6 +409,7 @@ async function journey(origin) {
     if (unified === 'вторая') break;
     await page.waitForTimeout(100);
   }
+  await quiet();
   observed.writes = writes;
   assert.deepEqual(errors, []);
   await context.close();
