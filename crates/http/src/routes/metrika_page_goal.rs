@@ -38,6 +38,8 @@ pub struct PageGoalTest {
     pub positive: bool,
     pub started_at: DateTime<Utc>,
     pub checked_at: Option<DateTime<Utc>>,
+    /// Hit time in the counter's timezone, without an offset (`2026-12-21T20:59:00`).
+    #[schema(value_type = Option<String>)]
     pub hit_at: Option<NaiveDateTime>,
     #[serde(default)]
     pub first_seen_at: Option<DateTime<Utc>>,

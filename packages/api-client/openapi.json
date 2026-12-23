@@ -49678,8 +49678,7 @@
               "string",
               "null"
             ],
-            "format": "date-time",
-            "description": "Hit time in the counter's timezone."
+            "description": "Hit time in the counter's timezone, without an offset (`2026-12-21T20:59:00`)."
           },
           "status": {
             "$ref": "#/components/schemas/MetrikaControlStatus"
@@ -50971,7 +50970,7 @@
               "string",
               "null"
             ],
-            "format": "date-time"
+            "description": "Hit time in the counter's timezone, without an offset (`2026-12-21T20:59:00`)."
           },
           "id": {
             "type": "string",

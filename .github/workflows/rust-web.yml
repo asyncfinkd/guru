@@ -36,7 +36,7 @@ jobs:
       GURU_COOKIE_SECURE: 'false'
       GURU_CORS_ORIGINS: http://127.0.0.1:58207
       GURU_API_URL: http://127.0.0.1:58137
-      # The passport contract probe serves this loopback Yandex stub itself.
+      # The passport and traffic contract probes serve this loopback Yandex stub themselves.
       YANDEX_API_BASE: http://127.0.0.1:58138
       YANDEX_CLIENT_ID: synthetic-client
       YANDEX_CLIENT_SECRET: synthetic-secret
@@ -137,6 +137,8 @@ jobs:
             pnpm --filter @guru/web test:rust-g01-site-audit-contract 2>&1 | tee "$log_dir/g01-site-audit-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g01-site-pages-contract 2>&1 | tee "$log_dir/g01-site-pages-contract-smoke.log"
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+            pnpm --filter @guru/web test:rust-g02-traffic-contract 2>&1 | tee "$log_dir/g02-traffic-contract-smoke.log"
       - name: Build and verify standalone release artifacts
         shell: bash
         run: |
