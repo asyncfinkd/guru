@@ -25,6 +25,9 @@ mod g01_site_audit;
 #[path = "../tests/support/g01_site_pages.rs"]
 mod g01_site_pages;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g02_traffic.rs"]
+mod g02_traffic;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/journey.rs"]
 mod journey;
 #[cfg(target_arch = "wasm32")]
@@ -112,6 +115,23 @@ pub async fn verify_g00_passport(
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
     g00_passport::exercise_sources(&origin, fixture)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g02_traffic(
+    origin: String,
+    email: String,
+    fixture: String,
+) -> Result<(), JsValue> {
+    let fixture =
+        serde_json::from_str(&fixture).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    g02_traffic::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    g02_traffic::exercise_sources(&origin, fixture)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }

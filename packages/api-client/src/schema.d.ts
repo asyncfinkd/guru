@@ -12110,10 +12110,7 @@ export interface components {
             /** Format: date-time */
             checked_at?: string | null;
             counter_id?: string | null;
-            /**
-             * Format: date-time
-             * @description Hit time in the counter's timezone.
-             */
+            /** @description Hit time in the counter's timezone, without an offset (`2026-12-21T20:59:00`). */
             hit_at?: string | null;
             status: components["schemas"]["MetrikaControlStatus"];
             /** Format: uuid */
@@ -12485,7 +12482,7 @@ export interface components {
             error?: string | null;
             /** Format: date-time */
             first_seen_at?: string | null;
-            /** Format: date-time */
+            /** @description Hit time in the counter's timezone, without an offset (`2026-12-21T20:59:00`). */
             hit_at?: string | null;
             /** Format: uuid */
             id: string;

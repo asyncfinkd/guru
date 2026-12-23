@@ -219,3 +219,64 @@ async fn image_upload_sends_the_raw_file_and_its_name() {
         .unwrap();
     assert_eq!(uploaded.value, value);
 }
+
+/// Answers that need a public page or a passed crawl, so no local journey gets
+/// them: the values are what the Axum DTOs serialize.
+#[test]
+fn traffic_answers_that_need_a_public_site_decode() {
+    let evidence: PageGoalEvidence = serde_json::from_value(serde_json::json!({
+        "draft": {"name": "Каталог", "path": "/catalog"},
+        "expression": "^https?://shop\\.example/catalog(?:\\?.*)?$",
+        "counter": "3001", "target": "https://shop.example/", "grant_id": Uuid::nil(),
+        "goal_id": "501", "pending_goal_id": null, "goal_name": "Каталог",
+        "condition_type": "regexp", "condition_url": null,
+        "checked_at": "2026-12-21T18:00:00.123456Z", "status": "waiting",
+        "error": null, "negative": null,
+        "positive": {
+            "id": Uuid::nil(), "url": "https://shop.example/catalog", "positive": true,
+            "started_at": "2026-12-21T17:58:00Z", "checked_at": "2026-12-21T18:00:00Z",
+            "hit_at": "2026-12-21T20:59:00", "first_seen_at": "2026-12-21T18:00:00Z",
+            "reaches": 1, "error": null
+        }
+    }))
+    .unwrap();
+    let test = evidence.positive.unwrap();
+    assert_eq!(test.hit_at.as_deref(), Some("2026-12-21T20:59:00"));
+    assert_eq!(test.reaches, Some(1));
+
+    let batch: CompanyRecrawlBatch = serde_json::from_value(serde_json::json!({
+        "results": [{
+            "url": "https://shop.example/", "reused": true, "error": null,
+            "task": {"task_id": Uuid::nil(), "status": "queued"}
+        }]
+    }))
+    .unwrap();
+    assert_eq!(
+        batch.results[0].task.as_ref().unwrap().status,
+        ProductWebmasterRecrawlStatus::Queued
+    );
+
+    let certificate: SiteCheckUrlCertificate = serde_json::from_value(serde_json::json!({
+        "url": "https://shop.example/", "authorized": true, "match": true, "days": 60,
+        "error": "", "fingerprint": "", "issuer": "Synthetic CA", "protocol": "TLSv1.3",
+        "san": "shop.example", "subject": "shop.example", "trust": true, "valid": true,
+        "valid_from": "2026-12-01T00:00:00Z", "valid_to": "2027-03-01T00:00:00Z"
+    }))
+    .unwrap();
+    assert_eq!(certificate.url, "https://shop.example/");
+    assert_eq!(certificate.certificate.days, Some(60));
+}
+
+#[test]
+fn an_absent_index_answer_differs_from_a_cleared_one() {
+    let json = |indexed| {
+        serde_json::to_value(ProductYandexValuesInput {
+            indexed,
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    assert_eq!(json(None).get("indexed"), None);
+    assert_eq!(json(Some(None))["indexed"], serde_json::Value::Null);
+    assert_eq!(json(Some(Some(ProductIndexed::Yes)))["indexed"], "yes");
+}

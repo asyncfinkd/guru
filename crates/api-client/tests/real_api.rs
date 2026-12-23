@@ -9,6 +9,7 @@ mod support {
     pub mod g01_demand;
     pub mod g01_site_audit;
     pub mod g01_site_pages;
+    pub mod g02_traffic;
     pub mod journey;
 }
 /// Start a disposable PostgreSQL/API with registration enabled before running.
@@ -160,6 +161,31 @@ async fn g00_passport_sources_through_real_api() {
     let fixture_path = std::env::var("GURU_PASSPORT_FIXTURE_OUTPUT").expect("seed fixture path");
     let fixture = serde_json::from_slice(&std::fs::read(fixture_path).unwrap()).unwrap();
     support::g00_passport::exercise_sources(&origin, fixture)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g02_traffic_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g02_traffic::exercise(&origin, format!("f02-traffic-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+/// Uses a seed once: it saves goals, items and checks of the connected project.
+#[tokio::test]
+#[ignore = "requires a seeded local disposable GURU API and Yandex stub (GURU_TRAFFIC_FIXTURE_OUTPUT)"]
+async fn g02_traffic_sources_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let fixture_path = std::env::var("GURU_TRAFFIC_FIXTURE_OUTPUT").expect("seed fixture path");
+    let fixture = serde_json::from_slice(&std::fs::read(fixture_path).unwrap()).unwrap();
+    support::g02_traffic::exercise_sources(&origin, fixture)
         .await
         .unwrap();
 }

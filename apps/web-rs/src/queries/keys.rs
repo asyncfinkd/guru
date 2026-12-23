@@ -42,6 +42,22 @@ pub type MarketKey = CompanyProductKey;
 /// Canonical and historical report variants are distinct cache entries.
 pub type BusinessKey = FeatureKey<CompanyProductKey, bool>;
 
+/// Published page content: the catalog (no product) or one product page.
+pub type PublishedContentKey = CompanyProductKey;
+/// Service and step IDs of one «Как сделать» guide.
+pub type StepGuideKey = FeatureKey<SessionKey, (String, String)>;
+/// The control view belongs to the counter that the panel shows.
+pub type ControlViewKey = FeatureKey<ProjectKey, String>;
+/// A product's Direct tracking (no page key) or that of a company page.
+pub type DirectTrackingKey = FeatureKey<CompanyProductKey, DirectTrackingParams>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DirectTrackingParams {
+    pub company_page: Option<String>,
+    /// The shown page, counter and goal: an answer for older values is not reused.
+    pub context: String,
+}
+
 /// Additional feature inputs (period, priority, filters) form part of the key.
 /// The project/product identity remains available for targeted invalidation.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -166,6 +182,16 @@ pub enum QueryFamily {
     YandexSources,
     DirectImport,
     WebmasterSummary,
+    TrafficReadiness,
+    CompanyPageTraffic,
+    StepGuide,
+    ProductTraffic,
+    MetrikaControlView,
+    MetrikaGoals,
+    MetrikaPageGoals,
+    DirectTracking,
+    EcommerceItem,
+    PublishedContent,
     Evaluation,
     Forecast,
     PaidTools,
@@ -183,6 +209,8 @@ impl QueryFamily {
         Self::DirectImport,
         Self::WebmasterSummary,
     ];
+    /// The reads under React's `['project', id, 'traffic-readiness', …]` prefix.
+    pub const TRAFFIC: [Self; 2] = [Self::TrafficReadiness, Self::CompanyPageTraffic];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

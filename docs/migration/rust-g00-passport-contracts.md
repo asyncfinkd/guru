@@ -56,8 +56,9 @@ all by `ProjectKey`. `webmaster_summary` does not retry, as in React.
   one.
 - The marketing system save uses the existing `invalidate_project`.
 - Period and fetch responses replace `passport_metrics`. After a Webmaster fetch
-  React also refreshes evaluation and the products' traffic readiness; the
-  latter query comes with Gate 2.
+  React also refreshes evaluation and the products' traffic readiness: use
+  `passport_fetched`, added with the
+  [Gate 2 contracts](rust-g02-traffic-contracts.md).
 - Polling belongs to the panels: every 3 s while `fetching`, every 2 s while the
   Direct job is queued or running.
 

@@ -50,6 +50,35 @@ impl QueryPolicy {
             ..Self::default()
         }
     }
+    /// The Metrika goal list, shared by the company and product goal pickers.
+    pub fn goal_list() -> Self {
+        Self {
+            stale_time: Duration::from_secs(60),
+            ..Self::provider_read()
+        }
+    }
+    /// A manual comparison with the live provider settings, read anew each time.
+    pub fn provider_check() -> Self {
+        Self {
+            stale_time: Duration::ZERO,
+            refetch_on_focus: false,
+            ..Self::provider_read()
+        }
+    }
+    /// Shown from cache while it is read again on every mount.
+    pub fn always_stale() -> Self {
+        Self {
+            stale_time: Duration::ZERO,
+            ..Self::default()
+        }
+    }
+    /// Text that only changes with a deploy.
+    pub fn guide() -> Self {
+        Self {
+            stale_time: Duration::MAX,
+            ..Self::default()
+        }
+    }
     pub fn gates() -> Self {
         Self {
             stale_time: Duration::MAX,
@@ -632,6 +661,11 @@ mod tests {
         assert_eq!(QueryPolicy::me().retries, 0);
         assert_eq!(QueryPolicy::provider_read().retries, 0);
         assert_eq!(QueryPolicy::gates().stale_time, Duration::MAX);
+        assert_eq!(QueryPolicy::goal_list().stale_time, Duration::from_secs(60));
+        assert_eq!(QueryPolicy::goal_list().retries, 0);
+        assert_eq!(QueryPolicy::provider_check().stale_time, Duration::ZERO);
+        assert!(!QueryPolicy::provider_check().refetch_on_focus);
+        assert_eq!(QueryPolicy::guide().gc_time, Duration::from_secs(300));
         assert_eq!(QueryPolicy::retry_delay(2), Duration::from_secs(4));
         let record = QueryRecord::merge(None, Ok(7_i64), Some(|v| *v));
         let old = QueryRecord::merge(Some(record), Ok(6_i64), Some(|v| *v));
