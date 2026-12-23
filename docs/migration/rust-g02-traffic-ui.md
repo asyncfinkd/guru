@@ -5,14 +5,17 @@ G02 ports Gate 2 «Готовность к трафику» from `apps/web/src/f
 in [rust-g02-traffic-contracts.md](rust-g02-traffic-contracts.md); the slices
 are in PLAN.MD.
 
-| React reference                                       | Rust module               |
-| ----------------------------------------------------- | ------------------------- |
-| `gate2-page.tsx` page and groups                      | `page.rs`                 |
-| `gate2-page.tsx` `ServiceBlock` and its steps         | `service.rs`              |
-| `traffic-view.ts`, `retired-cards-model.ts`           | `view.rs`                 |
-| `traffic-ui.tsx`, `related-settings`, `retired-cards` | `ui.rs`                   |
-| `markdown.ts`, `markdown-guide.tsx`                   | `markdown.rs`, `guide.rs` |
-| `direct-passport-evidence.tsx`                        | `guide.rs`                |
+| React reference                                       | Rust module                             |
+| ----------------------------------------------------- | --------------------------------------- |
+| `gate2-page.tsx` page and groups                      | `page.rs`                               |
+| `gate2-page.tsx` `ServiceBlock` and its steps         | `service.rs`                            |
+| `traffic-view.ts`, `retired-cards-model.ts`           | `view.rs`                               |
+| `traffic-ui.tsx`, `related-settings`, `retired-cards` | `ui.rs`                                 |
+| `markdown.ts`, `markdown-guide.tsx`                   | `markdown.rs`, `guide.rs`               |
+| `direct-passport-evidence.tsx`                        | `guide.rs`                              |
+| `step-editor.tsx`, `step-editor-view.ts`              | `step_editor.rs`, `step_editor_view.rs` |
+| `vk-field.tsx`                                        | `vk_field.rs`                           |
+| `useMutation` of the checklist                        | `save.rs`                               |
 
 ## Behavior (G02a)
 
@@ -28,13 +31,27 @@ are in PLAN.MD.
 - A route fragment opens its block. Only the Yandex group is opened for it, as
   in React; a block of another closed group stays closed.
 
+## Behavior (G02b)
+
+- `save.rs` is one React mutation: the answer always reaches the shared query,
+  even after the block is gone; the pending state, the error and what follows a
+  save belong to the latest call of a mounted block.
+- One step form is open on the page. It belongs to the page, not to the editor:
+  «Готово» of the service hides it and «Изменить» shows it again with the saved
+  texts. A save that ends after the editor is closed does not close the form.
+- «+ Добавить шаг» pressed again in the same group keeps the typed text.
+- A step's own fields are saved on blur when changed. As in React, a refused
+  value stays in the field without an error.
+- The VK values show the saved value until the answer, then the new one, and are
+  disabled meanwhile. A refused value is dropped with an error.
+
 ## Not ported yet
 
-Comments in the code mark the places. Until then the page has no «Изменить», no
-step fields or values, no domain, legal and Webmaster blocks, no company pages
-for Direct and no product services under the product picker.
+Comments in the code mark the places. Until then the page has no Metrika values,
+goals or page goals, no domain, legal and Webmaster blocks, no company pages for
+Direct and no product services under the product picker.
 
-## Verification
+## Verification (G02a)
 
 `pnpm --filter @guru/web test:rust-g02-traffic-journey` and
 `test:rust-g02-traffic-pair` compare the React reference

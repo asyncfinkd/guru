@@ -57,6 +57,8 @@
     "test:rust-g00-offers-keywords-journey": "node e2e/rust-g00-offers-keywords-journey.mjs",
     "test:rust-g01a-demand-journey": "node e2e/rust-g01a-demand-journey.mjs",
     "test:rust-g01a-demand-pair": "node e2e/rust-g01a-demand-pair.mjs",
+    "test:rust-g02b-editor-journey": "node e2e/rust-g02b-editor-journey.mjs",
+    "test:rust-g02b-editor-pair": "node e2e/rust-g02b-editor-pair.mjs",
     "test:rust-g02-traffic-journey": "node e2e/rust-g02-traffic-journey.mjs",
     "test:rust-g02-traffic-pair": "node e2e/rust-g02-traffic-pair.mjs",
     "test:rust-g01ab-journey": "node e2e/rust-g01ab-journey.mjs",
