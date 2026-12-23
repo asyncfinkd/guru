@@ -15,6 +15,9 @@ pub use disclosure::{
     Disclosure, DisclosurePreference, DisclosureScope, ProjectDisclosureScope,
     disclosure_preference, disclosure_storage_key, project_disclosure_identity,
 };
-pub use fields::{Checkbox, FieldShell, SelectField, TextAreaField, TextField};
+pub use fields::{
+    Checkbox, FieldShell, SelectField, TextAreaField, TextField, use_auto_grow,
+    use_controlled_select,
+};
 pub use popover::{Popover, PopoverAlign};
 pub use primitives::{Alert, Button, ButtonVariant, Card, Skeleton, StatusKind, StatusPill};

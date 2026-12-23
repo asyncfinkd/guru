@@ -1,8 +1,8 @@
-// G00a paired React/Rust verification of the Gate 0 «Компания» section against
+// G00 paired React/Rust verification of the Gate 0 «Компания» section against
 // one isolated local API. Every capture seeds its own project with identical
 // data, so server-side writes (saves, conflicts) never leak between sides.
 // The company `<section>` is compared with exact decoded RGBA; the gate header
-// and the product section around it belong to F05.2b and G00b.
+// and the product section around it belong to F05.2b and G00b2.
 import { chromium, request } from 'playwright';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -47,8 +47,92 @@ async function api(context, origin, path, method = 'GET', data, version) {
   return response.status() === 204 ? null : response.json();
 }
 
+/** Offers for an active segment, an archived one and none, up to `count`. */
+async function seedOffers(context, origin, root, count) {
+  const make = async (offer) => {
+    const created = await api(context, origin, root + '/offers', 'POST');
+    return api(
+      context,
+      origin,
+      `${root}/offers/${created.id}`,
+      'PATCH',
+      offer,
+      created.version,
+    );
+  };
+  const segment = (body) =>
+    api(context, origin, root + '/segments', 'POST', body);
+  const active = await segment({ name: 'Свадебные заказы' });
+  const gone = await segment({ name: 'Театры' });
+  await make({
+    segment_id: active.id,
+    rational: 'Примерка на дому',
+    irrational: 'Уверенность в важный день',
+    social: 'Отзывы невест',
+    unified: 'Платье по фигуре за 7 дней',
+    cta_primary: 'Записаться на примерку',
+    cta_secondary: 'Посмотреть работы',
+  });
+  if (count > 1)
+    await make({ segment_id: gone.id, unified: 'Костюмы к премьере' });
+  for (let i = 2; i < count; i++)
+    await make({ cta_alternative: 'Написать нам' });
+  await api(context, origin, `${root}/segments/${gone.id}/archive`, 'POST');
+}
+
+/** Stale generated drafts, confirmed, manual, empty and imported phrases. */
+async function seedKeywords(context, origin, root) {
+  await api(
+    context,
+    origin,
+    root + '/positioning',
+    'PUT',
+    {
+      category: null,
+      key_difference: null,
+      basis: null,
+      unified: 'Пошив свадебных платьев с примеркой',
+    },
+    0,
+  );
+  const generated = await api(
+    context,
+    origin,
+    root + '/keywords/generate',
+    'POST',
+  );
+  assert(generated.keywords.length > 1, 'Generated phrases');
+  await api(
+    context,
+    origin,
+    `${root}/keywords/${generated.keywords[0].id}/confirm`,
+    'POST',
+  );
+  await api(context, origin, root + '/keywords/import', 'POST', {
+    mode: 'add',
+    entries: [
+      { value: 'ателье на дому', source: 'manual', status: 'confirmed' },
+      { value: 'ремонт одежды срочно', source: null, status: null },
+    ],
+  });
+  await api(context, origin, root + '/keywords', 'POST');
+  await api(
+    context,
+    origin,
+    root + '/positioning',
+    'PUT',
+    {
+      category: null,
+      key_difference: null,
+      basis: null,
+      unified: 'Ателье вечерних нарядов',
+    },
+    1,
+  );
+}
+
 /** A fresh project; with `filled`, every migrated company block has data. */
-async function seed(context, origin, { filled, offer }) {
+async function seed(context, origin, { filled, offer, offers, keywords }) {
   const project = await api(context, origin, '/projects', 'POST', {
     name: 'Ателье «Нить»',
   });
@@ -68,6 +152,8 @@ async function seed(context, origin, { filled, offer }) {
       created.version,
     );
   }
+  if (offers || filled) await seedOffers(context, origin, root, offers ?? 3);
+  if (keywords || filled) await seedKeywords(context, origin, root);
   if (!filled) return { root };
   const profile = await api(context, origin, root + '/profile');
   await api(
@@ -132,7 +218,7 @@ async function seed(context, origin, { filled, offer }) {
       basis: '12 лет опыта',
       unified: null,
     },
-    0,
+    2,
   );
   const usp = await api(
     context,
@@ -212,6 +298,8 @@ const MIGRATED = [
   'segmentation',
   'positioning',
   'usp',
+  'offer',
+  'keyword-foundation',
 ];
 
 async function loaded(page) {
@@ -252,6 +340,22 @@ async function blur(page) {
   await page.evaluate(() => document.activeElement?.blur());
 }
 
+/** The offer's `<details>`, opened. */
+async function openOffer(page, n) {
+  const offer = block(page, 'offer')
+    .locator('details')
+    .filter({ hasText: `Оффер ${n}` });
+  if (!(await offer.evaluate((d) => d.open)))
+    await offer.locator('strong').first().click();
+  return offer;
+}
+
+async function chooseFile(page, name, text) {
+  await block(page, 'keyword-foundation')
+    .locator('input[type="file"]')
+    .setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+}
+
 const isPut = (path) => (request) =>
   request.method() === 'PUT' && request.url().endsWith(path);
 
@@ -281,6 +385,8 @@ const BODIES = [
   '/segments',
   '/positioning',
   '/usp',
+  '/offers',
+  '/keywords',
 ];
 
 const scenarios = [
@@ -304,7 +410,7 @@ const scenarios = [
       for (const key of MIGRATED)
         await block(page, key).locator(':scope > summary').click();
       await page.waitForFunction(
-        () => document.querySelectorAll('main [aria-busy="true"]').length >= 5,
+        () => document.querySelectorAll('main [aria-busy="true"]').length >= 7,
       );
     },
   },
@@ -331,7 +437,7 @@ const scenarios = [
       for (const key of MIGRATED)
         await block(page, key).locator(':scope > summary').click();
       await page.waitForFunction(
-        () => document.querySelectorAll('main [role="alert"]').length >= 7,
+        () => document.querySelectorAll('main [role="alert"]').length >= 9,
         undefined,
         { timeout: 30000 },
       );
@@ -455,8 +561,160 @@ const scenarios = [
     action: async ({ page }) => {
       await open(page);
       await openNested(page);
+      await openOffer(page, 2);
     },
   },
+  {
+    name: 'offers-full',
+    offers: 5,
+    action: async ({ page }) => {
+      await open(page, ['offer']);
+      await openOffer(page, 5);
+      await block(page, 'offer')
+        .getByText('Максимум 5 активных офферов')
+        .waitFor();
+    },
+  },
+  {
+    // The segment select saves at once; the field error needs a too long text.
+    name: 'offer-validation',
+    offers: 1,
+    action: async ({ page }) => {
+      await open(page, ['offer']);
+      const offer = block(page, 'offer');
+      await offer.getByRole('combobox').selectOption('');
+      await offer.getByRole('status').getByText('Сохранено').waitFor();
+      await offer
+        .getByLabel('Социальное', { exact: true })
+        .fill('о'.repeat(2001));
+      await blur(page);
+      await offer.locator('[aria-invalid="true"]').waitFor();
+    },
+  },
+  {
+    name: 'offer-segment-error',
+    offers: 1,
+    action: async ({ page, seeded }) => {
+      await page.route('**/api' + seeded.root + '/offers/*', (route) =>
+        route.fulfill({
+          status: 422,
+          json: {
+            error: {
+              code: 'validation_failed',
+              message: 'Выберите активный сегмент.',
+              details: { field: 'segment_id' },
+            },
+          },
+        }),
+      );
+      await open(page, ['offer']);
+      await block(page, 'offer').getByRole('combobox').selectOption('');
+      await block(page, 'offer').getByRole('alert').waitFor();
+    },
+  },
+  {
+    name: 'offer-conflict',
+    offers: 1,
+    action: async ({ page, context, origin, seeded }) => {
+      await open(page, ['offer']);
+      const [offer] = await api(context, origin, seeded.root + '/offers');
+      await api(
+        context,
+        origin,
+        `${seeded.root}/offers/${offer.id}`,
+        'PATCH',
+        { unified: 'Из другого окна', cta_primary: 'Заказать' },
+        offer.version,
+      );
+      await block(page, 'offer')
+        .getByLabel('Единый оффер компании')
+        .fill('Моя правка');
+      await blur(page);
+      await block(page, 'offer')
+        .getByText(/Оффер изменили в другом окне/)
+        .waitFor();
+    },
+  },
+  {
+    // «+ Добавить оффер» and an offer's save both fail.
+    name: 'offer-failed',
+    offers: 1,
+    action: async ({ page, seeded }) => {
+      await page.route('**/api' + seeded.root + '/offers', (route) =>
+        route.request().method() === 'POST'
+          ? serverError(route)
+          : route.fallback(),
+      );
+      await page.route('**/api' + seeded.root + '/offers/*', (route) =>
+        route.abort(),
+      );
+      await open(page, ['offer']);
+      const offer = block(page, 'offer');
+      await offer.getByLabel('Рациональное', { exact: true }).fill('Скидка');
+      await blur(page);
+      await offer.getByRole('alert').waitFor();
+      await offer.getByRole('button', { name: '+ Добавить оффер' }).click();
+      await offer.getByRole('alert').nth(1).waitFor();
+    },
+  },
+  {
+    // A conflict on one phrase, a too long text in another, and a failed
+    // generation; an HTTP error of × is not shown.
+    name: 'keyword-errors',
+    keywords: true,
+    action: async ({ page, context, origin, seeded }) => {
+      const path = seeded.root + '/keywords';
+      await open(page, ['keyword-foundation']);
+      const list = block(page, 'keyword-foundation');
+      const phrases = list.getByLabel('Ключевая фраза');
+      const { keywords } = await api(context, origin, path);
+      await api(
+        context,
+        origin,
+        `${path}/${keywords[0].id}`,
+        'PATCH',
+        { value: 'из другого окна' },
+        keywords[0].version,
+      );
+      await phrases.nth(0).fill('моя правка');
+      await blur(page);
+      await list.getByText(/Фразу изменили в другом окне/).waitFor();
+      await phrases.nth(1).fill('ф'.repeat(201));
+      await blur(page);
+      await list.locator('li').nth(1).locator('small').last().waitFor();
+      await page.route('**/api' + path + '/**', (route) =>
+        ['POST', 'DELETE'].includes(route.request().method())
+          ? serverError(route)
+          : route.fallback(),
+      );
+      const answered = (method) =>
+        page.waitForResponse((r) => r.request().method() === method);
+      await Promise.all([
+        answered('DELETE'),
+        list.getByLabel('Удалить ключевую фразу').first().click(),
+      ]);
+      await settleVisualPage(page);
+      assert.equal(await list.getByRole('alert').count(), 0);
+      await list
+        .getByRole('button', { name: 'Сгенерировать кандидатов' })
+        .click();
+      await list.getByRole('alert').waitFor();
+    },
+  },
+  ...[
+    ['guru', 'phrase,source,status\nплатье,manual,confirmed\n'],
+    ['external', 'Запрос;Показы\nплатье;10\nПлатье;5\nкостюм;1\nИтого;16'],
+  ].map(([format, text]) => ({
+    // The modal dialog itself, with the backdrop at its rounded corners.
+    name: `keyword-import-${format}`,
+    keywords: true,
+    target: (page) => page.getByRole('dialog'),
+    action: async ({ page }) => {
+      await open(page, ['keyword-foundation']);
+      await chooseFile(page, 'фразы проекта.csv', text);
+      await page.getByRole('dialog').waitFor();
+    },
+  })),
   {
     name: 'segment-filter',
     filled: true,
@@ -640,20 +898,22 @@ async function capture(
     await opened.page.evaluate(() => window.scrollTo(0, 0));
     await settle();
     const documentOffset = await offset();
-    const box = await element.boundingBox();
-    const bytes = await element.screenshot({
+    const target = scenario.target?.(opened.page) ?? element;
+    const box = await target.boundingBox();
+    const bytes = await target.screenshot({
       animations: 'disabled',
       caret: 'hide',
       scale: 'css',
     });
-    const state = await element.evaluate((node) => ({
+    const state = await target.evaluate((node) => ({
       theme: document.documentElement.dataset.theme,
       font: getComputedStyle(document.body).fontFamily,
       open: [...node.querySelectorAll('details[open] > summary')].map((e) =>
         e.innerText.trim(),
       ),
-      inputs: [...node.querySelectorAll('input, select, textarea')].map(
-        (e) => e.value,
+      // A segment option's value is an id of this side's own project.
+      inputs: [...node.querySelectorAll('input, select, textarea')].map((e) =>
+        e.matches('select') ? e.selectedOptions[0]?.text : e.value,
       ),
       invalid: [...node.querySelectorAll('[aria-invalid="true"]')].length,
       pressed: [...node.querySelectorAll('[aria-pressed="true"]')].map((e) =>

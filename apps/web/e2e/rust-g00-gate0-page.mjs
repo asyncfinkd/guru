@@ -1,0 +1,129 @@
+// Shared steps of the G00 behavior journeys: one signed-in Gate 0 page with a
+// fresh project, its recorded project writes and an in-flight request tracker.
+import assert from 'node:assert/strict';
+import { localVisualOrigin } from './visual-browser.mjs';
+
+export const origins = {
+  react: localVisualOrigin(
+    process.env.GURU_REFERENCE_ORIGIN ?? 'http://127.0.0.1:5402',
+  ).origin,
+  rust: localVisualOrigin(
+    process.env.GURU_RUST_ORIGIN ?? 'http://127.0.0.1:5403',
+  ).origin,
+};
+
+export async function register(browser, account) {
+  const context = await browser.newContext();
+  const registered = await context.request.post(
+    origins.react + '/api/auth/register',
+    { data: account },
+  );
+  assert(registered.ok(), await registered.text());
+  await context.close();
+}
+
+export async function openGate0(browser, origin, account, name) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    locale: 'ru-RU',
+    timezoneId: 'Europe/Moscow',
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const writes = [];
+  page.on('requestfinished', async (request) => {
+    if (!['PUT', 'PATCH', 'POST', 'DELETE'].includes(request.method())) return;
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith('/api/projects/')) return;
+    const response = await request.response();
+    writes.push({
+      method: request.method(),
+      path: url.pathname.replace(/[0-9a-f-]{36}/g, ':id'),
+      ifMatch: request.headers()['if-match'] ?? null,
+      status: response?.status() ?? null,
+    });
+  });
+  const api = async (path, method = 'GET', data, version) => {
+    const response = await context.request.fetch(origin + '/api' + path, {
+      method,
+      data,
+      headers: version === undefined ? {} : { 'If-Match': String(version) },
+    });
+    assert(response.ok(), `${method} ${path}: ${await response.text()}`);
+    return response.json();
+  };
+  const login = await context.request.post(origin + '/api/auth/login', {
+    data: { email: account.email, password: account.password },
+  });
+  assert(login.ok(), await login.text());
+  const project = await api('/projects', 'POST', { name });
+  const root = `/projects/${project.id}`;
+  const blur = () => page.evaluate(() => document.activeElement?.blur());
+  const block = (key) => page.locator(`#gate0-block-${key}`);
+  const settle = () =>
+    page.waitForFunction(
+      () => document.querySelectorAll('main [aria-busy="true"]').length === 0,
+    );
+  // API requests in flight; a refresh has ended after a quiet half second.
+  let inFlight = 0;
+  let lastChange = Date.now();
+  const track = (delta) => (request) => {
+    if (!request.url().includes('/api/')) return;
+    inFlight += delta;
+    lastChange = Date.now();
+  };
+  page.on('request', track(1));
+  page.on('requestfinished', track(-1));
+  page.on('requestfailed', track(-1));
+  const quiet = async () => {
+    // A request caused by the last input may not have been reported yet.
+    lastChange = Date.now();
+    while (inFlight > 0 || Date.now() - lastChange < 500)
+      await page.waitForTimeout(50);
+  };
+  return {
+    context,
+    page,
+    errors,
+    writes,
+    api,
+    root,
+    blur,
+    block,
+    settle,
+    quiet,
+  };
+}
+
+/** A slow click that starts with the blur of an edited field: the save and the
+ * refresh it causes finish before the button is released. */
+export async function pressDuringRefresh(page, root, quiet, locator) {
+  const refreshed = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'GET' &&
+      r.url().endsWith(root + '/company-foundation'),
+  );
+  await locator.scrollIntoViewIfNeeded();
+  // «→ Gate 0 · …» links scroll smoothly; press only once that has ended.
+  await page.evaluate(async () => {
+    for (let last; last !== scrollY;) {
+      last = scrollY;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  });
+  const box = await locator.boundingBox();
+  await locator.evaluate((node) => {
+    window.g00Pressed = node;
+  });
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await refreshed;
+  await quiet();
+  const same = await locator.evaluate((node) => node === window.g00Pressed);
+  const focused = await locator.evaluate(
+    (node) => node === document.activeElement,
+  );
+  await page.mouse.up();
+  return { same, focused };
+}

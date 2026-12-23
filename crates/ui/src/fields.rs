@@ -297,8 +297,10 @@ fn fit(element: &web_sys::HtmlTextAreaElement) {
 #[cfg(not(target_arch = "wasm32"))]
 fn fit(_element: &leptos::web_sys::HtmlTextAreaElement) {}
 
+/// `useAutoGrow`: fits a textarea to its content, value and width. Also for
+/// textareas without a field shell.
 #[cfg(target_arch = "wasm32")]
-fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
+pub fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
     use wasm_bindgen::JsCast;
     use wasm_bindgen::closure::Closure;
     use web_sys::ResizeObserver;
@@ -355,7 +357,7 @@ fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
 /// when no option matches (for example a filtered-out choice), the first option
 /// is shown. Leptos patches option lists in place, so re-sync after each change.
 #[cfg(target_arch = "wasm32")]
-fn use_controlled_select(node: NodeRef<html::Select>, value: TextProp) {
+pub fn use_controlled_select(node: NodeRef<html::Select>, value: TextProp) {
     use wasm_bindgen::JsCast;
     use wasm_bindgen::closure::Closure;
     use web_sys::{MutationObserver, MutationObserverInit};
@@ -412,10 +414,10 @@ fn use_controlled_select(node: NodeRef<html::Select>, value: TextProp) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn use_controlled_select(_node: NodeRef<html::Select>, _value: TextProp) {}
+pub fn use_controlled_select(_node: NodeRef<html::Select>, _value: TextProp) {}
 
 #[cfg(not(target_arch = "wasm32"))]
-fn use_auto_grow(_node: NodeRef<html::Textarea>, _value: TextProp) {}
+pub fn use_auto_grow(_node: NodeRef<html::Textarea>, _value: TextProp) {}
 
 #[cfg(test)]
 mod tests {

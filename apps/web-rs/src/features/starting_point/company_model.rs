@@ -44,6 +44,19 @@ pub const SEGMENT_FIELDS: &[&str] = &[
     "need_response",
     "unified",
 ];
+pub const OFFER_LENSES: &[&str] = &["rational", "irrational", "social"];
+pub const OFFER_CTAS: &[&str] = &["cta_primary", "cta_secondary", "cta_alternative"];
+pub const OFFER_FIELDS: &[&str] = &[
+    "segment_id",
+    "rational",
+    "irrational",
+    "social",
+    "unified",
+    "cta_primary",
+    "cta_secondary",
+    "cta_alternative",
+];
+pub const MAX_OFFERS: usize = 5;
 pub const MAX_GOALS: usize = 3;
 pub const MAX_SEGMENTS: usize = 5;
 
