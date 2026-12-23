@@ -339,4 +339,5 @@ folder run only on other gates and are ported there:
 - `company-goal-metric-link.tsx`: Gate 5 (`forecasting/company-command.tsx`,
   G05) and the reports (`reports/report-baseline.tsx`, G06);
 - `LazyDetails` with `anchor` (`hashOpens`): the Gate 1 site audit blocks opened
-  by the address hash (G01B).
+  by the address hash (G01B) and published content
+  (`traffic/published-content.tsx`, G02).

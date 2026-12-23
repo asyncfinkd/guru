@@ -235,7 +235,7 @@ this document provides the technical requirements and acceptance criteria.
     - [ ] G01Af Product comparison «Сравнение проектов · Продукт/Услуга».
   - [ ] G01B Analytics / Gate 1 site audit, semantic checks and confirmation.
         Includes blocks opened by the address hash (`hashOpens` in
-        `starting-point/lazy-details-model.ts`).
+        `starting-point/lazy-details-model.ts`), which G02 also uses.
   - [ ] G02 Traffic readiness / Gate 2, source integration and checks.
   - [ ] G03A Implementation / Gate 3 marketing, content, messaging and calendar.
   - [ ] G03B Implementation / Gate 3 ads, creative/launch and campaign
