@@ -32,7 +32,7 @@ API logs only whether each part is configured.
 | `YANDEX_REDIRECT_URI`                                    | Defaults to `https://guru-api.shamiladze.com/api/integrations/yandex/callback`. It must be registered in the application(s).                                                                                                                                |
 | `GURU_TOKEN_KEY`                                         | Base64 of 32 random bytes (`openssl rand -base64 32`). Required to store tokens: without it «Подключить» is refused (`not_configured`). An invalid value stops the API at start. Changing it makes stored grants unreadable, so they must be re-authorized. |
 | `YANDEX_CLOUD_API_KEY`, `YANDEX_CLOUD_FOLDER_ID`         | The Wordstat (Search API) key of the server. Without them Wordstat is «не настроено» (`cloud_setup_required`).                                                                                                                                              |
-| `GURU_WEB_ORIGIN`                                        | Where the callback returns. Defaults to the first `GURU_CORS_ORIGINS` origin.                                                                                                                                                                               |
+| `GURU_WEB_ORIGIN`                                        | Fallback callback origin for same-origin, missing or no-longer-allowed initiating origins. Defaults to the first `GURU_CORS_ORIGINS` origin.                                                                                                                |
 | `YANDEX_API_BASE`                                        | Hidden, for tests and local stubs only. Sends every Yandex endpoint to one base URL.                                                                                                                                                                        |
 
 ## Flow
@@ -42,7 +42,8 @@ API logs only whether each part is configured.
    `GURU_TOKEN_KEY`. The call:
    - creates a random state and a PKCE S256 verifier;
    - stores the state's SHA-256 in `oauth_states`, with a 10-minute expiry, the
-     user, project and source, and the SHA-256 of a random binding;
+     user, project and source, the SHA-256 of a random binding, and the
+     initiating browser origin when it matches `GURU_CORS_ORIGINS`;
    - sets the binding as an HttpOnly, `SameSite=Lax` cookie
      `guru_yandex_oauth_<8 bytes of the state hash>`, limited to the callback
      path. Each attempt has its own cookie, so several sources can be authorized
@@ -66,8 +67,10 @@ API logs only whether each part is configured.
      (`login.yandex.ru/info`), or Direct `Clients.get` login, role and
      representative role.
    - Replaces the project grant for that source with the tokens sealed.
-   - Redirects to
-     `{GURU_WEB_ORIGIN}/projects/{id}/passport?yandex=<source>&result=authorized|<code>`.
+   - Redirects to the initiating origin if it is still in the configured CORS
+     allowlist, otherwise `GURU_WEB_ORIGIN` (including existing attempts without
+     an origin), at
+     `/projects/{id}/passport?yandex=<source>&result=authorized|<code>`.
 
    The code, tokens and state are never logged.
 

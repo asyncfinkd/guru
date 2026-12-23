@@ -111,7 +111,7 @@ deliberately rejects unsupported schema shapes. Each migrated feature extends
 the generator or shares an existing wire type with contract, native/WASM and
 real browser tests.
 [F02.2 Unit Economics and project shell increment](rust-economics-contracts.md)
-records the current 32-operation set, including typed JSON exports. Other binary
+records the 32-operation increment, including typed JSON exports. Other binary
 formats and remaining endpoint groups are tracked in F02.2.
 
 ## Real API verification

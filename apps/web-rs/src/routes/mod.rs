@@ -2,6 +2,8 @@
 
 pub mod auth;
 pub use auth::{AuthGuard, LoginRoute, RegisterRoute};
+pub mod sidebar_anchors;
+
 use leptos::prelude::*;
 use leptos_router::{
     NavigateOptions,
