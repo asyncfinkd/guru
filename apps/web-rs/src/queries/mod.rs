@@ -47,6 +47,8 @@ pub struct ApiQueries {
     pub project_product_offers: TypedQuery<ProjectKey, Vec<ProductOffer>>,
     pub company_keywords: TypedQuery<ProjectKey, KeywordFoundation>,
     pub product_keywords: TypedQuery<ProductKey, KeywordFoundation>,
+    pub company_demand: TypedQuery<ProjectKey, CompanyDemand>,
+    pub product_demand: TypedQuery<ProductKey, ProductDemand>,
 }
 
 impl ApiQueries {
@@ -392,6 +394,23 @@ impl ApiQueries {
                     }
                 }
             });
+        let company_demand = TypedQuery::new(cache, QueryFamily::CompanyDemand, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_company_demand(key.project_id).await }
+            }
+        });
+        let product_demand = TypedQuery::new(cache, QueryFamily::ProductDemand, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_product_demand(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
         Ok(Self {
             cache,
             api,
@@ -429,6 +448,8 @@ impl ApiQueries {
             project_product_offers,
             company_keywords,
             product_keywords,
+            company_demand,
+            product_demand,
         })
     }
 

@@ -153,6 +153,8 @@ pub enum QueryFamily {
     ProjectProductOffers,
     CompanyKeywords,
     ProductKeywords,
+    CompanyDemand,
+    ProductDemand,
     Evaluation,
     Forecast,
     PaidTools,
