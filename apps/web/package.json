@@ -43,7 +43,9 @@
     "test:rust-auth-recheck": "node e2e/rust-auth-recheck.mjs",
     "test:rust-project-pair": "node e2e/rust-project-pair.mjs",
     "test:rust-project-fixture": "node e2e/rust-project-fixture.mjs",
-    "test:rust-product-picker-pair": "node e2e/rust-product-picker-pair.mjs"
+    "test:rust-product-picker-pair": "node e2e/rust-product-picker-pair.mjs",
+    "test:rust-g00-company-pair": "node e2e/rust-g00-company-pair.mjs",
+    "test:rust-g00-company-journey": "node e2e/rust-g00-company-journey.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",

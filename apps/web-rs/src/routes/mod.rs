@@ -7,6 +7,8 @@ pub mod header;
 pub mod projects;
 pub use auth::{AuthGuard, LoginRoute, RegisterRoute};
 pub mod sidebar_anchors;
+#[cfg(target_arch = "wasm32")]
+pub mod starting_point;
 
 use leptos::prelude::*;
 use leptos_router::{
@@ -104,6 +106,8 @@ pub fn GateRoute() -> impl IntoView {
             view! { <Redirect path=path options=replace_navigation() /> }.into_any()
         } else if cfg!(target_arch = "wasm32") && gate == "analytics" {
             analytics_gate()
+        } else if cfg!(target_arch = "wasm32") && gate == "starting-point" {
+            starting_point_gate()
         } else if GATE_SLUGS.contains(&gate.as_str()) {
             view! { <div data-gate-slug=gate><FoundationRoute route="gate" /></div> }.into_any()
         } else {
@@ -128,6 +132,25 @@ fn analytics_gate() -> AnyView {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn analytics_gate() -> AnyView {
+    view! { <FoundationRoute route="gate" /> }.into_any()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn starting_point_gate() -> AnyView {
+    // The Gate 0 company section (G00a) has its own route marker with the same
+    // build and API identity as the remaining foundation placeholders.
+    let config = expect_context::<AppConfig>();
+    view! {
+        <div data-route="gate-starting-point-company" data-gate-slug="starting-point" data-build-id=BUILD_ID
+            data-api-origin=config.api_origin>
+            <starting_point::StartingPointGate />
+        </div>
+    }
+    .into_any()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn starting_point_gate() -> AnyView {
     view! { <FoundationRoute route="gate" /> }.into_any()
 }
 

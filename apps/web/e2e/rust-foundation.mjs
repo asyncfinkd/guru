@@ -101,8 +101,12 @@ try {
       'reports',
     ].map((slug) => [
       `/projects/${project}/gates/${slug}`,
-      // G01C: Analytics renders the migrated Unit Economics view.
-      slug === 'analytics' ? 'gate-unit-economics' : 'gate',
+      // G01C: Analytics renders the migrated Unit Economics view; G00a:
+      // Starting Point renders the migrated company section.
+      {
+        analytics: 'gate-unit-economics',
+        'starting-point': 'gate-starting-point-company',
+      }[slug] ?? 'gate',
       slug,
     ]),
   ];
@@ -133,11 +137,22 @@ try {
         .waitFor();
       assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }
+    if (route === 'gate-starting-point-company') {
+      await page
+        .getByRole('heading', { name: 'Компания', exact: true })
+        .waitFor();
+      await page
+        .locator('#gate0-block-segmentation')
+        .getByText('Сегментация · Компания', { exact: true })
+        .waitFor();
+      await page.getByText('Стратегическая основа · Компания').waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
+    }
   }
   if (proxy) {
     await page.goto(new URL(`/projects/${project}`, base).href);
     await page.waitForURL(`**/projects/${project}/gates/starting-point`);
-    await page.locator('main[data-route="gate"]').waitFor();
+    await page.locator('[data-route="gate-starting-point-company"]').waitFor();
     await page.goto(new URL(`/projects/${project}/gates/calendar`, base).href);
     await page.waitForURL(
       `**/projects/${project}/gates/implementation#marketing-calendar`,
