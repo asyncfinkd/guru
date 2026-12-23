@@ -396,7 +396,7 @@ impl<'a> Sources<'a> {
             .collect();
         for row in data.records.iter().filter(|r| r.campaign_id == id) {
             if let Some(report) = reports.get_mut(&row.import_id)
-                && let Ok(record) = serde_json::from_value(row.record.0.clone())
+                && let Some(record) = row.parse()
             {
                 report.records.push(record);
             }

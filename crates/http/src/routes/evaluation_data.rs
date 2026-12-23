@@ -794,13 +794,7 @@ impl<'a> Scoped<'a> {
                     .get(&r.import_id)
                     .is_none_or(|i| report_visible(i) && Self::report_in_scope(i, product))
             })
-            .filter_map(|r| {
-                Some((
-                    r.import_id,
-                    r.campaign_id,
-                    serde_json::from_value(r.record.0.clone()).ok()?,
-                ))
-            })
+            .filter_map(|r| Some((r.import_id, r.campaign_id, r.parse()?)))
             .collect();
         let structure_imports: BTreeSet<Uuid> = imports
             .iter()
@@ -870,7 +864,7 @@ impl<'a> Scoped<'a> {
             {
                 continue;
             }
-            if let Ok(record) = serde_json::from_value(r.record.0) {
+            if let Some(record) = r.parse() {
                 self.records.push((r.import_id, r.campaign_id, record));
             }
         }
@@ -3003,19 +2997,22 @@ mod tests {
         let report_row = || RecordRow {
             import_id: Uuid::new_v4(),
             campaign_id: campaign.id,
-            record: DbJson(serde_json::json!({
-                "source_row": 1,
-                "campaign_id": "321",
-                "campaign_name": "Campaign",
-                "group_id": "",
-                "ad_id": "",
-                "query": "",
-                "condition_name": "",
-                "product_id": "",
-                "metrics": {},
-                "cells": [],
-                "dimensions": {}
-            })),
+            record: DbJson(
+                serde_json::value::to_raw_value(&serde_json::json!({
+                    "source_row": 1,
+                    "campaign_id": "321",
+                    "campaign_name": "Campaign",
+                    "group_id": "",
+                    "ad_id": "",
+                    "query": "",
+                    "condition_name": "",
+                    "product_id": "",
+                    "metrics": {},
+                    "cells": [],
+                    "dimensions": {}
+                }))
+                .unwrap(),
+            ),
         };
         let data = EvaluationData {
             records: vec![report_row(), report_row()],
