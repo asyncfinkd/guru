@@ -1,5 +1,7 @@
 //! Canonical routing entry points. F05 and individual gate workstreams supply the real screens.
 
+#[cfg(target_arch = "wasm32")]
+pub mod analytics;
 pub mod auth;
 pub mod header;
 pub mod projects;
@@ -100,12 +102,33 @@ pub fn GateRoute() -> impl IntoView {
                 project_gate(&project, "implementation")
             );
             view! { <Redirect path=path options=replace_navigation() /> }.into_any()
+        } else if cfg!(target_arch = "wasm32") && gate == "analytics" {
+            analytics_gate()
         } else if GATE_SLUGS.contains(&gate.as_str()) {
             view! { <div data-gate-slug=gate><FoundationRoute route="gate" /></div> }.into_any()
         } else {
             view! { <NotFoundRoute /> }.into_any()
         }
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn analytics_gate() -> AnyView {
+    // The real Unit Economics view exposes its own route marker with the same
+    // build and API identity as the remaining foundation placeholders.
+    let config = expect_context::<AppConfig>();
+    view! {
+        <div data-route="gate-unit-economics" data-gate-slug="analytics" data-build-id=BUILD_ID
+            data-api-origin=config.api_origin>
+            <analytics::AnalyticsGate />
+        </div>
+    }
+    .into_any()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn analytics_gate() -> AnyView {
+    view! { <FoundationRoute route="gate" /> }.into_any()
 }
 
 /// React's root `notFoundComponent`: a public page (no session check), rendered

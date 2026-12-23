@@ -43,5 +43,5 @@ pnpm --filter @guru/web test:rust-unit-economics-view
 The probe requires an isolated, loopback API with registration enabled. It
 creates a unique synthetic account, project, category and product, then compares
 its response shape. The screen, typed form bindings, query/cache integration,
-remaining Unit Economics subcomponents and visual pairing remain in the G01C
-feature checklist.
+subcomponents and visual pairing are described in
+[G01C.2](rust-unit-economics-calculator.md).
