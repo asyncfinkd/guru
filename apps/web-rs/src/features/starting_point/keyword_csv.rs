@@ -12,7 +12,8 @@ pub struct ParsedKeywords {
     pub entries: Vec<ImportRow>,
 }
 
-fn cell(value: &str) -> String {
+/// A CSV cell, quoted when needed.
+pub(crate) fn cell(value: &str) -> String {
     if value.contains(['"', ',', '\r', '\n']) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
@@ -63,7 +64,8 @@ fn words(value: &str, separator: &str) -> String {
     out
 }
 
-fn slug(name: &str, id: &str) -> String {
+/// The file name part of a project or product; its id when no letter or digit is left.
+pub(crate) fn slug(name: &str, id: &str) -> String {
     let slug = words(name, "-");
     let slug = slug.trim_matches('-');
     if slug.is_empty() { id } else { slug }.to_owned()

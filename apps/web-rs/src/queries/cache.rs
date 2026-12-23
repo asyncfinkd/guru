@@ -544,6 +544,18 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
     pub fn invalidate_exact(&self, key: &K) -> bool {
         self.cache.key_current(key) && self.cache.client.invalidate_query(self.scope(), key)
     }
+    /// A failed read is never fresh: React reads it again when an observer
+    /// mounts or the window gets the focus. leptos-fetch would keep the error
+    /// for the whole stale time. A read which is already running is kept.
+    fn refresh_failed(&self, key: &K, fetching: Signal<bool>) -> bool {
+        let failed = self
+            .cached(key)
+            .is_some_and(|record| record.error.is_some());
+        if failed && !fetching.get_untracked() {
+            self.invalidate_exact(key);
+        }
+        failed
+    }
     pub fn observe(&self, keyer: impl Fn() -> Option<K> + 'static) -> QueryView<T> {
         let cache = self.cache;
         let keyer = Rc::new(move || {
@@ -566,9 +578,24 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             let keyer = keyer.clone();
             move || keyer().is_some()
         });
+        let mounted = self.clone();
+        let mounted_keyer = keyer.clone();
+        Effect::new(move |previous: Option<Option<K>>| {
+            let key = mounted_keyer();
+            if let Some(key) = key.as_ref()
+                && previous.as_ref().and_then(Option::as_ref) != Some(key)
+            {
+                untrack(|| mounted.refresh_failed(key, fetching));
+            }
+            key
+        });
         if self.policy.refetch_on_focus {
+            let focused = self.clone();
             cache.observe_focus(Rc::new(move || {
                 if let Some(key) = untrack(|| keyer()) {
+                    if untrack(|| focused.refresh_failed(&key, fetching)) {
+                        return;
+                    }
                     let scope = scope.clone();
                     spawn_local_scoped(async move {
                         if cache.key_current(&key) {
@@ -697,6 +724,10 @@ mod tests {
         };
         assert!(Invalidation::Project(project.project_id).matches(QueryFamily::ProductGoal, &key));
         assert!(!Invalidation::Project(Uuid::from_u128(4)).matches(QueryFamily::ProductGoal, &key));
+        let except = |project| Invalidation::ProjectExcept(project, QueryFamily::CompanyDemand);
+        assert!(except(project.project_id).matches(QueryFamily::ProductGoal, &key));
+        assert!(!except(project.project_id).matches(QueryFamily::CompanyDemand, &project));
+        assert!(!except(Uuid::from_u128(4)).matches(QueryFamily::ProductGoal, &key));
         assert!(
             Invalidation::ProductFamily(
                 project.project_id,

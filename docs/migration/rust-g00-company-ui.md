@@ -162,7 +162,7 @@ same order.
 status loads, both sections show their skeletons.
 
 «Портрет ЦА» in a segment opens its Gate 1 portrait: it stores the same request
-as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01A).
+as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01Ad).
 
 ## Verification of G00c (2026-12-23)
 
@@ -338,5 +338,5 @@ folder run only on other gates and are ported there:
 
 - `company-goal-metric-link.tsx`: Gate 5 (`forecasting/company-command.tsx`,
   G05) and the reports (`reports/report-baseline.tsx`, G06);
-- `LazyDetails` with `anchor` (`hashOpens`): Gate 1 blocks opened by the address
-  hash (G01).
+- `LazyDetails` with `anchor` (`hashOpens`): the Gate 1 site audit blocks opened
+  by the address hash (G01B).

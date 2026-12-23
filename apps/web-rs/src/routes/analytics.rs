@@ -1,9 +1,9 @@
 //! Gate 1 «Аналитика» (React `features/analytics/gate1-page.tsx`).
 //!
 //! The header, both section headings, the product picker and Unit Economics are
-//! in their final places. The two company `WorkflowGroup`s (G01A demand, G01B
-//! audit) and the two product ones, which React renders above Unit Economics,
-//! go into the marked places below.
+//! in their final places. The company demand group has its first blocks; the
+//! company audit group (G01B) and the two product ones, which React renders above
+//! Unit Economics, go into the marked places below.
 
 use guru_contracts::{BlockStatus, GateDefinition, Uuid};
 use leptos::prelude::*;
@@ -11,6 +11,7 @@ use leptos_router::hooks::use_location;
 use std::time::Duration;
 
 use super::sidebar_anchors::{StepAnchor, reveal};
+use crate::features::analytics::company::CompanyDemandGroup;
 use crate::features::analytics::unit_economics::UnitEconomicsBlock;
 use crate::features::gates::{GateHeader, use_gate0_jump_fallback};
 use crate::features::product_picker::ui::ProductPicker;
@@ -63,8 +64,10 @@ pub fn AnalyticsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             <GateHeader gate project />
             <section>
                 <SectionHeading title="analytics.gate.company" lead="analytics.gate.companyLead" />
-                // G01A `gates.workflow.demand`, then G01B `gates.workflow.audit`.
-                <div class="flex min-w-0 flex-col gap-4"></div>
+                <div class="flex min-w-0 flex-col gap-4">
+                    <CompanyDemandGroup project />
+                    // G01B `gates.workflow.audit`.
+                </div>
             </section>
             <section>
                 <SectionHeading title="analytics.gate.product" lead="analytics.gate.productLead" />

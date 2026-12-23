@@ -9,7 +9,7 @@ use guru_ui::{Alert, Disclosure, Skeleton, disclosure_preference};
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use super::foundation::CompanyFoundationPanel;
+pub(crate) use super::foundation::CompanyFoundationPanel;
 use super::goals::ProjectGoalBlock;
 use super::keywords::KeywordFoundationBlock;
 use super::marketing::MarketingSystemBlock;
@@ -23,7 +23,7 @@ use crate::forms::serial_save::{self, SaveState, is_field_error};
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
 
-pub(super) fn ta(key: &str, args: &[(&str, &str)]) -> String {
+pub(crate) fn ta(key: &str, args: &[(&str, &str)]) -> String {
     translate(
         key,
         Options {
@@ -33,7 +33,7 @@ pub(super) fn ta(key: &str, args: &[(&str, &str)]) -> String {
     )
 }
 
-pub(super) fn error_message(error: &ApiError) -> String {
+pub(crate) fn error_message(error: &ApiError) -> String {
     serial_save::error_message(error, || t("errors.generic"))
 }
 
@@ -49,7 +49,7 @@ pub(super) fn pill_classes(status: BlockStatus) -> &'static str {
 
 /// `starting-point/status-pill.tsx`.
 #[component]
-pub(super) fn StatusPill(#[prop(into)] status: Signal<BlockStatus>) -> impl IntoView {
+pub(crate) fn StatusPill(#[prop(into)] status: Signal<BlockStatus>) -> impl IntoView {
     view! {
         <span class=move || format!("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium {}", pill_classes(status.get()))>
             {move || t(&format!("startingPoint.status.{}", status.get().as_str()))}
@@ -71,7 +71,7 @@ pub(super) fn SaveLine(#[prop(into)] state: Signal<SaveState>) -> impl IntoView 
 /// `LazyDetails` inside a project disclosure scope: the remembered preference
 /// opens it, and the body mounts on the first open and stays mounted.
 #[component]
-pub(super) fn LazyDetails(
+pub(crate) fn LazyDetails(
     #[prop(optional, into)] id: Option<String>,
     #[prop(into)] storage_key: String,
     class_name: &'static str,

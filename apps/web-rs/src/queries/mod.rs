@@ -760,6 +760,18 @@ impl ApiQueries {
         }
     }
 
+    /// The answer of every company demand write is the whole block; the other
+    /// blocks of the project (Gate 0 keywords, statuses) are read again.
+    pub fn company_demand_saved(&self, key: ProjectKey, saved: CompanyDemand) {
+        self.company_demand.set_saved(key, saved);
+        if self.cache.is_current(key.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProjectExcept(
+                key.project_id,
+                QueryFamily::CompanyDemand,
+            )]);
+        }
+    }
+
     /// Every Yandex source action, including a refused one, refreshes the cards,
     /// the Direct import and the Webmaster summary: React's `yandex` key prefix.
     pub fn yandex_changed(&self, key: ProjectKey) {
