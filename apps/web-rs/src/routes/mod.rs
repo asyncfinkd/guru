@@ -1,4 +1,6 @@
 //! Canonical routing entry points. F05 and individual gate workstreams supply the real screens.
+pub mod sidebar_anchors;
+
 use leptos::prelude::*;
 use leptos_router::{
     NavigateOptions,
