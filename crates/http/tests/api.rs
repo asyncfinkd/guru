@@ -17316,6 +17316,10 @@ async fn company_metrika_control_view_proves_only_the_current_test(pool: PgPool)
 }
 
 fn yandex_app(pool: PgPool, stub: &str) -> Router {
+    yandex_app_with_origins(pool, stub, Vec::new())
+}
+
+fn yandex_app_with_origins(pool: PgPool, stub: &str, cors_origins: Vec<String>) -> Router {
     use guru_integrations::yandex::{Endpoints, OAuthApp, Yandex, YandexConfig};
     guru_http::router(guru_http::AppState {
         pool,
@@ -17338,7 +17342,7 @@ fn yandex_app(pool: PgPool, stub: &str) -> Router {
         config: guru_http::HttpConfig {
             allow_signup: true,
             cookie_secure: false,
-            cors_origins: Vec::new(),
+            cors_origins,
         },
     })
 }
@@ -17424,6 +17428,122 @@ async fn yandex_callback(app: &Router, query: &str, cookies: &[&str]) -> (Status
         .map(|v| v.to_str().unwrap().to_owned())
         .unwrap_or_default();
     (res.status(), location)
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn yandex_oauth_returns_to_initiating_allowed_frontend(pool: PgPool) {
+    use wiremock::matchers::{body_string_contains, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let stub = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "fixture-access", "refresh_token": "fixture-refresh", "expires_in": 3600,
+            "token_type": "bearer", "scope": "metrika:read"
+        })))
+        .expect(2)
+        .mount(&stub)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/info"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"id": "4242", "login": "fixture-owner"})),
+        )
+        .expect(2)
+        .mount(&stub)
+        .await;
+
+    let old = "https://old.web.test";
+    let new = "https://new.web.test";
+    let fallback = "https://web.test";
+    let app = yandex_app_with_origins(
+        pool.clone(),
+        &stub.uri(),
+        vec![old.into(), format!("{new}/")],
+    );
+    let (cookie, project) =
+        yandex_project(&app, "oauth-origin@example.com", "https://pizza.ru/").await;
+    let start = async |origin: Option<&str>| {
+        let mut req = Request::builder()
+            .method("POST")
+            .uri(format!("/api/projects/{project}/yandex/metrika/connect"))
+            .header(header::COOKIE, &cookie);
+        if let Some(origin) = origin {
+            req = req.header(header::ORIGIN, origin);
+        }
+        let res = app
+            .clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let binding = res.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let body: Value =
+            serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        let state = yandex_query(body["url"].as_str().unwrap())["state"].clone();
+        (state, binding)
+    };
+    // Open parallel attempts, then complete them in reverse order.
+    let (old_state, old_binding) = start(Some(old)).await;
+    let (new_state, new_binding) = start(Some(new)).await;
+    for (state, binding, expected) in [(new_state, new_binding, new), (old_state, old_binding, old)]
+    {
+        let (status, location) = yandex_callback(
+            &app,
+            &format!("state={state}&code=good-code"),
+            &[&cookie, &binding],
+        )
+        .await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(
+            location,
+            format!("{expected}/projects/{project}/passport?yandex=metrika&result=authorized")
+        );
+    }
+    for (origin, expected) in [
+        (Some(old), old),
+        (Some(new), new),
+        (Some("https://new.web.test.evil.test"), fallback),
+        (Some("https://new.web.test/path"), fallback),
+        (Some("null"), fallback),
+        (None, fallback),
+    ] {
+        let (state, binding) = start(origin).await;
+        let query = format!("state={state}&error=access_denied");
+        let (status, location) = yandex_callback(&app, &query, &[&cookie, &binding]).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(
+            location,
+            format!(
+                "{expected}/projects/{project}/passport?yandex=metrika&result=authorization_denied"
+            )
+        );
+    }
+    // An origin removed from the allowlist while the attempt is open uses the fallback.
+    let (state, binding) = start(Some(new)).await;
+    let changed = yandex_app_with_origins(pool, &stub.uri(), vec![old.into()]);
+    let (status, location) = yandex_callback(
+        &changed,
+        &format!("state={state}&error=access_denied"),
+        &[&cookie, &binding],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        location,
+        format!(
+            "{fallback}/projects/{project}/passport?yandex=metrika&result=authorization_denied"
+        )
+    );
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]

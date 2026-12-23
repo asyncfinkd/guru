@@ -48,7 +48,7 @@ pub struct Integrations {
     pub yandex: guru_integrations::yandex::Yandex,
     /// `GURU_TOKEN_KEY`; without it no OAuth grant is accepted.
     pub token_cipher: Option<guru_integrations::secrets::TokenCipher>,
-    /// The web app origin the OAuth callback returns the browser to, e.g. `https://guru.shamiladze.com`; empty
+    /// Fallback web origin for an OAuth attempt without a trusted initiating origin; empty
     /// when web and API share the origin (the Vite dev proxy).
     pub web_origin: String,
 }
