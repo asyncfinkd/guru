@@ -161,6 +161,11 @@ pub enum QueryFamily {
     TargetAudience,
     Market,
     SiteAudit,
+    MarketingSystem,
+    PassportMetrics,
+    YandexSources,
+    DirectImport,
+    WebmasterSummary,
     Evaluation,
     Forecast,
     PaidTools,
@@ -169,6 +174,15 @@ pub enum QueryFamily {
     ReportSections,
     ContentPlan,
     Visualization,
+}
+
+impl QueryFamily {
+    /// The reads that share React's `['project', id, 'yandex', …]` key prefix.
+    pub const YANDEX: [Self; 3] = [
+        Self::YandexSources,
+        Self::DirectImport,
+        Self::WebmasterSummary,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

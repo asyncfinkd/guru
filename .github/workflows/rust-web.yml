@@ -36,6 +36,11 @@ jobs:
       GURU_COOKIE_SECURE: 'false'
       GURU_CORS_ORIGINS: http://127.0.0.1:58207
       GURU_API_URL: http://127.0.0.1:58137
+      # The passport contract probe serves this loopback Yandex stub itself.
+      YANDEX_API_BASE: http://127.0.0.1:58138
+      YANDEX_CLIENT_ID: synthetic-client
+      YANDEX_CLIENT_SECRET: synthetic-secret
+      YANDEX_REDIRECT_URI: http://127.0.0.1:58137/api/integrations/yandex/callback
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,7 +80,8 @@ jobs:
         run: |
           log_dir="$RUNNER_TEMP/guru-rust-web"
           mkdir -p "$log_dir"
-          target/debug/guru-api serve > "$log_dir/api.log" 2>&1 &
+          GURU_TOKEN_KEY="$(openssl rand -base64 32)" \
+            target/debug/guru-api serve > "$log_dir/api.log" 2>&1 &
           api_pid=$!
           web_pid=''
           probe_pid=''
@@ -121,6 +127,8 @@ jobs:
             pnpm --filter @guru/web test:rust-g00-company-contract 2>&1 | tee "$log_dir/g00-company-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g00-product-contract 2>&1 | tee "$log_dir/g00-product-contract-smoke.log"
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+            pnpm --filter @guru/web test:rust-g00-passport-contract 2>&1 | tee "$log_dir/g00-passport-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g01-demand-contract 2>&1 | tee "$log_dir/g01-demand-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \

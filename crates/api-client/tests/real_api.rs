@@ -3,6 +3,7 @@
 mod support {
     pub mod economics_support;
     pub mod g00_company;
+    pub mod g00_passport;
     pub mod g00_product;
     pub mod g01_comparison;
     pub mod g01_demand;
@@ -134,6 +135,31 @@ async fn g01_site_pages_operations_through_real_api() {
         .unwrap()
         .as_nanos();
     support::g01_site_pages::exercise(&origin, format!("f02-site-pages-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g00_passport_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g00_passport::exercise(&origin, format!("f02-passport-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+/// Uses a seed once: it binds and disconnects the synthetic Yandex grants.
+#[tokio::test]
+#[ignore = "requires a seeded local disposable GURU API and Yandex stub (GURU_PASSPORT_FIXTURE_OUTPUT)"]
+async fn g00_passport_sources_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let fixture_path = std::env::var("GURU_PASSPORT_FIXTURE_OUTPUT").expect("seed fixture path");
+    let fixture = serde_json::from_slice(&std::fs::read(fixture_path).unwrap()).unwrap();
+    support::g00_passport::exercise_sources(&origin, fixture)
         .await
         .unwrap();
 }

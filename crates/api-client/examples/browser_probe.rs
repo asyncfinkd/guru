@@ -7,6 +7,9 @@ mod economics_support;
 #[path = "../tests/support/g00_company.rs"]
 mod g00_company;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g00_passport.rs"]
+mod g00_passport;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/g00_product.rs"]
 mod g00_product;
 #[cfg(target_arch = "wasm32")]
@@ -92,6 +95,23 @@ pub async fn verify_g01_site_audit(origin: String, email: String) -> Result<(), 
 #[wasm_bindgen]
 pub async fn verify_g01_site_pages(origin: String, email: String) -> Result<(), JsValue> {
     g01_site_pages::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g00_passport(
+    origin: String,
+    email: String,
+    fixture: String,
+) -> Result<(), JsValue> {
+    let fixture =
+        serde_json::from_str(&fixture).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    g00_passport::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    g00_passport::exercise_sources(&origin, fixture)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
