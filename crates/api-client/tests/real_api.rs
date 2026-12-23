@@ -2,6 +2,7 @@
 
 mod support {
     pub mod economics_support;
+    pub mod g00_company;
     pub mod journey;
 }
 /// Start a disposable PostgreSQL/API with registration enabled before running.
@@ -48,6 +49,19 @@ async fn economics_support_operations_through_real_api() {
     let fixture_path = std::env::var("GURU_ECONOMICS_FIXTURE_OUTPUT").expect("seed fixture path");
     let fixture = serde_json::from_slice(&std::fs::read(fixture_path).unwrap()).unwrap();
     support::economics_support::exercise(&origin, fixture, true)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g00_company_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g00_company::exercise(&origin, format!("f02-g00-native-{now}@example.test"))
         .await
         .unwrap();
 }
