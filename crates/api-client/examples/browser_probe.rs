@@ -16,6 +16,9 @@ mod g01_comparison;
 #[path = "../tests/support/g01_demand.rs"]
 mod g01_demand;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g01_site_audit.rs"]
+mod g01_site_audit;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/journey.rs"]
 mod journey;
 #[cfg(target_arch = "wasm32")]
@@ -70,6 +73,14 @@ pub async fn verify_g01_demand(origin: String, email: String) -> Result<(), JsVa
 #[wasm_bindgen]
 pub async fn verify_g01_comparison(origin: String, email: String) -> Result<(), JsValue> {
     g01_comparison::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g01_site_audit(origin: String, email: String) -> Result<(), JsValue> {
+    g01_site_audit::exercise(&origin, email)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }

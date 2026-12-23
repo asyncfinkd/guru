@@ -60,6 +60,13 @@ SELECTED = {
     "get_target_audience", "add_audience_segment", "update_audience_segment",
     "approve_audience_offer", "duplicate_audience_segment", "link_audience_segment",
     "remove_audience_segment", "save_lifecycle", "get_market", "save_market",
+    "get_site_audit", "set_product_card_decision", "add_product_page", "add_product_page_condition",
+    "set_product_page_condition", "remove_product_page_condition", "copy_product_page_block",
+    "set_product_page_field", "add_product_page_photos", "set_product_page_main_photo",
+    "remove_product_page_photo", "set_product_page_decision", "add_service_page",
+    "set_service_page_field", "set_service_page_needed", "set_page_semantics",
+    "analyze_page_semantics", "import_page_semantics", "preview_page_semantics_import",
+    "pick_page_semantic", "get_page_semantic_sources",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -73,6 +80,9 @@ SHARED = {
 # Confirmed backend #[serde(default)] fields. Other optional non-null fields
 # require an explicit mapping before generation can continue.
 DEFAULT_FIELDS = {
+    ("Case", "title"),
+    ("Case", "result"),
+    ("Case", "category"),
     ("ProductRequest", "additional_category_ids"), ("ProductSelection", "uncategorized"),
     ("BusinessLead", "closed_without_sale"), ("BusinessLead", "record_kind"),
     ("BusinessOrder", "items"), ("BusinessOrder", "items_complete"),
@@ -267,6 +277,13 @@ def structure(name, schema):
     return lines + ["}"]
 
 
+SCHEMAS = {}
+
+
+def is_string_enum(schema):
+    return schema.get("type") == "string" and isinstance(schema.get("enum"), list) and bool(schema["enum"])
+
+
 def operation(path, method, op):
     args = ["&self"]
     headers, queries, params = [], [], {}
@@ -274,7 +291,9 @@ def operation(path, method, op):
         key = param["name"]
         ty = rust_type(param["schema"], op["operationId"] + "." + key)
         if param["in"] == "path":
-            require(param["required"] and ty in ("Uuid", "GateSlug"), f"unsupported path parameter {param}")
+            # A string enum path segment uses its generated exact wire value (`as_str`).
+            enum_ref = "$ref" in param["schema"] and is_string_enum(SCHEMAS[ref_name(param["schema"]["$ref"])])
+            require(param["required"] and (ty in ("Uuid", "GateSlug") or enum_ref), f"unsupported path parameter {param}")
             field = rust_field(key)
             args.append(f"{field}: {ty}")
             params[key] = f"&{field}.to_string()" if ty == "Uuid" else f"{field}.as_str()"
@@ -289,6 +308,10 @@ def operation(path, method, op):
             elif key == "variants" and ty == "Option<bool>" and not param["required"]:
                 args.append("variants: Option<bool>")
                 queries.append('if let Some(variants) = variants { url.query_pairs_mut().append_pair("variants", if variants { "true" } else { "false" }); }')
+            elif key == "page" and ty == "String" and param["required"]:
+                # Page semantics address `product:<id>` or `service:<id>`.
+                args.append("page: &str")
+                queries.append('url.query_pairs_mut().append_pair("page", page);')
             else:
                 raise ValueError(f"unsupported query {param}")
         elif param["in"] == "header":
@@ -346,6 +369,7 @@ def main():
     document = json.loads(SCHEMA.read_text())
     require(document["openapi"].startswith("3.1."), "expected OpenAPI 3.1")
     schemas = document["components"]["schemas"]
+    SCHEMAS.update(schemas)
     all_ops = {}
     for path, methods in document["paths"].items():
         for method, op in methods.items():
