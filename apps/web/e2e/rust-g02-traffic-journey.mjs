@@ -235,6 +235,64 @@ async function journey(origin) {
   await quiet();
   observed.back = await summary('company-leads');
 
+  // The navigator's links to a company service and to one of its steps: they
+  // open the group and the block and focus it, from another page too.
+  observed.navigator = [];
+  const id = root.split('/').pop();
+  for (const [service, parent] of [
+    ['company-ga4', 'google'],
+    ['company-yandex-business', 'yandex'],
+    ['company-leads', 'company-site'],
+  ]) {
+    await page.evaluate(
+      ([id, step]) => {
+        localStorage.clear();
+        localStorage.setItem(
+          `guru.navigator.v1:${id}`,
+          JSON.stringify({
+            view: 'company',
+            form: { direction: null, goal: null, level: null, productId: null },
+            active: null,
+            viewed: {},
+            quick: { company: step },
+            quickProductId: null,
+          }),
+        );
+      },
+      [id, `traffic-readiness:${service}`],
+    );
+    await page.goto(origin + root + '/gates/unknown');
+    const aside = page.locator('aside');
+    const inside = (selector) =>
+      page.waitForFunction(
+        (selector) => document.activeElement?.closest(selector) != null,
+        selector,
+      );
+    await aside.locator('button.text-sm.font-semibold').click();
+    await page.waitForURL('**' + gate);
+    await inside(`#g2-${service}`);
+    await page
+      .locator(`#g2-group-${parent}[open] #g2-${service}[open]`)
+      .waitFor();
+    await quiet();
+    const whole = await opened();
+    const missing = aside.locator('details', { hasText: 'Не хватает:' });
+    if (!(await missing.evaluate((node) => node.open)))
+      await missing.locator(':scope > summary').click();
+    await missing.locator('li button').last().click();
+    await inside(`#g2-${service} li, #g2-${service}`);
+    await page.waitForTimeout(400);
+    observed.navigator.push([
+      whole,
+      await opened(),
+      await page.evaluate(
+        () =>
+          document.activeElement.id ||
+          document.activeElement.closest('[id]')?.id,
+      ),
+    ]);
+  }
+
   observed.bodies = bodies;
   observed.writes = writes;
   observed.errors = errors;

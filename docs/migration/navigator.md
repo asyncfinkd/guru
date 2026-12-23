@@ -43,6 +43,11 @@ compares the route, the stored state and the sidebar; whether the block opens
 and takes the focus has to be checked with each page. Gate 6 and passport
 addresses are covered by native tests only.
 
+Gate 2 company services: the G02a journey opens three of them and one missing
+step of each on the real page, with the focus inside
+([rust-g02-traffic-ui.md](rust-g02-traffic-ui.md)). Its other blocks follow with
+their slices.
+
 ## Reproduction
 
 The stack is the one of [project-shell.md](project-shell.md).
