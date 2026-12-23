@@ -235,8 +235,11 @@ pub fn SelectField(
                     let described_id = id.clone();
                     let value = value.clone();
                     let options = children.clone();
+                    let node = NodeRef::<html::Select>::new();
+                    use_controlled_select(node, value.clone());
                     view! {
                         <select
+                            node_ref=node
                             id=id
                             aria-invalid=move || invalid(&invalid_error)
                             aria-describedby=move || described_by(&described_id, &error, &hint)
@@ -347,6 +350,69 @@ fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
     });
     on_cleanup(move || observation.set_value(None));
 }
+
+/// React's controlled `<select value>` re-applies the value after every render:
+/// when no option matches (for example a filtered-out choice), the first option
+/// is shown. Leptos patches option lists in place, so re-sync after each change.
+#[cfg(target_arch = "wasm32")]
+fn use_controlled_select(node: NodeRef<html::Select>, value: TextProp) {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
+    use web_sys::{MutationObserver, MutationObserverInit};
+
+    fn sync(select: &web_sys::HtmlSelectElement, value: &str) {
+        select.set_value(value);
+        if select.selected_index() < 0 && select.length() > 0 {
+            select.set_selected_index(0);
+        }
+    }
+    struct Observe {
+        observer: MutationObserver,
+        _callback: Closure<dyn FnMut(js_sys::Array, MutationObserver)>,
+    }
+    impl Drop for Observe {
+        fn drop(&mut self) {
+            self.observer.disconnect();
+        }
+    }
+    let current = StoredValue::new_local(String::new());
+    Effect::new(move |_| {
+        let next = value.get().to_string();
+        current.set_value(next.clone());
+        if let Some(select) = node.get() {
+            sync(&select, &next);
+        }
+    });
+    let observation = StoredValue::new_local(None::<Observe>);
+    Effect::new(move |_| {
+        observation.set_value(None);
+        if let Some(select) = node.get() {
+            sync(&select, &current.get_value());
+            let element = select.clone();
+            let callback = Closure::wrap(Box::new(move |_: js_sys::Array, _: MutationObserver| {
+                current.with_value(|value| sync(&element, value));
+            })
+                as Box<dyn FnMut(js_sys::Array, MutationObserver)>);
+            if let Ok(observer) = MutationObserver::new(callback.as_ref().unchecked_ref()) {
+                let options = MutationObserverInit::new();
+                options.set_child_list(true);
+                options.set_subtree(true);
+                options.set_attributes(true);
+                options.set_character_data(true);
+                if observer.observe_with_options(&select, &options).is_ok() {
+                    observation.set_value(Some(Observe {
+                        observer,
+                        _callback: callback,
+                    }));
+                }
+            }
+        }
+    });
+    on_cleanup(move || observation.set_value(None));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn use_controlled_select(_node: NodeRef<html::Select>, _value: TextProp) {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn use_auto_grow(_node: NodeRef<html::Textarea>, _value: TextProp) {}

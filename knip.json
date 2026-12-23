@@ -11,7 +11,12 @@
       "ignoreBinaries": ["trunk"]
     },
     "apps/web": {
-      "entry": ["e2e/ui-visual/react.tsx", "e2e/navigator-store/reference.tsx"]
+      "entry": [
+        "e2e/ui-visual/react.tsx",
+        "e2e/navigator-store/reference.tsx",
+        "e2e/product-picker/react.tsx",
+        "e2e/product-picker/vite.config.mjs"
+      ]
     }
   }
 }

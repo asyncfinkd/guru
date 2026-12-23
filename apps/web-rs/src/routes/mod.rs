@@ -15,7 +15,7 @@ use leptos_router::{
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::{AppConfig, BUILD_ID};
+use crate::{AppConfig, BUILD_ID, i18n::t};
 
 /// The seven gate routes and calendar alias follow the existing React router/API contract.
 pub const GATE_SLUGS: &[&str] = &[
@@ -108,9 +108,17 @@ pub fn GateRoute() -> impl IntoView {
     }
 }
 
+/// React's root `notFoundComponent`: a public page (no session check), rendered
+/// directly in the root outlet for any path outside the route tree.
 #[component]
 pub fn NotFoundRoute() -> impl IntoView {
-    view! { <FoundationRoute route="not-found" /> }
+    let config = expect_context::<AppConfig>();
+    view! {
+        <p class="p-10 text-ink-muted"
+            data-route="not-found" data-build-id=BUILD_ID data-api-origin=config.api_origin>
+            {t("errors.notFound")}
+        </p>
+    }
 }
 
 #[cfg(test)]
