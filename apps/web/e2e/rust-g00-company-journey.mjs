@@ -263,6 +263,7 @@ async function journey(origin) {
   }
   const { category, basis, version } = observed.left;
   observed.left = { category, basis, version };
+  await quiet();
   observed.writes = writes;
   assert.deepEqual(errors, []);
   await context.close();

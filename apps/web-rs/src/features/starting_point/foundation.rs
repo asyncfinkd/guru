@@ -1,9 +1,11 @@
 //! «Стратегическая основа · Компания»: a read-only summary of the company
-//! strategy blocks with links to them. Port of `company-foundation.tsx` and
-//! `offer-history.tsx`.
+//! strategy blocks with links to them. «· Продукт/Услуга»: the same for the
+//! selected product. Port of `company-foundation.tsx`, `product-foundation.tsx`
+//! and `offer-history.tsx`.
 
 use guru_contracts::{
-    BlockStatus, CompanyFoundation, FoundationGoal, OfferVersion, OfferWording, Uuid,
+    BlockStatus, CompanyFoundation, FoundationGoal, FoundationJtbd, FoundationValue, OfferVersion,
+    OfferWording, ProductFoundation, Uuid,
 };
 use guru_ui::{Alert, Disclosure, Skeleton, disclosure_preference};
 use leptos::prelude::*;
@@ -198,8 +200,10 @@ struct RowData {
     status_label: Option<String>,
     segment_label: Option<String>,
     extras: Option<Vec<Extra>>,
-    /// The three CTAs of an offer row, always in the same order.
+    /// The CTAs of an offer row; their labels are unique.
     ctas: Vec<Extra>,
+    /// «Другие характеристики»: collapsed extras with a value.
+    more: Vec<Extra>,
     /// Set for a company offer row only.
     history: Option<Vec<OfferVersion>>,
     empty_text: Option<String>,
@@ -268,9 +272,27 @@ fn Row(props: Memo<RowData>) -> impl IntoView {
     } else {
         view! { <span class=faint("text-sm")>{shown}</span> }.into_any()
     };
-    let ctas = (0..props.with_untracked(|p| p.ctas.len())).map(|i| {
-        let Extra { label, wording, .. } = props.with_untracked(|p| p.ctas[i].clone());
-        let value = Memo::new(move |_| props.with(|p| p.ctas.get(i).map(|x| x.value.clone()).unwrap_or_default()));
+    let cta_keys = Memo::new(move |_| {
+        props.with(|p| {
+            p.ctas
+                .iter()
+                .map(|x| (x.label.clone(), x.wording))
+                .collect::<Vec<_>>()
+        })
+    });
+    let cta = move |(label, wording): (String, Option<OfferWording>)| {
+        let key = label.clone();
+        let value = Memo::new(move |previous: Option<&String>| {
+            props
+                .with(|p| {
+                    p.ctas
+                        .iter()
+                        .find(|x| x.label == key)
+                        .map(|x| x.value.clone())
+                })
+                .or_else(|| previous.cloned())
+                .unwrap_or_default()
+        });
         let cta_history = Memo::new(move |_| wording.is_some_and(has_history));
         let aria = ta("analytics.audience.history.cta", &[("label", &label)]);
         let cta_label = label.clone();
@@ -295,7 +317,7 @@ fn Row(props: Memo<RowData>) -> impl IntoView {
                 }))}
             </div>
         }
-    }).collect_view();
+    };
     let unified_history = move || {
         offer_shown.get().then(|| {
             versions.with(|v| {
@@ -310,7 +332,8 @@ fn Row(props: Memo<RowData>) -> impl IntoView {
     };
     let status =
         Signal::derive(move || props.with(|p| p.status.unwrap_or(BlockStatus::NotStarted)));
-    let target = props.with_untracked(|p| p.target);
+    let more = Memo::new(move |_| props.with(|p| p.more.clone()));
+    let has_more = Memo::new(move |_| more.with(|m| !m.is_empty()));
     view! {
         <article class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
             <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -319,7 +342,20 @@ fn Row(props: Memo<RowData>) -> impl IntoView {
                 <strong class="text-sm">{move || props.with(|p| p.label.clone())}</strong>
                 {wording}
                 {move || foundation_details(props.with(|p| p.extras.clone()))}
-                {ctas}
+                {move || has_more.get().then(|| view! {
+                    <Disclosure preference="company-foundation:FoundationDetails" class_name="text-xs">
+                        <summary class="cursor-pointer text-ink-muted">{t("startingPoint.productFoundation.more")}</summary>
+                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                            {move || more.get().into_iter().map(|x| view! {
+                                <span class="flex flex-col">
+                                    <small class="text-ink-muted">{x.label}</small>
+                                    <span>{x.value}</span>
+                                </span>
+                            }).collect_view()}
+                        </div>
+                    </Disclosure>
+                })}
+                <For each=move || cta_keys.get() key=|key| key.clone() let:key>{cta(key)}</For>
                 {unified_history}
             </div>
             <div class="flex flex-col items-end gap-1">
@@ -327,7 +363,7 @@ fn Row(props: Memo<RowData>) -> impl IntoView {
                     Some(label) => view! { <span class="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-faint">{label}</span> }.into_any(),
                     None => view! { <StatusPill status /> }.into_any(),
                 }}
-                <button type="button" class="text-xs font-medium text-brand hover:underline" on:click=move |_| jump(target)>
+                <button type="button" class="text-xs font-medium text-brand hover:underline" on:click=move |_| jump(props.with_untracked(|p| p.target))>
                     "→ "{move || props.with(|p| p.source.clone())}
                 </button>
             </div>
@@ -429,9 +465,9 @@ fn source(block: &str) -> String {
 
 /// The `RowData` of one list item; the last one is kept while a removed item's
 /// row unmounts.
-fn item_row(
-    data: Memo<CompanyFoundation>,
-    row: impl Fn(&CompanyFoundation) -> Option<RowData> + Send + Sync + 'static,
+fn item_row<T: Send + Sync + 'static>(
+    data: Memo<T>,
+    row: impl Fn(&T) -> Option<RowData> + Send + Sync + 'static,
 ) -> Memo<RowData> {
     Memo::new(move |previous: Option<&RowData>| {
         data.with(&row)
@@ -530,13 +566,11 @@ fn offer_row(data: &CompanyFoundation, id: Option<Uuid>) -> Option<RowData> {
     })
 }
 
-type RowOf = fn(&CompanyFoundation, Option<Uuid>) -> Option<RowData>;
-
 /// Rows keyed by id; an empty list shows one empty row (`None`).
-fn rows(
-    data: Memo<CompanyFoundation>,
-    ids: fn(&CompanyFoundation) -> Vec<Uuid>,
-    row: RowOf,
+fn rows<T: Send + Sync + 'static>(
+    data: Memo<T>,
+    ids: fn(&T) -> Vec<Uuid>,
+    row: fn(&T, Option<Uuid>) -> Option<RowData>,
 ) -> impl IntoView {
     let ids = Memo::new(move |_| {
         let ids = data.with(ids);
@@ -664,6 +698,275 @@ fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
                 let rows = preview.get();
                 (!rows.is_empty()).then(|| view! {
                     <dl class="grid gap-2 sm:grid-cols-2">
+                        {rows.into_iter().map(|(label, value)| view! {
+                            <div>
+                                <dt class="text-xs text-ink-muted">{label}</dt>
+                                <dd class="text-sm">{value}</dd>
+                            </div>
+                        }).collect_view()}
+                    </dl>
+                })
+            }}
+            <button type="button" aria-expanded=move || is_open.get().to_string()
+                class="self-start text-xs font-medium text-brand hover:underline"
+                on:click=move |_| open.set(!is_open.get_untracked())>
+                {move || if is_open.get() { tf("hide") } else { tf("show") }}
+            </button>
+            {move || shown.get().then(details)}
+        </section>
+    }
+}
+
+const P: &str = "startingPoint.productFoundation";
+
+fn tp(key: &str) -> String {
+    t(&format!("{P}.{key}"))
+}
+
+fn filled<const N: usize>(items: [(String, &String); N]) -> Vec<Extra> {
+    items
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(label, value)| extra(label, value.as_str()))
+        .collect()
+}
+
+/// «Стратегическая основа · Продукт/Услуга»: a read-only summary of the
+/// selected product's strategy.
+#[component]
+pub fn ProductFoundationPanel(project: Uuid, product: Uuid) -> impl IntoView {
+    let queries = match use_api_queries() {
+        Ok(queries) => queries,
+        Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
+    };
+    let cache = queries.cache;
+    let query = queries
+        .product_foundation
+        .observe(move || cache.product_key(Some(project), Some(product)));
+    let phase = Memo::new(move |_| {
+        if query.error().is_some() {
+            0
+        } else if query.data().is_some() {
+            2
+        } else {
+            1
+        }
+    });
+    (move || match phase.get() {
+        0 => view! { <Alert>{move || query.error().map(|e| error_message(&e)).unwrap_or_default()}</Alert> }
+            .into_any(),
+        1 => view! { <Skeleton class_name="h-24 w-full rounded-xl" /> }.into_any(),
+        _ => {
+            let data = Memo::new(move |previous: Option<&ProductFoundation>| {
+                query.data().or_else(|| previous.cloned()).expect("mounted with data")
+            });
+            view! { <ProductPanel data /> }.into_any()
+        }
+    })
+    .into_any()
+}
+
+fn product_segment_row(data: &ProductFoundation, id: Option<Uuid>) -> Option<RowData> {
+    let Some(id) = id else {
+        return Some(RowData {
+            label: tp("steps.segment"),
+            target: "product",
+            source: tp("sources.product"),
+            ..Default::default()
+        });
+    };
+    let (i, s) = data.segments.iter().enumerate().find(|(_, s)| s.id == id)?;
+    Some(RowData {
+        segment_label: Some(s.label.clone()),
+        label: if data.segments.len() == 1 {
+            tp("steps.segment")
+        } else {
+            ta(&format!("{P}.segmentN"), &[("n", &(i + 1).to_string())])
+        },
+        value: s.value.clone(),
+        status: Some(s.status),
+        extras: Some(filled([(tp("who"), &s.who), (tp("need"), &s.need)])),
+        more: filled([
+            (tp("geography"), &s.geography),
+            (tp("values"), &s.values),
+            (tp("behavior"), &s.behavior),
+        ]),
+        target: "segmentation",
+        source: tp("sources.segment"),
+        ..Default::default()
+    })
+}
+
+/// A step with one value and one source block.
+fn value_row(
+    data: Memo<ProductFoundation>,
+    step: &'static str,
+    value: fn(&ProductFoundation) -> &FoundationValue,
+    target: &'static str,
+    source: &'static str,
+) -> impl IntoView {
+    let props = item_row(data, move |data| {
+        let value = value(data);
+        Some(RowData {
+            label: tp(&format!("steps.{step}")),
+            value: value.value.clone(),
+            status: Some(value.status),
+            target,
+            source: tp(&format!("sources.{source}")),
+            ..Default::default()
+        })
+    });
+    view! { <Row props /> }
+}
+
+fn intent_row(data: &ProductFoundation) -> Option<RowData> {
+    let intent = &data.intent;
+    let names: Vec<_> = intent
+        .secondary
+        .iter()
+        .map(|i| t(&format!("startingPoint.intent.names.{}", i.as_str())))
+        .collect();
+    Some(RowData {
+        label: tp("steps.intent"),
+        value: intent.value.clone(),
+        status: Some(intent.status),
+        extras: (!names.is_empty()).then(|| vec![extra(tp("secondary"), names.join(" · "))]),
+        target: "marketing-system",
+        source: tp("sources.platform"),
+        ..Default::default()
+    })
+}
+
+fn product_offer_row(data: &ProductFoundation) -> Option<RowData> {
+    let offer = &data.offer;
+    Some(RowData {
+        label: tp("steps.offer"),
+        value: offer.value.clone(),
+        empty_text: Some(tf("offerEmpty")),
+        status: Some(offer.status),
+        ctas: filled([
+            (tf("cta.primary"), &offer.cta_primary),
+            (tf("cta.secondary"), &offer.cta_secondary),
+            (tf("cta.alternative"), &offer.cta_alternative),
+        ]),
+        target: "product",
+        source: tp("sources.product"),
+        ..Default::default()
+    })
+}
+
+fn product_positioning_row(data: &ProductFoundation) -> Option<RowData> {
+    let positioning = &data.positioning;
+    let (target, source) = if positioning.inherited {
+        ("positioning", "company")
+    } else {
+        ("product", "product")
+    };
+    Some(RowData {
+        label: tp("steps.positioning"),
+        value: positioning.value.clone(),
+        status: Some(positioning.status),
+        target,
+        source: tp(&format!("sources.{source}")),
+        ..Default::default()
+    })
+}
+
+fn product_preview(data: &ProductFoundation) -> Vec<(String, String)> {
+    let promise = if data.offer.value.is_empty() {
+        (tp("preview.usp"), Some(data.usp.value.clone()))
+    } else {
+        (tp("preview.offer"), Some(data.offer.value.clone()))
+    };
+    [
+        (
+            tp("preview.jtbd"),
+            data.jtbd.first().map(|j| j.text.clone()),
+        ),
+        (
+            tp("preview.segment"),
+            data.segments.first().map(|s| s.value.clone()),
+        ),
+        promise,
+    ]
+    .into_iter()
+    .filter_map(|(label, value)| value.filter(|v| !v.is_empty()).map(|v| (label, v)))
+    .collect()
+}
+
+#[component]
+fn JtbdDetails(id: Uuid, data: Memo<ProductFoundation>) -> impl IntoView {
+    let item = Memo::new(move |previous: Option<&Option<(usize, FoundationJtbd)>>| {
+        data.with(|d| {
+            let (i, j) = d.jtbd.iter().enumerate().find(|(_, j)| j.id == id)?;
+            Some((i + 1, j.clone()))
+        })
+        .or_else(|| previous.cloned().flatten())
+    });
+    let read = move |text: fn(usize, &FoundationJtbd) -> String| {
+        move || item.with(|item| item.as_ref().map(|(n, j)| text(*n, j)))
+    };
+    view! {
+        <Disclosure preference=format!("jtbd:{id}") class_name="rounded-lg border border-line px-3 py-2">
+            <summary class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="text-xs text-ink-muted">
+                    {read(|n, j| ta(
+                        &format!("{P}.{}", if j.primary { "jtbdPrimary" } else { "jtbdAdditional" }),
+                        &[("n", &n.to_string())],
+                    ))}
+                </span>
+                <strong class="text-sm">{read(|_, j| j.text.clone())}</strong>
+                <span class="text-xs text-ink-muted">
+                    {read(|_, j| ta(&format!("{P}.finalCount"), &[("count", &j.final_count.to_string())]))}
+                </span>
+            </summary>
+            <button type="button" class="mt-2 text-xs font-medium text-brand hover:underline" on:click=move |_| jump("product")>
+                "→ "{tp("openJtbd")}
+            </button>
+        </Disclosure>
+    }
+}
+
+#[component]
+fn ProductPanel(data: Memo<ProductFoundation>) -> impl IntoView {
+    let open = disclosure_preference::<bool>(Some("product-foundation"));
+    let is_open = {
+        let open = open.clone();
+        Signal::derive(move || open.get().unwrap_or(false))
+    };
+    let shown = Memo::new(move |_| is_open.get());
+    let preview = Memo::new(move |_| data.with(product_preview));
+    let jtbd = Memo::new(move |_| data.with(|d| d.jtbd.iter().map(|j| j.id).collect::<Vec<_>>()));
+    let no_final = Memo::new(move |_| data.with(|d| d.jtbd.iter().all(|j| j.final_count == 0)));
+    let details = move || {
+        view! {
+            <div class="flex flex-col gap-4">
+                <Step n=1 title=tp("steps.jtbd")>
+                    {move || jtbd.with(Vec::is_empty).then(|| view! { <p class="text-xs text-ink-muted">{tp("choosePrimary")}</p> })}
+                    <For each=move || jtbd.get() key=|id| *id let:id><JtbdDetails id data /></For>
+                    {move || no_final.get().then(|| view! { <p class="text-xs text-ink-muted">{tp("noFinal")}</p> })}
+                </Step>
+                <Step n=2>{rows(data, |d| d.segments.iter().map(|s| s.id).collect(), product_segment_row)}</Step>
+                <Step n=3><Row props=item_row(data, intent_row) /></Step>
+                <Step n=4>{value_row(data, "usp", |d| &d.usp, "product", "product")}</Step>
+                <Step n=5><Row props=item_row(data, product_offer_row) /></Step>
+                <Step n=6>{value_row(data, "name", |d| &d.name, "basic-info", "passport")}</Step>
+                <Step n=7>{value_row(data, "description", |d| &d.description, "product", "description")}</Step>
+                <Step n=8>{value_row(data, "landing", |d| &d.landing, "marketing-system", "platform")}</Step>
+                <Step n=9><Row props=item_row(data, product_positioning_row) /></Step>
+            </div>
+        }
+    };
+    view! {
+        <section id="gate0-product-foundation" class="flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <strong class="text-sm">{tp("title")}</strong>
+                <small class="text-xs text-ink-muted">{move || data.with(|d| d.product_name.clone())}</small>
+            </div>
+            {move || {
+                let rows = preview.get();
+                (!rows.is_empty()).then(|| view! {
+                    <dl class="grid gap-2 sm:grid-cols-3">
                         {rows.into_iter().map(|(label, value)| view! {
                             <div>
                                 <dt class="text-xs text-ink-muted">{label}</dt>

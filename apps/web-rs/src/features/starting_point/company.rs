@@ -19,7 +19,7 @@ use super::usp::UspBlock;
 use crate::features::gates::WorkflowGroup;
 use crate::forms::serial_save::{self, SaveState, is_field_error};
 use crate::i18n::{Options, t, translate};
-use crate::queries::{QueryView, use_api_queries};
+use crate::queries::use_api_queries;
 
 pub(super) fn ta(key: &str, args: &[(&str, &str)]) -> String {
     translate(
@@ -112,7 +112,7 @@ pub(super) fn LazyDetails(
 }
 
 #[component]
-fn Block(
+pub(super) fn Block(
     key: &'static str,
     project: Uuid,
     #[prop(into)] status: Signal<BlockStatus>,
@@ -180,47 +180,7 @@ fn block_body(key: &'static str, project: Uuid) -> AnyView {
 
 /// Gate 0 «Компания»: the section header and the three workflow groups.
 #[component]
-pub fn CompanySection(project: Uuid) -> impl IntoView {
-    let queries = match use_api_queries() {
-        Ok(queries) => queries,
-        Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
-    };
-    let cache = queries.cache;
-    let status = queries
-        .starting_point_status
-        .observe(move || cache.project_key(Some(project)));
-    let phase = Memo::new(move |_| {
-        if status.error().is_some() {
-            0
-        } else if status.data().is_some() {
-            2
-        } else {
-            1
-        }
-    });
-    (move || match phase.get() {
-        0 => view! { <Alert>{move || status.error().map(|e| error_message(&e)).unwrap_or_default()}</Alert> }
-            .into_any(),
-        1 => view! {
-            <section>
-                <SectionHeader title=t("startingPoint.gate.company") lead=t("startingPoint.gate.companyLead") />
-                <CompanyBlocksSkeleton />
-            </section>
-        }
-        .into_any(),
-        _ => view! { <Groups project status /> }.into_any(),
-    })
-    .into_any()
-}
-
-#[component]
-fn Groups(project: Uuid, status: QueryView<StartingPointStatus>) -> impl IntoView {
-    let data = Memo::new(move |previous: Option<&StartingPointStatus>| {
-        status
-            .data()
-            .or_else(|| previous.cloned())
-            .expect("mounted with data")
-    });
+pub(super) fn CompanyGroups(project: Uuid, data: Memo<StartingPointStatus>) -> impl IntoView {
     let groups = COMPANY_GROUPS
         .iter()
         .map(|&(title, keys)| {
@@ -386,7 +346,7 @@ fn BasicInfoSkeleton(labels: Vec<String>) -> impl IntoView {
 }
 
 #[component]
-fn CompanyBlocksSkeleton() -> impl IntoView {
+pub(super) fn CompanyBlocksSkeleton() -> impl IntoView {
     view! {
         <Loading class_name="flex flex-col gap-2">
             {(0..5).map(|_| view! {

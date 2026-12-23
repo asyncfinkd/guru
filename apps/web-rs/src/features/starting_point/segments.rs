@@ -77,7 +77,7 @@ pub fn SegmentationBlock(project: Uuid) -> impl IntoView {
 }
 
 #[component]
-fn Chip(
+pub(super) fn Chip(
     #[prop(into)] pressed: Signal<bool>,
     on_click: Callback<()>,
     children: Children,
@@ -247,7 +247,9 @@ fn SegmentEntry(
     let serial = Serial::new();
     let save = {
         move |_| {
-            let next = draft.get_untracked();
+            let Some(next) = draft.try_get_untracked() else {
+                return; // blurred by its own removal
+            };
             if saved.with_untracked(|saved| *saved == next) {
                 return;
             }

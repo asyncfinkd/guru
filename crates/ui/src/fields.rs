@@ -102,15 +102,18 @@ pub fn TextField(
                     let invalid_error = error.clone();
                     let value = value.clone();
                     let described_id = id.clone();
+                    let node = NodeRef::<html::Input>::new();
+                    use_native_value(node, value.clone());
                     view! {
                         <input
+                            node_ref=node
                             id=id
                             type=input_type.clone()
                             inputmode=input_mode.clone()
                             aria-invalid=move || invalid(&invalid_error)
                             aria-describedby=move || described_by(&described_id, &error, &hint)
                             class=format!("{FIELD} h-10")
-                            prop:value=move || value.get().to_string()
+                            prop:value=untrack(|| value.get().to_string())
                             on:input=move |event| {
                                 if let Some(callback) = on_change { callback.run(event_target_value(&event)); }
                             }
@@ -160,6 +163,20 @@ pub fn TextField(
             </FieldShell>
         </AttributeInterceptor>
     }
+}
+
+/// Write the value only when the input's own differs, as React does. A number
+/// or date input reports "" while its text is incomplete («1.»); writing ""
+/// back would erase what is being typed.
+fn use_native_value(node: NodeRef<html::Input>, value: TextProp) {
+    Effect::new(move |_| {
+        let value = value.get();
+        if let Some(input) = node.get()
+            && input.value() != *value
+        {
+            input.set_value(&value);
+        }
+    });
 }
 
 /// A growing multi-line textarea. The value may be reactive. Native attributes

@@ -120,7 +120,7 @@ fn StatementBlock(project: Uuid, kind: Statement) -> impl IntoView {
     .into_any()
 }
 
-fn version_of(value: &Value) -> Option<i64> {
+pub(super) fn version_of(value: &Value) -> Option<i64> {
     value.get("version").and_then(Value::as_i64)
 }
 
@@ -140,7 +140,9 @@ fn StatementForm(
     let conflict = RwSignal::new(false);
     let serial = Serial::new();
     let save = move |_| {
-        let next = draft.get_untracked();
+        let Some(next) = draft.try_get_untracked() else {
+            return; // blurred by its own removal
+        };
         if saved.with_untracked(|saved| *saved == next) {
             return;
         }

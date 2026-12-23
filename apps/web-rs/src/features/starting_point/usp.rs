@@ -111,7 +111,9 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
     };
     let save = {
         move |_| {
-            let next = draft.get_untracked();
+            let Some(next) = draft.try_get_untracked() else {
+                return; // blurred by its own removal
+            };
             if saved.with_untracked(|saved| *saved == next) {
                 return;
             }

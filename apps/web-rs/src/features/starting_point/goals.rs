@@ -2,6 +2,7 @@
 //! up to three goals with serial blur saves, primary/archive/restore, and the
 //! company economics.
 
+use chrono::NaiveDate;
 use guru_api_client::ApiError;
 use guru_contracts::{CompanyGoal, CompanyGoals, EconomicsRequest, ProjectEconomics, Uuid};
 use guru_ui::{
@@ -213,7 +214,17 @@ fn GoalEntry(
             let (saved, latest) = (ArcRwSignal::from(saved), ArcRwSignal::from(latest));
             serial.run(async move {
                 let api = queries.api();
+                let deadline = next.get("deadline");
                 let result = match latest.get_untracked() {
+                    // A date input takes years the API refuses with a plain 422
+                    // and the typed request cannot hold.
+                    _ if !deadline.is_empty() && deadline.parse::<NaiveDate>().is_err() => {
+                        Err(ApiError::Http {
+                            status: 422,
+                            body: None,
+                            retry_after: None,
+                        })
+                    }
                     Some(current) => {
                         api.update_goal(project, current.id, current.version, &next.goal_body())
                             .await
@@ -257,7 +268,12 @@ fn GoalEntry(
             draft.update(|d| *d = d.with(field, text));
         })
     };
-    let blur = { move |_| save(draft.get_untracked()) };
+    // A field blurred by its own removal has no draft any more.
+    let blur = move |_| {
+        if let Some(next) = draft.try_get_untracked() {
+            save(next);
+        }
+    };
     let text = move |field: &'static str| t(&format!("startingPoint.goal.fields.{field}"));
     let hint = move |field: &'static str| t(&format!("startingPoint.goal.hints.{field}"));
     let value = move |field: &'static str| Signal::derive(move || draft.with(|d| d.get(field)));
@@ -406,7 +422,9 @@ fn EconomicsForm(project: Uuid, initial: ProjectEconomics, queries: ApiQueries) 
     let state = RwSignal::new(SaveState::Idle);
     let serial = Serial::new();
     let save = move |_| {
-        let next = draft.get_untracked();
+        let Some(next) = draft.try_get_untracked() else {
+            return; // blurred by its own removal
+        };
         if saved.with_untracked(|saved| *saved == next) {
             return;
         }

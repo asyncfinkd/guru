@@ -1,51 +1,19 @@
-// G00 paired React/Rust verification of the Gate 0 «Компания» section against
-// one isolated local API. Every capture seeds its own project with identical
-// data, so server-side writes (saves, conflicts) never leak between sides.
-// The company `<section>` is compared with exact decoded RGBA; the gate header
-// and the product section around it belong to F05.2b and G00b2.
-import { chromium, request } from 'playwright';
+// G00 paired React/Rust verification of the whole Gate 0 page with the
+// «Компания» section in its states; see rust-g00-pair-runner.mjs.
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
-  comparePng,
-  localVisualOrigin,
-  openVisualPage,
-  settleVisualPage,
-} from './visual-browser.mjs';
-
-const reactOrigin = localVisualOrigin(
-  process.env.GURU_REFERENCE_ORIGIN ?? 'http://127.0.0.1:5402',
-).origin;
-const rustOrigin = localVisualOrigin(
-  process.env.GURU_RUST_ORIGIN ?? 'http://127.0.0.1:5403',
-).origin;
-assert(process.env.GURU_G00_OUTPUT, 'Set GURU_G00_OUTPUT.');
-const dir = process.env.GURU_G00_OUTPUT;
-await mkdir(dir, { recursive: true });
-const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
-
-// Partial raster re-rasterizes only invalidated tile areas, so anti-aliased
-// edges near late React re-renders varied between identical React captures.
-// Full raster on both sides makes the reference reproducible.
-const launch = () => chromium.launch({ args: ['--disable-partial-raster'] });
-const account = {
-  email: `g00a-${randomUUID()}@example.com`,
-  password: randomUUID(),
-  name: 'Проверка Gate 0',
-};
-const results = { account: account.email, pairs: [] };
-
-async function api(context, origin, path, method = 'GET', data, version) {
-  const response = await context.request.fetch(origin + '/api' + path, {
-    method,
-    data,
-    headers: version === undefined ? {} : { 'If-Match': String(version) },
-  });
-  assert(response.ok(), `${method} ${path}: ${await response.text()}`);
-  return response.status() === 204 ? null : response.json();
-}
+  api,
+  block,
+  blur,
+  hold,
+  isPut,
+  loaded,
+  open as openBlocks,
+  routeGets,
+  runPairs,
+  serverError,
+} from './rust-g00-pair-runner.mjs';
+import { settleVisualPage } from './visual-browser.mjs';
 
 /** Offers for an active segment, an archived one and none, up to `count`. */
 async function seedOffers(context, origin, root, count) {
@@ -290,7 +258,6 @@ const section = (page) =>
   page
     .getByRole('heading', { level: 2, name: 'Компания', exact: true })
     .locator('xpath=../..');
-const block = (page, key) => page.locator(`#gate0-block-${key}`);
 const MIGRATED = [
   'basic-info',
   'project-goal',
@@ -302,22 +269,7 @@ const MIGRATED = [
   'keyword-foundation',
 ];
 
-async function loaded(page) {
-  await page.waitForFunction(
-    () => document.querySelectorAll('main [aria-busy="true"]').length === 0,
-  );
-}
-
-async function open(page, keys = MIGRATED) {
-  for (const key of keys) {
-    const details = block(page, key);
-    if (!(await details.evaluate((d) => d.open)))
-      await details.locator(':scope > summary').click();
-    // The toggle event mounts the body; until then nothing is busy yet.
-    await details.locator(':scope > div > *').first().waitFor();
-  }
-  await loaded(page);
-}
+const open = (page, keys = MIGRATED) => openBlocks(page, keys);
 
 async function openNested(page) {
   for (const name of [
@@ -336,10 +288,6 @@ async function openNested(page) {
   await loaded(page);
 }
 
-async function blur(page) {
-  await page.evaluate(() => document.activeElement?.blur());
-}
-
 /** The offer's `<details>`, opened. */
 async function openOffer(page, n) {
   const offer = block(page, 'offer')
@@ -356,28 +304,6 @@ async function chooseFile(page, name, text) {
     .setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 }
 
-const isPut = (path) => (request) =>
-  request.method() === 'PUT' && request.url().endsWith(path);
-
-const isGet = (path) => (url, request) =>
-  request.method() === 'GET' && url.pathname.endsWith(path);
-
-/** Route matching GETs of this project to `handler`. */
-async function routeGets(page, seeded, paths, handler) {
-  await page.route('**/api' + seeded.root + '/**', async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (paths.some((path) => isGet(seeded.root + path)(url, request)))
-      return handler(route);
-    return route.fallback();
-  });
-}
-const hold = () => new Promise(() => {});
-const serverError = (route) =>
-  route.fulfill({
-    status: 500,
-    json: { error: { code: 'internal', message: 'Внутренняя ошибка.' } },
-  });
 const BODIES = [
   '/profile',
   '/goals',
@@ -811,244 +737,9 @@ const scenarios = [
   },
 ];
 
-/** The header height above the project row and the sidebar scroller's height. */
-const shellGeometry = (page) =>
-  page.evaluate(() => {
-    const sidebar = document.querySelector('aside > div.overflow-y-auto');
-    return {
-      rowTop:
-        sidebar.parentElement.parentElement.getBoundingClientRect().top +
-        scrollY,
-      sidebarHeight: sidebar.getBoundingClientRect().height,
-    };
-  });
-
-async function capture(
-  browser,
-  origin,
-  theme,
-  viewport,
-  scenario,
-  rust,
-  alignTo,
-) {
-  const opened = await openVisualPage(browser, { origin, theme, viewport });
-  const wasm = new Set();
-  opened.page.on('response', (response) => {
-    const url = new URL(response.url());
-    if (
-      url.origin === origin &&
-      url.pathname.endsWith('.wasm') &&
-      response.ok()
-    )
-      wasm.add(url.pathname);
-  });
-  try {
-    const login = await opened.context.request.post(
-      origin + '/api/auth/login',
-      {
-        data: { email: account.email, password: account.password },
-      },
-    );
-    assert(login.ok(), await login.text());
-    const seeded = await seed(opened.context, origin, scenario);
-    await scenario.before?.({ ...opened, origin, seeded });
-    const settle = () =>
-      settleVisualPage(opened.page, {
-        waitForNetworkIdle: !scenario.pending,
-      });
-    await opened.page.goto(origin + seeded.root + '/gates/starting-point');
-    if (scenario.ready)
-      await scenario.ready(opened.page).waitFor({ timeout: 60000 });
-    else {
-      await block(opened.page, 'segmentation').waitFor({ timeout: 60000 });
-      await section(opened.page)
-        .getByText('Стратегическая основа · Компания')
-        .waitFor();
-    }
-    await settle();
-    await scenario.action({ ...opened, origin, seeded });
-    if (!scenario.pending) await loaded(opened.page);
-    await settle();
-    const element = section(opened.page);
-    const offset = () =>
-      element.evaluate((node) => node.getBoundingClientRect().top + scrollY);
-    if (alignTo !== undefined) {
-      // The project shell and the gate header above the section are the real
-      // ones, so both must have React's own geometry.
-      const { shell, offset: target } = alignTo;
-      assert.deepEqual(await shellGeometry(opened.page), shell);
-      assert.equal(await offset(), target);
-    }
-    await opened.page.mouse.move(0, 0);
-    await opened.page.evaluate(() => window.scrollTo(0, 0));
-    await settle();
-    const documentOffset = await offset();
-    const target = scenario.target?.(opened.page) ?? element;
-    const box = await target.boundingBox();
-    const bytes = await target.screenshot({
-      animations: 'disabled',
-      caret: 'hide',
-      scale: 'css',
-    });
-    const state = await target.evaluate((node) => ({
-      theme: document.documentElement.dataset.theme,
-      font: getComputedStyle(document.body).fontFamily,
-      open: [...node.querySelectorAll('details[open] > summary')].map((e) =>
-        e.innerText.trim(),
-      ),
-      // A segment option's value is an id of this side's own project.
-      inputs: [...node.querySelectorAll('input, select, textarea')].map((e) =>
-        e.matches('select') ? e.selectedOptions[0]?.text : e.value,
-      ),
-      invalid: [...node.querySelectorAll('[aria-invalid="true"]')].length,
-      pressed: [...node.querySelectorAll('[aria-pressed="true"]')].map((e) =>
-        e.innerText.trim(),
-      ),
-      disabled: [...node.querySelectorAll('button:disabled')].map((e) =>
-        e.innerText.trim(),
-      ),
-      text: node.innerText,
-    }));
-    assert.equal(state.theme, theme);
-    assert.deepEqual(opened.errors, [], 'Browser page errors');
-    if (rust) assert(wasm.size > 0, 'Rust candidate must load its WASM.');
-    return {
-      bytes,
-      box,
-      state,
-      wasm: [...wasm],
-      documentOffset,
-      shell: await shellGeometry(opened.page),
-    };
-  } finally {
-    await opened.context.close();
-  }
-}
-
-try {
-  {
-    const context = await request.newContext();
-    const response = await context.post(reactOrigin + '/api/auth/register', {
-      data: account,
-    });
-    assert(response.ok(), await response.text());
-    await context.dispose();
-  }
-  const only = (name, value) =>
-    !process.env[name] || process.env[name] === value;
-  const jobs = ['light', 'dark'].flatMap((theme) =>
-    [
-      { width: 1440, height: 900 },
-      { width: 390, height: 844 },
-    ].flatMap((viewport) =>
-      scenarios
-        .filter(
-          (scenario) =>
-            only('GURU_G00_COMBINATION', `${theme}-${viewport.width}`) &&
-            only('GURU_G00_SCENARIO', scenario.name),
-        )
-        .map((scenario) => ({ theme, viewport, scenario })),
-    ),
-  );
-  // Captures mostly wait for the page to settle, so several run side by side,
-  // each worker in its own browser.
-  const workers = Math.min(
-    Number(process.env.GURU_G00_WORKERS ?? 10),
-    jobs.length,
-  );
-  const failures = [];
-  await Promise.all(
-    Array.from({ length: workers }, async () => {
-      const browser = await launch();
-      try {
-        const comparer = await browser.newPage();
-        for (let job; (job = jobs.shift());)
-          await comparePair(browser, comparer, job).catch((error) => {
-            const name = `${job.theme}-${job.viewport.width}-${job.scenario.name}`;
-            failures.push(name);
-            console.error(`${name}: FAILED`, error);
-          });
-      } finally {
-        await browser.close();
-      }
-    }),
-  );
-  assert.deepEqual(failures, [], 'Pairs that could not be captured');
-} finally {
-  await writeFile(
-    join(dir, 'manifest.json'),
-    JSON.stringify(results, null, 2) + '\n',
-  );
-}
-
-async function comparePair(browser, comparer, { theme, viewport, scenario }) {
-  const name = `${theme}-${viewport.width}-${scenario.name}`;
-  // The reference must be reproducible: capture it twice at once, then again
-  // until two consecutive captures are byte-identical.
-  const reference = () =>
-    capture(browser, reactOrigin, theme, viewport, scenario, false);
-  const attempts = await Promise.all([reference(), reference()]);
-  const hashes = () => attempts.map((attempt) => digest(attempt.bytes));
-  const repeated = () => hashes().at(-1) === hashes().at(-2);
-  while (!repeated() && attempts.length < 4) attempts.push(await reference());
-  const reproducible = repeated();
-  const referenceAttempts = hashes();
-  const react = attempts.at(-1);
-  const rust = await capture(
-    browser,
-    rustOrigin,
-    theme,
-    viewport,
-    scenario,
-    true,
-    process.env.GURU_G00_UNALIGNED
-      ? undefined
-      : { shell: react.shell, offset: react.documentOffset },
-  );
-  const { diff, ...comparison } = await comparePng(
-    comparer,
-    react.bytes,
-    rust.bytes,
-  );
-  await writeFile(join(dir, name + '-react.png'), react.bytes);
-  await writeFile(join(dir, name + '-rust.png'), rust.bytes);
-  if (diff) await writeFile(join(dir, name + '-diff.png'), diff);
-  const stateEqual =
-    JSON.stringify(react.state) === JSON.stringify(rust.state) &&
-    react.box.width === rust.box.width &&
-    react.box.height === rust.box.height;
-  const entry = {
-    name,
-    theme,
-    viewport,
-    scenario: scenario.name,
-    react: {
-      sha256: digest(react.bytes),
-      box: react.box,
-      documentOffset: react.documentOffset,
-    },
-    rust: {
-      sha256: digest(rust.bytes),
-      box: rust.box,
-      documentOffset: rust.documentOffset,
-      wasm: rust.wasm,
-    },
-    comparison,
-    stateEqual,
-    reproducible,
-    referenceAttempts,
-  };
-  if (!stateEqual)
-    entry.stateDifference = { react: react.state, rust: rust.state };
-  results.pairs.push(entry);
-  console.log(
-    `${name}: ${comparison.differingPixels === 0 ? 'exact' : `DIFF ${comparison.differingPixels} px, max delta ${comparison.maxChannelDelta}`} state=${stateEqual}${reproducible ? '' : ' REFERENCE NOT REPRODUCIBLE'}`,
-  );
-}
-
-const failed = results.pairs.filter(
-  (p) => p.comparison.differingPixels !== 0 || !p.stateEqual || !p.reproducible,
-);
-assert.equal(failed.length, 0, `${failed.length} differing pairs`);
-console.log(`${results.pairs.length} exact pairs.`);
+await runPairs({
+  scenarios,
+  seed,
+  section,
+  ready: (page) => section(page).getByText('Стратегическая основа · Компания'),
+});

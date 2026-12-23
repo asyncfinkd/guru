@@ -847,6 +847,24 @@ impl ApiQueries {
         );
     }
 
+    /// The product goal save's cache update. Only a new version refreshes the
+    /// data computed from it: forecasts (the company's use product budgets),
+    /// unit economics and this product's report. As in React, this save is not
+    /// a mutation, so the sidebar is not refreshed.
+    pub fn product_goal_saved(&self, key: ProductKey, saved: ProductGoal, changed: bool) {
+        self.product_goal.set_saved(key, saved);
+        if !changed || !self.cache.is_current(key.project.session.epoch) {
+            return;
+        }
+        let (project, product) = (key.project.project_id, key.product_id);
+        self.cache.invalidate(&[
+            Invalidation::CompanyAndProductFamily(project, product, QueryFamily::Forecast),
+            Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
+            Invalidation::ProductFamily(project, product, QueryFamily::ProductUnitEconomics),
+            Invalidation::ProductFamily(project, product, QueryFamily::ReportSections),
+        ]);
+    }
+
     /// The Unit Economics save's exact cache update and dependent invalidation
     /// from the React autosave hook, including the global sidebar refresh.
     pub fn unit_economics_saved(&self, key: ProductKey, saved: ProductUnitEconomics) {
