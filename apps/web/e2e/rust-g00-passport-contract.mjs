@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium, request } from 'playwright';
+import { chromium } from 'playwright';
 
+import { holdFixture, yandexSeeder } from './rust-yandex-seed.mjs';
 import {
   MANAGED_LOGIN,
   REPORTS_SITE,
@@ -30,63 +29,20 @@ const day = (offset) =>
     .toISOString()
     .slice(0, 10);
 
-// OAuth ends in a browser redirect, which is not a typed operation: the grants
-// are fixture setup through the real connect and callback routes. The worker
-// then finishes one Direct import and the passport fetches for the typed reads.
+// The worker finishes one Direct import and the passport fetches for the typed reads.
 async function seed() {
-  const context = await request.newContext({ baseURL: apiOrigin.origin });
-  const api = async (method, path, data, version) => {
-    const response = await context.fetch(`/api${path}`, {
-      method,
-      data,
-      headers: version === undefined ? {} : { 'If-Match': String(version) },
-    });
-    assert(response.ok(), `${method} ${path}: ${response.status()}`);
-    return response.json();
-  };
-  const until = async (path, ready) => {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      const value = await api('GET', path);
-      if (ready(value)) return value;
-      await sleep(500);
-    }
-    throw new Error(`Timed out waiting for ${path}`);
-  };
-  const project = async (name, website) => {
-    const { id } = await api('POST', '/projects', { name });
-    await api('PUT', `/projects/${id}/profile`, { website }, 0);
-    return id;
-  };
-  const authorize = async (id, source) => {
-    const { url } = await api(
-      'POST',
-      `/projects/${id}/yandex/${source}/connect`,
-    );
-    const state = new URL(url).searchParams.get('state');
-    const response = await context.get(
-      `/api/integrations/yandex/callback?state=${state}&code=synthetic`,
-      { maxRedirects: 0 },
-    );
-    assert.match(response.headers().location, /result=authorized$/);
-  };
+  const seeder = await yandexSeeder(apiOrigin, 'passport');
+  const { api, until, email, password } = seeder;
   try {
-    const email = `f02-passport-${randomUUID()}@example.test`;
-    const password = randomUUID();
-    await api('POST', '/auth/register', {
-      email,
-      password,
-      name: 'F02 synthetic passport',
-    });
-    const setup = await project('Synthetic setup', SETUP_SITE);
+    const setup = await seeder.project('Synthetic setup', SETUP_SITE);
     for (const source of ['webmaster', 'metrika', 'direct'])
-      await authorize(setup, source);
+      await seeder.authorize(setup, source);
 
-    const reports = await project('Synthetic reports', REPORTS_SITE);
+    const reports = await seeder.project('Synthetic reports', REPORTS_SITE);
     const root = `/projects/${reports}`;
     for (const source of ['metrika', 'direct']) {
-      await authorize(reports, source);
-      const { view } = await api('POST', `${root}/yandex/${source}/discover`);
-      assert.equal(view.state, 'connected');
+      await seeder.authorize(reports, source);
+      await seeder.discover(reports, source);
     }
     await api('PUT', `${root}/passport-metrics/period`, {
       scope: '',
@@ -94,11 +50,7 @@ async function seed() {
       value: day(-5),
     });
     await until(`${root}/passport-metrics`, ({ fetching }) => !fetching);
-    await api('POST', `${root}/yandex/direct/import`);
-    const { job } = await until(`${root}/yandex/direct/import`, ({ job }) =>
-      ['done', 'failed'].includes(job.status),
-    );
-    assert.equal(job.status, 'done', JSON.stringify(job));
+    await seeder.importDirect(reports);
     return {
       email,
       password,
@@ -108,7 +60,7 @@ async function seed() {
       setup_site: SETUP_SITE,
     };
   } finally {
-    await context.dispose();
+    await seeder.dispose();
   }
 }
 
@@ -116,16 +68,7 @@ const stub = await startYandexStub(Number(stubOrigin.port));
 try {
   const fixture = await seed();
   if (process.env.GURU_PASSPORT_SEED_ONLY === '1') {
-    await writeFile(
-      process.env.GURU_PASSPORT_FIXTURE_OUTPUT,
-      JSON.stringify(fixture),
-      { mode: 0o600, flag: 'wx' },
-    );
-    console.log('Seeded; the Yandex stub keeps running until interrupted');
-    await new Promise((resolve) => {
-      process.once('SIGINT', resolve);
-      process.once('SIGTERM', resolve);
-    });
+    await holdFixture(process.env.GURU_PASSPORT_FIXTURE_OUTPUT, fixture);
   } else {
     await probe(fixture);
   }

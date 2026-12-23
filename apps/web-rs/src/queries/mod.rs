@@ -61,6 +61,17 @@ pub struct ApiQueries {
     /// Polled by the card every 2 s while its job is queued or running.
     pub direct_import: TypedQuery<ProjectKey, DirectImportStatus>,
     pub webmaster_summary: TypedQuery<ProjectKey, YandexHostSummary>,
+    pub traffic_readiness: TypedQuery<ProjectKey, TrafficReadiness>,
+    pub company_page_traffic: TypedQuery<ProjectKey, Vec<CompanyPageTrafficCheck>>,
+    pub step_guide: TypedQuery<StepGuideKey, StepGuide>,
+    /// Polled by the panel every 2.5 s while its Webmaster index state is `checking`.
+    pub product_traffic: TypedQuery<ProductKey, ProductTrafficReadiness>,
+    pub metrika_control_view: TypedQuery<ControlViewKey, MetrikaControlView>,
+    pub metrika_goals: TypedQuery<ProjectKey, MetrikaGoalList>,
+    pub metrika_page_goals: TypedQuery<ProjectKey, PageGoalView>,
+    pub direct_tracking: TypedQuery<DirectTrackingKey, ProductDirectTracking>,
+    pub ecommerce_item: TypedQuery<ProductKey, EcommerceItemStatus>,
+    pub published_content: TypedQuery<PublishedContentKey, ContentComparison>,
 }
 
 impl ApiQueries {
@@ -511,6 +522,126 @@ impl ApiQueries {
                 }
             },
         );
+        let traffic_readiness =
+            TypedQuery::new(cache, QueryFamily::TrafficReadiness, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_traffic_readiness(key.project_id).await }
+                }
+            });
+        let company_page_traffic =
+            TypedQuery::new(cache, QueryFamily::CompanyPageTraffic, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_company_page_traffic(key.project_id).await }
+                }
+            });
+        let step_guide =
+            TypedQuery::new(cache, QueryFamily::StepGuide, QueryPolicy::guide(), None, {
+                let api = api.clone();
+                move |key: StepGuideKey| {
+                    let api = api.clone();
+                    async move {
+                        let (service, step) = &key.params;
+                        api.get_step_guide(service, step).await
+                    }
+                }
+            });
+        let product_traffic = TypedQuery::new(cache, QueryFamily::ProductTraffic, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_product_traffic(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let metrika_control_view =
+            TypedQuery::new(cache, QueryFamily::MetrikaControlView, default, None, {
+                let api = api.clone();
+                move |key: ControlViewKey| {
+                    let api = api.clone();
+                    async move { api.get_metrika_control_view(key.scope.project_id).await }
+                }
+            });
+        let metrika_goals = TypedQuery::new(
+            cache,
+            QueryFamily::MetrikaGoals,
+            QueryPolicy::goal_list(),
+            None,
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_metrika_goals(key.project_id).await }
+                }
+            },
+        );
+        let metrika_page_goals = TypedQuery::new(
+            cache,
+            QueryFamily::MetrikaPageGoals,
+            QueryPolicy::provider_read(),
+            None,
+            {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_page_goals(key.project_id).await }
+                }
+            },
+        );
+        let direct_tracking = TypedQuery::new(
+            cache,
+            QueryFamily::DirectTracking,
+            QueryPolicy::provider_check(),
+            None,
+            {
+                let api = api.clone();
+                move |key: DirectTrackingKey| {
+                    let api = api.clone();
+                    async move {
+                        let project = key.scope.project.project_id;
+                        match (key.scope.product_id, key.params.company_page) {
+                            (Some(product), _) => {
+                                api.get_product_direct_tracking(project, product).await
+                            }
+                            (None, page) => {
+                                api.get_company_page_tracking(project, &page.unwrap_or_default())
+                                    .await
+                            }
+                        }
+                    }
+                }
+            },
+        );
+        let ecommerce_item = TypedQuery::new(cache, QueryFamily::EcommerceItem, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move { api.get_item(key.project.project_id, key.product_id).await }
+            }
+        });
+        let published_content = TypedQuery::new(
+            cache,
+            QueryFamily::PublishedContent,
+            QueryPolicy::always_stale(),
+            None,
+            {
+                let api = api.clone();
+                move |key: PublishedContentKey| {
+                    let api = api.clone();
+                    async move {
+                        let page = key
+                            .product_id
+                            .map_or_else(|| "catalog".to_owned(), |id| id.to_string());
+                        api.get_comparison(key.project.project_id, &page).await
+                    }
+                }
+            },
+        );
         Ok(Self {
             cache,
             api,
@@ -560,6 +691,16 @@ impl ApiQueries {
             yandex_sources,
             direct_import,
             webmaster_summary,
+            traffic_readiness,
+            company_page_traffic,
+            step_guide,
+            product_traffic,
+            metrika_control_view,
+            metrika_goals,
+            metrika_page_goals,
+            direct_tracking,
+            ecommerce_item,
+            published_content,
         })
     }
 
@@ -622,11 +763,74 @@ impl ApiQueries {
     /// Every Yandex source action, including a refused one, refreshes the cards,
     /// the Direct import and the Webmaster summary: React's `yandex` key prefix.
     pub fn yandex_changed(&self, key: ProjectKey) {
+        self.invalidate_families(key, &QueryFamily::YANDEX);
+    }
+
+    /// A saved Metrika field or primary goal replaces the checklist. The company
+    /// page checks follow the counter and goal; the passport metrics follow the goal.
+    pub fn metrika_saved(&self, key: ProjectKey, saved: TrafficReadiness, goal: bool) {
+        self.traffic_readiness.set_saved(key, saved);
+        let mut effects = vec![Invalidation::ProjectFamily(
+            key.project_id,
+            QueryFamily::CompanyPageTraffic,
+        )];
+        if goal {
+            effects.push(Invalidation::ProjectFamily(
+                key.project_id,
+                QueryFamily::PassportMetrics,
+            ));
+        }
+        self.cache.mutation_succeeded(key.session.epoch, &effects);
+    }
+
+    /// A control view step replaces the view and refreshes the company page checks,
+    /// which take a confirmed view as their counter evidence.
+    pub fn control_view_changed(&self, key: ControlViewKey, view: MetrikaControlView) {
+        let project = key.scope;
+        self.metrika_control_view.set_saved(key, view);
+        self.cache.mutation_succeeded(
+            project.session.epoch,
+            &[Invalidation::ProjectFamily(
+                project.project_id,
+                QueryFamily::CompanyPageTraffic,
+            )],
+        );
+    }
+
+    /// After creating page goals, also when refused halfway: React's `onSettled`.
+    pub fn page_goals_changed(&self, key: ProjectKey) {
+        self.invalidate_families(
+            key,
+            &[QueryFamily::MetrikaPageGoals, QueryFamily::MetrikaGoals],
+        );
+    }
+
+    /// After a company recrawl batch, also a refused one.
+    pub fn traffic_changed(&self, key: ProjectKey) {
+        self.invalidate_families(key, &QueryFamily::TRAFFIC);
+    }
+
+    /// A passport fetch replaces the metrics; one of Webmaster also moves the
+    /// evaluation and every product's index evidence.
+    pub fn passport_fetched(&self, key: ProjectKey, saved: PassportMetrics, source: YandexSource) {
+        self.passport_metrics.set_saved(key, saved);
+        let effects = [QueryFamily::ProductTraffic, QueryFamily::Evaluation]
+            .map(|family| Invalidation::ProjectFamily(key.project_id, family));
+        let effects = if source == YandexSource::Webmaster {
+            &effects[..]
+        } else {
+            &[]
+        };
+        self.cache.mutation_succeeded(key.session.epoch, effects);
+    }
+
+    fn invalidate_families(&self, key: ProjectKey, families: &[QueryFamily]) {
         if self.cache.is_current(key.session.epoch) {
-            self.cache.invalidate(
-                &QueryFamily::YANDEX
-                    .map(|family| Invalidation::ProjectFamily(key.project_id, family)),
-            );
+            let effects: Vec<_> = families
+                .iter()
+                .map(|family| Invalidation::ProjectFamily(key.project_id, *family))
+                .collect();
+            self.cache.invalidate(&effects);
         }
     }
 

@@ -82,6 +82,19 @@ SELECTED = {
     "bind_yandex_resource", "check_yandex_access", "disconnect_yandex_source",
     "set_direct_advertiser", "get_direct_import", "start_direct_import",
     "get_webmaster_summary",
+    "get_item", "confirm_item", "verify_items", "get_product_traffic", "set_product_event",
+    "set_product_outcome", "set_product_route", "set_product_step",
+    "get_product_direct_tracking", "run_product_direct_utm_check",
+    "set_product_yandex_goal", "set_product_yandex_values", "run_product_webmaster_check",
+    "act_on_product_webmaster_recrawl", "set_product_yandex_review",
+    "get_traffic_readiness", "get_company_page_traffic", "check_company_page_traffic",
+    "get_company_page_tracking", "run_legal_check", "set_legal_scope", "set_legal_step",
+    "set_metrika_fields", "get_metrika_control_view", "act_on_metrika_control_view",
+    "get_metrika_goals", "get_page_goals", "act_page_goal", "set_metrika_primary_goal",
+    "get_comparison", "check_comparison", "set_service_layout", "set_service_step",
+    "set_step_field", "run_site_check", "set_vk_fields", "run_webmaster_audit",
+    "run_webmaster_pages", "act_on_company_webmaster_recrawl", "set_webmaster_step",
+    "get_step_guide",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -126,6 +139,8 @@ DEFAULT_FIELDS = {
     ("PassportPeriodInput", "value"),
     # Omitted by the server when a scope has no page-level sources.
     ("PassportScope", "source_coverage"),
+    # Omitted by the server when every campaign was read.
+    ("ProductDirectTracking", "omissions"),
     ("PlatformInput", "categories"),
     ("PlatformInput", "fixed"),
     ("PlatformInput", "intents"),
@@ -150,6 +165,18 @@ SKIP_NONE_FIELDS = {
     ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
     ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),
 }
+# Optional fields the server tells apart by presence: absent keeps the saved
+# value, null clears it. The outer `None` is "absent".
+PRESENCE_FIELDS = {("ProductYandexValuesInput", "indexed")}
+# Path segments with server-defined text keys: checklist services, steps and
+# fields, and a page-content page. Unknown keys are answered with 404.
+TEXT_PATHS = {"service_id", "step_id", "field_id", "page"}
+# Schemas composed with `#[serde(flatten)]`: the name of the flattened field.
+FLATTENED = {"BusinessPeriodView": "period", "SiteCheckUrlCertificate": "certificate"}
+# Objects whose values the backend passes through from a provider or database.
+OPEN_MAPS = {"ExportTable.rows[]", "MetrikaGoalOption.criteria"}
+# Discriminators of internally tagged unions.
+UNION_TAGS = ("kind", "action")
 # Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
 BINARY_BODIES = {"upload_site_image", "spreadsheet_rows"}
 JSON_ATTACHMENTS = {"export_gate", "export_project"}
@@ -227,8 +254,8 @@ def rust_type(schema, location):
         return f"Vec<{rust_type(schema['items'], location + '[]')}>"
     if kind == "object" and location == "ErrorDetail.details":
         return "serde_json::Value"  # intentionally arbitrary server error details
-    if kind == "object" and location == "ExportTable.rows[]":
-        return "serde_json::Map<String, serde_json::Value>"  # arbitrary stored DB rows
+    if kind == "object" and location in OPEN_MAPS:
+        return "serde_json::Map<String, serde_json::Value>"
     if kind == "object" and isinstance(schema.get("additionalProperties"), dict):
         names = schema.get("propertyNames", {"type": "string"})
         if location in MAP_KEY_ENUMS:
@@ -256,15 +283,17 @@ def doc(text, indent=""):
 
 def structure(name, schema):
     if "allOf" in schema:
-        require(name == "BusinessPeriodView", f"unsupported composed schema {name}")
+        require(name in FLATTENED, f"unsupported composed schema {name}")
         base, extension = schema["allOf"]
-        require(base == {"$ref": "#/components/schemas/BusinessPeriod"} and extension.get("type") == "object", f"unexpected flattened business shape {name}")
+        require("$ref" in base and extension.get("type") == "object", f"unexpected flattened shape {name}")
         lines = doc(schema.get("description"))
-        lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", f"pub struct {name} {{", "    #[serde(flatten)]", "    pub period: BusinessPeriod,"]
+        lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", f"pub struct {name} {{", "    #[serde(flatten)]", f"    pub {FLATTENED[name]}: {ref_name(base['$ref'])},"]
         for field, info in sorted(extension["properties"].items()):
             ty, default = field_type(name, field, info, field in extension.get("required", []))
-            require(not default and ty.startswith("Option<"), f"unexpected business extension {field}")
-            lines += ['    #[serde(skip_serializing_if = "Option::is_none")]', f"    pub {rust_field(field)}: {ty},"]
+            require(not default, f"unexpected default in flattened {name}.{field}")
+            if ty.startswith("Option<"):
+                lines.append('    #[serde(skip_serializing_if = "Option::is_none")]')
+            lines.append(f"    pub {rust_field(field)}: {ty},")
         return lines + ["}"]
     require("anyOf" not in schema, f"unsupported composed schema {name}")
     if name in SHARED:
@@ -289,20 +318,23 @@ def structure(name, schema):
         lines += ["        }", "    }", "}"]
         return lines
     if "oneOf" in schema:
-        # The selected UnitPriceStatus is an internally tagged union. Accept
-        # only branches with the same required, singleton string discriminator.
-        lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", '#[serde(tag = "kind")]', f"pub enum {name} {{"]
+        # Internally tagged unions only: every branch has the same required,
+        # singleton string discriminator.
+        tags = [tag for tag in UNION_TAGS if all(tag in branch.get("required", []) and len(branch.get("properties", {}).get(tag, {}).get("enum", [])) == 1 for branch in schema["oneOf"])]
+        require(len(tags) == 1, f"unsupported union {name}")
+        discriminator = tags[0]
+        lines += ["#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]", f'#[serde(tag = "{discriminator}")]', f"pub enum {name} {{"]
         for branch in schema["oneOf"]:
             props = branch.get("properties", {})
-            tag = props.get("kind", {})
+            tag = props[discriminator]
             required = branch.get("required", [])
-            require(branch.get("type") == "object" and "kind" in required and tag.get("type") == "string" and len(tag.get("enum", [])) == 1, f"unsupported union {name}")
+            require(branch.get("type") == "object" and tag.get("type") == "string", f"unsupported union {name}")
             value = tag["enum"][0]
             lines.extend(doc(branch.get("description"), "    "))
             lines.append(f'    #[serde(rename = {json.dumps(value)})]')
             fields = []
             for field, info in sorted(props.items()):
-                if field == "kind":
+                if field == discriminator:
                     continue
                 ty, default = field_type(name, field, info, field in required)
                 require(not default, f"unsupported default in union {name}.{field}")
@@ -326,6 +358,10 @@ def structure(name, schema):
         if (name, key) in SKIP_NONE_FIELDS:
             require(ty.startswith("Option<"), f"invalid skip-none field {name}.{key}")
             lines.append('    #[serde(skip_serializing_if = "Option::is_none")]')
+        if (name, key) in PRESENCE_FIELDS:
+            require(ty.startswith("Option<"), f"invalid presence field {name}.{key}")
+            lines.append('    #[serde(default, skip_serializing_if = "Option::is_none")]')
+            ty = f"Option<{ty}>"
         lines.append(f"    pub {rust_field(key)}: {ty},")
     return lines + ["}"]
 
@@ -349,6 +385,11 @@ def operation(path, method, op):
                 ty = PATH_ENUMS[key]
                 require(is_string_enum(SCHEMAS[ty]), f"path enum {ty} is not a string enum")
                 param = {**param, "schema": {"$ref": f"#/components/schemas/{ty}"}}
+            if key in TEXT_PATHS and ty == "String":
+                require(param["required"], f"unsupported path parameter {param}")
+                args.append(f"{key}: &str")
+                params[key] = key
+                continue
             enum_ref = "$ref" in param["schema"] and is_string_enum(SCHEMAS[ref_name(param["schema"]["$ref"])])
             require(param["required"] and (ty in ("Uuid", "GateSlug") or enum_ref), f"unsupported path parameter {param}")
             field = rust_field(key)
@@ -365,10 +406,10 @@ def operation(path, method, op):
             elif key in ("variants", "metrika_write") and ty in ("bool", "Option<bool>") and not param["required"]:
                 args.append(f"{key}: Option<bool>")
                 queries.append(f'if let Some({key}) = {key} {{ url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }}); }}')
-            elif key == "page" and ty == "String" and param["required"]:
-                # Page semantics address `product:<id>` or `service:<id>`.
-                args.append("page: &str")
-                queries.append('url.query_pairs_mut().append_pair("page", page);')
+            elif key in ("page", "page_key") and ty == "String" and param["required"]:
+                # A page key such as `product:<id>`, `service:<id>` or `category:<id>`.
+                args.append(f"{key}: &str")
+                queries.append(f'url.query_pairs_mut().append_pair("{key}", {key});')
             elif key == "name" and ty == "String" and op["operationId"] in BINARY_BODIES:
                 # The uploaded file's name; the React UI always sends it.
                 args.append("name: &str")
