@@ -60,6 +60,33 @@ try {
     );
     assert.equal(created.status(), 201);
     project = (await created.json()).id;
+    // A selected product lets the migrated Unit Economics view render its block.
+    const post = async (path, data) => {
+      const response = await context.request.post(
+        new URL(`/api/projects/${project}${path}`, base).href,
+        { data },
+      );
+      assert.equal(response.status(), 201, await response.text());
+      return response.json();
+    };
+    const category = await post('/categories', { name: 'Smoke category' });
+    const product = await post('/products', {
+      name: 'Smoke product',
+      primary_category_id: category.id,
+      continuum: 'pure_product',
+    });
+    const selected = await context.request.put(
+      new URL(`/api/projects/${project}/product-selection`, base).href,
+      {
+        data: {
+          category_id: category.id,
+          product_id: product.id,
+          uncategorized: false,
+        },
+        headers: { 'If-Match': '0' },
+      },
+    );
+    assert(selected.ok(), await selected.text());
   }
   const protectedRoutes = [
     ['/', 'projects'],
@@ -72,7 +99,12 @@ try {
       'evaluation',
       'forecasting',
       'reports',
-    ].map((slug) => [`/projects/${project}/gates/${slug}`, 'gate', slug]),
+    ].map((slug) => [
+      `/projects/${project}/gates/${slug}`,
+      // G01C: Analytics renders the migrated Unit Economics view.
+      slug === 'analytics' ? 'gate-unit-economics' : 'gate',
+      slug,
+    ]),
   ];
   // The standalone configured-origin artifact has a deliberately unreachable API.
   // Real authenticated routes are covered by the proxy run above.
@@ -92,6 +124,14 @@ try {
         await page.locator('[data-project-id]').getAttribute('data-project-id'),
         project,
       );
+    }
+    if (route === 'gate-unit-economics') {
+      const block = page.locator('#unit-economics-block');
+      await block.getByText('Юнит-экономика · Продукт/Услуга').waitFor();
+      await block
+        .getByText('5. Проверка, источники и сохранение', { exact: true })
+        .waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }
   }
   if (proxy) {

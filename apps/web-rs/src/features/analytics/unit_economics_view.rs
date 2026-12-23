@@ -188,6 +188,11 @@ mod browser {
         })
     }
 
+    /// JavaScript `Number(text)`, including its empty-string and whitespace rules.
+    pub fn number(text: &str) -> f64 {
+        js_number(text)
+    }
+
     pub fn money(value: Option<f64>) -> Option<String> {
         formatted(&MONEY, value).map(|text| format!("{text} ₽"))
     }
@@ -312,7 +317,7 @@ mod browser {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use browser::{amount, csv, download, markup_factor, money, new_row_id};
+pub use browser::{amount, csv, download, markup_factor, money, new_row_id, number};
 
 #[cfg(test)]
 mod tests {

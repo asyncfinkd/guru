@@ -58,6 +58,7 @@ temporary directory, serve it with an `index.html`, and run
 against a loopback isolated API with registration enabled and the fixture origin
 in CORS. The probe creates a unique synthetic account and fixture.
 
-F03.2c connects these callbacks to the shared query cache, conflict draft export
-and actual Unit Economics view, then verifies the existing full browser journey.
-The parent F03.2 remains unchecked until that work is verified.
+F03.2c connected these callbacks to the shared query cache, conflict draft
+export and actual Unit Economics view, and the unmodified React autosave journey
+passed against the Rust release build. See
+[the calculator integration](rust-unit-economics-calculator.md).
