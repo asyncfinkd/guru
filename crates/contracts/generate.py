@@ -43,6 +43,15 @@ SELECTED = {
     "get_keywords", "add_keyword", "generate_keywords", "import_keywords",
     "update_keyword", "confirm_keyword", "delete_keyword", "get_product_keywords",
     "add_product_keyword", "generate_product_keywords", "import_product_keywords", "set_keyword_owner",
+    "get_company_demand", "set_company_wordstat", "set_company_demand_metric",
+    "add_company_demand_keyword", "remove_company_demand_keyword", "import_company_demand",
+    "get_product_demand", "set_product_wordstat", "set_product_demand_metric",
+    "add_product_demand_phrase", "rename_product_demand_phrase",
+    "move_product_demand_phrase_to_candidates", "set_product_demand_assignment",
+    "set_product_demand_relevance", "add_product_demand_phrase_to_page",
+    "set_product_demand_not_relevant", "remove_product_demand_phrase_from_page",
+    "import_product_demand", "add_card_candidate", "generate_card_candidates",
+    "import_card_candidates",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -60,6 +69,7 @@ DEFAULT_FIELDS = {
     ("BusinessLead", "closed_without_sale"), ("BusinessLead", "record_kind"),
     ("BusinessOrder", "items"), ("BusinessOrder", "items_complete"),
     ("JournalTaskInput", "task"), ("ProductGoalRequest", "mode"),
+    ("ProductDemandRelevanceInput", "not_relevant"),
 }
 DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "ProductGoalMode": "range"}
 SKIP_NONE_FIELDS = {

@@ -10,6 +10,9 @@ mod g00_company;
 #[path = "../tests/support/g00_product.rs"]
 mod g00_product;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g01_demand.rs"]
+mod g01_demand;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/journey.rs"]
 mod journey;
 #[cfg(target_arch = "wasm32")]
@@ -48,6 +51,14 @@ pub async fn verify_g00_company(origin: String, email: String) -> Result<(), JsV
 #[wasm_bindgen]
 pub async fn verify_g00_product(origin: String, email: String) -> Result<(), JsValue> {
     g00_product::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g01_demand(origin: String, email: String) -> Result<(), JsValue> {
+    g01_demand::exercise(&origin, email)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
