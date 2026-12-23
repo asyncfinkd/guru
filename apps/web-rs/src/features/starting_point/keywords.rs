@@ -1,13 +1,19 @@
-//! Gate 0 «Фундамент ключевых слов · Компания». Port of `keywords.tsx` and
-//! `use-keyword-draft.ts`: phrases with serial saves, confirmation, generation
-//! and CSV export/import. The product list (overlaps, owners) follows in G00b2,
-//! XLS/XLSX import with the spreadsheet contract in G00c.
+//! Gate 0 «Фундамент ключевых слов · Компания» and «· Продукт/Услуга». Port of
+//! `keywords.tsx` and `use-keyword-draft.ts`: phrases with serial saves,
+//! confirmation, generation and CSV export/import; a product's list also shows
+//! overlaps with other products and pins a phrase to one of them. XLS/XLSX
+//! import follows with the spreadsheet contract in G00c.
 
 use std::collections::HashMap;
 
 use guru_api_client::ApiError;
-use guru_contracts::{ImportMode, ImportRequest, Keyword, KeywordFoundation, KeywordRequest, Uuid};
-use guru_ui::{Alert, Button, ButtonVariant, Dialog, confirm, use_auto_grow};
+use guru_contracts::{
+    ImportMode, ImportRequest, Keyword, KeywordFoundation, KeywordOverlap, KeywordOwnerRequest,
+    KeywordRequest, Uuid,
+};
+use guru_ui::{
+    Alert, Button, ButtonVariant, Dialog, Popover, PopoverAlign, confirm, use_auto_grow,
+};
 use leptos::{html, prelude::*};
 use wasm_bindgen_futures::JsFuture;
 
@@ -15,8 +21,9 @@ use super::company::{error_message, ta};
 use super::goals::{act, invalidate, response_ignored};
 use super::keyword_csv::{
     ParsedKeywords, is_keyword_file, is_spreadsheet, keywords_csv, keywords_file_name,
-    parse_keyword_csv,
+    parse_keyword_csv, product_keywords_file_name,
 };
+use super::product_model::overlap_owners;
 use super::segments::SegmentationSkeleton;
 use crate::features::analytics::unit_economics_view::download;
 use crate::forms::serial_save::{Serial, conflict_current, field_error, is_conflict};
@@ -34,6 +41,17 @@ fn count(key: &str, count: impl ToString) -> String {
     )
 }
 
+fn tpk(key: &str) -> String {
+    t(&format!("startingPoint.product.keywords.{key}"))
+}
+
+fn tpka(key: &str, args: &[(&str, &str)]) -> String {
+    ta(&format!("startingPoint.product.keywords.{key}"), args)
+}
+
+/// The product of a product list: its id and current name.
+pub type ProductRef = (Uuid, Signal<String>);
+
 fn alert(message: &str) {
     if let Some(window) = web_sys::window() {
         let _ = window.alert_with_message(message);
@@ -41,15 +59,23 @@ fn alert(message: &str) {
 }
 
 #[component]
-pub fn KeywordFoundationBlock(project: Uuid) -> impl IntoView {
+pub fn KeywordFoundationBlock(
+    project: Uuid,
+    #[prop(optional)] product: Option<ProductRef>,
+) -> impl IntoView {
     let queries = match use_api_queries() {
         Ok(queries) => queries,
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
     };
     let cache = queries.cache;
-    let foundation = queries
-        .company_keywords
-        .observe(move || cache.project_key(Some(project)));
+    let foundation = match product {
+        Some((product, _)) => queries
+            .product_keywords
+            .observe(move || cache.product_key(Some(project), Some(product))),
+        None => queries
+            .company_keywords
+            .observe(move || cache.project_key(Some(project))),
+    };
     let project_query = queries
         .project
         .observe(move || cache.project_key(Some(project)));
@@ -72,7 +98,7 @@ pub fn KeywordFoundationBlock(project: Uuid) -> impl IntoView {
             let data = Memo::new(move |previous: Option<&KeywordFoundation>| {
                 foundation.data().or_else(|| previous.cloned()).expect("mounted with data")
             });
-            view! { <Keywords project name data queries=queries.get_value() /> }.into_any()
+            view! { <Keywords project product name data queries=queries.get_value() /> }.into_any()
         }
     })
     .into_any()
@@ -87,6 +113,7 @@ struct Pending {
 #[component]
 fn Keywords(
     project: Uuid,
+    product: Option<ProductRef>,
     name: Signal<String>,
     data: Memo<KeywordFoundation>,
     queries: ApiQueries,
@@ -112,20 +139,32 @@ fn Keywords(
     let generate = move |_| {
         let api = queries.get_value().api();
         act(queries.get_value(), project, action_error, async move {
-            api.generate_keywords(project).await.map(|_| ())
+            match product {
+                Some((product, _)) => api.generate_product_keywords(project, product).await,
+                None => api.generate_keywords(project).await,
+            }
+            .map(|_| ())
         });
     };
     let add = move |_| {
         let api = queries.get_value().api();
         act(queries.get_value(), project, action_error, async move {
-            let row = api.add_keyword(project).await?;
+            let row = match product {
+                Some((product, _)) => api.add_product_keyword(project, product).await?,
+                None => api.add_keyword(project).await?,
+            };
             focus_id.try_set(Some(row.id));
             Ok(())
         });
     };
     let export = move |_| {
         let csv = data.with_untracked(|d| keywords_csv(&d.keywords));
-        let file = keywords_file_name(&name.get_untracked(), &project.to_string());
+        let file = match product {
+            Some((product, name)) => {
+                product_keywords_file_name(&name.get_untracked(), &product.to_string())
+            }
+            None => keywords_file_name(&name.get_untracked(), &project.to_string()),
+        };
         let _ = download(&file, &format!("\u{feff}{csv}"), "text/csv;charset=utf-8");
     };
     let on_file = move |_| {
@@ -183,21 +222,29 @@ fn Keywords(
                 entries: chosen.parsed.entries,
                 mode,
             };
-            api.import_keywords(project, &body).await.map(|_| ())
+            match product {
+                Some((product, _)) => api.import_product_keywords(project, product, &body).await,
+                None => api.import_keywords(project, &body).await,
+            }
+            .map(|_| ())
         });
     });
 
+    // The texts that differ between the company and a product.
+    let own = move |key: &str| {
+        if product.is_some() { tpk(key) } else { tk(key) }
+    };
     view! {
         <div class="flex flex-col gap-4">
-            <div><strong class="text-sm">{tk("scopeTitle")}</strong></div>
+            {product.is_none().then(|| view! { <div><strong class="text-sm">{tk("scopeTitle")}</strong></div> })}
             <div>
-                <strong class="text-sm">{tk("title")}</strong>
-                <p class="mt-1 text-xs text-ink-muted">{tk("hint")}</p>
+                <strong class="text-sm">{own("title")}</strong>
+                <p class="mt-1 text-xs text-ink-muted">{own("hint")}</p>
             </div>
             <p class="flex flex-wrap gap-3 text-xs text-ink-muted">
                 <span>{move || count("total", data.with(|d| d.total))}</span>
                 <span>{move || count("confirmed", data.with(|d| d.confirmed))}</span>
-                <span>{tk("scope")}</span>
+                <span>{own("scope")}</span>
             </p>
             <div class="flex flex-wrap items-center gap-2">
                 <Button variant=ButtonVariant::Secondary class_name="!h-8" attr:disabled=move || !can_generate.get() on:click=generate>
@@ -215,7 +262,7 @@ fn Keywords(
                     <small class="text-xs text-ink-muted">{count("lastRun", added)}</small>
                 })}
             </div>
-            {move || (!can_generate.get()).then(|| view! { <p class="text-sm text-ink-muted">{tk("noStrategy")}</p> })}
+            {move || (!can_generate.get()).then(|| view! { <p class="text-sm text-ink-muted">{own("noStrategy")}</p> })}
             {move || action_error.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
             {move || if empty.get() {
                 view! { <p class="text-sm text-ink-faint">{tk("none")}</p> }.into_any()
@@ -223,17 +270,21 @@ fn Keywords(
                 view! {
                     <ul class="flex flex-col gap-2">
                         <For each=move || ids.get() key=|id| *id let:id>
-                            <KeywordRow project id by_id focus_id action_error queries=queries.get_value() />
+                            <KeywordRow project product id by_id focus_id action_error queries=queries.get_value() />
                         </For>
                     </ul>
                 }.into_any()
             }}
             {move || pending.get().map(|chosen| view! {
                 <ImportDialog
-                    title=count("importTitle", chosen.parsed.entries.len())
+                    title={
+                        let count = chosen.parsed.entries.len().to_string();
+                        let scope = if product.is_some() { "product.keywords" } else { "keywords" };
+                        ta(&format!("startingPoint.{scope}.importTitle"), &[("count", &count)])
+                    }
                     guru_format=chosen.parsed.guru_format
                     note=ta("startingPoint.keywords.importNote", &[("file", &chosen.file_name)])
-                    replace_hint=tk("replaceModeHint")
+                    replace_hint=own("replaceModeHint")
                     on_cancel=Callback::new(move |()| pending.set(None))
                     on_apply=apply
                 />
@@ -279,10 +330,12 @@ fn ImportDialog(
     }
 }
 
-/// One phrase: text, source, status, «✓ Подтвердить», ×.
+/// One phrase: text, source, status, «✓ Подтвердить», ×; in a product list
+/// also its overlaps and «За другим продуктом».
 #[component]
 fn KeywordRow(
     project: Uuid,
+    product: Option<ProductRef>,
     id: Uuid,
     by_id: Memo<HashMap<Uuid, Keyword>>,
     focus_id: RwSignal<Option<Uuid>>,
@@ -302,6 +355,22 @@ fn KeywordRow(
     let status = with(|k| k.status.clone());
     let draft = Memo::new(move |_| status.with(|s| s != "confirmed"));
     let stale = Memo::new(move |_| keyword.with(|k| k.as_ref().is_some_and(|k| k.stale)));
+
+    // The other product this phrase is pinned to.
+    let elsewhere = Memo::new(move |_| {
+        let (product, _) = product?;
+        keyword.with(|k| {
+            let k = k.as_ref()?;
+            let owner = k.owner_product_id.filter(|owner| *owner != product)?;
+            let name = k.overlaps.iter().find(|o| o.product_id == owner);
+            Some(name.map_or_else(|| owner.to_string(), |o| o.product_name.clone()))
+        })
+    });
+    let overlaps = Memo::new(move |_| {
+        keyword.with(|k| k.as_ref().map(|k| k.overlaps.clone()).unwrap_or_default())
+    });
+    let owner = Memo::new(move |_| keyword.with(|k| k.as_ref().and_then(|k| k.owner_product_id)));
+    let overlapping = Memo::new(move |_| product.is_some() && overlaps.with(|o| !o.is_empty()));
 
     // `useKeywordDraft`: saves against the newest version and restores the
     // server value on a conflict.
@@ -393,10 +462,20 @@ fn KeywordRow(
                     on:input=move |event| value.set(event_target_value(&event))
                     on:blur=save
                     class="min-w-48 flex-1 resize-none overflow-hidden rounded-md border border-line bg-surface px-2 py-1 text-sm" />
+                {move || product.filter(|_| overlapping.get()).map(|product| view! {
+                    <KeywordOverlaps project product id overlaps owner phrase=value action_error queries=queries.get_value() />
+                })}
                 <span class="text-xs text-ink-muted">{move || tk(&format!("sources.{}", source.get()))}</span>
-                <span class=move || format!("text-xs {}", if draft.get() { "text-status-work" } else { "text-status-ready" })>
-                    {move || if draft.get() { tk("draft") } else { tk("confirmedStatus") }}
-                </span>
+                {move || match elsewhere.get() {
+                    Some(name) => view! {
+                        <span class="text-xs text-ink-muted" title=tpka("ownedElsewhereTitle", &[("name", &name)])>{tpk("ownedElsewhere")}</span>
+                    }.into_any(),
+                    None => view! {
+                        <span class=move || format!("text-xs {}", if draft.get() { "text-status-work" } else { "text-status-ready" })>
+                            {move || if draft.get() { tk("draft") } else { tk("confirmedStatus") }}
+                        </span>
+                    }.into_any(),
+                }}
                 {move || draft.get().then(|| view! {
                     <Button variant=ButtonVariant::Secondary class_name="!h-7 !px-2 text-xs" on:click=confirm_row>{tk("confirm")}</Button>
                 })}
@@ -408,5 +487,113 @@ fn KeywordRow(
                 <small class="text-xs text-status-problem">{tk("conflict")}</small>
             })}
         </li>
+    }
+}
+
+/// «Точно N · Похоже M»: other products with the same or a similar phrase;
+/// «Закрепить» picks the product it belongs to.
+#[component]
+fn KeywordOverlaps(
+    project: Uuid,
+    product: ProductRef,
+    id: Uuid,
+    overlaps: Memo<Vec<KeywordOverlap>>,
+    owner: Memo<Option<Uuid>>,
+    #[prop(into)] phrase: Signal<String>,
+    action_error: RwSignal<Option<ApiError>>,
+    queries: ApiQueries,
+) -> impl IntoView {
+    let queries = StoredValue::new_local(queries);
+    let (product, product_name) = product;
+    let anchor = NodeRef::<html::Button>::new();
+    let open = RwSignal::new(false);
+    let choice = RwSignal::new(owner.get_untracked());
+    let close = move || {
+        open.set(false);
+        choice.set(owner.get_untracked());
+    };
+    let found = Memo::new(move |_| overlaps.with(|o| overlap_owners(o)));
+    let counts = Memo::new(move |_| found.with(|(exact, similar, _)| (*exact, *similar)));
+    let label = move || {
+        let (exact, similar) = counts.get();
+        tpka(
+            "overlapLabel",
+            &[
+                ("exact", &exact.to_string()),
+                ("similar", &similar.to_string()),
+            ],
+        )
+    };
+    let text = move || {
+        let (exact, similar) = counts.get();
+        [("exact", exact), ("similar", similar)]
+            .into_iter()
+            .filter(|(_, count)| *count > 0)
+            .map(|(key, count)| tpka(key, &[("count", &count.to_string())]))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    let pin = move |_| {
+        let Some(product_id) = choice.get_untracked() else {
+            return;
+        };
+        open.set(false);
+        let api = queries.get_value().api();
+        act(queries.get_value(), project, action_error, async move {
+            api.set_keyword_owner(project, product, id, &KeywordOwnerRequest { product_id })
+                .await
+                .map(|_| ())
+        });
+    };
+    let option = move |option: Uuid, name: AnyView, sources: AnyView| {
+        view! {
+            <label class="flex items-start gap-2 rounded-lg border border-line p-2 text-sm">
+                <input type="radio" name=format!("keyword-owner-{id}") value=option.to_string() class="mt-1"
+                    prop:checked=move || choice.get() == Some(option) on:change=move |_| choice.set(Some(option)) />
+                <span class="flex flex-col">
+                    <small class="text-xs text-ink-muted">{tpk("productLabel")}</small>
+                    <span>{name}</span>
+                    {sources}
+                </span>
+            </label>
+        }
+    };
+    view! {
+        <button node_ref=anchor type="button" aria-expanded=move || open.get().to_string()
+            on:click=move |_| if open.get_untracked() { close() } else { open.set(true) }
+            class="cursor-pointer rounded-full border border-line px-2 py-0.5 text-xs text-status-work"
+            aria-label=label title=tpk("overlapTitle")>
+            {text}
+        </button>
+        <Popover anchor open on_close=Callback::new(move |()| close()) align=PopoverAlign::End class_name="flex w-80 flex-col gap-3">
+            <div class="flex flex-col">
+                <small class="text-xs text-ink-muted">{tpk("term")}</small>
+                <strong class="text-sm">{move || phrase.get()}</strong>
+            </div>
+            <div role="radiogroup" aria-label=tpk("choose") class="flex flex-col gap-2">
+                {option(
+                    product,
+                    (move || product_name.get()).into_any(),
+                    view! { <small class="text-xs text-ink-muted">{tpk("current")}</small> }.into_any(),
+                )}
+                <For each=move || found.with(|(_, _, owners)| owners.clone()) key=|owner| owner.clone() let:owner>
+                    {
+                        let sources = owner.sources.into_iter().map(|(exact, phrase)| view! {
+                            <small class="text-xs text-ink-muted">
+                                {tpka(if exact { "exactMatch" } else { "meaningMatch" }, &[("phrase", &phrase)])}
+                            </small>
+                        }).collect_view().into_any();
+                        option(owner.id, owner.name.into_any(), sources)
+                    }
+                </For>
+            </div>
+            <div class="flex justify-end gap-2">
+                <Button variant=ButtonVariant::Ghost class_name="!h-8" on:click=move |_| close()>{tpk("cancel")}</Button>
+                <Button variant=ButtonVariant::Secondary class_name="!h-8"
+                    attr:disabled=move || choice.get().is_none() || choice.get() == owner.get() on:click=pin>
+                    {move || if owner.get().is_some() { tpk("repin") } else { tpk("pin") }}
+                </Button>
+            </div>
+        </Popover>
     }
 }

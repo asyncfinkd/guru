@@ -1,0 +1,107 @@
+//! «Допустимый CPL» rows of confirmed periods. Port of
+//! `evaluation/lead-economic-limits.tsx` for one product.
+
+use guru_contracts::{BusinessPeriodView, Uuid};
+use leptos::prelude::*;
+
+use super::analytics::unit_economics_view::{amount, number};
+use crate::i18n::{Options, t, translate};
+use crate::queries::use_api_queries;
+
+fn order(key: &str, args: &[(&str, &str)]) -> String {
+    translate(
+        &format!("analytics.unitEconomics.order.{key}"),
+        Options {
+            args,
+            ..Default::default()
+        },
+    )
+}
+
+/// `fmt` of `evaluation/import-api.ts`.
+fn fmt(value: &str) -> String {
+    if value.is_empty() {
+        return "—".into();
+    }
+    amount(Some(number(value))).unwrap_or_else(|| value.to_owned())
+}
+
+fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl IntoView> {
+    let economics = period.period.economics?;
+    let context = period.period.context;
+    let tool = context.target.placement.as_str();
+    let conversion = &economics.conversion;
+    let limit = economics.allowed_cpl.as_deref().map_or_else(
+        || "—".to_owned(),
+        |cpl| format!("{} {}", fmt(cpl), context.currency),
+    );
+    let cohort = order(
+        "cohort",
+        &[
+            ("qualified", &conversion.qualified.to_string()),
+            ("paid", &conversion.paid.to_string()),
+            ("pending", &conversion.pending.to_string()),
+            ("multiple_orders", &conversion.multiple_orders.to_string()),
+            ("unverified", &conversion.unverified.to_string()),
+        ],
+    );
+    let gap = economics.goal_cpl_difference.map(|gap| {
+        let class = if number(&gap) > 0.0 {
+            "text-status-problem"
+        } else {
+            "text-ink-muted"
+        };
+        view! { <span class=class>" · "{order("cpl_plan_gap", &[("gap", &fmt(&gap))])}</span> }
+    });
+    let text = format!(
+        " · {} — {} · {limit} · {cohort}",
+        context.period_start, context.period_end
+    );
+    Some(view! {
+        <p class="text-ink-muted">
+            <a class="text-brand underline-offset-2 hover:underline"
+                href=format!("/projects/{project}/gates/evaluation#g4-report-fact/{tool}/{product}/finance")>
+                {t(&format!("evaluation.tools.{tool}.label"))}" · "{context.campaign}
+            </a>
+            {text}
+            {gap}
+        </p>
+    })
+}
+
+/// A lead cost limit is meaningful only with its original placement and
+/// completed cohort.
+#[component]
+pub fn LeadEconomicLimits(project: Uuid, product: Uuid) -> impl IntoView {
+    let Ok(queries) = use_api_queries() else {
+        return ().into_any();
+    };
+    let cache = queries.cache;
+    let periods = queries
+        .business
+        .observe(move || cache.business_key(Some(project), Some(product), false));
+    let rows = Memo::new(move |_| {
+        periods
+            .data()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| {
+                p.period.economics.is_some() && p.period.context.product_id == Some(product)
+            })
+            .collect::<Vec<_>>()
+    });
+    view! {
+        <div class="space-y-2 text-xs">
+            <h4 class="font-medium">{order("allowed_cpl", &[])}</h4>
+            {move || {
+                let rows = rows.get();
+                if rows.is_empty() {
+                    view! { <p class="text-ink-muted">{order("cohort_unknown", &[])}</p> }.into_any()
+                } else {
+                    rows.into_iter().map(|period| row(project, product, period)).collect_view().into_any()
+                }
+            }}
+        </div>
+    }
+    .into_any()
+}

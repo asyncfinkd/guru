@@ -48,8 +48,9 @@ fn ready_count(products: &[Product], readiness: Callback<Product, BlockStatus>) 
 /// Renders the gate content for the selected product and the full catalog.
 pub type PickerChildren = Callback<(Signal<Option<Product>>, Signal<Vec<Product>>), AnyView>;
 
+/// `ProductPickerSkeleton`, also shown while the gate itself loads.
 #[component]
-fn PickerSkeleton() -> impl IntoView {
+pub fn PickerSkeleton() -> impl IntoView {
     view! {
         <div role="status" aria-busy="true" aria-label=gate("loading") class="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5">
             { (0..2).map(|_| view! {

@@ -177,6 +177,8 @@ pub enum Invalidation {
     Project(Uuid),
     ProjectFamily(Uuid, QueryFamily),
     ProductFamily(Uuid, Uuid, QueryFamily),
+    /// The company's and this product's queries, not those of other products.
+    CompanyAndProductFamily(Uuid, Uuid, QueryFamily),
 }
 impl Invalidation {
     pub(crate) fn matches(self, family: QueryFamily, key: &impl QueryKey) -> bool {
@@ -189,6 +191,11 @@ impl Invalidation {
             Self::ProductFamily(project, product, wanted) => {
                 key.project_id() == Some(project)
                     && key.product_id() == Some(product)
+                    && wanted == family
+            }
+            Self::CompanyAndProductFamily(project, product, wanted) => {
+                key.project_id() == Some(project)
+                    && key.product_id().is_none_or(|id| id == product)
                     && wanted == family
             }
         }

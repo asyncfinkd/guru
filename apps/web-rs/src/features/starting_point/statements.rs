@@ -120,7 +120,7 @@ fn StatementBlock(project: Uuid, kind: Statement) -> impl IntoView {
     .into_any()
 }
 
-fn version_of(value: &Value) -> Option<i64> {
+pub(super) fn version_of(value: &Value) -> Option<i64> {
     value.get("version").and_then(Value::as_i64)
 }
 

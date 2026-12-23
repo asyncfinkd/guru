@@ -77,7 +77,7 @@ pub fn SegmentationBlock(project: Uuid) -> impl IntoView {
 }
 
 #[component]
-fn Chip(
+pub(super) fn Chip(
     #[prop(into)] pressed: Signal<bool>,
     on_click: Callback<()>,
     children: Children,
