@@ -371,9 +371,10 @@ fn CtaPicker(
         &[("title", &to(&format!("fields.{}", role.field())))],
     );
     let search_id = format!("cta-search-{offer}-{}", role.field());
-    // React `autoFocus`.
+    // React `autoFocus`: focused with the mount, not a frame later, so that the
+    // first key or blur is not lost.
     let focus_id = search_id.clone();
-    request_animation_frame(move || {
+    Effect::new(move |_| {
         use wasm_bindgen::JsCast;
         if let Some(input) = document()
             .get_element_by_id(&focus_id)

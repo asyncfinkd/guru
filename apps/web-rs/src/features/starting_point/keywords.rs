@@ -465,9 +465,7 @@ fn KeywordRow(
     // Focus the row just added by «+ Добавить вручную».
     if focus_id.get_untracked() == Some(id) {
         phrase.on_load(|element| {
-            request_animation_frame(move || {
-                let _ = element.focus();
-            });
+            let _ = element.focus();
         });
     }
     let value_error = move || error.with(|e| field_error(e.as_ref(), "value"));

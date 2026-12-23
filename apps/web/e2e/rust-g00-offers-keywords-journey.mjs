@@ -17,6 +17,7 @@ import {
   origins,
   pressDuringRefresh,
   register,
+  withoutFrames,
 } from './rust-g00-gate0-page.mjs';
 
 const account = {
@@ -128,12 +129,17 @@ async function journey(origin) {
   await quiet();
   observed.generated = await values();
   observed.lastRun = await list.getByText(/Последний запуск/).innerText();
-  await list.getByRole('button', { name: '+ Добавить вручную' }).click();
-  await page.waitForFunction(
-    () =>
-      document.activeElement?.matches('#gate0-block-keyword-foundation li *') &&
-      document.activeElement.value === '',
-  );
+  await withoutFrames(page, async () => {
+    await list.getByRole('button', { name: '+ Добавить вручную' }).click();
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.matches(
+          '#gate0-block-keyword-foundation li *',
+        ) && document.activeElement.value === '',
+      null,
+      { polling: 50, timeout: 10000 },
+    );
+  });
   await quiet();
   observed.focusedRow = await phrases.evaluateAll((all) =>
     all.indexOf(document.activeElement),

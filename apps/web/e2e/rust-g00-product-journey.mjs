@@ -16,6 +16,7 @@ import {
   origins,
   pressDuringRefresh,
   register,
+  withoutFrames,
 } from './rust-g00-gate0-page.mjs';
 
 const account = {
@@ -167,11 +168,16 @@ async function journey(origin) {
   // Offers: a CTA copied from the company's.
   await body.getByRole('button', { name: '+ Добавить оффер' }).click();
   const reuse = body.getByRole('button', { name: /^Основной CTA: из/ });
-  await reuse.click();
   const picker = page.getByRole('dialog');
   const search = picker.getByRole('searchbox');
-  await search.waitFor();
-  await page.waitForFunction(() => document.activeElement?.type === 'search');
+  await withoutFrames(page, async () => {
+    await reuse.click();
+    await page.waitForFunction(
+      () => document.activeElement?.type === 'search',
+      null,
+      { polling: 50, timeout: 10000 },
+    );
+  });
   await quiet();
   observed.picker = await picker.innerText();
   await page.keyboard.type('нет такого');

@@ -129,3 +129,22 @@ export async function pressDuringRefresh(page, root, quiet, locator) {
   await page.mouse.up();
   return { same, focused };
 }
+
+/** Run `step` while the page gets no animation frame: a field that React focuses
+ * on mount must be focused without one, or the first key or blur is lost. */
+export async function withoutFrames(page, step) {
+  await page.evaluate(() => {
+    const request = window.requestAnimationFrame;
+    const held = [];
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    window.g00ReleaseFrames = () => {
+      window.requestAnimationFrame = request;
+      for (const callback of held) request.call(window, callback);
+    };
+  });
+  try {
+    return await step();
+  } finally {
+    await page.evaluate(() => window.g00ReleaseFrames());
+  }
+}
