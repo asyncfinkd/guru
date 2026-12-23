@@ -1,6 +1,5 @@
-// G00b2 paired React/Rust verification of the Gate 0 «Продукт/Услуга» section
-// in its states; see rust-g00-pair-runner.mjs. The company section has its own
-// pairs, the shared gate header belongs to F05.2b4.
+// G00b2 paired React/Rust verification of the whole Gate 0 page with the
+// product path in its states; see rust-g00-pair-runner.mjs.
 import {
   api,
   block,

@@ -1,17 +1,18 @@
-//! The Gate 0 page content: the company section and the product section. Port
-//! of `Gate0Page` and `ProductSection` in `gate0-page.tsx`; the shared gate
-//! header with exports and progress is F05.2b4.
+//! The Gate 0 page: header with exports and progress, the company section and
+//! the product section. Port of `Gate0Page` and `ProductSection` in
+//! `gate0-page.tsx`.
 
-use guru_contracts::{BlockStatus, Product, StartingPointStatus, Uuid};
-use guru_ui::Alert;
+use guru_contracts::{BlockStatus, GateDefinition, Product, StartingPointStatus, Uuid};
+use guru_ui::{Alert, Skeleton};
 use leptos::prelude::*;
 
 use super::company::{
-    Block, CompanyBlocksSkeleton, CompanyGroups, SectionHeader, WorkflowGroup, error_message,
+    Block, CompanyBlocksSkeleton, CompanyGroups, SectionHeader, error_message, ta,
 };
 use super::foundation::ProductFoundationPanel;
 use super::product::ProductBlock;
 use super::product_goal::ProductGoalSection;
+use crate::features::gates::{GateHeader, WorkflowGroup};
 use crate::features::product_picker::ui::{PickerSkeleton, ProductPicker};
 use crate::i18n::t;
 use crate::queries::use_api_queries;
@@ -21,7 +22,7 @@ fn tg(key: &str) -> String {
 }
 
 #[component]
-pub fn StartingPointPage(project: Uuid) -> impl IntoView {
+pub fn StartingPointPage(gate: GateDefinition, project: Uuid) -> impl IntoView {
     let queries = match use_api_queries() {
         Ok(queries) => queries,
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
@@ -51,6 +52,13 @@ pub fn StartingPointPage(project: Uuid) -> impl IntoView {
         }
         view! {
             <div class="flex flex-col gap-10">
+                <GateHeader gate=gate.clone() project>
+                    {move || if loaded.get() {
+                        view! { <p class="mt-2 text-sm text-ink-muted">{move || status.data().map(|data| progress(&data))}</p> }.into_any()
+                    } else {
+                        view! { <Skeleton class_name="mt-2 h-5 w-72" /> }.into_any()
+                    }}
+                </GateHeader>
                 {move || if loaded.get() {
                     let data = Memo::new(move |previous: Option<&StartingPointStatus>| {
                         status.data().or_else(|| previous.cloned()).expect("mounted with data")
@@ -64,6 +72,17 @@ pub fn StartingPointPage(project: Uuid) -> impl IntoView {
         .into_any()
     })
     .into_any()
+}
+
+fn progress(status: &StartingPointStatus) -> String {
+    let blocks = status.blocks.iter().filter(|block| block.counted).count();
+    ta(
+        "startingPoint.gate.progress",
+        &[
+            ("blocks", &blocks.to_string()),
+            ("progress", &status.progress.to_string()),
+        ],
+    )
 }
 
 fn status_of(status: &StartingPointStatus, product: Uuid) -> BlockStatus {

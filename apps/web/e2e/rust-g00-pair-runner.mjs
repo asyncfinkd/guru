@@ -1,7 +1,7 @@
 // Shared runner of the paired G00 React/Rust verifications against one isolated
 // local API. Every capture seeds its own project with identical data, so
-// server-side writes (saves, conflicts) never leak between sides. Targets are
-// compared with exact decoded RGBA, without masks or tolerance.
+// server-side writes (saves, conflicts) never leak between sides. Whole pages
+// are compared with exact decoded RGBA, without masks or tolerance.
 import { chromium, request } from 'playwright';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -99,19 +99,6 @@ export const serverError = (route) =>
     json: { error: { code: 'internal', message: 'Внутренняя ошибка.' } },
   });
 
-/** The visible part of the main column, for panels portalled to the body. */
-const mainInViewport = (page) =>
-  page.evaluate(() => {
-    const box = document.querySelector('main').getBoundingClientRect();
-    const top = Math.max(0, box.top);
-    return {
-      x: box.left,
-      y: top,
-      width: document.documentElement.clientWidth - box.left,
-      height: Math.min(innerHeight, box.bottom) - top,
-    };
-  });
-
 /** The header height above the project row and the sidebar scroller's height. */
 const shellGeometry = (page) =>
   page.evaluate(() => {
@@ -177,21 +164,9 @@ async function capture(
     const offset = () =>
       element.evaluate((node) => node.getBoundingClientRect().top + scrollY);
     if (alignTo !== undefined) {
-      // The project shell must have React's own geometry. The gate header
-      // (title, exports, progress; F05.2b4) above the sections is not ported
-      // yet; Chromium rasterizes anti-aliased edges relative to the document,
-      // so an empty spacer replaces it. The compared pixels are untouched.
+      // The shell and the gate header above must have React's own geometry.
       const { shell, offset: target } = alignTo;
       assert.deepEqual(await shellGeometry(opened.page), shell);
-      const delta = target - (await offset());
-      assert(delta >= 0, `React section is above the candidate by ${-delta}px`);
-      await element.evaluate((node, height) => {
-        const spacer = document.createElement('div');
-        spacer.dataset.g00Alignment = '';
-        spacer.style.height = `${height}px`;
-        node.closest('main').prepend(spacer);
-      }, delta);
-      await settle();
       assert.equal(await offset(), target);
     }
     await opened.page.mouse.move(0, 0);
@@ -202,15 +177,18 @@ async function capture(
     });
     await settle();
     const documentOffset = await offset();
-    const target = scenario.target?.(opened.page) ?? element;
+    // The whole page; the viewport around a floating panel; or one element.
+    const target =
+      scenario.target?.(opened.page) ?? opened.page.locator('body');
     const box = await target.boundingBox();
     const options = { animations: 'disabled', caret: 'hide', scale: 'css' };
-    const bytes = scenario.floating
-      ? await opened.page.screenshot({
-          ...options,
-          clip: await mainInViewport(opened.page),
-        })
-      : await target.screenshot(options);
+    const bytes =
+      scenario.target && !scenario.floating
+        ? await target.screenshot(options)
+        : await opened.page.screenshot({
+            ...options,
+            fullPage: !scenario.floating,
+          });
     const state = await target.evaluate((node) => ({
       theme: document.documentElement.dataset.theme,
       font: getComputedStyle(document.body).fontFamily,
@@ -323,7 +301,7 @@ async function comparePair(
 /**
  * Capture and compare every scenario of a suite: `seed(context, origin,
  * scenario)` returns the project's `{ root }`, `ready` and `section` are
- * locators of the loaded page and of the compared element.
+ * locators of the loaded page and of the section whose position is compared.
  */
 export async function runPairs(suite) {
   try {

@@ -51,7 +51,8 @@
     "test:rust-g00-product-journey": "node e2e/rust-g00-product-journey.mjs",
     "test:rust-g00-company-journey": "node e2e/rust-g00-company-journey.mjs",
     "test:rust-g00-offers-keywords-journey": "node e2e/rust-g00-offers-keywords-journey.mjs",
-    "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs"
+    "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs",
+    "test:rust-gate-page-pair": "node e2e/rust-gate-page-pair.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",

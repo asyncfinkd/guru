@@ -1,5 +1,5 @@
-// G00 paired React/Rust verification of the Gate 0 «Компания» section; see
-// rust-g00-pair-runner.mjs. The product path has its own pairs.
+// G00 paired React/Rust verification of the whole Gate 0 page with the
+// «Компания» section in its states; see rust-g00-pair-runner.mjs.
 import assert from 'node:assert/strict';
 import {
   api,

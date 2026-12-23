@@ -59,9 +59,10 @@ from F05.2b2) for the navigator's native selects.
   them.
 - The gate placeholder card in `GatePage` cannot be reached in React: every slug
   in `/api/gates` has a page or redirect, so there is nothing to pair.
-- The remaining gate content, the passport page and gate exports /
-  `WorkflowGroup` belong to the gate, passport and later F05.2 slices. Their
-  routes still render the foundation marker in the shell's main area.
+- The remaining gate content and the passport page belong to the gate and
+  passport slices. Their routes still render the foundation marker in the
+  shell's main area; the shared gate header and exports are in
+  [gate-page.md](gate-page.md).
 - With an invalid (non-UUID) project id, Rust shows the same page and errors but
   answers locally: the alert appears without React's failing requests and their
   retry delay, and «Создать задачу» fails without a `POST`.
