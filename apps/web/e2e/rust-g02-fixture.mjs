@@ -6,11 +6,8 @@ export const UNPORTED = [
   '#g2-company-safety',
   '#g2-company-webmaster',
   '#g2-company-page-traffic',
-  // The values of the Metrika and VK steps.
+  // The values of the Metrika steps.
   '#g2-company-yandex-metrika :is(input, select, textarea)',
-  '#g2-group-vk :is(input, select, textarea)',
-  // «Изменить» of a service.
-  '[id^="g2-company-"] > summary button',
 ].join(', ');
 
 const SERVICES = '/traffic-readiness/services/';
@@ -45,6 +42,56 @@ export async function seedMarks(call, { root }) {
         'PUT',
         { result },
       );
+}
+
+/** «Изменить» of GA4 saved: a changed step, a step with every kind of field and
+ * an added step, with values. `leads` keeps one of its groups empty. */
+export async function seedLayouts(call, { root }) {
+  const { services } = await call(root + '/traffic-readiness');
+  const layoutOf = (id) => services.find((s) => s.id === id).layout;
+  const save = (id, layout) =>
+    call(`${root}${SERVICES}${id}/layout`, 'PUT', { layout, restore: null });
+  const edit = {
+    what: 'Создайте ресурс для сайта ателье',
+    where: 'Администратор → Создать → Ресурс',
+    check: 'Ресурс виден в списке',
+    troubleshooting: 'Проверьте права на аккаунт',
+    reconciliation: 'Название совпадает с проектом',
+    source_url: 'https://support.google.com/analytics/answer/9304153',
+    fields: ['text', 'digits', 'url'].map((kind, i) => ({
+      id: 'field_' + String(i + 1).repeat(32),
+      kind,
+      label: ['Название ресурса', 'Номер потока', 'Адрес отчёта'][i],
+    })),
+  };
+  const added = 'custom_' + 'a'.repeat(32);
+  const ga4 = layoutOf('company-ga4');
+  const [first] = ga4.groups[0].steps;
+  ga4.groups[0].steps.push(added);
+  ga4.added.push(added);
+  ga4.edits = {
+    [first]: edit,
+    [added]: {
+      ...edit,
+      what: 'Передайте доступ подрядчику',
+      where: '',
+      check: '',
+      troubleshooting: '',
+      reconciliation: '',
+      source_url: '',
+      fields: [],
+    },
+  };
+  await save('company-ga4', ga4);
+  for (const [i, value] of ['Ателье «Нить»', '42'].entries())
+    await call(
+      `${root}${SERVICES}company-ga4/steps/${first}/fields/${edit.fields[i].id}`,
+      'PUT',
+      { value },
+    );
+  const leads = layoutOf('company-leads');
+  leads.groups[1].steps = [];
+  await save('company-leads', leads);
 }
 
 /** Open the group and the service, with every guide when `guides`. */

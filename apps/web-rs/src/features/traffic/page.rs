@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 
 use super::service::ServiceBlock;
+use super::step_editor::provide_active_form;
 use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
 use super::view::vk_group;
 use crate::features::gates::GateHeader;
@@ -137,6 +138,7 @@ pub fn TrafficGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
 
 #[component]
 fn CompanyServices(project: Uuid, data: Memo<TrafficReadiness>) -> impl IntoView {
+    provide_active_form();
     let yandex = shown(data, &YANDEX);
     let vk = shown(data, &VK);
     let google = shown(data, &GOOGLE);
