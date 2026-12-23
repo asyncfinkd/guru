@@ -109,42 +109,8 @@ fn Goals(project: Uuid, data: Memo<CompanyGoals>, queries: ApiQueries) -> impl I
             });
         }
     };
-    let archived_list = {
-        move || {
-            let archived = data.with(|d| d.archived.clone());
-            (!archived.is_empty()).then(|| {
-                let count = archived.len().to_string();
-                let rows = archived
-                    .into_iter()
-                    .map(|goal| {
-                        let untitled = goal.description.clone().filter(|d| !d.is_empty()).is_none();
-                        let restore = move |_| {
-                            let api = queries.get_value().api();
-                            act(queries.get_value(), project, action_error, async move {
-                                api.restore_goal(project, goal.id).await.map(|_| ())
-                            });
-                        };
-                        view! {
-                            <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                                <span class=if untitled { "text-ink-faint" } else { "" }>
-                                    {goal.description.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| tg("untitled"))}
-                                </span>
-                                <Button variant=ButtonVariant::Secondary class_name="!h-8" attr:disabled=move || full.get() on:click=restore>
-                                    {tg("restore")}
-                                </Button>
-                            </li>
-                        }
-                    })
-                    .collect_view();
-                view! {
-                    <Disclosure preference="project-goal:ProjectGoalBlock" class_name="rounded-lg border border-line">
-                        <summary class="cursor-pointer px-4 py-2 text-sm font-medium">{ta("startingPoint.goal.archived", &[("count", &count)])}</summary>
-                        <ul class="divide-y divide-line border-t border-line">{rows}</ul>
-                    </Disclosure>
-                }
-            })
-        }
-    };
+    let archived = Memo::new(move |_| data.with(|d| d.archived.clone()));
+    let has_archived = Memo::new(move |_| archived.with(|a| !a.is_empty()));
     view! {
         <div class="flex flex-col gap-4">
             <For each=move || entries.get() key=|id| *id let:id>
@@ -158,7 +124,36 @@ fn Goals(project: Uuid, data: Memo<CompanyGoals>, queries: ApiQueries) -> impl I
                     </Button>
                 </div>
             </Show>
-            {archived_list}
+            <Show when=move || has_archived.get()>
+                <Disclosure preference="project-goal:ProjectGoalBlock" class_name="rounded-lg border border-line">
+                    <summary class="cursor-pointer px-4 py-2 text-sm font-medium">
+                        {move || ta("startingPoint.goal.archived", &[("count", &archived.with(Vec::len).to_string())])}
+                    </summary>
+                    <ul class="divide-y divide-line border-t border-line">
+                        <For each=move || archived.get() key=|goal| (goal.id, goal.description.clone()) let:goal>
+                            {
+                                let description = goal.description.filter(|d| !d.is_empty());
+                                let restore = move |_| {
+                                    let api = queries.get_value().api();
+                                    act(queries.get_value(), project, action_error, async move {
+                                        api.restore_goal(project, goal.id).await.map(|_| ())
+                                    });
+                                };
+                                view! {
+                                    <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                                        <span class=if description.is_some() { "" } else { "text-ink-faint" }>
+                                            {description.unwrap_or_else(|| tg("untitled"))}
+                                        </span>
+                                        <Button variant=ButtonVariant::Secondary class_name="!h-8" attr:disabled=move || full.get() on:click=restore>
+                                            {tg("restore")}
+                                        </Button>
+                                    </li>
+                                }
+                            }
+                        </For>
+                    </ul>
+                </Disclosure>
+            </Show>
             <EconomicsSection project />
             <p class="text-xs text-ink-muted">{tg("note")}</p>
         </div>
@@ -183,15 +178,15 @@ fn GoalEntry(
     });
     let initial = goal.get_untracked();
     let draft = RwSignal::new(Draft::from_value(GOAL_FIELDS, initial.as_ref()));
-    let saved = StoredValue::new(draft.get_untracked());
+    let saved = RwSignal::new(draft.get_untracked());
     // The latest saved goal; `None` until the first save of a project without goals.
-    let latest = StoredValue::new(initial);
+    let latest = RwSignal::new(initial);
     Effect::new(move |_| {
         if let Some(goal) = goal.get() {
             let newer = latest
-                .with_value(|latest| latest.as_ref().is_none_or(|l| goal.version > l.version));
+                .with_untracked(|latest| latest.as_ref().is_none_or(|l| goal.version > l.version));
             if newer {
-                latest.set_value(Some(goal));
+                latest.set(Some(goal));
             }
         }
     });
@@ -201,17 +196,15 @@ fn GoalEntry(
 
     let save = {
         move |next: Draft| {
-            if saved.with_value(|saved| *saved == next) {
+            if saved.with_untracked(|saved| *saved == next) {
                 return;
             }
             state.set(SaveState::Saving);
             let queries = queries.get_value();
+            let (saved, latest) = (ArcRwSignal::from(saved), ArcRwSignal::from(latest));
             serial.run(async move {
                 let api = queries.api();
-                let Some(current) = latest.try_get_value() else {
-                    return;
-                };
-                let result = match current {
+                let result = match latest.get_untracked() {
                     Some(current) => {
                         api.update_goal(project, current.id, current.version, &next.goal_body())
                             .await
@@ -220,15 +213,15 @@ fn GoalEntry(
                 };
                 match result {
                     Ok(goal) => {
-                        latest.try_set_value(Some(goal));
-                        saved.try_set_value(next);
+                        latest.set(Some(goal));
+                        saved.set(next);
                         state.try_set(SaveState::Saved);
                     }
                     Err(error) if is_conflict(&error) => {
                         let current = conflict_current::<CompanyGoal>(&error);
                         let fresh = Draft::from_value(GOAL_FIELDS, current.as_ref());
-                        latest.try_set_value(current);
-                        saved.try_set_value(fresh.clone());
+                        latest.set(current);
+                        saved.set(fresh.clone());
                         draft.try_set(fresh);
                         conflict.try_set(true);
                         state.try_set(SaveState::Idle);
@@ -278,30 +271,33 @@ fn GoalEntry(
             )
         }
     };
+    // Only these two facts change the buttons, so a refetch keeps their focus
+    // and a click that also blurred a field still lands on the same button.
+    let entry = Memo::new(move |_| goal.with(|g| g.as_ref().map(|g| (g.id, g.is_primary))));
     let actions = move || {
-        match goal.get() {
+        match entry.get() {
         None => view! {
             {primary_badge()}
             <Button variant=ButtonVariant::Ghost class_name="!h-8" attr:disabled=true>{tg("archive")}</Button>
         }
         .into_any(),
-        Some(current) => {
+        Some((goal_id, is_primary)) => {
             let primary = {
                 move |_| {
                     let api = queries.get_value().api();
                     act(queries.get_value(), project, action_error, async move {
-                        api.make_primary(project, current.id).await
+                        api.make_primary(project, goal_id).await
                     });
                 }
             };
             let archive = move |_| {
                 let api = queries.get_value().api();
                 act(queries.get_value(), project, action_error, async move {
-                    api.archive_goal(project, current.id).await
+                    api.archive_goal(project, goal_id).await
                 });
             };
             view! {
-                {if current.is_primary {
+                {if is_primary {
                     primary_badge().into_any()
                 } else {
                     view! { <Button variant=ButtonVariant::Secondary class_name="!h-8" on:click=primary>{tg("makePrimary")}</Button> }.into_any()
@@ -395,33 +391,32 @@ fn EconomicsBody(project: Uuid) -> impl IntoView {
 fn EconomicsForm(project: Uuid, initial: ProjectEconomics, queries: ApiQueries) -> impl IntoView {
     let queries = StoredValue::new_local(queries);
     let draft = RwSignal::new(Draft::from_value(ECONOMICS_FIELDS, Some(&initial)));
-    let saved = StoredValue::new(draft.get_untracked());
-    let version = StoredValue::new(initial.version);
+    let saved = RwSignal::new(draft.get_untracked());
+    let version = RwSignal::new(initial.version);
     let state = RwSignal::new(SaveState::Idle);
     let serial = Serial::new();
     let save = move |_| {
         let next = draft.get_untracked();
-        if saved.with_value(|saved| *saved == next) {
+        if saved.with_untracked(|saved| *saved == next) {
             return;
         }
         state.set(SaveState::Saving);
         let queries = queries.get_value();
+        let (saved, version) = (ArcRwSignal::from(saved), ArcRwSignal::from(version));
         serial.run(async move {
-            let Some(current) = version.try_get_value() else {
-                return;
-            };
+            let current = version.get_untracked();
             let body: EconomicsRequest = next.goal_body();
             match queries.api().save_economics(project, current, &body).await {
                 Ok(result) => {
-                    version.try_set_value(result.version);
-                    saved.try_set_value(next);
+                    version.set(result.version);
+                    saved.set(next);
                     state.try_set(SaveState::Saved);
                 }
                 Err(error) => {
                     if let Some(current) = conflict_current::<ProjectEconomics>(&error) {
-                        version.try_set_value(current.version);
+                        version.set(current.version);
                         let fresh = Draft::from_value(ECONOMICS_FIELDS, Some(&current));
-                        saved.try_set_value(fresh.clone());
+                        saved.set(fresh.clone());
                         draft.try_set(fresh);
                     }
                     state.try_set(SaveState::Error(error));

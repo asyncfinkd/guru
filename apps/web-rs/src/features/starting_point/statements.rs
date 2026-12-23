@@ -134,35 +134,34 @@ fn StatementForm(
     let queries = StoredValue::new_local(queries);
     let fields = kind.fields();
     let draft = RwSignal::new(Draft::from_value(fields, Some(&initial)));
-    let saved = StoredValue::new(draft.get_untracked());
-    let version = StoredValue::new(version_of(&initial).unwrap_or(0));
+    let saved = RwSignal::new(draft.get_untracked());
+    let version = RwSignal::new(version_of(&initial).unwrap_or(0));
     let state = RwSignal::new(SaveState::Idle);
     let conflict = RwSignal::new(false);
     let serial = Serial::new();
     let save = move |_| {
         let next = draft.get_untracked();
-        if saved.with_value(|saved| *saved == next) {
+        if saved.with_untracked(|saved| *saved == next) {
             return;
         }
         state.set(SaveState::Saving);
         let queries = queries.get_value();
+        let (saved, version) = (ArcRwSignal::from(saved), ArcRwSignal::from(version));
         serial.run(async move {
-            let Some(current) = version.try_get_value() else {
-                return;
-            };
+            let current = version.get_untracked();
             match kind.save(&queries, project, current, &next).await {
                 Ok(result) => {
-                    version.try_set_value(result);
-                    saved.try_set_value(next);
+                    version.set(result);
+                    saved.set(next);
                     state.try_set(SaveState::Saved);
                 }
                 Err(error) if is_conflict(&error) => {
                     let current = conflict_current::<Value>(&error);
                     if let Some(next) = current.as_ref().and_then(version_of) {
-                        version.try_set_value(next);
+                        version.set(next);
                     }
                     let fresh = Draft::from_value(fields, current.as_ref());
-                    saved.try_set_value(fresh.clone());
+                    saved.set(fresh.clone());
                     draft.try_set(fresh);
                     conflict.try_set(true);
                     state.try_set(SaveState::Idle);

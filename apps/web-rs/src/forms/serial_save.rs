@@ -95,7 +95,7 @@ pub use browser::Serial;
 #[cfg(target_arch = "wasm32")]
 mod browser {
     use leptos::prelude::*;
-    use std::{collections::VecDeque, future::Future, pin::Pin};
+    use std::{cell::RefCell, collections::VecDeque, future::Future, pin::Pin, rc::Rc};
 
     type Task = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -107,8 +107,11 @@ mod browser {
 
     /// `useSerial`: runs saves one after another. A task's body runs only when
     /// the previous one has finished, so it reads the latest saved version.
+    /// The queue outlives its form, like the React promise chain: a save queued
+    /// by the blur that navigates away is still sent. Tasks therefore must hold
+    /// what they need (`ArcRwSignal`), not handles owned by the form.
     #[derive(Clone, Copy)]
-    pub struct Serial(StoredValue<Queue, LocalStorage>);
+    pub struct Serial(StoredValue<Rc<RefCell<Queue>>, LocalStorage>);
 
     impl Default for Serial {
         fn default() -> Self {
@@ -118,32 +121,23 @@ mod browser {
 
     impl Serial {
         pub fn new() -> Self {
-            Self(StoredValue::new_local(Queue::default()))
+            Self(StoredValue::new_local(Rc::default()))
         }
 
         pub fn run(self, task: impl Future<Output = ()> + 'static) {
-            let start = self
-                .0
-                .try_update_value(|queue| {
-                    queue.tasks.push_back(Box::pin(task));
-                    !std::mem::replace(&mut queue.running, true)
-                })
-                .unwrap_or(false);
-            if start {
-                leptos::task::spawn_local(async move {
-                    while let Some(task) = self
-                        .0
-                        .try_update_value(|queue| {
-                            let next = queue.tasks.pop_front();
-                            queue.running = next.is_some();
-                            next
-                        })
-                        .flatten()
-                    {
-                        task.await;
-                    }
-                });
+            let queue = self.0.get_value();
+            queue.borrow_mut().tasks.push_back(Box::pin(task));
+            if std::mem::replace(&mut queue.borrow_mut().running, true) {
+                return;
             }
+            leptos::task::spawn_local(async move {
+                loop {
+                    let next = queue.borrow_mut().tasks.pop_front();
+                    let Some(task) = next else { break };
+                    task.await;
+                }
+                queue.borrow_mut().running = false;
+            });
         }
     }
 }

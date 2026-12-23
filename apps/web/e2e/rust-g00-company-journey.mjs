@@ -6,7 +6,11 @@
 //   preview refresh after a save;
 // - reload: saved values and the remembered open blocks survive;
 // - first goal: POST on the first saved field, then PATCH of the created goal;
-// - segment conflict: the server value replaces the draft with the alert.
+// - segment conflict: the server value replaces the draft with the alert;
+// - refetch stability: elements the user focuses or presses while a blur save
+//   refreshes the project stay the same elements, so the click lands;
+// - leaving the gate: a save queued behind a running one is still sent after
+//   the form unmounts.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -167,6 +171,86 @@ async function journey(origin) {
   await segmentation.getByLabel('География').fill('Москва');
   await blur();
   await segmentation.getByRole('status').getByText('Сохранено').waitFor();
+
+  // A slow click (120 ms) starts with the blur of an edited field; the save
+  // and the refresh it causes finish before the button is released.
+  const slowClick = async (locator) => {
+    const refreshed = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' &&
+        r.url().endsWith(root + '/company-foundation'),
+    );
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    await locator.evaluate((node) => {
+      window.g00Pressed = node;
+    });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await refreshed;
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(120);
+    const same = await locator.evaluate((node) => node === window.g00Pressed);
+    const focused = await locator.evaluate(
+      (node) => node === document.activeElement,
+    );
+    await page.mouse.up();
+    return { same, focused };
+  };
+  await positioning.getByLabel('Категория', { exact: true }).fill('Ателье 2');
+  const details = page.getByRole('button', { name: 'Показать подробности' });
+  observed.pressDetails = await slowClick(details);
+  await page.getByRole('button', { name: 'Скрыть подробности' }).waitFor();
+  // The same for a link of an open foundation row and for a goal's button.
+  const row = page
+    .locator('article')
+    .filter({ hasText: '→ Gate 0 · Позиционирование' })
+    .getByRole('button')
+    .last();
+  await positioning.getByLabel('Категория', { exact: true }).fill('Ателье 3');
+  observed.pressRow = await slowClick(row);
+  await goal.getByLabel('Допустимый бюджет, ₽').fill('90000');
+  observed.pressArchive = await slowClick(
+    goal.getByRole('button', { name: 'Архивировать' }),
+  );
+  const archivedGoals = goal
+    .locator('summary')
+    .filter({ hasText: /^Архив целей/ });
+  await archivedGoals.waitFor();
+  observed.archived = await archivedGoals.innerText();
+  // An archive list keeps its focused summary through a refresh.
+  await positioning.getByLabel('Категория', { exact: true }).fill('Ателье 4');
+  observed.pressArchiveSummary = await slowClick(archivedGoals);
+
+  // Leaving: the first save is held, the second is queued by the blur of the
+  // click on a link that unmounts the gate.
+  await block('basic-info').locator(':scope > summary').click();
+  const passport = block('basic-info').getByRole('link');
+  await passport.waitFor();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let first = true;
+  await page.route('**/api' + root + '/positioning', async (route) => {
+    if (route.request().method() === 'PUT' && first) {
+      first = false;
+      await held;
+    }
+    await route.continue();
+  });
+  await positioning.getByLabel('Категория', { exact: true }).fill('Первая');
+  await blur();
+  await positioning.getByLabel('Основание').fill('Вторая');
+  await passport.click();
+  await page.waitForURL('**' + root + '/passport');
+  await block('positioning').waitFor({ state: 'detached' });
+  release();
+  for (let attempt = 0; attempt < 40; attempt++) {
+    observed.left = await api(root + '/positioning');
+    if (observed.left.basis === 'Вторая') break;
+    await page.waitForTimeout(100);
+  }
+  const { category, basis, version } = observed.left;
+  observed.left = { category, basis, version };
   observed.writes = writes;
   assert.deepEqual(errors, []);
   await context.close();

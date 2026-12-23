@@ -117,47 +117,23 @@ fn Segments(
             });
         }
     };
-    let archived_list = {
-        move || {
-            let (active, archived) = data.with(|d| (d.active.clone(), d.archived.clone()));
-            (!archived.is_empty()).then(|| {
-                let count = archived.len().to_string();
-                let rows = archived
-                    .into_iter()
-                    .map(|segment| {
-                        let taken = active.iter().any(|a| same_name(a.name.as_deref(), segment.name.as_deref()));
-                        let unified = segment.unified.clone().filter(|u| !u.is_empty());
-                        let restore = move |_| {
-                            let api = queries.get_value().api();
-                            act(queries.get_value(), project, action_error, async move {
-                                api.restore_segment(project, segment.id).await.map(|_| ())
-                            });
-                        };
-                        view! {
-                            <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                                <span class="flex flex-col">
-                                    <span class=if unified.is_some() { "" } else { "text-ink-faint" }>
-                                        {unified.clone().unwrap_or_else(|| ts("untitled"))}
-                                    </span>
-                                    {taken.then(|| view! { <small class="text-status-problem">{ts("nameTaken")}</small> })}
-                                </span>
-                                <Button variant=ButtonVariant::Secondary class_name="!h-8"
-                                    attr:disabled=move || full.get() || taken on:click=restore>
-                                    {ts("restore")}
-                                </Button>
-                            </li>
-                        }
-                    })
-                    .collect_view();
-                view! {
-                    <Disclosure preference="segmentation:SegmentationBlock" class_name="rounded-lg border border-line">
-                        <summary class="cursor-pointer px-4 py-2 text-sm font-medium">{ta("startingPoint.segments.archived", &[("count", &count)])}</summary>
-                        <ul class="divide-y divide-line border-t border-line">{rows}</ul>
-                    </Disclosure>
-                }
-            })
-        }
-    };
+    // (id, unified wording, name taken by an active segment)
+    let archived = Memo::new(move |_| {
+        data.with(|d| {
+            d.archived
+                .iter()
+                .map(|segment| {
+                    let taken = d
+                        .active
+                        .iter()
+                        .any(|a| same_name(a.name.as_deref(), segment.name.as_deref()));
+                    let unified = segment.unified.clone().filter(|u| !u.is_empty());
+                    (segment.id, unified, taken)
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    let has_archived = Memo::new(move |_| archived.with(|a| !a.is_empty()));
     view! {
         <div class="flex flex-col gap-4">
             <div>
@@ -191,7 +167,40 @@ fn Segments(
                     {move || if full.get() { ts("max") } else { ts("add") }}
                 </Button>
             </div>
-            {archived_list}
+            <Show when=move || has_archived.get()>
+                <Disclosure preference="segmentation:SegmentationBlock" class_name="rounded-lg border border-line">
+                    <summary class="cursor-pointer px-4 py-2 text-sm font-medium">
+                        {move || ta("startingPoint.segments.archived", &[("count", &archived.with(Vec::len).to_string())])}
+                    </summary>
+                    <ul class="divide-y divide-line border-t border-line">
+                        <For each=move || archived.get() key=|row| row.clone() let:row>
+                            {
+                                let (id, unified, taken) = row;
+                                let restore = move |_| {
+                                    let api = queries.get_value().api();
+                                    act(queries.get_value(), project, action_error, async move {
+                                        api.restore_segment(project, id).await.map(|_| ())
+                                    });
+                                };
+                                view! {
+                                    <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                                        <span class="flex flex-col">
+                                            <span class=if unified.is_some() { "" } else { "text-ink-faint" }>
+                                                {unified.unwrap_or_else(|| ts("untitled"))}
+                                            </span>
+                                            {taken.then(|| view! { <small class="text-status-problem">{ts("nameTaken")}</small> })}
+                                        </span>
+                                        <Button variant=ButtonVariant::Secondary class_name="!h-8"
+                                            attr:disabled=move || full.get() || taken on:click=restore>
+                                            {ts("restore")}
+                                        </Button>
+                                    </li>
+                                }
+                            }
+                        </For>
+                    </ul>
+                </Disclosure>
+            </Show>
         </div>
     }
 }
@@ -222,14 +231,14 @@ fn SegmentEntry(
     let is_primary = Memo::new(move |_| segment.with(|s| s.as_ref().is_some_and(|s| s.is_primary)));
     let initial = segment.get_untracked();
     let draft = RwSignal::new(Draft::from_value(SEGMENT_FIELDS, initial.as_ref()));
-    let saved = StoredValue::new(draft.get_untracked());
-    let latest = StoredValue::new(initial);
+    let saved = RwSignal::new(draft.get_untracked());
+    let latest = RwSignal::new(initial);
     Effect::new(move |_| {
         if let Some(segment) = segment.get() {
             let newer =
-                latest.with_value(|l| l.as_ref().is_none_or(|l| segment.version > l.version));
+                latest.with_untracked(|l| l.as_ref().is_none_or(|l| segment.version > l.version));
             if newer {
-                latest.set_value(Some(segment));
+                latest.set(Some(segment));
             }
         }
     });
@@ -239,13 +248,14 @@ fn SegmentEntry(
     let save = {
         move |_| {
             let next = draft.get_untracked();
-            if saved.with_value(|saved| *saved == next) {
+            if saved.with_untracked(|saved| *saved == next) {
                 return;
             }
             state.set(SaveState::Saving);
             let queries = queries.get_value();
+            let (saved, latest) = (ArcRwSignal::from(saved), ArcRwSignal::from(latest));
             serial.run(async move {
-                let Some(Some(current)) = latest.try_get_value() else {
+                let Some(current) = latest.get_untracked() else {
                     return;
                 };
                 match queries
@@ -254,15 +264,15 @@ fn SegmentEntry(
                     .await
                 {
                     Ok(segment) => {
-                        latest.try_set_value(Some(segment));
-                        saved.try_set_value(next);
+                        latest.set(Some(segment));
+                        saved.set(next);
                         state.try_set(SaveState::Saved);
                     }
                     Err(error) if is_conflict(&error) => {
                         if let Some(current) = conflict_current::<CompanySegment>(&error) {
                             let fresh = Draft::from_value(SEGMENT_FIELDS, Some(&current));
-                            latest.try_set_value(Some(current));
-                            saved.try_set_value(fresh.clone());
+                            latest.set(Some(current));
+                            saved.set(fresh.clone());
                             draft.try_set(fresh);
                         }
                         conflict.try_set(true);

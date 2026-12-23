@@ -96,13 +96,15 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
     let state = RwSignal::new(SaveState::Idle);
     let conflict = RwSignal::new(false);
     let serial = Serial::new();
-    let on_conflict = move |error: &guru_api_client::ApiError| {
+    let on_conflict = move |error: &guru_api_client::ApiError,
+                            version: &ArcRwSignal<i64>,
+                            saved: &ArcRwSignal<Draft>| {
         let current = conflict_current::<CompanyUsp>(error);
         if let Some(current) = &current {
-            version.try_set(current.version);
+            version.set(current.version);
         }
         let fresh = Draft::from_value(USP_FIELDS, current.as_ref());
-        saved.try_set(fresh.clone());
+        saved.set(fresh.clone());
         draft.try_set(fresh);
         conflict.try_set(true);
         state.try_set(SaveState::Idle);
@@ -115,21 +117,20 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
             }
             state.set(SaveState::Saving);
             let queries = queries.get_value();
+            let (saved, version) = (ArcRwSignal::from(saved), ArcRwSignal::from(version));
             serial.run(async move {
-                let Some(current) = version.try_get_untracked() else {
-                    return;
-                };
+                let current = version.get_untracked();
                 match queries
                     .api()
                     .save_usp(project, current, &next.text_body())
                     .await
                 {
                     Ok(result) => {
-                        version.try_set(result.version);
-                        saved.try_set(next);
+                        version.set(result.version);
+                        saved.set(next);
                         state.try_set(SaveState::Saved);
                     }
-                    Err(error) if is_conflict(&error) => on_conflict(&error),
+                    Err(error) if is_conflict(&error) => on_conflict(&error, &version, &saved),
                     Err(error) => {
                         state.try_set(SaveState::Error(error));
                     }
@@ -143,13 +144,12 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
             return;
         }
         let queries = queries.get_value();
+        let (saved, version) = (ArcRwSignal::from(saved), ArcRwSignal::from(version));
         serial.run(async move {
-            let Some(current) = version.try_get_untracked() else {
-                return;
-            };
+            let current = version.get_untracked();
             match queries.api().archive_usp(project, current).await {
                 Ok(()) => {}
-                Err(error) if is_conflict(&error) => on_conflict(&error),
+                Err(error) if is_conflict(&error) => on_conflict(&error, &version, &saved),
                 Err(error) => {
                     state.try_set(SaveState::Error(error));
                 }

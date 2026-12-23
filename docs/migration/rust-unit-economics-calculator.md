@@ -137,15 +137,6 @@ journey and again 28/28 exact pairs (`rebased-paired/manifest.json` SHA-256
 `45ac346298fb0912a5376eb196d6e972949406d9e904f6c5250f821c511b8b73`; logs
 prefixed `rebased-`).
 
-The final run after rebasing onto F05.2b2 (#357), as merged in #355, rebuilt the
-stack (React `5cdde62e151a-react-g01c`, Trunk `5cdde62e151a-mxztwgnk-5014d8a8`)
-and passed native and WASM Clippy, the `guru-web` unit tests and the optimized
-Trunk release, the foundation proxy smoke (12 routes, 3 redirects, 4 theme
-states), the React autosave journey on Rust, the cache journey and 28/28 exact
-pairs (`final/paired/manifest.json` SHA-256
-`c9136d470f724264e0c1e22e2a1c2f73de9eeb646e82c2f8ea7d0b6f000a0f98`; logs in
-`final/`).
-
 ## Remaining (G01C.2b)
 
 - Mount inside the F05.2b gate page with the real product picker and remove the

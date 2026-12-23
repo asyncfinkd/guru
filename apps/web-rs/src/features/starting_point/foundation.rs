@@ -18,7 +18,7 @@ fn tf(key: &str) -> String {
     t(&format!("{K}.{key}"))
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Extra {
     label: String,
     value: String,
@@ -190,7 +190,7 @@ fn foundation_details(extras: Option<Vec<Extra>>) -> impl IntoView {
     })
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct RowData {
     label: String,
     value: String,
@@ -198,15 +198,19 @@ struct RowData {
     status_label: Option<String>,
     segment_label: Option<String>,
     extras: Option<Vec<Extra>>,
-    ctas: Option<Vec<Extra>>,
+    /// The three CTAs of an offer row, always in the same order.
+    ctas: Vec<Extra>,
+    /// Set for a company offer row only.
     history: Option<Vec<OfferVersion>>,
     empty_text: Option<String>,
     target: &'static str,
     source: String,
 }
 
+/// One summary row. Its elements stay mounted when a refetch changes the data,
+/// as in React, so focus, open histories and a click in progress survive.
 #[component]
-fn Row(props: RowData) -> impl IntoView {
+fn Row(props: Memo<RowData>) -> impl IntoView {
     let offer_open = disclosure_preference::<bool>(Some("company-offer-history"));
     let offer_shown = {
         let offer_open = offer_open.clone();
@@ -214,63 +218,69 @@ fn Row(props: RowData) -> impl IntoView {
     };
     let toggle_offer = move |_| offer_open.set(!offer_shown.get_untracked());
     let cta_open = RwSignal::new(None::<OfferWording>);
-    let status = props.status.unwrap_or(BlockStatus::NotStarted);
-    let has_value = !props.value.is_empty();
-    let shown = if has_value {
-        props.value.clone()
-    } else {
-        props.empty_text.clone().unwrap_or_else(|| tf("empty"))
+    let versions = Memo::new(move |_| props.with(|p| p.history.clone()));
+    let has_history = move |wording: OfferWording| {
+        versions.with(|v| {
+            v.as_ref()
+                .is_some_and(|v| v.iter().any(|v| v.field == wording))
+        })
     };
-    let versions = props.history.clone();
-    let has_offer_history = versions
-        .as_ref()
-        .is_some_and(|v| !history(v, OfferWording::Unified).is_empty());
-    let target = props.target;
-    let label = props.label.clone();
-    let wording = versions.clone().map(|_| {
+    let has_offer_history = Memo::new(move |_| has_history(OfferWording::Unified));
+    let faint = move |classes: &'static str| {
+        move || {
+            let faint = props.with(|p| p.value.is_empty());
+            format!("{classes} {}", if faint { "text-ink-faint" } else { "" })
+        }
+    };
+    let shown = move || {
+        props.with(|p| {
+            if p.value.is_empty() {
+                p.empty_text.clone().unwrap_or_else(|| tf("empty"))
+            } else {
+                p.value.clone()
+            }
+        })
+    };
+    let wording = if versions.with_untracked(Option::is_some) {
         let toggle = toggle_offer.clone();
         view! {
             <div class="flex items-start gap-1">
                 <button type="button" aria-label=tf("showOfferHistory")
-                    aria-expanded=move || has_offer_history.then(|| offer_shown.get().to_string())
-                    class=format!("text-left text-sm font-semibold hover:underline {}", if has_value { "" } else { "text-ink-faint" })
-                    on:click=toggle.clone()>
-                    {shown.clone()}
+                    aria-expanded=move || has_offer_history.get().then(|| offer_shown.get().to_string())
+                    class=faint("text-left text-sm font-semibold hover:underline")
+                    on:click=toggle_offer>
+                    {shown}
                 </button>
-                {has_offer_history.then(|| {
+                {move || has_offer_history.get().then(|| {
                     let label = t("analytics.audience.history.offer");
                     view! {
                         <button type="button" aria-label=label.clone() title=label
                             aria-expanded=move || offer_shown.get().to_string()
                             class="ml-auto flex size-7 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-canvas hover:text-ink"
-                            on:click=toggle>
+                            on:click=toggle.clone()>
                             {history_icon()}
                         </button>
                     }
                 })}
             </div>
         }
-    });
-    let plain = (versions.is_none()).then(|| {
-        view! { <span class=format!("text-sm {}", if has_value { "" } else { "text-ink-faint" })>{shown.clone()}</span> }
-    });
-    let ctas = props.ctas.clone().unwrap_or_default().into_iter().map(|x| {
-        let cta_history = match (&versions, x.wording) {
-            (Some(v), Some(w)) => !history(v, w).is_empty(),
-            _ => false,
-        };
-        let aria = ta("analytics.audience.history.cta", &[("label", &x.label)]);
-        let empty = x.value.is_empty();
-        let versions = versions.clone().unwrap_or_default();
-        let wording = x.wording;
-        let cta_label = x.label.clone();
+        .into_any()
+    } else {
+        view! { <span class=faint("text-sm")>{shown}</span> }.into_any()
+    };
+    let ctas = (0..props.with_untracked(|p| p.ctas.len())).map(|i| {
+        let Extra { label, wording, .. } = props.with_untracked(|p| p.ctas[i].clone());
+        let value = Memo::new(move |_| props.with(|p| p.ctas.get(i).map(|x| x.value.clone()).unwrap_or_default()));
+        let cta_history = Memo::new(move |_| wording.is_some_and(has_history));
+        let aria = ta("analytics.audience.history.cta", &[("label", &label)]);
+        let cta_label = label.clone();
         view! {
             <div class="flex flex-wrap items-center gap-x-2 text-xs">
-                <small class="text-ink-muted">{x.label.clone()}</small>
-                <span class=format!("min-w-0 flex-1 {}", if empty { "text-ink-faint" } else { "" })>
-                    {if empty { tf("notFilled") } else { x.value.clone() }}
+                <small class="text-ink-muted">{label}</small>
+                <span class=move || format!("min-w-0 flex-1 {}", if value.with(String::is_empty) { "text-ink-faint" } else { "" })>
+                    {move || value.with(|v| if v.is_empty() { tf("notFilled") } else { v.clone() })}
                 </span>
-                {cta_history.then(|| view! {
+                {move || cta_history.get().then(|| view! {
                     <button type="button" aria-label=aria.clone() title=aria.clone()
                         aria-expanded=move || (cta_open.get() == wording).to_string()
                         class="flex size-7 shrink-0 items-center justify-center rounded text-ink-muted hover:bg-canvas hover:text-ink"
@@ -278,37 +288,47 @@ fn Row(props: RowData) -> impl IntoView {
                         {history_icon()}
                     </button>
                 })}
-                {move || (cta_history && cta_open.get() == wording).then(|| wording.and_then(|w| {
-                    offer_history(&versions, w, &cta_label).map(|history| view! { <div class="basis-full">{history}</div> })
+                {move || (cta_history.get() && cta_open.get() == wording).then(|| wording.and_then(|w| {
+                    versions
+                        .with(|v| offer_history(v.as_deref().unwrap_or_default(), w, &cta_label))
+                        .map(|history| view! { <div class="basis-full">{history}</div> })
                 }))}
             </div>
         }
     }).collect_view();
-    let unified_history = versions.clone().map(|versions| {
-        move || {
-            offer_shown
-                .get()
-                .then(|| offer_history(&versions, OfferWording::Unified, &label))
-        }
-    });
+    let unified_history = move || {
+        offer_shown.get().then(|| {
+            versions.with(|v| {
+                let label = props.with_untracked(|p| p.label.clone());
+                offer_history(
+                    v.as_deref().unwrap_or_default(),
+                    OfferWording::Unified,
+                    &label,
+                )
+            })
+        })
+    };
+    let status =
+        Signal::derive(move || props.with(|p| p.status.unwrap_or(BlockStatus::NotStarted)));
+    let target = props.with_untracked(|p| p.target);
     view! {
         <article class="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
             <div class="flex min-w-0 flex-1 flex-col gap-1">
-                {props.segment_label.clone().filter(|l| !l.is_empty()).map(|l| view! { <span class="text-xs text-ink-muted">{l}</span> })}
-                <strong class="text-sm">{props.label.clone()}</strong>
+                {move || props.with(|p| p.segment_label.clone()).filter(|l| !l.is_empty())
+                    .map(|l| view! { <span class="text-xs text-ink-muted">{l}</span> })}
+                <strong class="text-sm">{move || props.with(|p| p.label.clone())}</strong>
                 {wording}
-                {plain}
-                {foundation_details(props.extras.clone())}
+                {move || foundation_details(props.with(|p| p.extras.clone()))}
                 {ctas}
                 {unified_history}
             </div>
             <div class="flex flex-col items-end gap-1">
-                {match props.status_label.clone() {
+                {move || match props.with(|p| p.status_label.clone()) {
                     Some(label) => view! { <span class="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-faint">{label}</span> }.into_any(),
-                    None => view! { <StatusPill status=status /> }.into_any(),
+                    None => view! { <StatusPill status /> }.into_any(),
                 }}
                 <button type="button" class="text-xs font-medium text-brand hover:underline" on:click=move |_| jump(target)>
-                    "→ "{props.source.clone()}
+                    "→ "{move || props.with(|p| p.source.clone())}
                 </button>
             </div>
         </article>
@@ -345,13 +365,24 @@ pub fn CompanyFoundationPanel(project: Uuid) -> impl IntoView {
     let query = queries
         .company_foundation
         .observe(move || cache.project_key(Some(project)));
-    (move || {
-        if let Some(error) = query.error() {
-            view! { <Alert>{error_message(&error)}</Alert> }.into_any()
-        } else if let Some(data) = query.data() {
-            view! { <Panel data /> }.into_any()
+    let phase = Memo::new(move |_| {
+        if query.error().is_some() {
+            0
+        } else if query.data().is_some() {
+            2
         } else {
-            view! { <Skeleton class_name="h-24 w-full rounded-xl" /> }.into_any()
+            1
+        }
+    });
+    (move || match phase.get() {
+        0 => view! { <Alert>{move || query.error().map(|e| error_message(&e)).unwrap_or_default()}</Alert> }
+            .into_any(),
+        1 => view! { <Skeleton class_name="h-24 w-full rounded-xl" /> }.into_any(),
+        _ => {
+            let data = Memo::new(move |previous: Option<&CompanyFoundation>| {
+                query.data().or_else(|| previous.cloned()).expect("mounted with data")
+            });
+            view! { <Panel data /> }.into_any()
         }
     })
     .into_any()
@@ -389,20 +420,147 @@ fn goal_extras(goal: Option<&FoundationGoal>) -> Vec<Extra> {
     ]
 }
 
-#[component]
-fn Panel(data: CompanyFoundation) -> impl IntoView {
-    let open = disclosure_preference::<bool>(Some("company-foundation"));
-    let is_open = {
-        let open = open.clone();
-        Signal::derive(move || open.get().unwrap_or(false))
+fn source(block: &str) -> String {
+    ta(
+        &format!("{K}.source"),
+        &[("block", &t(&format!("startingPoint.blocks.{block}")))],
+    )
+}
+
+/// The `RowData` of one list item; the last one is kept while a removed item's
+/// row unmounts.
+fn item_row(
+    data: Memo<CompanyFoundation>,
+    row: impl Fn(&CompanyFoundation) -> Option<RowData> + Send + Sync + 'static,
+) -> Memo<RowData> {
+    Memo::new(move |previous: Option<&RowData>| {
+        data.with(&row)
+            .or_else(|| previous.cloned())
+            .unwrap_or_default()
+    })
+}
+
+fn goal_row(data: &CompanyFoundation, id: Option<Uuid>) -> Option<RowData> {
+    let found = data
+        .goals
+        .iter()
+        .enumerate()
+        .find(|(_, g)| Some(g.id) == id);
+    if id.is_some() && found.is_none() {
+        return None;
+    }
+    let goal = found.map(|(_, g)| g);
+    Some(RowData {
+        label: match found {
+            Some((i, g)) if !g.primary => {
+                ta("startingPoint.goal.additional", &[("n", &i.to_string())])
+            }
+            _ => t("startingPoint.goal.primary"),
+        },
+        value: goal.map(|g| g.value.clone()).unwrap_or_default(),
+        status: goal.map(|g| g.status),
+        extras: Some(goal_extras(goal)),
+        target: "project-goal",
+        source: tf("goalSource"),
+        ..Default::default()
+    })
+}
+
+fn segment_row(data: &CompanyFoundation, id: Option<Uuid>) -> Option<RowData> {
+    let Some(id) = id else {
+        return Some(RowData {
+            label: t("startingPoint.segments.primary"),
+            target: "segmentation",
+            source: source("segmentation"),
+            ..Default::default()
+        });
     };
+    let (i, s) = data.segments.iter().enumerate().find(|(_, s)| s.id == id)?;
+    Some(RowData {
+        label: if s.primary {
+            t("startingPoint.segments.primary")
+        } else {
+            ta(
+                "startingPoint.segments.additional",
+                &[("n", &i.to_string())],
+            )
+        },
+        value: s.value.clone(),
+        status: Some(s.status),
+        target: "segmentation",
+        source: tf("segmentSource"),
+        ..Default::default()
+    })
+}
+
+fn offer_row(data: &CompanyFoundation, id: Option<Uuid>) -> Option<RowData> {
+    let Some(id) = id else {
+        return Some(RowData {
+            label: ta(&format!("{K}.offerN"), &[("n", "1")]),
+            target: "offer",
+            source: source("offer"),
+            ..Default::default()
+        });
+    };
+    let o = data.offers.iter().find(|o| o.id == id)?;
+    let cta = |key: &str, value: &str, wording| Extra {
+        label: tf(&format!("cta.{key}")),
+        value: value.to_owned(),
+        wording: Some(wording),
+    };
+    Some(RowData {
+        segment_label: Some(o.segment_label.clone()),
+        label: tf("offer"),
+        value: o.value.clone(),
+        empty_text: Some(tf("offerEmpty")),
+        status: Some(o.status),
+        ctas: vec![
+            cta("primary", &o.cta_primary, OfferWording::CtaPrimary),
+            cta("secondary", &o.cta_secondary, OfferWording::CtaSecondary),
+            cta(
+                "alternative",
+                &o.cta_alternative,
+                OfferWording::CtaAlternative,
+            ),
+        ],
+        history: Some(o.history.clone()),
+        target: "offer",
+        source: tf("offerSource"),
+        ..Default::default()
+    })
+}
+
+type RowOf = fn(&CompanyFoundation, Option<Uuid>) -> Option<RowData>;
+
+/// Rows keyed by id; an empty list shows one empty row (`None`).
+fn rows(
+    data: Memo<CompanyFoundation>,
+    ids: fn(&CompanyFoundation) -> Vec<Uuid>,
+    row: RowOf,
+) -> impl IntoView {
+    let ids = Memo::new(move |_| {
+        let ids = data.with(ids);
+        if ids.is_empty() {
+            vec![None]
+        } else {
+            ids.into_iter().map(Some).collect()
+        }
+    });
+    view! {
+        <For each=move || ids.get() key=|id| *id let:id>
+            <Row props=item_row(data, move |data| row(data, id)) />
+        </For>
+    }
+}
+
+fn preview(data: &CompanyFoundation) -> Vec<(String, String)> {
     let goal = data.goals.iter().find(|g| g.primary).or(data.goals.first());
     let segment = data
         .segments
         .iter()
         .find(|s| s.primary)
         .or(data.segments.first());
-    let preview: Vec<(String, String)> = [
+    [
         (tf("preview.goal"), goal.map(|g| g.value.clone())),
         (tf("preview.segment"), segment.map(|s| s.value.clone())),
         (
@@ -413,135 +571,76 @@ fn Panel(data: CompanyFoundation) -> impl IntoView {
     ]
     .into_iter()
     .filter_map(|(label, value)| value.filter(|v| !v.is_empty()).map(|v| (label, v)))
-    .collect();
-    let source = |block: &str| {
-        ta(
-            &format!("{K}.source"),
-            &[("block", &t(&format!("startingPoint.blocks.{block}")))],
-        )
+    .collect()
+}
+
+#[component]
+fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
+    let open = disclosure_preference::<bool>(Some("company-foundation"));
+    let is_open = {
+        let open = open.clone();
+        Signal::derive(move || open.get().unwrap_or(false))
     };
+    let shown = Memo::new(move |_| is_open.get());
+    let preview = Memo::new(move |_| data.with(preview));
+    let keywords = Memo::new(move |_| data.with(|d| d.keywords.clone()));
+    let no_keywords = Memo::new(move |_| keywords.with(Vec::is_empty));
     let details = move || {
-        let goals: Vec<Option<FoundationGoal>> = if data.goals.is_empty() {
-            vec![None]
-        } else {
-            data.goals.iter().cloned().map(Some).collect()
-        };
-        let goal_rows = goals
-            .into_iter()
-            .enumerate()
-            .map(|(i, g)| {
-                let label = if g.as_ref().is_none_or(|g| g.primary) {
-                    t("startingPoint.goal.primary")
-                } else {
-                    ta("startingPoint.goal.additional", &[("n", &i.to_string())])
-                };
-                view! { <Row props=RowData {
-                    label,
-                    value: g.as_ref().map(|g| g.value.clone()).unwrap_or_default(),
-                    status: g.as_ref().map(|g| g.status),
-                    extras: Some(goal_extras(g.as_ref())),
-                    target: "project-goal",
-                    source: tf("goalSource"),
-                    ..Default::default()
-                } /> }
-            })
-            .collect_view();
-        let segment_rows = if data.segments.is_empty() {
-            view! { <Row props=RowData {
-                label: t("startingPoint.segments.primary"),
-                target: "segmentation",
-                source: source("segmentation"),
-                ..Default::default()
-            } /> }
-            .into_any()
-        } else {
-            data.segments.iter().enumerate().map(|(i, s)| view! { <Row props=RowData {
-                label: if s.primary { t("startingPoint.segments.primary") } else { ta("startingPoint.segments.additional", &[("n", &i.to_string())]) },
-                value: s.value.clone(),
-                status: Some(s.status),
-                target: "segmentation",
-                source: tf("segmentSource"),
-                ..Default::default()
-            } /> }).collect_view().into_any()
-        };
-        let offer_rows = if data.offers.is_empty() {
-            view! { <Row props=RowData {
-                label: ta(&format!("{K}.offerN"), &[("n", "1")]),
-                target: "offer",
-                source: source("offer"),
-                ..Default::default()
-            } /> }
-            .into_any()
-        } else {
-            data.offers.iter().map(|o| view! { <Row props=RowData {
-                segment_label: Some(o.segment_label.clone()),
-                label: tf("offer"),
-                value: o.value.clone(),
-                empty_text: Some(tf("offerEmpty")),
-                status: Some(o.status),
-                ctas: Some(vec![
-                    Extra { label: tf("cta.primary"), value: o.cta_primary.clone(), wording: Some(OfferWording::CtaPrimary) },
-                    Extra { label: tf("cta.secondary"), value: o.cta_secondary.clone(), wording: Some(OfferWording::CtaSecondary) },
-                    Extra { label: tf("cta.alternative"), value: o.cta_alternative.clone(), wording: Some(OfferWording::CtaAlternative) },
-                ]),
-                history: Some(o.history.clone()),
-                target: "offer",
-                source: tf("offerSource"),
-                ..Default::default()
-            } /> }).collect_view().into_any()
-        };
-        let keywords = data.keywords.clone();
         view! {
             <div class="flex flex-col gap-4">
                 <Step n=1 title=t("startingPoint.blocks.brand-purpose")>
-                    <Row props=RowData {
+                    <Row props=item_row(data, |d| Some(RowData {
                         label: tf("brand"),
-                        value: data.brand_purpose.value.clone(),
-                        status: Some(data.brand_purpose.status),
+                        value: d.brand_purpose.value.clone(),
+                        status: Some(d.brand_purpose.status),
                         target: "brand-purpose",
                         source: tf("brandSource"),
                         ..Default::default()
-                    } />
+                    })) />
                 </Step>
-                <Step n=2 title=tf("goals")>{goal_rows}</Step>
-                <Step n=3 title=t("startingPoint.segments.title")>{segment_rows}</Step>
+                <Step n=2 title=tf("goals")>{rows(data, |d| d.goals.iter().map(|g| g.id).collect(), goal_row)}</Step>
+                <Step n=3 title=t("startingPoint.segments.title")>
+                    {rows(data, |d| d.segments.iter().map(|s| s.id).collect(), segment_row)}
+                </Step>
                 <Step n=4 title=t("startingPoint.blocks.positioning")>
-                    <Row props=RowData {
+                    <Row props=item_row(data, |d| Some(RowData {
                         label: tf("positioning"),
-                        value: data.positioning.value.clone(),
-                        status: Some(data.positioning.status),
+                        value: d.positioning.value.clone(),
+                        status: Some(d.positioning.status),
                         target: "positioning",
                         source: source("positioning"),
                         ..Default::default()
-                    } />
+                    })) />
                 </Step>
                 <Step n=5>
-                    <Row props=RowData {
+                    <Row props=item_row(data, |d| Some(RowData {
                         label: t("startingPoint.blocks.usp"),
-                        value: data.usp.value.clone(),
-                        status: Some(data.usp.status),
-                        status_label: (data.usp.status == BlockStatus::NotRequired).then(|| tf("optional")),
+                        value: d.usp.value.clone(),
+                        status: Some(d.usp.status),
+                        status_label: (d.usp.status == BlockStatus::NotRequired).then(|| tf("optional")),
                         target: "usp",
                         source: source("usp"),
                         ..Default::default()
-                    } />
+                    })) />
                 </Step>
-                <Step n=6 title=t("startingPoint.blocks.offer")>{offer_rows}</Step>
+                <Step n=6 title=t("startingPoint.blocks.offer")>
+                    {rows(data, |d| d.offers.iter().map(|o| o.id).collect(), offer_row)}
+                </Step>
                 <Step n=7 title=t("startingPoint.blocks.keyword-foundation")>
                     <Disclosure preference="company-foundation:Panel" class_name="rounded-lg border border-line px-3 py-2">
                         <summary class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
                             <span class="text-xs uppercase tracking-wide text-ink-muted">{tf("keywords")}</span>
-                            <strong class="text-sm">{if keywords.is_empty() { tf("noConfirmed") } else { tf("confirmed") }}</strong>
-                            <span class="text-xs text-ink-muted">{data.keyword_count.clone()}</span>
+                            <strong class="text-sm">{move || if no_keywords.get() { tf("noConfirmed") } else { tf("confirmed") }}</strong>
+                            <span class="text-xs text-ink-muted">{move || data.with(|d| d.keyword_count.clone())}</span>
                         </summary>
-                        {if keywords.is_empty() {
+                        {move || if no_keywords.get() {
                             view! { <p class="mt-2 text-xs text-ink-muted">{tf("noConfirmedLong")}</p> }.into_any()
                         } else {
                             view! {
                                 <div class="mt-2 flex flex-col gap-1">
                                     <strong class="text-xs">{tf("confirmed")}</strong>
                                     <div class="flex flex-wrap gap-1">
-                                        {keywords.into_iter().map(|w| view! { <span class="rounded-full border border-line px-2 py-0.5 text-xs">{w}</span> }).collect_view()}
+                                        {move || keywords.get().into_iter().map(|w| view! { <span class="rounded-full border border-line px-2 py-0.5 text-xs">{w}</span> }).collect_view()}
                                     </div>
                                 </div>
                             }.into_any()
@@ -555,29 +654,31 @@ fn Panel(data: CompanyFoundation) -> impl IntoView {
             </div>
         }
     };
-    let status = data.status;
     view! {
         <section class="flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4">
             <div class="flex items-center justify-between gap-4">
                 <strong class="text-sm">{tf("title")}</strong>
-                <StatusPill status=status />
+                <StatusPill status=Signal::derive(move || data.with(|d| d.status)) />
             </div>
-            {(!preview.is_empty()).then(|| view! {
-                <dl class="grid gap-2 sm:grid-cols-2">
-                    {preview.into_iter().map(|(label, value)| view! {
-                        <div>
-                            <dt class="text-xs text-ink-muted">{label}</dt>
-                            <dd class="text-sm">{value}</dd>
-                        </div>
-                    }).collect_view()}
-                </dl>
-            })}
+            {move || {
+                let rows = preview.get();
+                (!rows.is_empty()).then(|| view! {
+                    <dl class="grid gap-2 sm:grid-cols-2">
+                        {rows.into_iter().map(|(label, value)| view! {
+                            <div>
+                                <dt class="text-xs text-ink-muted">{label}</dt>
+                                <dd class="text-sm">{value}</dd>
+                            </div>
+                        }).collect_view()}
+                    </dl>
+                })
+            }}
             <button type="button" aria-expanded=move || is_open.get().to_string()
                 class="self-start text-xs font-medium text-brand hover:underline"
                 on:click=move |_| open.set(!is_open.get_untracked())>
                 {move || if is_open.get() { tf("hide") } else { tf("show") }}
             </button>
-            {move || is_open.get().then(details.clone())}
+            {move || shown.get().then(details)}
         </section>
     }
 }

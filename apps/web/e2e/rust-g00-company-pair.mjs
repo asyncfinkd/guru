@@ -3,7 +3,7 @@
 // data, so server-side writes (saves, conflicts) never leak between sides.
 // The company `<section>` is compared with exact decoded RGBA; the gate header
 // and the product section around it belong to F05.2b and G00b.
-import { chromium } from 'playwright';
+import { chromium, request } from 'playwright';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -29,7 +29,7 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 // Partial raster re-rasterizes only invalidated tile areas, so anti-aliased
 // edges near late React re-renders varied between identical React captures.
 // Full raster on both sides makes the reference reproducible.
-const browser = await chromium.launch({ args: ['--disable-partial-raster'] });
+const launch = () => chromium.launch({ args: ['--disable-partial-raster'] });
 const account = {
   email: `g00a-${randomUUID()}@example.com`,
   password: randomUUID(),
@@ -48,11 +48,28 @@ async function api(context, origin, path, method = 'GET', data, version) {
 }
 
 /** A fresh project; with `filled`, every migrated company block has data. */
-async function seed(context, origin, filled) {
+async function seed(context, origin, { filled, offer }) {
   const project = await api(context, origin, '/projects', 'POST', {
     name: 'Ателье «Нить»',
   });
   const root = `/projects/${project.id}`;
+  if (offer) {
+    // Two saves record two versions of the wording and of the primary CTA.
+    let current = await api(context, origin, root + '/offers', 'POST');
+    for (const unified of ['Платье за неделю', 'Платье по фигуре за 7 дней'])
+      current = await api(
+        context,
+        origin,
+        `${root}/offers/${current.id}`,
+        'PATCH',
+        {
+          unified,
+          rational: 'Примерка на дому',
+          cta_primary: `Записаться: ${unified}`,
+        },
+        current.version,
+      );
+  }
   if (!filled) return { root };
   const profile = await api(context, origin, root + '/profile');
   await api(
@@ -238,7 +255,173 @@ async function blur(page) {
 const isPut = (path) => (request) =>
   request.method() === 'PUT' && request.url().endsWith(path);
 
+const isGet = (path) => (url, request) =>
+  request.method() === 'GET' && url.pathname.endsWith(path);
+
+/** Route matching GETs of this project to `handler`. */
+async function routeGets(page, seeded, paths, handler) {
+  await page.route('**/api' + seeded.root + '/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (paths.some((path) => isGet(seeded.root + path)(url, request)))
+      return handler(route);
+    return route.fallback();
+  });
+}
+const hold = () => new Promise(() => {});
+const serverError = (route) =>
+  route.fulfill({
+    status: 500,
+    json: { error: { code: 'internal', message: 'Внутренняя ошибка.' } },
+  });
+const BODIES = [
+  '/profile',
+  '/goals',
+  '/brand-purpose',
+  '/segments',
+  '/positioning',
+  '/usp',
+];
+
 const scenarios = [
+  {
+    // The status is pending: the section shows its block placeholders.
+    name: 'loading',
+    pending: true,
+    before: ({ page, seeded }) =>
+      routeGets(page, seeded, ['/starting-point/status'], hold),
+    ready: (page) => section(page).getByRole('status').first(),
+    action: async () => {},
+  },
+  {
+    // Every block body and the foundation panel are pending.
+    name: 'bodies-loading',
+    pending: true,
+    before: ({ page, seeded }) =>
+      routeGets(page, seeded, [...BODIES, '/company-foundation'], hold),
+    ready: (page) => block(page, 'usp'),
+    action: async ({ page }) => {
+      for (const key of MIGRATED)
+        await block(page, key).locator(':scope > summary').click();
+      await page.waitForFunction(
+        () => document.querySelectorAll('main [aria-busy="true"]').length >= 5,
+      );
+    },
+  },
+  {
+    name: 'economics-loading',
+    pending: true,
+    before: ({ page, seeded }) => routeGets(page, seeded, ['/economics'], hold),
+    action: async ({ page }) => {
+      await open(page, ['project-goal']);
+      await block(page, 'project-goal')
+        .locator('summary')
+        .filter({ hasText: 'Экономические параметры компании' })
+        .click();
+      await section(page).locator('[aria-busy="true"]').waitFor();
+    },
+  },
+  {
+    // Every block body and the foundation panel fail after the retries.
+    name: 'load-error',
+    before: ({ page, seeded }) =>
+      routeGets(page, seeded, [...BODIES, '/company-foundation'], serverError),
+    ready: (page) => section(page).getByRole('alert').first(),
+    action: async ({ page }) => {
+      for (const key of MIGRATED)
+        await block(page, key).locator(':scope > summary').click();
+      await page.waitForFunction(
+        () => document.querySelectorAll('main [role="alert"]').length >= 7,
+        undefined,
+        { timeout: 30000 },
+      );
+    },
+  },
+  {
+    // Offer and CTA histories. Approval times differ between the seeds and the
+    // Gate 1 fields need a portrait, so both sides get the same fixed values.
+    name: 'offer-history',
+    offer: true,
+    before: ({ page, seeded }) =>
+      routeGets(page, seeded, ['/company-foundation'], async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        const { history } = json.offers[0];
+        history.forEach((version, i) => {
+          version.approved_at = `2026-12-0${i + 1}T09:05:07.123456Z`;
+        });
+        Object.assign(
+          history.findLast((v) => v.field === 'unified'),
+          {
+            origin: 'gate1-target-audience',
+            reason: 'Уточнено в Целевой аудитории',
+            jtbd: 'Прийти на праздник\nв новом платье',
+            objections: 'Долго ждать',
+            social: 'Подруги спросят, где сшито',
+          },
+        );
+        json.keywords = ['пошив платья', 'ателье на дому'];
+        json.keyword_count = '2 ключевых слова';
+        await route.fulfill({ response, json });
+      }),
+    action: async ({ page }) => {
+      const s = section(page);
+      await s.getByRole('button', { name: 'Показать подробности' }).click();
+      await s
+        .getByRole('button', { name: 'История оффера', exact: true })
+        .click();
+      await s.getByRole('button', { name: /^История: / }).click();
+      for (const text of ['Потребность', 'Выгоды']) {
+        const summary = s.locator('ol summary').filter({ hasText: text });
+        if (await summary.count()) await summary.first().click();
+      }
+      await s
+        .locator('details > summary')
+        .filter({ hasText: '2 ключевых слова' })
+        .click();
+      assert.equal(await s.locator('ol').count(), 2);
+    },
+  },
+  {
+    // A failed list action shows its error under the goals.
+    name: 'action-error',
+    filled: true,
+    action: async ({ page, seeded }) => {
+      await page.route(
+        '**/api' + seeded.root + '/goals/*/primary',
+        serverError,
+      );
+      await open(page, ['project-goal']);
+      const goal = block(page, 'project-goal');
+      await goal.getByRole('button', { name: 'Сделать основной' }).click();
+      await goal.getByRole('alert').waitFor();
+    },
+  },
+  {
+    name: 'economics-conflict',
+    filled: true,
+    action: async ({ page, context, origin, seeded }) => {
+      await open(page, ['project-goal']);
+      const goal = block(page, 'project-goal');
+      await goal
+        .locator('summary')
+        .filter({ hasText: 'Экономические параметры компании' })
+        .click();
+      await goal.getByLabel('Средний чек').waitFor();
+      const current = await api(context, origin, seeded.root + '/economics');
+      await api(
+        context,
+        origin,
+        seeded.root + '/economics',
+        'PUT',
+        { average_check: '7000', target_cpa: '1100' },
+        current.version,
+      );
+      await goal.getByLabel('Средний чек').fill('5000');
+      await blur(page);
+      await goal.getByRole('alert').waitFor();
+    },
+  },
   { name: 'collapsed', filled: false, action: async () => {} },
   { name: 'empty-open', filled: false, action: ({ page }) => open(page) },
   {
@@ -345,7 +528,15 @@ const scenarios = [
   },
 ];
 
-async function capture(origin, theme, viewport, scenario, rust, alignTo) {
+async function capture(
+  browser,
+  origin,
+  theme,
+  viewport,
+  scenario,
+  rust,
+  alignTo,
+) {
   const opened = await openVisualPage(browser, { origin, theme, viewport });
   const wasm = new Set();
   opened.page.on('response', (response) => {
@@ -365,16 +556,25 @@ async function capture(origin, theme, viewport, scenario, rust, alignTo) {
       },
     );
     assert(login.ok(), await login.text());
-    const seeded = await seed(opened.context, origin, scenario.filled);
+    const seeded = await seed(opened.context, origin, scenario);
+    await scenario.before?.({ ...opened, origin, seeded });
+    const settle = () =>
+      settleVisualPage(opened.page, {
+        waitForNetworkIdle: !scenario.pending,
+      });
     await opened.page.goto(origin + seeded.root + '/gates/starting-point');
-    await block(opened.page, 'segmentation').waitFor({ timeout: 60000 });
-    await section(opened.page)
-      .getByText('Стратегическая основа · Компания')
-      .waitFor();
-    await settleVisualPage(opened.page);
+    if (scenario.ready)
+      await scenario.ready(opened.page).waitFor({ timeout: 60000 });
+    else {
+      await block(opened.page, 'segmentation').waitFor({ timeout: 60000 });
+      await section(opened.page)
+        .getByText('Стратегическая основа · Компания')
+        .waitFor();
+    }
+    await settle();
     await scenario.action({ ...opened, origin, seeded });
-    await loaded(opened.page);
-    await settleVisualPage(opened.page);
+    if (!scenario.pending) await loaded(opened.page);
+    await settle();
     const element = section(opened.page);
     const offset = () =>
       element.evaluate((node) => node.getBoundingClientRect().top + scrollY);
@@ -408,12 +608,12 @@ async function capture(origin, theme, viewport, scenario, rust, alignTo) {
         spacer.style.height = `${height}px`;
         node.closest('main').prepend(spacer);
       }, delta);
-      await settleVisualPage(opened.page);
+      await settle();
       assert.equal(await offset(), target);
     }
     await opened.page.mouse.move(0, 0);
     await opened.page.evaluate(() => window.scrollTo(0, 0));
-    await settleVisualPage(opened.page);
+    await settle();
     const documentOffset = await offset();
     const box = await element.boundingBox();
     const bytes = await element.screenshot({
@@ -465,111 +665,117 @@ async function capture(origin, theme, viewport, scenario, rust, alignTo) {
 
 try {
   {
-    const context = await browser.newContext();
-    const response = await context.request.post(
-      reactOrigin + '/api/auth/register',
-      {
-        data: account,
-      },
-    );
+    const context = await request.newContext();
+    const response = await context.post(reactOrigin + '/api/auth/register', {
+      data: account,
+    });
     assert(response.ok(), await response.text());
-    await context.close();
+    await context.dispose();
   }
-  const comparer = await browser.newPage();
-  for (const theme of ['light', 'dark'])
-    for (const viewport of [
+  // Each combination has its own browser, so they run side by side.
+  const combinations = ['light', 'dark'].flatMap((theme) =>
+    [
       { width: 1440, height: 900 },
       { width: 390, height: 844 },
-    ])
-      for (const scenario of scenarios) {
-        const combination = `${theme}-${viewport.width}`;
-        if (
-          process.env.GURU_G00_COMBINATION &&
-          process.env.GURU_G00_COMBINATION !== combination
-        )
-          continue;
-        if (
-          process.env.GURU_G00_SCENARIO &&
-          process.env.GURU_G00_SCENARIO !== scenario.name
-        )
-          continue;
-        const name = `${combination}-${scenario.name}`;
-        // The reference must be reproducible: capture it until two
-        // consecutive captures are byte-identical.
-        const referenceAttempts = [];
-        let react;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const next = await capture(
-            reactOrigin,
-            theme,
-            viewport,
-            scenario,
-            false,
-          );
-          referenceAttempts.push(digest(next.bytes));
-          const repeated = react && digest(react.bytes) === digest(next.bytes);
-          react = next;
-          if (repeated) break;
-        }
-        const rust = await capture(
-          rustOrigin,
-          theme,
-          viewport,
-          scenario,
-          true,
-          process.env.GURU_G00_UNALIGNED
-            ? undefined
-            : { ...react.shell, offset: react.documentOffset },
-        );
-        const { diff, ...comparison } = await comparePng(
-          comparer,
-          react.bytes,
-          rust.bytes,
-        );
-        await writeFile(join(dir, name + '-react.png'), react.bytes);
-        await writeFile(join(dir, name + '-rust.png'), rust.bytes);
-        if (diff) await writeFile(join(dir, name + '-diff.png'), diff);
-        const stateEqual =
-          JSON.stringify(react.state) === JSON.stringify(rust.state) &&
-          react.box.width === rust.box.width &&
-          react.box.height === rust.box.height;
-        const entry = {
-          name,
-          theme,
-          viewport,
-          scenario: scenario.name,
-          react: {
-            sha256: digest(react.bytes),
-            box: react.box,
-            documentOffset: react.documentOffset,
-          },
-          rust: {
-            sha256: digest(rust.bytes),
-            box: rust.box,
-            documentOffset: rust.documentOffset,
-            wasm: rust.wasm,
-          },
-          comparison,
-          stateEqual,
-          referenceAttempts,
-        };
-        if (!stateEqual)
-          entry.stateDifference = { react: react.state, rust: rust.state };
-        results.pairs.push(entry);
-        console.log(
-          `${name}: ${comparison.differingPixels === 0 ? 'exact' : `DIFF ${comparison.differingPixels} px, max delta ${comparison.maxChannelDelta}`} state=${stateEqual}`,
-        );
-      }
-  await comparer.close();
+    ].map((viewport) => ({ theme, viewport })),
+  );
+  const outcomes = await Promise.allSettled(combinations.map(runCombination));
+  for (const outcome of outcomes)
+    if (outcome.status === 'rejected') throw outcome.reason;
 } finally {
-  await browser.close();
   await writeFile(
     join(dir, 'manifest.json'),
     JSON.stringify(results, null, 2) + '\n',
   );
 }
+
+async function runCombination({ theme, viewport }) {
+  const combination = `${theme}-${viewport.width}`;
+  const only = (name, value) =>
+    !process.env[name] || process.env[name] === value;
+  if (!only('GURU_G00_COMBINATION', combination)) return;
+  const browser = await launch();
+  try {
+    const comparer = await browser.newPage();
+    for (const scenario of scenarios) {
+      if (!only('GURU_G00_SCENARIO', scenario.name)) continue;
+      const name = `${combination}-${scenario.name}`;
+      // The reference must be reproducible: capture it until two consecutive
+      // captures are byte-identical.
+      const referenceAttempts = [];
+      let react;
+      let reproducible = false;
+      while (!reproducible && referenceAttempts.length < 4) {
+        const next = await capture(
+          browser,
+          reactOrigin,
+          theme,
+          viewport,
+          scenario,
+          false,
+        );
+        referenceAttempts.push(digest(next.bytes));
+        reproducible = referenceAttempts.at(-1) === referenceAttempts.at(-2);
+        react = next;
+      }
+      const rust = await capture(
+        browser,
+        rustOrigin,
+        theme,
+        viewport,
+        scenario,
+        true,
+        process.env.GURU_G00_UNALIGNED
+          ? undefined
+          : { ...react.shell, offset: react.documentOffset },
+      );
+      const { diff, ...comparison } = await comparePng(
+        comparer,
+        react.bytes,
+        rust.bytes,
+      );
+      await writeFile(join(dir, name + '-react.png'), react.bytes);
+      await writeFile(join(dir, name + '-rust.png'), rust.bytes);
+      if (diff) await writeFile(join(dir, name + '-diff.png'), diff);
+      const stateEqual =
+        JSON.stringify(react.state) === JSON.stringify(rust.state) &&
+        react.box.width === rust.box.width &&
+        react.box.height === rust.box.height;
+      const entry = {
+        name,
+        theme,
+        viewport,
+        scenario: scenario.name,
+        react: {
+          sha256: digest(react.bytes),
+          box: react.box,
+          documentOffset: react.documentOffset,
+        },
+        rust: {
+          sha256: digest(rust.bytes),
+          box: rust.box,
+          documentOffset: rust.documentOffset,
+          wasm: rust.wasm,
+        },
+        comparison,
+        stateEqual,
+        reproducible,
+        referenceAttempts,
+      };
+      if (!stateEqual)
+        entry.stateDifference = { react: react.state, rust: rust.state };
+      results.pairs.push(entry);
+      console.log(
+        `${name}: ${comparison.differingPixels === 0 ? 'exact' : `DIFF ${comparison.differingPixels} px, max delta ${comparison.maxChannelDelta}`} state=${stateEqual}${reproducible ? '' : ' REFERENCE NOT REPRODUCIBLE'}`,
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 const failed = results.pairs.filter(
-  (p) => p.comparison.differingPixels !== 0 || !p.stateEqual,
+  (p) => p.comparison.differingPixels !== 0 || !p.stateEqual || !p.reproducible,
 );
 assert.equal(failed.length, 0, `${failed.length} differing pairs`);
 console.log(`${results.pairs.length} exact pairs.`);
