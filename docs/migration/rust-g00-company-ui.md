@@ -189,6 +189,12 @@ The pair runner now also waits until API requests have been quiet for 400 ms. In
 `marketing-conflict` React itself was captured both before and after the refresh
 that follows a save.
 
+An earlier run on the build before the last fix had one differing pair,
+`light-1440-cta-picker`: Rust focused the CTA search one animation frame after
+React. The search and a phrase added by «+ Добавить вручную» are now focused on
+mount. The product and keyword journeys check both without animation frames; the
+checks failed on the build before the fix.
+
 Evidence on the build host, in `/tmp/guru-agent-c/g00c`: @@EV@@
 
 ## Verification of G00b2 (2026-12-23)
