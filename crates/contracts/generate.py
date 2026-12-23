@@ -52,6 +52,14 @@ SELECTED = {
     "set_product_demand_not_relevant", "remove_product_demand_phrase_from_page",
     "import_product_demand", "add_card_candidate", "generate_card_candidates",
     "import_card_candidates",
+    "get_company_comparison", "add_company_competitor", "update_company_competitor",
+    "remove_company_competitor", "finish_company_search", "set_company_competitor_found",
+    "set_company_search_phrase", "get_product_comparison", "add_product_competitor",
+    "delete_product_competitor", "update_product_competitor", "set_product_competitor_found",
+    "finish_product_phrase", "set_product_own_answer", "set_product_phrase_selected",
+    "get_target_audience", "add_audience_segment", "update_audience_segment",
+    "approve_audience_offer", "duplicate_audience_segment", "link_audience_segment",
+    "remove_audience_segment", "save_lifecycle", "get_market", "save_market",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -70,6 +78,21 @@ DEFAULT_FIELDS = {
     ("BusinessOrder", "items"), ("BusinessOrder", "items_complete"),
     ("JournalTaskInput", "task"), ("ProductGoalRequest", "mode"),
     ("ProductDemandRelevanceInput", "not_relevant"),
+    ("ProductCompetitorInput", "without_landing"),
+    ("ProductCompetitorInput", "title"),
+    ("ProductCompetitorInput", "reviews"),
+    ("ProductCompetitorInput", "rating"),
+    ("ProductCompetitorInput", "product"),
+    ("ProductCompetitorInput", "price"),
+    ("ProductCompetitorInput", "name"),
+    ("ProductCompetitorInput", "landing_url"),
+    ("ProductCompetitorInput", "image"),
+    ("ProductCompetitorInput", "description"),
+    ("ProductCompetitorInput", "ctas"),
+    ("CompetitorUpdateInput", "value"),
+    ("CompetitorAddInput", "title"),
+    ("CompetitorAddInput", "name"),
+    ("AudienceApproveInput", "reason"),
 }
 DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "ProductGoalMode": "range"}
 SKIP_NONE_FIELDS = {

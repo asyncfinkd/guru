@@ -49,6 +49,10 @@ pub struct ApiQueries {
     pub product_keywords: TypedQuery<ProductKey, KeywordFoundation>,
     pub company_demand: TypedQuery<ProjectKey, CompanyDemand>,
     pub product_demand: TypedQuery<ProductKey, ProductDemand>,
+    pub company_comparison: TypedQuery<ProjectKey, CompanyComparison>,
+    pub product_comparison: TypedQuery<ProductKey, ProductComparison>,
+    pub target_audience: TypedQuery<ProjectKey, TargetAudience>,
+    pub market: TypedQuery<MarketKey, MarketView>,
 }
 
 impl ApiQueries {
@@ -411,6 +415,39 @@ impl ApiQueries {
                 }
             }
         });
+        let company_comparison =
+            TypedQuery::new(cache, QueryFamily::CompanyComparison, default, None, {
+                let api = api.clone();
+                move |key: ProjectKey| {
+                    let api = api.clone();
+                    async move { api.get_company_comparison(key.project_id).await }
+                }
+            });
+        let product_comparison =
+            TypedQuery::new(cache, QueryFamily::ProductComparison, default, None, {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_comparison(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            });
+        let target_audience = TypedQuery::new(cache, QueryFamily::TargetAudience, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_target_audience(key.project_id).await }
+            }
+        });
+        let market = TypedQuery::new(cache, QueryFamily::Market, default, None, {
+            let api = api.clone();
+            move |key: MarketKey| {
+                let api = api.clone();
+                async move { api.get_market(key.project.project_id, key.product_id).await }
+            }
+        });
         Ok(Self {
             cache,
             api,
@@ -450,6 +487,10 @@ impl ApiQueries {
             product_keywords,
             company_demand,
             product_demand,
+            company_comparison,
+            product_comparison,
+            target_audience,
+            market,
         })
     }
 
