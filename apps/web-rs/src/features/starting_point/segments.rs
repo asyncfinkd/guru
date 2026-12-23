@@ -7,6 +7,7 @@ use guru_ui::{
     Alert, Button, ButtonVariant, Disclosure, Skeleton, TextAreaField, TextField, confirm,
 };
 use leptos::prelude::*;
+use leptos_router::hooks::use_navigate;
 
 use super::company::{FieldSkeleton, Loading, SaveLine, SaveLineSkeleton, error_message, ta};
 use super::company_model::{
@@ -359,8 +360,7 @@ fn SegmentEntry(
                 hint=Signal::derive(move || ta("startingPoint.segments.hints.name", &[("example", &name_example())]))
                 attr:placeholder=name_example attr:autocomplete="off"
                 value=value("name") error=error_of("name") on_change=change("name") on:blur=save />
-            // «Портрет ЦА»: the Gate 1 portrait link arrives with the Gate 1 target audience (G01A).
-            <p class="text-xs text-ink-muted">{ts("portrait")}</p>
+            <PortraitNote project segment=id />
             <div class="flex flex-col gap-4">
                 {SEGMENT_PARTS.iter().map(|key| area(key)).collect_view()}
             </div>
@@ -368,6 +368,67 @@ fn SegmentEntry(
             <SaveLine state />
         </article>
     }
+}
+
+/// Remember which portrait the Gate 1 block shows after navigation.
+fn request_portrait(project: Uuid, portrait: Uuid) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    if let Ok(Some(storage)) = window.session_storage() {
+        let _ = storage.set_item("guru:audience-portrait", &format!("{project}:{portrait}"));
+    }
+    if let Ok(Some(storage)) = window.local_storage() {
+        let _ = storage.set_item(
+            &format!("guru:open:{project}:analytics:target-audience"),
+            "1",
+        );
+    }
+}
+
+/// «Портрет ЦА: …» links to this segment's Gate 1 portrait when there is one.
+#[component]
+fn PortraitNote(project: Uuid, segment: Uuid) -> impl IntoView {
+    let Ok(queries) = use_api_queries() else {
+        return ().into_any();
+    };
+    let cache = queries.cache;
+    let audience = queries
+        .target_audience
+        .observe(move || cache.project_key(Some(project)));
+    let portrait = Memo::new(move |_| {
+        audience
+            .data()?
+            .sources
+            .into_iter()
+            .find(|source| source.id == segment)?
+            .portrait_id
+    });
+    let navigate = StoredValue::new_local(use_navigate());
+    let note = move || {
+        let Some(portrait) = portrait.get() else {
+            return ts("portrait").into_any();
+        };
+        let text = ts("portraitLinked");
+        let (before, rest) = text.split_once("<a>").unwrap_or((&text, ""));
+        let (link, after) = rest.split_once("</a>").unwrap_or((rest, ""));
+        let open = move |_| {
+            request_portrait(project, portrait);
+            navigate.with_value(|navigate| {
+                navigate(
+                    &format!("/projects/{project}/gates/analytics"),
+                    Default::default(),
+                );
+            });
+        };
+        view! {
+            {before.to_owned()}
+            <button type="button" class="font-medium text-brand hover:underline" on:click=open>{link.to_owned()}</button>
+            {after.to_owned()}
+        }
+        .into_any()
+    };
+    view! { <p class="text-xs text-ink-muted">{note}</p> }.into_any()
 }
 
 #[component]

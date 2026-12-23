@@ -12,6 +12,7 @@ use leptos_router::components::A;
 use super::foundation::CompanyFoundationPanel;
 use super::goals::ProjectGoalBlock;
 use super::keywords::KeywordFoundationBlock;
+use super::marketing::MarketingSystemBlock;
 use super::offers::OffersBlock;
 use super::segments::SegmentationBlock;
 use super::statements::{BrandPurposeBlock, PositioningBlock};
@@ -172,8 +173,7 @@ fn block_body(key: &'static str, project: Uuid) -> AnyView {
         "usp" => view! { <UspBlock project /> }.into_any(),
         "offer" => view! { <OffersBlock project /> }.into_any(),
         "keyword-foundation" => view! { <KeywordFoundationBlock project /> }.into_any(),
-        // The marketing system body follows in G00c; its summary and status are
-        // complete.
+        "marketing-system" => view! { <MarketingSystemBlock project /> }.into_any(),
         _ => ().into_any(),
     }
 }

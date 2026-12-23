@@ -1,8 +1,8 @@
 //! Gate 0 «Фундамент ключевых слов · Компания» and «· Продукт/Услуга». Port of
 //! `keywords.tsx` and `use-keyword-draft.ts`: phrases with serial saves,
 //! confirmation, generation and CSV export/import; a product's list also shows
-//! overlaps with other products and pins a phrase to one of them. XLS/XLSX
-//! import follows with the spreadsheet contract in G00c.
+//! overlaps with other products and pins a phrase to one of them. The API reads
+//! XLS/XLSX files.
 
 use std::collections::HashMap;
 
@@ -21,7 +21,7 @@ use super::company::{error_message, ta};
 use super::goals::{act, invalidate, response_ignored};
 use super::keyword_csv::{
     ParsedKeywords, is_keyword_file, is_spreadsheet, keywords_csv, keywords_file_name,
-    parse_keyword_csv, product_keywords_file_name,
+    parse_keyword_csv, parse_keyword_tables, product_keywords_file_name,
 };
 use super::product_model::overlap_owners;
 use super::segments::SegmentationSkeleton;
@@ -182,21 +182,37 @@ fn Keywords(
             alert(&tk("fileType"));
             return;
         }
-        if is_spreadsheet(&file_name) {
-            // G00c: needs the typed spreadsheet rows operation.
-            alert(&tk("readError"));
-            return;
-        }
+        let api = queries.get_value().api();
         leptos::task::spawn_local(async move {
-            let Some(text) = JsFuture::from(chosen.text())
-                .await
-                .ok()
-                .and_then(|text| text.as_string())
-            else {
-                alert(&tk("readError"));
-                return;
+            // `Err(None)`: the browser could not read the file.
+            let parsed = if is_spreadsheet(&file_name) {
+                match JsFuture::from(chosen.array_buffer()).await {
+                    Ok(bytes) => api
+                        .spreadsheet_rows(js_sys::Uint8Array::new(&bytes).to_vec())
+                        .await
+                        .map(|book| {
+                            let tables: Vec<_> = book.sheets.into_iter().map(|s| s.rows).collect();
+                            parse_keyword_tables(&tables)
+                        })
+                        .map_err(Some),
+                    Err(_) => Err(None),
+                }
+            } else {
+                JsFuture::from(chosen.text())
+                    .await
+                    .ok()
+                    .and_then(|text| text.as_string())
+                    .map(|text| parse_keyword_csv(&text))
+                    .ok_or(None)
             };
-            let parsed = parse_keyword_csv(&text);
+            let parsed = match parsed {
+                Ok(parsed) => parsed,
+                Err(error) => {
+                    let message = error.as_ref().and_then(ApiError::server_message);
+                    alert(&message.map_or_else(|| tk("readError"), str::to_owned));
+                    return;
+                }
+            };
             if parsed.entries.is_empty() {
                 alert(&tk("emptyFile"));
                 return;

@@ -1,7 +1,7 @@
-# Gate 0 in Leptos (G00a, G00b)
+# Gate 0 in Leptos (G00a–G00c)
 
-G00a, G00b1 and G00b2 port the company and product paths of Gate 0 «Стартовая
-точка» from `apps/web/src/features/starting-point` to the Rust frontend
+G00a, G00b1, G00b2 and G00c port Gate 0 «Стартовая точка» from
+`apps/web/src/features/starting-point` to the Rust frontend
 (`apps/web-rs/src/features/starting_point`). They consume the typed F02.2b and
 F02.2c contracts ([company](rust-g00-company-contracts.md),
 [product](rust-g00-product-contracts.md)) through the shared query cache.
@@ -27,15 +27,17 @@ F02.2c contracts ([company](rust-g00-company-contracts.md),
 | `product-foundation.tsx`                                                                                                                                     | `foundation.rs`                         |
 | `keywords.tsx` (product list, overlaps)                                                                                                                      | `keywords.rs`, `product_model.rs`       |
 | `evaluation/lead-economic-limits.tsx`                                                                                                                        | `features/lead_economic_limits.rs`      |
+| `marketing.tsx` | `marketing.rs`, `marketing_model.rs` |
+| `platform.tsx`, `platform-url.ts` | `platform.rs`, `marketing_model.rs` |
+| `intent.tsx` | `intent.rs` |
 | `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`                  |
 
 The company section renders all nine company blocks with their titles and
 statuses from `starting_point_status`, in the three workflow groups, plus the
-«Стратегическая основа · Компания» panel. Eight block bodies are migrated: basic
-info, project goal and constraints (with company economics), brand purpose,
-segmentation, positioning and USP (G00a), offer and CTA and keyword foundation
-(G00b1). The marketing system body follows in G00c; its summary and status are
-already complete.
+«Стратегическая основа · Компания» panel: basic info, project goal and
+constraints (with company economics), brand purpose, segmentation, positioning
+and USP (G00a), offer and CTA and keyword foundation (G00b1), marketing system
+(G00c).
 
 Elements, classes and strings follow the React components. Domain values come
 from the API; the Rust side only converts drafts to request bodies.
@@ -124,6 +126,34 @@ the authenticated project route.
   request cannot hold. For the company goal's deadline React sends it and shows
   the API's refusal; Rust shows the same error without the request.
 
+## Marketing system (G00c)
+
+- Pages, tools and channels are one document with one version. Typing changes
+  the form; the blur, a choice or a button saves the whole document. As in
+  React, a refetch does not replace the form; the answer to a save brings the
+  legal model, the page intents, and each row's visibility and source.
+- A failed save keeps the form and is not sent again until something changes. A
+  conflict loads the current version and drops the edit.
+- «Из названия» builds the address from the site's origin and the transliterated
+  name, with `-2`, `-3`… when another page has it. A legal row without an
+  address shows the server's fallback; a cleared one stays empty.
+- The intent badge and the choices in its panel change only with the server's
+  answer; until then, and after a failure, the old choice stays checked.
+- **Reference defect, kept:** all intent badges share one remembered preference,
+  so a click opens every panel at once, also after a reload. Each panel closes
+  on a mouse press outside itself, so a press inside one closes all of them. An
+  intent can be changed only from the keyboard. Rust behaves the same.
+
+## Spreadsheet import (G00c)
+
+The company and product keyword lists send an XLS or XLSX file to
+`POST /api/spreadsheet/rows` and read every sheet with the rules of the CSV
+import. The browser dialog shows the API's message for an unreadable file.
+
+The API returns the sheets of an `.xls` file in alphabetical order, not in
+workbook order as its contract says (`.xlsx` is right). Both frontends show the
+same order.
+
 ## Page
 
 `gate.rs` is the whole Gate 0 page inside the project shell
@@ -131,13 +161,13 @@ the authenticated project route.
 ([gate-page.md](gate-page.md)). A status error replaces the page; while the
 status loads, both sections show their skeletons.
 
-Known differences until the remaining slices land:
+«Портрет ЦА» in a segment opens its Gate 1 portrait: it stores the same request
+as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01A).
 
-- «Портрет ЦА» in a segment always shows the unlinked text; the link to a Gate 1
-  portrait needs the target audience query (G01A).
-- «→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate
-  1 jump fallback belongs to the Gate 1 panel.
+«→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate 1
+jump fallback belongs to the Gate 1 panel.
 
+@@V@@
 ## Verification of G00b2 (2026-12-23)
 
 The stack, the React reference build and the commands are those of G00a below,
@@ -278,8 +308,9 @@ and rows were recreated by a refetch, losing focus and the click in progress;
 and HTTP errors of «Сделать основной» and «Архивировать» were shown although
 React does not show them.
 
-## Remaining
+## Outside Gate 0
 
-- G00c: the marketing system body and XLS/XLSX keyword import. Both use the
-  F02.2g1 contracts, which are on `main`.
-- Gate 1 portrait link in segments (with G01A).
+Every path of `starting-point` that Gate 0 renders is ported. One file of the
+folder is not: `company-goal-metric-link.tsx` is used only by Gate 5
+(`forecasting/company-command.tsx`, G05) and the reports
+(`reports/report-baseline.tsx`, G06) and is ported with them.

@@ -111,6 +111,27 @@ const shellGeometry = (page) =>
     };
   });
 
+/** Playwright's network idle state is reached once per page load. A save starts
+ * a refresh later, so follow the API requests: quiet for 400 ms means done. */
+function trackApi(page) {
+  const running = new Set();
+  let changed = Date.now();
+  const note = (add) => (request) => {
+    if (!request.url().includes('/api/')) return;
+    if (add) running.add(request);
+    else running.delete(request);
+    changed = Date.now();
+  };
+  page.on('request', note(true));
+  page.on('requestfinished', note(false));
+  page.on('requestfailed', note(false));
+  return async () => {
+    changed = Date.now();
+    while (running.size > 0 || Date.now() - changed < 400)
+      await page.waitForTimeout(50);
+  };
+}
+
 async function capture(
   suite,
   browser,
@@ -122,6 +143,7 @@ async function capture(
   alignTo,
 ) {
   const opened = await openVisualPage(browser, { origin, theme, viewport });
+  const quiet = trackApi(opened.page);
   const wasm = new Set();
   opened.page.on('response', (response) => {
     const url = new URL(response.url());
@@ -158,7 +180,10 @@ async function capture(
       .waitFor({ state: 'attached' });
     await settle();
     await scenario.action({ ...opened, origin, seeded });
-    if (!scenario.pending) await loaded(opened.page);
+    if (!scenario.pending) {
+      await quiet();
+      await loaded(opened.page);
+    }
     await settle();
     const element = (scenario.section ?? suite.section)(opened.page);
     const offset = () =>
