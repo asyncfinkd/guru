@@ -238,6 +238,19 @@ this document provides the technical requirements and acceptance criteria.
         Includes blocks opened by the address hash (`hashOpens` in
         `starting-point/lazy-details-model.ts`), which G02 also uses.
   - [ ] G02 Traffic readiness / Gate 2, source integration and checks.
+    - [ ] G02a Page and groups, company services with steps, marks, guides and
+          the Direct passport proof, related settings, archive; journey and
+          exact paired screenshots.
+    - [ ] G02b Step editor («Изменить»), the steps' own fields and the VK
+          values.
+    - [ ] G02c «Домен и HTTPS» and «Юридическая защита».
+    - [ ] G02d «Яндекс Вебмастер · Компания» with crawl, audit and recrawl.
+    - [ ] G02e Metrika values, primary goal, page goals and control view;
+          company pages for Direct.
+    - [ ] G02f Product services: landing, lead check, VK, UTM and published
+          content.
+    - [ ] G02g «Яндекс · Продукт/Услуга», product Direct check and Ecommerce;
+          the link from РСЯ to the product goal.
   - [ ] G03A Implementation / Gate 3 marketing, content, messaging and calendar.
   - [ ] G03B Implementation / Gate 3 ads, creative/launch and campaign
         workflows.
