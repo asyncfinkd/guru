@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+#[cfg(target_arch = "wasm32")]
+pub mod open_target;
 pub mod panel;
 #[cfg(target_arch = "wasm32")]
 pub use browser::NavigatorStore;

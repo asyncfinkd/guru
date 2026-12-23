@@ -151,6 +151,14 @@ impl SelectionMutations {
         self.queue(key).latest.clone()
     }
 
+    /// Whether a selection of this project is still being saved or queued.
+    pub fn is_saving(&self, key: ProjectKey) -> bool {
+        self.queues
+            .borrow()
+            .get(&key)
+            .is_some_and(|queue| !queue.pending.borrow().is_empty())
+    }
+
     /// Queue the pending selection synchronously, before returning the future
     /// the navigator may await. Other pickers immediately see the new choice.
     pub fn save(

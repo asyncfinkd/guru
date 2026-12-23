@@ -314,5 +314,4 @@ folder run only on other gates and are ported there:
 - `company-goal-metric-link.tsx`: Gate 5 (`forecasting/company-command.tsx`,
   G05) and the reports (`reports/report-baseline.tsx`, G06);
 - `LazyDetails` with `anchor` (`hashOpens`): Gate 1 blocks opened by the address
-  hash (G01);
-- `setJumpFallback`: the company foundation panel on Gate 1 (G01).
+  hash (G01).

@@ -6,15 +6,14 @@
 
 use guru_api_client::ApiError;
 use guru_contracts::{
-    BusinessPeriodView, EvaluationTool, ProductFoundation, ProductUnitEconomics, UnitCalculation,
-    UnitEconomics, UnitEconomicsProduct, UnitIssue, UnitModel, UnitPriceStatus, UnitStatus, Uuid,
+    BusinessPeriodView, EvaluationTool, GateSlug, ProductFoundation, ProductUnitEconomics,
+    UnitCalculation, UnitEconomics, UnitEconomicsProduct, UnitIssue, UnitModel, UnitPriceStatus,
+    UnitStatus, Uuid,
 };
 use guru_ui::{
-    Alert, Card, Disclosure, DisclosureScope, Skeleton, StatusKind, StatusPill, confirm,
-    disclosure_preference,
+    Alert, Card, Disclosure, Skeleton, StatusKind, StatusPill, confirm, disclosure_preference,
 };
 use leptos::prelude::*;
-use leptos_router::hooks::use_navigate;
 use wasm_bindgen::JsCast;
 
 use super::customer_lifecycle::LifecycleSummary;
@@ -25,6 +24,10 @@ use super::unit_economics_fields::{
 use super::unit_economics_view::{
     CATEGORIES, ROUNDS, RowKind, UNITS, ViewState, amount, csv, download, errors_by_path,
     goal_date, issue_text, markup_factor, money, new_row_id, number, view_state,
+};
+use crate::features::gates::jump;
+use crate::features::navigator::open_target::{
+    NavTarget, TargetPage, id_selector, use_open_target,
 };
 use crate::forms::unit_economics_autosave::UnitEconomicsAutosave;
 use crate::i18n::{Options, t, translate};
@@ -463,7 +466,7 @@ fn CalculatorEditor(
                     </button>
                 </Alert>
             })}
-            <PlanFields project />
+            <PlanFields />
             <CostFields />
             <PriceFields />
             <ResultsPhase />
@@ -664,21 +667,12 @@ macro_rules! ids {
 }
 
 #[component]
-fn PlanFields(project: Uuid) -> impl IntoView {
+fn PlanFields() -> impl IntoView {
     let ed = editor();
     let nodata = tk("nodata");
     let plan = move |f: fn(&ProductUnitEconomics) -> Option<String>| {
         let nodata = nodata.clone();
         sig(move || ed.data.with(f).unwrap_or_else(|| nodata.clone()))
-    };
-    let navigate = use_navigate();
-    let open_goal = move |_| {
-        if !jump("product-goal") {
-            navigate(
-                &format!("/projects/{project}/gates/starting-point#gate0-block-product-goal"),
-                Default::default(),
-            );
-        }
     };
     view! {
         <Phase title=tk("plan.title") note=Signal::stored(tk("plan.note"))>
@@ -690,7 +684,7 @@ fn PlanFields(project: Uuid) -> impl IntoView {
                     value=plan(|d| amount(d.plan.volume)) />
             </div>
             <div>
-                <button type="button" class=SMALL_BUTTON on:click=open_goal>{tk("plan.openGoal")}</button>
+                <button type="button" class=SMALL_BUTTON on:click=|_| jump("product-goal")>{tk("plan.openGoal")}</button>
             </div>
             <Sub title=tk("plan.settings")>
                 <div class="grid gap-3 sm:grid-cols-3">
@@ -702,21 +696,6 @@ fn PlanFields(project: Uuid) -> impl IntoView {
             </Sub>
         </Phase>
     }
-}
-
-/// Open a Gate 0 block on the current page; false when it is not rendered here.
-fn jump(key: &str) -> bool {
-    let Some(element) = document().get_element_by_id(&format!("gate0-block-{key}")) else {
-        return false;
-    };
-    if let Some(details) = element.dyn_ref::<web_sys::HtmlDetailsElement>() {
-        details.set_open(true);
-    }
-    let options = web_sys::ScrollIntoViewOptions::new();
-    options.set_behavior(web_sys::ScrollBehavior::Smooth);
-    options.set_block(web_sys::ScrollLogicalPosition::Start);
-    element.scroll_into_view_with_scroll_into_view_options(&options);
-    true
 }
 
 #[component]
@@ -1137,19 +1116,35 @@ fn report_fact_hash(tool: &str, product: Uuid, page_key: Option<&str>) -> String
 #[component]
 fn DestinationLinks(project: Uuid, product: Uuid) -> impl IntoView {
     let css = "text-left font-medium text-brand underline underline-offset-2";
-    let navigate = use_navigate();
-    let finance = navigate.clone();
-    let finance_hash = report_fact_hash("yandex_search", product, Some("finance"));
+    let open = use_open_target(project);
+    let direct = report_fact_hash("yandex_search", product, None);
+    let finance = report_fact_hash("yandex_search", product, Some("finance"));
+    let open_finance = move |_| {
+        open.run(NavTarget {
+            page: TargetPage::Gate(GateSlug::Evaluation),
+            selector: id_selector(&finance),
+            hash: None,
+            parent: Some(id_selector(&direct)),
+            product: Some(product),
+        });
+    };
+    let open_forecast = move |_| {
+        open.run(NavTarget {
+            page: TargetPage::Gate(GateSlug::Forecasting),
+            selector: "#command-inputs".to_owned(),
+            hash: None,
+            parent: None,
+            product: Some(product),
+        });
+    };
     view! {
         <div class="flex flex-col items-start gap-1 text-sm">
             <p class="text-ink-muted">{tk("check.use2")}</p>
-            <button type="button" class=css on:click=move |_| finance(
-                &format!("/projects/{project}/gates/evaluation#{finance_hash}"), Default::default())>
+            <button type="button" class=css on:click=open_finance>
                 {tk("check.financeLink")}
             </button>
             <p class="text-ink-muted">{tk("check.use3")}</p>
-            <button type="button" class=css on:click=move |_| navigate(
-                &format!("/projects/{project}/gates/forecasting#command-inputs"), Default::default())>
+            <button type="button" class=css on:click=open_forecast>
                 {tk("check.forecastLink")}
             </button>
         </div>
@@ -1218,7 +1213,6 @@ fn ValidationPhase(
             });
         }
     };
-    let _ = project;
     view! {
         <Phase title=tk("check.title")>
             <span role="status" class=move || match state.get() {
@@ -1446,10 +1440,4 @@ fn LeadEconomicLimits(project: Uuid, product: Uuid) -> impl IntoView {
             }).collect_view()}
         </div>
     }
-}
-
-/// The product scope used by the disclosure keys inside the product section.
-#[component]
-pub fn ProductScope(product: Uuid, children: Children) -> impl IntoView {
-    view! { <DisclosureScope name=format!("product:{product}")>{children()}</DisclosureScope> }
 }

@@ -85,8 +85,9 @@ Production React build against the optimized Trunk build
   alignment spacer, at React's own offset) and Unit Economics 28/28 exact; the
   Gate 0 company and offers/keywords journeys, the Unit Economics autosave and
   cache journeys and the foundation smoke passed.
-- fmt, native and WASM Clippy with `-D warnings`; 55 unit tests passed (12
-  ignored ones need a live API).
+- fmt, native and WASM Clippy with `-D warnings`; 55 unit tests passed; of the
+  12 ignored ones 11 need a live API and one needs generated i18n reference
+  cases.
 
 Evidence: `guru-rust-baseline-evidence/F05.2/gate-page/` (`paired/manifest.json`
 SHA-256 `8f264fb2be716d70b73b339d6426bbf5296d26722c007ab6962805842112f256`).
