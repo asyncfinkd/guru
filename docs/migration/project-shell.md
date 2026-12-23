@@ -34,8 +34,8 @@ Ported:
   the outcome line, «Открыть маршрут» and «Вернуться к текущей цели». Also the
   remembered «Быстрые маршруты» disclosure with its three buttons and their
   state changes. The navigator query follows React's product selection. The
-  per-view scope name (`disclosure_scope`) is ready for the X01 routes; the form
-  itself has no disclosures.
+  per-view scope (`disclosure_scope`) mounts the area again when the view,
+  product or goal changes, like React's keyed scope.
 - Mount stability as in React: gate navigation and background refetches keep the
   shell, composer text and focus; editing the navigator form keeps its controls
   mounted; closing the composer during a save detaches it from that save.
@@ -50,14 +50,8 @@ from F05.2b2) for the navigator's native selects.
 
 ## Deferred
 
-- X01: the active goal route (`navigator-route.tsx`), the «Компания целиком» and
-  «Продукт или услуга целиком» quick routes (`navigator-quick.tsx`, missing-data
-  panels) and the step addresses (`navTarget` in `navigator-anchors.ts`). The
-  opening itself (`use_open_target`, `reveal_target`) is ported in
-  `features/navigator/open_target.rs` since G01C.2b. When the stored navigator
-  view is `route` (with an active route), `company` or `product`, the scoped
-  area stays empty. The product-scope sidebar lists (`product-sidebar.ts`),
-  shown only in the `product` view, are deferred with them.
+- The goal route, the quick routes, the product sidebar lists and the step
+  addresses came later with X01a: [navigator.md](navigator.md).
 - The gate placeholder card in `GatePage` cannot be reached in React: every slug
   in `/api/gates` has a page or redirect, so there is nothing to pair.
 - The remaining gate content and the passport page belong to the gate and

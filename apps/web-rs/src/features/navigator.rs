@@ -11,6 +11,9 @@ mod browser;
 pub mod open_target;
 pub mod panel;
 #[cfg(target_arch = "wasm32")]
+mod routes;
+pub mod targets;
+#[cfg(target_arch = "wasm32")]
 pub use browser::NavigatorStore;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

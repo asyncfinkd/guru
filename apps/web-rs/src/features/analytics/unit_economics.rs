@@ -6,9 +6,8 @@
 
 use guru_api_client::ApiError;
 use guru_contracts::{
-    BusinessPeriodView, EvaluationTool, GateSlug, ProductFoundation, ProductUnitEconomics,
-    UnitCalculation, UnitEconomics, UnitEconomicsProduct, UnitIssue, UnitModel, UnitPriceStatus,
-    UnitStatus, Uuid,
+    GateSlug, ProductFoundation, ProductUnitEconomics, UnitCalculation, UnitEconomics,
+    UnitEconomicsProduct, UnitIssue, UnitModel, UnitPriceStatus, UnitStatus, Uuid,
 };
 use guru_ui::{
     Alert, Card, Disclosure, Skeleton, StatusKind, StatusPill, confirm, disclosure_preference,
@@ -23,9 +22,10 @@ use super::unit_economics_fields::{
 };
 use super::unit_economics_view::{
     CATEGORIES, ROUNDS, RowKind, UNITS, ViewState, amount, csv, download, errors_by_path,
-    goal_date, issue_text, markup_factor, money, new_row_id, number, view_state,
+    goal_date, issue_text, markup_factor, money, new_row_id, view_state,
 };
 use crate::features::gates::jump;
+use crate::features::lead_economic_limits::LeadEconomicLimits;
 use crate::features::navigator::open_target::{
     NavTarget, TargetPage, id_selector, use_open_target,
 };
@@ -1354,90 +1354,5 @@ fn Sources(project: Uuid, product: Uuid) -> impl IntoView {
             </dl>
             <LeadEconomicLimits project product />
         </section>
-    }
-}
-
-/// `fmt` from the evaluation import helpers: ru-RU grouping with up to two decimals.
-fn fmt(value: Option<&str>) -> String {
-    match value {
-        None | Some("") => "—".into(),
-        Some(text) => {
-            let number = number(text);
-            if number.is_finite() {
-                amount(Some(number)).unwrap_or_default()
-            } else {
-                text.to_owned()
-            }
-        }
-    }
-}
-
-fn wire<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-/// A lead cost limit is meaningful only with its original placement and completed cohort.
-#[component]
-fn LeadEconomicLimits(project: Uuid, product: Uuid) -> impl IntoView {
-    let business = use_api_queries().ok().map(|queries| {
-        let cache = queries.cache;
-        queries
-            .business
-            .observe(move || cache.business_key(Some(project), Some(product), false))
-    });
-    let rows = Memo::new(move |_| {
-        business
-            .and_then(|q| q.data())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|row: &BusinessPeriodView| {
-                row.period.economics.is_some() && row.period.context.product_id == Some(product)
-            })
-            .collect::<Vec<_>>()
-    });
-    view! {
-        <div class="space-y-2 text-xs">
-            <h4 class="font-medium">{tk("order.allowed_cpl")}</h4>
-            <Show when=move || rows.with(Vec::is_empty)>
-                <p class="text-ink-muted">{tk("order.cohort_unknown")}</p>
-            </Show>
-            {move || rows.get().into_iter().map(|row| {
-                let c = row.period.context;
-                let e = row.period.economics.expect("filtered economics");
-                let placement = wire::<EvaluationTool>(&c.target.placement);
-                let href = format!("/projects/{project}/gates/evaluation#{}", report_fact_hash(&placement, product, Some("finance")));
-                let cpl = match e.allowed_cpl.as_deref() {
-                    None => "—".to_owned(),
-                    Some(value) => format!("{} {}", fmt(Some(value)), c.currency),
-                };
-                let conversion = &e.conversion;
-                let cohort = ta("order.cohort", &[
-                    ("qualified", &conversion.qualified.to_string()),
-                    ("paid", &conversion.paid.to_string()),
-                    ("pending", &conversion.pending.to_string()),
-                    ("multiple_orders", &conversion.multiple_orders.to_string()),
-                    ("unverified", &conversion.unverified.to_string()),
-                ]);
-                let gap = e.goal_cpl_difference.clone().map(|gap| {
-                    let positive = number(&gap) > 0.0;
-                    let text = ta("order.cpl_plan_gap", &[("gap", &fmt(Some(&gap)))]);
-                    view! {
-                        <span class=if positive { "text-status-problem" } else { "text-ink-muted" }>{" · "}{text}</span>
-                    }
-                });
-                view! {
-                    <p class="text-ink-muted">
-                        <a class="text-brand underline-offset-2 hover:underline" href=href>
-                            {t(&format!("evaluation.tools.{placement}.label"))}{" · "}{c.campaign.clone()}
-                        </a>
-                        {format!(" · {} — {} · {cpl} · {cohort}", c.period_start, c.period_end)}
-                        {gap}
-                    </p>
-                }
-            }).collect_view()}
-        </div>
     }
 }

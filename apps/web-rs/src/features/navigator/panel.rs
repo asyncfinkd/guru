@@ -1,7 +1,6 @@
 //! «Навигатор» in the project sidebar (React `features/navigator/navigator-panel.tsx`):
 //! the route selection form and «Быстрые маршруты». The active goal route and the
-//! two quick routes are rendered by X01; until then those views leave the scoped
-//! area empty (see docs/migration/project-shell.md).
+//! two quick routes are in `routes.rs`.
 
 use guru_contracts::NavigatorGoal;
 
@@ -16,7 +15,7 @@ fn view_name(view: View) -> &'static str {
     }
 }
 
-/// The disclosure scope around the active goal and quick routes (used by X01).
+/// The disclosure scope around the active goal and quick routes.
 /// The goal form has no disclosures of its own.
 pub fn disclosure_scope(state: &NavigatorState, product: Option<&str>) -> String {
     let goal = match state.view {
@@ -83,15 +82,15 @@ mod ui {
     use super::{Level, View};
     use crate::i18n::t;
     use guru_contracts::{Navigator, Product, Uuid};
-    use guru_ui::{Disclosure, use_controlled_select};
+    use guru_ui::{Disclosure, DisclosureScope, use_controlled_select};
     use leptos::{html, prelude::*};
     use leptos_router::components::A;
 
     const FIELD: &str = "w-full rounded-md border border-line bg-surface px-2 py-1.5 text-xs text-ink focus-visible:outline-2 focus-visible:outline-brand";
-    const BTN: &str = "rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-on-brand hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
-    const LINK_BTN: &str = "text-left text-xs text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand aria-pressed:font-semibold";
+    pub const BTN: &str = "rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-on-brand hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+    pub const LINK_BTN: &str = "text-left text-xs text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand aria-pressed:font-semibold";
 
-    fn nav(key: &str) -> String {
+    pub fn nav(key: &str) -> String {
         t(&format!("navigator.{key}"))
     }
 
@@ -110,12 +109,15 @@ mod ui {
     }
 
     use crate::{
-        features::navigator::NavigatorStore,
+        features::navigator::{
+            NavigatorStore,
+            routes::{GoalRoute, QuickRoute, RouteContext},
+        },
         queries::{ProjectKey, use_api_queries},
     };
 
     #[component]
-    fn ControlledSelect(
+    pub fn ControlledSelect(
         #[prop(into)] value: Signal<String>,
         on_change: Callback<String>,
         children: ChildrenFn,
@@ -162,11 +164,27 @@ mod ui {
             let store = store.clone();
             Callback::new(move |change: Box<dyn FnOnce(&mut NavigatorState)>| store.update(change))
         };
-        // Memoized: editing the form keeps its controls mounted and focused.
-        let form = Memo::new(move |_| {
+        // Like React's keyed scope: another view, product or goal mounts the area
+        // again; editing the form or moving along a route keeps its controls
+        // mounted and focused. Only a keyed row replaces the elements: a view of the
+        // same type is rebuilt in place.
+        let shown = Memo::new(move |_| {
             let state = state.get();
-            state.view == View::Form || (state.view == View::Route && state.active.is_none())
+            let scope = disclosure_scope(&state, valid.get().as_deref());
+            let view = match state.view {
+                View::Route if state.active.is_none() => View::Form,
+                view => view,
+            };
+            (scope, view)
         });
+        let project_id = StoredValue::new(project_id);
+        let context = RouteContext {
+            project: project.map(|project| project.project_id),
+            state,
+            data,
+            products,
+            update,
+        };
         let set_view = move |view: View| {
             update.run(Box::new(move |state: &mut NavigatorState| {
                 state.view = view
@@ -175,9 +193,16 @@ mod ui {
         view! {
         <section aria-labelledby="navigator-title" class="mb-6 flex flex-col gap-3 rounded-xl border border-line bg-canvas p-3">
             <h2 id="navigator-title" class="text-sm font-semibold">{nav("title")}</h2>
-            {move || form.get().then(|| view! {
-                <GoalForm project_id=project_id.clone() state data products update />
-            })}
+            <For each=move || [shown.get()] key=|(scope, _)| scope.clone() let((name, view))>
+                <DisclosureScope name>
+                    {match view {
+                        View::Form => view! { <GoalForm project_id=project_id.get_value() state data products update /> }.into_any(),
+                        View::Route => view! { <GoalRoute context /> }.into_any(),
+                        View::Company => view! { <QuickRoute context level=Level::Company /> }.into_any(),
+                        View::Product => view! { <QuickRoute context level=Level::Product /> }.into_any(),
+                    }}
+                </DisclosureScope>
+            </For>
             <Disclosure preference="navigator-panel:NavigatorPanel" class_name="rounded-lg border border-line bg-surface px-3 py-2 text-xs">
                 <summary class="cursor-pointer font-medium">{nav("quick.title")}</summary>
                 <div class="mt-2 flex flex-col gap-1.5">
@@ -201,7 +226,7 @@ mod ui {
     .into_any()
     }
 
-    type Update = Callback<Box<dyn FnOnce(&mut NavigatorState)>>;
+    pub type Update = Callback<Box<dyn FnOnce(&mut NavigatorState)>>;
 
     #[component]
     fn GoalForm(
@@ -326,6 +351,8 @@ mod ui {
 }
 #[cfg(target_arch = "wasm32")]
 pub use ui::NavigatorPanel;
+#[cfg(target_arch = "wasm32")]
+pub(super) use ui::{BTN, ControlledSelect, LINK_BTN, Update, nav};
 
 #[cfg(test)]
 mod tests {
