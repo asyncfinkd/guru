@@ -33,6 +33,16 @@ SELECTED = {
     "get_positioning", "save_positioning", "get_usp", "save_usp", "archive_usp",
     "list_segments", "create_segment", "update_segment", "archive_segment",
     "make_segment_primary", "restore_segment",
+    "get_product_goal", "save_product_goal", "list_jtbd", "create_jtbd",
+    "update_jtbd", "delete_jtbd", "get_product_segments", "save_product_segments",
+    "get_product_positioning", "save_product_positioning", "delete_product_positioning",
+    "get_product_description", "save_product_description", "approve_product_description",
+    "get_product_usp", "save_product_usp", "delete_product_usp",
+    "list_offers", "create_offer", "update_offer", "list_product_offers",
+    "list_project_product_offers", "create_product_offer", "update_product_offer", "delete_product_offer",
+    "get_keywords", "add_keyword", "generate_keywords", "import_keywords",
+    "update_keyword", "confirm_keyword", "delete_keyword", "get_product_keywords",
+    "add_product_keyword", "generate_product_keywords", "import_product_keywords", "set_keyword_owner",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -49,9 +59,9 @@ DEFAULT_FIELDS = {
     ("ProductRequest", "additional_category_ids"), ("ProductSelection", "uncategorized"),
     ("BusinessLead", "closed_without_sale"), ("BusinessLead", "record_kind"),
     ("BusinessOrder", "items"), ("BusinessOrder", "items_complete"),
-    ("JournalTaskInput", "task"),
+    ("JournalTaskInput", "task"), ("ProductGoalRequest", "mode"),
 }
-DEFAULT_ENUMS = {"BusinessRecordKind": "lead"}
+DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "ProductGoalMode": "range"}
 SKIP_NONE_FIELDS = {
     ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
     ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),

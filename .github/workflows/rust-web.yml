@@ -119,6 +119,8 @@ jobs:
             pnpm --filter @guru/web test:rust-economics-contract 2>&1 | tee "$log_dir/economics-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g00-company-contract 2>&1 | tee "$log_dir/g00-company-contract-smoke.log"
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+            pnpm --filter @guru/web test:rust-g00-product-contract 2>&1 | tee "$log_dir/g00-product-contract-smoke.log"
       - name: Build and verify standalone release artifacts
         shell: bash
         run: |

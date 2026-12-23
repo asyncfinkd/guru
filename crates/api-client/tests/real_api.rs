@@ -3,6 +3,7 @@
 mod support {
     pub mod economics_support;
     pub mod g00_company;
+    pub mod g00_product;
     pub mod journey;
 }
 /// Start a disposable PostgreSQL/API with registration enabled before running.
@@ -62,6 +63,19 @@ async fn g00_company_operations_through_real_api() {
         .unwrap()
         .as_nanos();
     support::g00_company::exercise(&origin, format!("f02-g00-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g00_product_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g00_product::exercise(&origin, format!("f02-product-native-{now}@example.test"))
         .await
         .unwrap();
 }
