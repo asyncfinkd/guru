@@ -39,24 +39,25 @@ result comes from the typed `ProductUnitEconomics.calc`.
 
 ## Mount and shell boundary
 
-`routes/analytics.rs` is the interim Gate 1 content inside the F05.2b3 project
-shell ([project-shell.md](project-shell.md)), which now provides the header,
-sidebar, main column and the `ProjectDisclosureScope` → pathname scopes. It
-renders the `flex-col gap-10` page stack with
-`<ProductScope><UnitEconomicsBlock/></ProductScope>` (`mt-2 … gap-4`) for the
-saved product selection, until the Gate 1 heading, product picker and other
-blocks are ported. Its wrapper carries `data-route="gate-unit-economics"` with
-the build and API origin attributes; the foundation smoke
-(`rust-foundation.mjs`) seeds a selected product and expects that marker and the
-rendered block on Analytics, and the placeholder marker on the other gates.
+`routes/analytics.rs` is the Gate 1 page (`gate1-page.tsx`) inside the project
+shell ([project-shell.md](project-shell.md)): the shared gate header
+([gate-page.md](gate-page.md)), the «Компания» and «Продукт/Услуга» headings,
+the product picker and, for the selected product, Unit Economics in its final
+place. Comments mark where the G01A and G01B `WorkflowGroup`s go. The picker
+provides the `product:<id>` disclosure scope. The wrapper carries
+`data-route="gate-unit-economics"` with the build and API origin attributes for
+the foundation smoke (`rust-foundation.mjs`).
 
-Two destinations remain simplified until the navigator open-target (F05.2)
-exists: the «Gate 4 · …» / «Gate 5 · …» buttons navigate to the gate URL with
-the target hash without first saving the product selection or revealing the
-nested section, and «Открыть бизнес-цель» scrolls to `gate0-block-product-goal`
-when present, otherwise navigates to the Gate 0 URL with that hash.
+- Route fragments open their block as in React (`hash_anchor`); those of blocks
+  that are not ported yet find nothing.
+- «Gate 4 · …» and «Gate 5 · …» use `use_open_target`
+  (`features/navigator/open_target.rs`): it saves the product selection, stops
+  if a newer choice is pending, opens the gate and reveals the block. Gate 5
+  takes the product with `take_navigator_forecast_product`.
+- «Открыть бизнес-цель» uses `jump` (`features/gates/jump.rs`). While Gate 1 is
+  mounted, `use_gate0_jump_fallback` opens blocks that are not on it on Gate 0.
 
-## Verification (2026-12-23)
+## Verification of G01C.2a (2026-12-23)
 
 Isolated stack: disposable PostgreSQL 16 database `guru_agent_c_ue` on
 `127.0.0.1:5400`, the worktree's `guru-api` on `5401` (signup enabled,
@@ -140,12 +141,58 @@ After moving the block into the F05.2b3 project shell, the autosave journey
 [project-shell.md](project-shell.md). They passed again with the shared gate
 header above the block ([gate-page.md](gate-page.md)).
 
-## Remaining (G01C.2b)
+## Verification of G01C.2b (2026-12-23)
 
-- Add the real product picker and the blocks above the calculator, then remove
-  the spacer alignment and re-run the pair on full pages (the interim frame is
-  already replaced by the project shell).
-- Navigator open-target behavior of the destination links and the Gate 0 jump
-  fallback (F05.2).
-- Browser checks of JSON import (valid, invalid JSON, non-object), reset
-  confirmation and print, and a pair of the error/loading skeleton states.
+Same kind of stack as [gate-page.md](gate-page.md), production React against the
+optimized Trunk build.
+
+```sh
+GURU_G01C_OUTPUT=/path/to/evidence pnpm --filter @guru/web test:rust-unit-economics-pair
+pnpm --filter @guru/web test:rust-gate1-economics-journey
+```
+
+- **Pairs:** 56/56 exact, light/dark × 1440/390, 14 states: the seven of G01C.2a
+  plus no selected product, block and calculator loading and error, import error
+  and print media. The screenshot is the whole page with the shell. There is no
+  spacer, mask, tolerance or retry.
+- **What the pairs do not cover:** the G01A/G01B groups are not ported, so the
+  script hides them on the React page with `display: none`. These are therefore
+  not pairs of the complete Gate 1 page.
+- **Journey**, identical on both sides: picker change and reload; nine imported
+  files (accepted, empty, invalid JSON, not an object, wrong row type); reset
+  dismissed and confirmed; print; both gate links, also for another product,
+  with a failed selection save and with a newer choice; «Открыть бизнес-цель»;
+  the `#unit-economics-block` fragment.
+- **Stand-ins:** Gate 4 and Gate 5 are not ported, so on Rust the journey adds
+  elements with the ids of the React blocks. Navigation, saved selection and
+  opening are real; repeat without stand-ins when those blocks land.
+
+Known differences:
+
+- After an import or reset Rust sends the completed model and React only the
+  given fields. The API fills the same defaults and the saved models are equal.
+- For JSON with a wrong field type, the text after «Не удалось прочитать JSON:»
+  is the parser's own message, which differs from React's JavaScript error.
+
+These results are from the tree rebased onto #368 (Trunk build
+`02402d626ba1-my0ar1ts-27b73e59`). Regressions on the same build: shell 44/44,
+gate header and exports 36/36 and Gate 0 product section 96/96 exact; the
+foundation smoke, the Unit Economics autosave and cache journeys and the three
+Gate 0 journeys passed; fmt, native and WASM Clippy with `-D warnings`; 62 unit
+tests passed, 14 ignored. The Gate 0 company section was 91/92 in the first run
+(one Rust capture still showed the sidebar percentage from before the save),
+16/16 when that state was repeated and 92/92 in a full repeat.
+
+Two waits in the new scripts were corrected after failures on the busy build
+host: the journey reads the selection only after the second save is answered,
+and the loading states are captured only when every request except the held one
+has finished.
+
+Evidence: `guru-rust-baseline-evidence/G01C/gate1-mount-368/`
+(`gate1-full/manifest.json` SHA-256
+`21f127b64742d7f8da01d0b3914024ff27c8f6a1746d544a1fd06f187faced02`).
+
+## Remaining (G01C.2c)
+
+- Pairs of the complete Gate 1 page, without hiding anything on React, once the
+  G01A and G01B groups are ported.

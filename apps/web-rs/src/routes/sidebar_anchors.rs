@@ -10,14 +10,14 @@ pub struct StepAnchor {
 }
 
 impl StepAnchor {
-    fn new(id: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             parent: None,
         }
     }
 
-    fn nested(id: impl Into<String>, parent: impl Into<String>) -> Self {
+    pub fn nested(id: impl Into<String>, parent: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             parent: Some(parent.into()),
