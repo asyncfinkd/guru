@@ -315,8 +315,10 @@ fn BasicInfo(project: Uuid) -> impl IntoView {
             .collect::<Vec<_>>(),
         )
     };
+    // A refetch without a new error keeps the passport link mounted.
+    let failure = Memo::new(move |_| project_query.error().or_else(|| profile.error()));
     view! {
-        {move || match project_query.error().or_else(|| profile.error()) {
+        {move || match failure.get() {
             Some(error) => view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
             None => view! {
                 <div class="flex flex-col gap-4">

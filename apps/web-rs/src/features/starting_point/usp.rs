@@ -175,7 +175,7 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
         }
     };
     // «Удалить УТП» is offered once something is saved.
-    let has_content = move || version.get() > 0 && saved.with(Draft::any_filled);
+    let has_content = Memo::new(move |_| version.get() > 0 && saved.with(Draft::any_filled));
     view! {
         <div class="flex flex-col gap-4">
             {move || conflict.get().then(|| view! { <Alert>{tu("conflict")}</Alert> })}
@@ -192,7 +192,7 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
             {move || state.with(|s| s.error().filter(|e| !is_field_error(e)).map(error_message)).map(|m| view! { <Alert>{m}</Alert> })}
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <p role="status" class="text-xs text-ink-muted">{move || t(state.with(SaveState::status_key))}</p>
-                {move || has_content().then(|| view! {
+                {move || has_content.get().then(|| view! {
                     <Button variant=ButtonVariant::Ghost class_name="!h-8" on:click=remove>{tu("remove")}</Button>
                 })}
             </div>

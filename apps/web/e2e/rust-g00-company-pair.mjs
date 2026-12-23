@@ -383,17 +383,36 @@ const scenarios = [
     },
   },
   {
-    // A failed list action shows its error under the goals.
+    // React does not show an error response to «Сделать основной», but does
+    // show one to «+ Добавить цель», under the goals.
     name: 'action-error',
     filled: true,
     action: async ({ page, seeded }) => {
+      const answered = (path) =>
+        page.waitForResponse(
+          (r) => r.url().endsWith(path) && r.request().method() === 'POST',
+        );
       await page.route(
         '**/api' + seeded.root + '/goals/*/primary',
         serverError,
       );
+      await page.route('**/api' + seeded.root + '/goals', (route) =>
+        route.request().method() === 'POST'
+          ? serverError(route)
+          : route.fallback(),
+      );
       await open(page, ['project-goal']);
       const goal = block(page, 'project-goal');
-      await goal.getByRole('button', { name: 'Сделать основной' }).click();
+      await Promise.all([
+        answered('/primary'),
+        goal.getByRole('button', { name: 'Сделать основной' }).click(),
+      ]);
+      await settleVisualPage(page);
+      assert.equal(await goal.getByRole('alert').count(), 0);
+      await Promise.all([
+        answered('/goals'),
+        goal.getByRole('button', { name: '+ Добавить цель' }).click(),
+      ]);
       await goal.getByRole('alert').waitFor();
     },
   },
@@ -672,16 +691,46 @@ try {
     assert(response.ok(), await response.text());
     await context.dispose();
   }
-  // Each combination has its own browser, so they run side by side.
-  const combinations = ['light', 'dark'].flatMap((theme) =>
+  const only = (name, value) =>
+    !process.env[name] || process.env[name] === value;
+  const jobs = ['light', 'dark'].flatMap((theme) =>
     [
       { width: 1440, height: 900 },
       { width: 390, height: 844 },
-    ].map((viewport) => ({ theme, viewport })),
+    ].flatMap((viewport) =>
+      scenarios
+        .filter(
+          (scenario) =>
+            only('GURU_G00_COMBINATION', `${theme}-${viewport.width}`) &&
+            only('GURU_G00_SCENARIO', scenario.name),
+        )
+        .map((scenario) => ({ theme, viewport, scenario })),
+    ),
   );
-  const outcomes = await Promise.allSettled(combinations.map(runCombination));
-  for (const outcome of outcomes)
-    if (outcome.status === 'rejected') throw outcome.reason;
+  // Captures mostly wait for the page to settle, so several run side by side,
+  // each worker in its own browser.
+  const workers = Math.min(
+    Number(process.env.GURU_G00_WORKERS ?? 6),
+    jobs.length,
+  );
+  const failures = [];
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      const browser = await launch();
+      try {
+        const comparer = await browser.newPage();
+        for (let job; (job = jobs.shift());)
+          await comparePair(browser, comparer, job).catch((error) => {
+            const name = `${job.theme}-${job.viewport.width}-${job.scenario.name}`;
+            failures.push(name);
+            console.error(`${name}: FAILED`, error);
+          });
+      } finally {
+        await browser.close();
+      }
+    }),
+  );
+  assert.deepEqual(failures, [], 'Pairs that could not be captured');
 } finally {
   await writeFile(
     join(dir, 'manifest.json'),
@@ -689,89 +738,76 @@ try {
   );
 }
 
-async function runCombination({ theme, viewport }) {
-  const combination = `${theme}-${viewport.width}`;
-  const only = (name, value) =>
-    !process.env[name] || process.env[name] === value;
-  if (!only('GURU_G00_COMBINATION', combination)) return;
-  const browser = await launch();
-  try {
-    const comparer = await browser.newPage();
-    for (const scenario of scenarios) {
-      if (!only('GURU_G00_SCENARIO', scenario.name)) continue;
-      const name = `${combination}-${scenario.name}`;
-      // The reference must be reproducible: capture it until two consecutive
-      // captures are byte-identical.
-      const referenceAttempts = [];
-      let react;
-      let reproducible = false;
-      while (!reproducible && referenceAttempts.length < 4) {
-        const next = await capture(
-          browser,
-          reactOrigin,
-          theme,
-          viewport,
-          scenario,
-          false,
-        );
-        referenceAttempts.push(digest(next.bytes));
-        reproducible = referenceAttempts.at(-1) === referenceAttempts.at(-2);
-        react = next;
-      }
-      const rust = await capture(
-        browser,
-        rustOrigin,
-        theme,
-        viewport,
-        scenario,
-        true,
-        process.env.GURU_G00_UNALIGNED
-          ? undefined
-          : { ...react.shell, offset: react.documentOffset },
-      );
-      const { diff, ...comparison } = await comparePng(
-        comparer,
-        react.bytes,
-        rust.bytes,
-      );
-      await writeFile(join(dir, name + '-react.png'), react.bytes);
-      await writeFile(join(dir, name + '-rust.png'), rust.bytes);
-      if (diff) await writeFile(join(dir, name + '-diff.png'), diff);
-      const stateEqual =
-        JSON.stringify(react.state) === JSON.stringify(rust.state) &&
-        react.box.width === rust.box.width &&
-        react.box.height === rust.box.height;
-      const entry = {
-        name,
-        theme,
-        viewport,
-        scenario: scenario.name,
-        react: {
-          sha256: digest(react.bytes),
-          box: react.box,
-          documentOffset: react.documentOffset,
-        },
-        rust: {
-          sha256: digest(rust.bytes),
-          box: rust.box,
-          documentOffset: rust.documentOffset,
-          wasm: rust.wasm,
-        },
-        comparison,
-        stateEqual,
-        reproducible,
-        referenceAttempts,
-      };
-      if (!stateEqual)
-        entry.stateDifference = { react: react.state, rust: rust.state };
-      results.pairs.push(entry);
-      console.log(
-        `${name}: ${comparison.differingPixels === 0 ? 'exact' : `DIFF ${comparison.differingPixels} px, max delta ${comparison.maxChannelDelta}`} state=${stateEqual}${reproducible ? '' : ' REFERENCE NOT REPRODUCIBLE'}`,
-      );
-    }
-  } finally {
-    await browser.close();
+async function comparePair(browser, comparer, { theme, viewport, scenario }) {
+  const name = `${theme}-${viewport.width}-${scenario.name}`;
+  // The reference must be reproducible: capture it until two consecutive
+  // captures are byte-identical.
+  const referenceAttempts = [];
+  let react;
+  let reproducible = false;
+  while (!reproducible && referenceAttempts.length < 4) {
+    const next = await capture(
+      browser,
+      reactOrigin,
+      theme,
+      viewport,
+      scenario,
+      false,
+    );
+    referenceAttempts.push(digest(next.bytes));
+    reproducible = referenceAttempts.at(-1) === referenceAttempts.at(-2);
+    react = next;
   }
+  const rust = await capture(
+    browser,
+    rustOrigin,
+    theme,
+    viewport,
+    scenario,
+    true,
+    process.env.GURU_G00_UNALIGNED
+      ? undefined
+      : { ...react.shell, offset: react.documentOffset },
+  );
+  const { diff, ...comparison } = await comparePng(
+    comparer,
+    react.bytes,
+    rust.bytes,
+  );
+  await writeFile(join(dir, name + '-react.png'), react.bytes);
+  await writeFile(join(dir, name + '-rust.png'), rust.bytes);
+  if (diff) await writeFile(join(dir, name + '-diff.png'), diff);
+  const stateEqual =
+    JSON.stringify(react.state) === JSON.stringify(rust.state) &&
+    react.box.width === rust.box.width &&
+    react.box.height === rust.box.height;
+  const entry = {
+    name,
+    theme,
+    viewport,
+    scenario: scenario.name,
+    react: {
+      sha256: digest(react.bytes),
+      box: react.box,
+      documentOffset: react.documentOffset,
+    },
+    rust: {
+      sha256: digest(rust.bytes),
+      box: rust.box,
+      documentOffset: rust.documentOffset,
+      wasm: rust.wasm,
+    },
+    comparison,
+    stateEqual,
+    reproducible,
+    referenceAttempts,
+  };
+  if (!stateEqual)
+    entry.stateDifference = { react: react.state, rust: rust.state };
+  results.pairs.push(entry);
+  console.log(
+    `${name}: ${comparison.differingPixels === 0 ? 'exact' : `DIFF ${comparison.differingPixels} px, max delta ${comparison.maxChannelDelta}`} state=${stateEqual}${reproducible ? '' : ' REFERENCE NOT REPRODUCIBLE'}`,
+  );
 }
 
 const failed = results.pairs.filter(

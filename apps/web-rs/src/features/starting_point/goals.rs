@@ -45,6 +45,15 @@ pub(super) fn act<F>(
     });
 }
 
+/// React sends `primary` and `archive` without `unwrap`: an error response is
+/// not shown, only the refresh follows; a failed transport still is an error.
+pub(super) fn response_ignored(result: Result<(), ApiError>) -> Result<(), ApiError> {
+    result.or_else(|error| match error.status() {
+        Some(_) => Ok(()),
+        None => Err(error),
+    })
+}
+
 #[component]
 pub fn ProjectGoalBlock(project: Uuid) -> impl IntoView {
     let queries = match use_api_queries() {
@@ -286,14 +295,14 @@ fn GoalEntry(
                 move |_| {
                     let api = queries.get_value().api();
                     act(queries.get_value(), project, action_error, async move {
-                        api.make_primary(project, goal_id).await
+                        response_ignored(api.make_primary(project, goal_id).await)
                     });
                 }
             };
             let archive = move |_| {
                 let api = queries.get_value().api();
                 act(queries.get_value(), project, action_error, async move {
-                    api.archive_goal(project, goal_id).await
+                    response_ignored(api.archive_goal(project, goal_id).await)
                 });
             };
             view! {

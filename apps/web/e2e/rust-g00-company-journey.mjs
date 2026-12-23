@@ -181,6 +181,13 @@ async function journey(origin) {
         r.url().endsWith(root + '/company-foundation'),
     );
     await locator.scrollIntoViewIfNeeded();
+    // «→ Gate 0 · …» links scroll smoothly; press only once that has ended.
+    await page.evaluate(async () => {
+      for (let last; last !== scrollY;) {
+        last = scrollY;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    });
     const box = await locator.boundingBox();
     await locator.evaluate((node) => {
       window.g00Pressed = node;
@@ -200,7 +207,14 @@ async function journey(origin) {
   await positioning.getByLabel('Категория', { exact: true }).fill('Ателье 2');
   const details = page.getByRole('button', { name: 'Показать подробности' });
   observed.pressDetails = await slowClick(details);
-  await page.getByRole('button', { name: 'Скрыть подробности' }).waitFor();
+  observed.detailsOpened = await page
+    .getByRole('button', { name: 'Свернуть подробности' })
+    .waitFor({ timeout: 3000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!observed.detailsOpened) await details.click();
   // The same for a link of an open foundation row and for a goal's button.
   const row = page
     .locator('article')
@@ -216,17 +230,55 @@ async function journey(origin) {
   const archivedGoals = goal
     .locator('summary')
     .filter({ hasText: /^Архив целей/ });
-  await archivedGoals.waitFor();
+  observed.goalArchived = await archivedGoals.waitFor({ timeout: 3000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!observed.goalArchived)
+    await goal.getByRole('button', { name: 'Архивировать' }).click();
   observed.archived = await archivedGoals.innerText();
   // An archive list keeps its focused summary through a refresh.
   await positioning.getByLabel('Категория', { exact: true }).fill('Ателье 4');
   observed.pressArchiveSummary = await slowClick(archivedGoals);
 
-  // Leaving: the first save is held, the second is queued by the blur of the
-  // click on a link that unmounts the gate.
+  // «Удалить УТП» after another edit; the confirmation is dismissed.
+  await block('usp').locator(':scope > summary').click();
+  const usp = block('usp');
+  const unified = usp.getByLabel('Единая формулировка УТП');
+  await unified.fill('Платье за неделю');
+  await blur();
+  const remove = usp.getByRole('button', { name: 'Удалить УТП' });
+  await remove.waitFor();
+  const dialogs = [];
+  page.once('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    return dialog.dismiss();
+  });
+  await unified.fill('Платье за 7 дней');
+  observed.pressRemove = await slowClick(remove);
+  await page.waitForTimeout(200);
+  observed.dialogs = dialogs;
+  // The passport link of the basic information stays the same element too.
   await block('basic-info').locator(':scope > summary').click();
   const passport = block('basic-info').getByRole('link');
   await passport.waitFor();
+  await passport.evaluate((node) => {
+    window.g00Pressed = node;
+  });
+  const refreshed = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'GET' && r.url().endsWith(root + '/profile'),
+  );
+  await unified.fill('Платье за 5 дней');
+  await blur();
+  await refreshed;
+  await page.waitForLoadState('networkidle');
+  observed.passportKept = await passport.evaluate(
+    (node) => node === window.g00Pressed,
+  );
+
+  // Leaving: the first save is held, the second is queued by the blur of the
+  // click on a link that unmounts the gate.
   let release;
   const held = new Promise((resolve) => (release = resolve));
   let first = true;
@@ -270,6 +322,17 @@ try {
   const react = await journey(origins.react);
   const rust = await journey(origins.rust);
   console.log(JSON.stringify({ react, rust }, null, 2));
+  // The reference itself must show the behavior these steps look for.
+  for (const press of [
+    'pressDetails',
+    'pressRow',
+    'pressArchive',
+    'pressRemove',
+  ])
+    assert.equal(react[press].same, true, press);
+  assert(react.detailsOpened && react.goalArchived && react.passportKept);
+  assert.equal(react.dialogs.length, 1);
+  assert.equal(react.left.basis, 'Вторая');
   assert.deepEqual(rust, react);
   console.log('G00a journey: React and Rust observations are identical.');
 } finally {

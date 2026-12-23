@@ -13,7 +13,7 @@ use super::company_model::{
     Draft, MAX_SEGMENTS, SEGMENT_FIELDS, SEGMENT_PARTS, Visibility, same_name, toggle_visibility,
     visible_ids,
 };
-use super::goals::{act, invalidate};
+use super::goals::{act, invalidate, response_ignored};
 use crate::forms::serial_save::{SaveState, Serial, conflict_current, field_error, is_conflict};
 use crate::i18n::t;
 use crate::queries::{ApiQueries, use_api_queries};
@@ -290,7 +290,7 @@ fn SegmentEntry(
         move |_| {
             let api = queries.get_value().api();
             act(queries.get_value(), project, action_error, async move {
-                api.make_segment_primary(project, id).await
+                response_ignored(api.make_segment_primary(project, id).await)
             });
         }
     };
@@ -304,7 +304,7 @@ fn SegmentEntry(
         visibility.set(Visibility::All);
         let api = queries.get_value().api();
         act(queries.get_value(), project, action_error, async move {
-            api.archive_segment(project, id).await
+            response_ignored(api.archive_segment(project, id).await)
         });
     };
     let value = move |key: &'static str| Signal::derive(move || draft.with(|d| d.get(key)));
