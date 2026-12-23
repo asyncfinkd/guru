@@ -227,6 +227,8 @@ async function open(page, keys = MIGRATED) {
     const details = block(page, key);
     if (!(await details.evaluate((d) => d.open)))
       await details.locator(':scope > summary').click();
+    // The toggle event mounts the body; until then nothing is busy yet.
+    await details.locator(':scope > div > *').first().waitFor();
   }
   await loaded(page);
 }

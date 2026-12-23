@@ -77,6 +77,21 @@ async function journey(origin) {
       () => document.querySelectorAll('main [aria-busy="true"]').length === 0,
     );
   const observed = {};
+  // API requests in flight; a refresh has ended after a quiet half second.
+  let inFlight = 0;
+  let lastChange = Date.now();
+  const track = (delta) => (request) => {
+    if (!request.url().includes('/api/')) return;
+    inFlight += delta;
+    lastChange = Date.now();
+  };
+  page.on('request', track(1));
+  page.on('requestfinished', track(-1));
+  page.on('requestfailed', track(-1));
+  const quiet = async () => {
+    while (inFlight > 0 || Date.now() - lastChange < 500)
+      await page.waitForTimeout(50);
+  };
 
   await page.goto(origin + root + '/gates/starting-point');
   await block('positioning').waitFor({ timeout: 60000 });
@@ -172,7 +187,7 @@ async function journey(origin) {
   await blur();
   await segmentation.getByRole('status').getByText('Сохранено').waitFor();
 
-  // A slow click (120 ms) starts with the blur of an edited field; the save
+  // A slow click starts with the blur of an edited field; the save
   // and the refresh it causes finish before the button is released.
   const slowClick = async (locator) => {
     const refreshed = page.waitForResponse(
@@ -195,8 +210,7 @@ async function journey(origin) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await refreshed;
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(120);
+    await quiet();
     const same = await locator.evaluate((node) => node === window.g00Pressed);
     const focused = await locator.evaluate(
       (node) => node === document.activeElement,
@@ -237,10 +251,10 @@ async function journey(origin) {
   await goal.getByLabel('Целевой CPA').focus();
   await page.keyboard.type('90');
   await economicsRefreshed;
-  await page.waitForLoadState('networkidle');
+  await quiet();
   await page.keyboard.type('0');
   await blur();
-  await page.waitForLoadState('networkidle');
+  await quiet();
   const economics = await api(root + '/economics');
   observed.economics = {
     average_check: economics.average_check,
@@ -296,7 +310,7 @@ async function journey(origin) {
   await unified.fill('Платье за 5 дней');
   await blur();
   await refreshed;
-  await page.waitForLoadState('networkidle');
+  await quiet();
   observed.passportKept = await passport.evaluate(
     (node) => node === window.g00Pressed,
   );
