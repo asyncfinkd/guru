@@ -17,6 +17,7 @@
     "test:reference:i18n": "node e2e/react-reference-i18n.mjs",
     "test:reference:fixture": "node e2e/react-reference-fixture.mjs",
     "test:reference:visual": "node e2e/react-reference-visual.mjs",
+    "test:rust-navigator-store": "node e2e/rust-navigator-store.mjs",
     "test:reference:performance": "node e2e/react-reference-performance.mjs",
     "test:visual:capture": "node e2e/react-reference-visual.mjs",
     "test:visual:compare": "node e2e/visual-compare.mjs",
