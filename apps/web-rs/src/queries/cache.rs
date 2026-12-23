@@ -724,7 +724,7 @@ mod tests {
         };
         assert!(Invalidation::Project(project.project_id).matches(QueryFamily::ProductGoal, &key));
         assert!(!Invalidation::Project(Uuid::from_u128(4)).matches(QueryFamily::ProductGoal, &key));
-        let except = |project| Invalidation::ProjectExcept(project, QueryFamily::CompanyDemand);
+        let except = |project| Invalidation::ProjectExcept(project, &[QueryFamily::CompanyDemand]);
         assert!(except(project.project_id).matches(QueryFamily::ProductGoal, &key));
         assert!(!except(project.project_id).matches(QueryFamily::CompanyDemand, &project));
         assert!(!except(Uuid::from_u128(4)).matches(QueryFamily::ProductGoal, &key));

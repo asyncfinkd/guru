@@ -767,7 +767,19 @@ impl ApiQueries {
         if self.cache.is_current(key.session.epoch) {
             self.cache.invalidate(&[Invalidation::ProjectExcept(
                 key.project_id,
-                QueryFamily::CompanyDemand,
+                &[QueryFamily::CompanyDemand],
+            )]);
+        }
+    }
+
+    /// Every write of the company comparison answers with the whole block. The
+    /// demand block does not depend on it.
+    pub fn company_comparison_saved(&self, key: ProjectKey, saved: CompanyComparison) {
+        self.company_comparison.set_saved(key, saved);
+        if self.cache.is_current(key.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProjectExcept(
+                key.project_id,
+                &[QueryFamily::CompanyComparison, QueryFamily::CompanyDemand],
             )]);
         }
     }
