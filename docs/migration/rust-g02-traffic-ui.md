@@ -76,3 +76,19 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   equal to the TypeScript parser's for the 54 guides in `crates/domain/content`
   and 4,000 random documents (a one-off comparison, not kept as a test).
 - WASM: 9,565,000 bytes, 3,072,179 with gzip.
+
+## Verification (G02b)
+
+`pnpm --filter @guru/web test:rust-g02b-editor-journey` and
+`test:rust-g02b-editor-pair`, optimized build `a24a9add52f7-my0pbwc1-6e0d6f61`:
+
+- Pairs: 64/64 exact (16 states × light/dark × 1440/390): the editor of plain
+  and grouped services, both forms, deleting, a failed and a pending save, saved
+  layouts with their fields, and both VK services open with and without values.
+  The `deleted` state keeps its message past the 6 seconds on both sides.
+- The 72 G02a pairs are exact again, now with «Изменить» and the VK fields
+  visible. Metrika is still compared closed (G02e).
+- Both journeys are identical. The G02b journey covers the behavior above,
+  refused and held saves, «Отменить» and the end of its 6 seconds, and the focus
+  of a form and of the delete question without an animation frame.
+- WASM: 9,741,302 bytes, 3,134,802 with gzip.
