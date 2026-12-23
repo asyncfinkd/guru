@@ -8,6 +8,8 @@ use guru_ui::{Alert, Disclosure, Skeleton};
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 
+use super::domain::DomainBlock;
+use super::legal::LegalBlock;
 use super::service::ServiceBlock;
 use super::step_editor::provide_active_form;
 use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
@@ -175,9 +177,9 @@ fn CompanySite(project: Uuid, data: Memo<TrafficReadiness>) -> impl IntoView {
         <Disclosure id="g2-group-company-site" scope_children=false open=true class_name=GROUP>
             <ReadinessGroupSummary title=t("traffic.companySite") services />
             <div class="flex flex-col gap-2 border-t border-line px-3 py-3">
-                // G02c: «Домен и HTTPS».
+                <DomainBlock project data />
                 <For each=move || leads.get() key=|id| *id let:id><ServiceBlock project data id /></For>
-                // G02c: «Юридическая защита».
+                <LegalBlock project data />
             </div>
         </Disclosure>
     }

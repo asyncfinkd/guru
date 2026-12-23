@@ -5,7 +5,7 @@ use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{TrafficReadiness, Uuid};
 use leptos::prelude::*;
 
-use crate::queries::use_api_queries;
+use crate::queries::{ApiQueries, ProjectKey, use_api_queries};
 
 #[derive(Clone, Copy)]
 pub struct Save {
@@ -32,6 +32,20 @@ impl Save {
         request: impl AsyncFnOnce(ApiClient) -> Result<TrafficReadiness, ApiError> + 'static,
         saved: impl FnOnce() + 'static,
     ) {
+        self.send(
+            request,
+            |queries, key, next| queries.traffic_readiness.set_saved(key, next),
+            saved,
+        );
+    }
+
+    /// The same for an answer that belongs to another query.
+    pub fn send<T: 'static>(
+        self,
+        request: impl AsyncFnOnce(ApiClient) -> Result<T, ApiError> + 'static,
+        apply: impl FnOnce(&ApiQueries, ProjectKey, T) + 'static,
+        saved: impl FnOnce() + 'static,
+    ) {
         let Ok(queries) = use_api_queries() else {
             return;
         };
@@ -47,7 +61,7 @@ impl Save {
             let latest = self.call.try_get_value() == Some(call);
             let failure = match answer {
                 Ok(next) => {
-                    queries.traffic_readiness.set_saved(key, next);
+                    apply(&queries, key, next);
                     None
                 }
                 Err(error) => Some(error),

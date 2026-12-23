@@ -13,7 +13,7 @@ use super::view::{
 use crate::features::starting_point::company::{LazyDetails, ta};
 use crate::i18n::t;
 
-const LINK: &str = "text-xs font-medium underline underline-offset-2";
+pub(super) const LINK: &str = "text-xs font-medium underline underline-offset-2";
 
 pub fn gate_path(project: Uuid, gate: GateSlug) -> String {
     format!("/projects/{project}/gates/{}", gate.as_str())
@@ -32,10 +32,15 @@ const fn tone(status: ServiceStatus) -> &'static str {
 }
 
 #[component]
-pub fn Pill(#[prop(into)] status: Signal<ServiceStatus>) -> impl IntoView {
+pub fn Pill(
+    #[prop(into)] status: Signal<ServiceStatus>,
+    /// Shown instead of the status word.
+    #[prop(optional, into)]
+    label: MaybeProp<String>,
+) -> impl IntoView {
     view! {
         <span class=move || format!("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium {}", tone(status.get()))>
-            {move || t(&format!("traffic.status.{}", status.get().as_str()))}
+            {move || label.get().unwrap_or_else(|| t(&format!("traffic.status.{}", status.get().as_str())))}
         </span>
     }
 }
