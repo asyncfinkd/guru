@@ -102,10 +102,12 @@ try {
     ].map((slug) => [
       `/projects/${project}/gates/${slug}`,
       // G01C: Analytics renders the migrated Unit Economics view; G00a:
-      // Starting Point renders the migrated company section.
+      // Starting Point renders the migrated company section; G02a: Traffic
+      // readiness renders the migrated company services.
       {
         analytics: 'gate-unit-economics',
         'starting-point': 'gate-starting-point-company',
+        'traffic-readiness': 'gate-traffic-readiness',
       }[slug] ?? 'gate',
       slug,
     ]),
@@ -134,6 +136,16 @@ try {
       await block.getByText('Юнит-экономика · Продукт/Услуга').waitFor();
       await block
         .getByText('5. Проверка, источники и сохранение', { exact: true })
+        .waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
+    }
+    if (route === 'gate-traffic-readiness') {
+      await page
+        .getByText('Сайт и приём заявок · Компания', { exact: true })
+        .waitFor();
+      await page
+        .locator('#g2-company-leads')
+        .getByText('Приём заявок · Компания', { exact: true })
         .waitFor();
       assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }
