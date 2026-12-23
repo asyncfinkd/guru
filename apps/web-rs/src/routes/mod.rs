@@ -1,6 +1,8 @@
 //! Canonical routing entry points. F05 and individual gate workstreams supply the real screens.
 
 pub mod auth;
+pub mod header;
+pub mod projects;
 pub use auth::{AuthGuard, LoginRoute, RegisterRoute};
 pub mod sidebar_anchors;
 
@@ -60,7 +62,7 @@ fn FoundationRoute(route: &'static str) -> impl IntoView {
 
 #[component]
 pub fn ProjectsRoute() -> impl IntoView {
-    view! { <AuthGuard><FoundationRoute route="projects" /></AuthGuard> }
+    view! { <AuthGuard><projects::ProjectsPage /></AuthGuard> }
 }
 
 #[component]

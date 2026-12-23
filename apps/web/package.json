@@ -35,7 +35,9 @@
     "test:rust-query": "node e2e/rust-query-probe.mjs",
     "test:rust-auth-pair": "node e2e/rust-auth-pair.mjs",
     "test:rust-auth-repeat": "node e2e/rust-auth-reference-repeat.mjs",
-    "test:rust-auth-recheck": "node e2e/rust-auth-recheck.mjs"
+    "test:rust-auth-recheck": "node e2e/rust-auth-recheck.mjs",
+    "test:rust-project-pair": "node e2e/rust-project-pair.mjs",
+    "test:rust-project-fixture": "node e2e/rust-project-fixture.mjs"
   },
   "dependencies": {
     "@guru/api-client": "workspace:*",

@@ -43,7 +43,7 @@ fn AuthShell(
     }
 }
 
-fn error_message(error: &ApiError) -> String {
+pub(super) fn error_message(error: &ApiError) -> String {
     error
         .server_message()
         .map(str::to_owned)
