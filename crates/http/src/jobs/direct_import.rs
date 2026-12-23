@@ -865,7 +865,7 @@ fn retain_confirmed_auxiliary(
             .records
             .iter()
             .filter(|row| row.import_id == id)
-            .filter_map(|row| serde_json::from_value::<Record>(row.record.0.clone()).ok())
+            .filter_map(|row| row.parse::<Record>())
             .map(|row| serde_json::to_string(&row).unwrap_or_default())
             .collect::<Vec<_>>();
         stored.sort_unstable();
