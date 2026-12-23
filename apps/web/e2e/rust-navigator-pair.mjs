@@ -8,7 +8,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, request } from 'playwright';
 
-import { capturePair, localVisualOrigin } from './visual-browser.mjs';
+import {
+  FIXED_VISUAL_TIME,
+  capturePair,
+  localVisualOrigin,
+  settleVisualPage,
+  trackApi,
+} from './visual-browser.mjs';
 
 assert(process.env.GURU_NAVIGATOR_OUTPUT, 'Set GURU_NAVIGATOR_OUTPUT');
 const output = process.env.GURU_NAVIGATOR_OUTPUT;
@@ -171,8 +177,9 @@ const panel = (name, seeded, ready, { change, act } = {}) => ({
     await notFound(page);
     if (mobile(page)) await button(page, 'Ворота').click();
     await aside(page).getByText(ready).first().waitFor({ timeout: 60000 });
+    await settleVisualPage(page);
     await act?.(page);
-    await page.waitForLoadState('networkidle');
+    await settleVisualPage(page);
     await page.mouse.move(0, 0);
     const hidden = await aside(page)
       .locator('> div')
@@ -348,30 +355,15 @@ async function runBehavior(key) {
     });
     await context.addCookies(cookies);
     const page = await context.newPage();
+    // Queries never become stale, so a slow machine sends no extra requests.
+    await page.clock.setFixedTime(new Date(FIXED_VISUAL_TIME));
     const errors = [];
     const requests = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    // `networkidle` resolves at once after the first load, so the open API
-    // requests are counted here.
-    const pending = new Set();
-    let lastRequest = 0;
-    page.on('request', (req) => {
-      const url = new URL(req.url());
-      if (!url.pathname.startsWith('/api/')) return;
-      pending.add(req);
-      lastRequest = Date.now();
+    const quiet = trackApi(page, (req, url) => {
       if (url.pathname.endsWith('/navigator') || req.method() !== 'GET')
         requests.push(`${req.method()} ${url.pathname}${url.search}`);
     });
-    for (const event of ['requestfinished', 'requestfailed'])
-      page.on(event, (req) => pending.delete(req));
-    async function quiet() {
-      const until = Date.now() + 60000;
-      while (pending.size || Date.now() - lastRequest < 500) {
-        assert(Date.now() < until, 'API requests did not finish');
-        await page.waitForTimeout(50);
-      }
-    }
     const steps = [];
     const focus = () =>
       page.evaluate(() => {
@@ -407,6 +399,7 @@ async function runBehavior(key) {
         .locator('nav[aria-label="Ворота"] a')
         .first()
         .waitFor({ timeout: 60000 });
+      await quiet();
     };
     const settled = (predicate, argument) =>
       page.waitForFunction(predicate, argument, { timeout: 60000 });

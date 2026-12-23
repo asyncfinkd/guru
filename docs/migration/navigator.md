@@ -56,4 +56,33 @@ GURU_NAVIGATOR_OUTPUT=/path/to/evidence \
 `behavior`. The panel scrolls inside itself, so the pairs use viewports high
 enough to show all of it, and the script fails if anything stays hidden.
 
-@@RESULTS@@
+## Verified results (2026-12-23)
+
+Production React preview against the optimized Trunk build on one isolated API:
+
+- 72/72 exact pairs, without masks, tolerance or retries: 18 states × light/dark
+  × 1440/390. Goal route on both levels, with open lists, past its first steps,
+  unavailable, external, without a gate, complete, with a deleted product and
+  loading; quick routes with fields, steps, a blocking decision, no product,
+  loading, the product sidebar lists and all steps done.
+- The complete, advanced and loading states change the real `/navigator`
+  response in the browser, the same way on both sides.
+- Identical 27-step journey: texts and states of the whole sidebar, focus, URLs,
+  requests, the stored navigator state and disclosures. It opens targets on Gate
+  0 (goal step, missing field, next action, company and product list steps) and
+  Gate 1 (company demand, Unit Economics).
+
+The journey found two faults that the native tests could not: a comparison that
+the view macro read as the end of a tag, and a `<select>` that kept its focus
+because Leptos rebuilds a view of the same type in place.
+
+## Waiting before a capture
+
+`settleVisualPage` now also waits until no `/api/` request is open.
+`networkidle` resolves at once after the first idle moment of a page, so a
+sidebar or navigator response that came after an action could be missing from
+one side. Scenarios with a held response already opt out with
+`waitForNetworkIdle: false`.
+
+Evidence: `guru-rust-baseline-evidence/X01a/` (`paired/manifest.json` with the
+captures and the journey, `regressions/`).

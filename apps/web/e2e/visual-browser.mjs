@@ -56,6 +56,37 @@ function observeWasmAssets(page, origin) {
   });
 }
 
+const apiIdle = new WeakMap();
+
+/** Returns a wait for the moment when no API request is open. `networkidle`
+ * resolves at once after a page's first idle moment, so on its own it misses
+ * the requests that follow an action or start late on a busy machine. */
+export function trackApi(page, seen) {
+  const open = new Set();
+  let last = 0;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith('/api/')) return;
+    open.add(request);
+    last = Date.now();
+    seen?.(request, url);
+  });
+  for (const event of ['requestfinished', 'requestfailed'])
+    page.on(event, (request) => {
+      if (open.delete(request)) last = Date.now();
+    });
+  return async () => {
+    const until = Date.now() + 60000;
+    while (open.size || Date.now() - last < 400) {
+      assert(
+        Date.now() < until,
+        `API requests still open: ${[...open].map((r) => r.url()).join(', ')}`,
+      );
+      await page.waitForTimeout(50);
+    }
+  };
+}
+
 /** Each side receives a fresh browser context with the original reference settings. */
 export async function openVisualPage(
   browser,
@@ -78,6 +109,7 @@ export async function openVisualPage(
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   observeWasmAssets(page, url);
+  apiIdle.set(page, trackApi(page));
   await page.clock.setFixedTime(new Date(fixedTime));
   return { page, context, errors, origin: url };
 }
@@ -88,8 +120,10 @@ export async function settleVisualPage(
   page,
   { waitForNetworkIdle = true } = {},
 ) {
-  if (waitForNetworkIdle)
+  if (waitForNetworkIdle) {
     await page.waitForLoadState('networkidle', { timeout: 60000 });
+    await apiIdle.get(page)?.();
+  }
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all(
