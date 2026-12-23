@@ -43,6 +43,13 @@ impl QueryPolicy {
             ..Self::default()
         }
     }
+    /// A read answered by an outside provider: its failure is shown at once.
+    pub fn provider_read() -> Self {
+        Self {
+            retries: 0,
+            ..Self::default()
+        }
+    }
     pub fn gates() -> Self {
         Self {
             stale_time: Duration::MAX,
@@ -623,6 +630,7 @@ mod tests {
         assert_eq!(policy.gc_time, Duration::from_secs(300));
         assert_eq!(policy.retries, 3);
         assert_eq!(QueryPolicy::me().retries, 0);
+        assert_eq!(QueryPolicy::provider_read().retries, 0);
         assert_eq!(QueryPolicy::gates().stale_time, Duration::MAX);
         assert_eq!(QueryPolicy::retry_delay(2), Duration::from_secs(4));
         let record = QueryRecord::merge(None, Ok(7_i64), Some(|v| *v));

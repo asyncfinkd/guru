@@ -46866,6 +46866,16 @@
           }
         }
       },
+      "LegalDecision": {
+        "type": "string",
+        "description": "Whether the answers make a legal page necessary.",
+        "enum": [
+          "required",
+          "recommended",
+          "not_required",
+          "unknown"
+        ]
+      },
       "LegalLabel": {
         "type": "string",
         "description": "Label under the row name.",
@@ -47178,7 +47188,7 @@
             "description": "Cookie banner: no URL («Проверяется в аудите сайта»)."
           },
           "decision": {
-            "$ref": "#/components/schemas/Decision"
+            "$ref": "#/components/schemas/LegalDecision"
           },
           "in_offer": {
             "type": "boolean",

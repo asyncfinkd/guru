@@ -277,8 +277,10 @@ pub fn validate(p: Platform) -> Result<Platform, PlatformError> {
 
 // ---- «Юридически обязательные страницы» ----
 
+/// Whether the answers make a legal page necessary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = LegalDecision)]
 pub enum Decision {
     Required,
     Recommended,
