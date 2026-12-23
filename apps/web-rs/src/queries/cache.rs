@@ -687,5 +687,17 @@ mod tests {
             )
             .matches(QueryFamily::ProductGoal, &key)
         );
+        // A product goal reaches the company forecast and its own, no others.
+        let forecast = |product: u128| {
+            Invalidation::CompanyAndProductFamily(
+                project.project_id,
+                Uuid::from_u128(product),
+                QueryFamily::Forecast,
+            )
+        };
+        assert!(forecast(3).matches(QueryFamily::Forecast, &project));
+        assert!(forecast(3).matches(QueryFamily::Forecast, &key));
+        assert!(!forecast(4).matches(QueryFamily::Forecast, &key));
+        assert!(!forecast(3).matches(QueryFamily::ProductGoal, &key));
     }
 }

@@ -317,12 +317,20 @@ async function journey(origin) {
   observed.conflict.push(await target.inputValue());
 
   // Another product: the pending goal edit is sent, its own data appears.
+  await quiet();
+  const switched = writes.length;
   await goal.getByLabel('Условия цели').fill('Не потерять');
   await page
     .getByLabel('Для какого продукта фиксируем данные?')
     .selectOption(second.id);
   await goal.getByText('Пока без плана').waitFor();
   await quiet();
+  // The choice and the goal are saved side by side, in any order.
+  writes.push(
+    ...writes
+      .splice(switched)
+      .sort((x, y) => (x.path < y.path ? -1 : Number(x.path > y.path))),
+  );
   observed.leftGoal = (await api(path + '/goal')).description;
   observed.otherGoal = await goal.getByLabel('Условия цели').inputValue();
   observed.otherOpen = await body.evaluate((details) => details.open);
@@ -331,13 +339,29 @@ async function journey(origin) {
   observed.otherOffers = await api(other + '/offers');
   observed.dialogs = dialogs;
 
+  // A year the API refuses keeps the form alive with an error.
+  const company = block('project-goal');
+  await company.locator(':scope > summary').click();
+  const deadline = company.locator('input[type="date"]').first();
+  await deadline.fill('12027-01-01');
+  await blur();
+  observed.badYear = [
+    await company.getByRole('alert').innerText(),
+    await deadline.inputValue(),
+  ];
+  await quiet();
+  await deadline.fill('2027-01-01');
+  await blur();
+  await quiet();
+  observed.goodYear = (await api(root + '/goals')).active[0].deadline;
+
   // Going back while a field has the focus removes it without a blur save.
   await page.goto(origin + root + '/passport');
   await page.goto(origin + '/projects');
   await page.goBack();
   await page.waitForURL('**' + root + '/passport');
   await page
-    .getByRole('link', { name: /Стартовая точка|Gate 0/ })
+    .getByRole('link', { name: /Точка отсчёта/ })
     .first()
     .click();
   await body.waitFor();
@@ -409,6 +433,11 @@ try {
   assert.deepEqual(react.conflict, ['44', true, '33', '44', '55']);
   assert.equal(react.leftGoal, 'Не потерять');
   assert.equal(react.left.unified, 'вторая');
+  // The one known difference: the typed client cannot express a five-digit
+  // year, so Rust shows the same error without sending the refused request.
+  const refused = react.writes.findIndex((write) => write.status === 422);
+  assert.equal(react.writes[refused].path, '/api/projects/:id/goals');
+  react.writes.splice(refused, 1);
   assert.deepEqual(rust, react);
   console.log('G00b2 journey: React and Rust observations are identical.');
 } finally {

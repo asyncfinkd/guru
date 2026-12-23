@@ -163,6 +163,12 @@ async function capture(
     await (scenario.ready ?? suite.ready)(opened.page).waitFor({
       timeout: 60000,
     });
+    // The sidebar gets its progress lines from a query of its own.
+    await opened.page
+      .locator('aside')
+      .getByText(/прогресс \d+%/)
+      .first()
+      .waitFor({ state: 'attached' });
     await settle();
     await scenario.action({ ...opened, origin, seeded });
     if (!scenario.pending) await loaded(opened.page);

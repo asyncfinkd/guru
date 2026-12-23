@@ -2,6 +2,7 @@
 //! up to three goals with serial blur saves, primary/archive/restore, and the
 //! company economics.
 
+use chrono::NaiveDate;
 use guru_api_client::ApiError;
 use guru_contracts::{CompanyGoal, CompanyGoals, EconomicsRequest, ProjectEconomics, Uuid};
 use guru_ui::{
@@ -213,7 +214,17 @@ fn GoalEntry(
             let (saved, latest) = (ArcRwSignal::from(saved), ArcRwSignal::from(latest));
             serial.run(async move {
                 let api = queries.api();
+                let deadline = next.get("deadline");
                 let result = match latest.get_untracked() {
+                    // A date input takes years the API refuses with a plain 422
+                    // and the typed request cannot hold.
+                    _ if !deadline.is_empty() && deadline.parse::<NaiveDate>().is_err() => {
+                        Err(ApiError::Http {
+                            status: 422,
+                            body: None,
+                            retry_after: None,
+                        })
+                    }
                     Some(current) => {
                         api.update_goal(project, current.id, current.version, &next.goal_body())
                             .await

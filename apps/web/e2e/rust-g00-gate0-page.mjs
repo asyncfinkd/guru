@@ -32,17 +32,19 @@ export async function openGate0(browser, origin, account, name) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const writes = [];
-  page.on('requestfinished', async (request) => {
+  // In the order they were sent: saves of two forms may finish in any order.
+  page.on('request', async (request) => {
     if (!['PUT', 'PATCH', 'POST', 'DELETE'].includes(request.method())) return;
     const url = new URL(request.url());
     if (!url.pathname.startsWith('/api/projects/')) return;
-    const response = await request.response();
-    writes.push({
+    const write = {
       method: request.method(),
       path: url.pathname.replace(/[0-9a-f-]{36}/g, ':id'),
       ifMatch: request.headers()['if-match'] ?? null,
-      status: response?.status() ?? null,
-    });
+      status: null,
+    };
+    writes.push(write);
+    write.status = (await request.response())?.status() ?? null;
   });
   const api = async (path, method = 'GET', data, version) => {
     const response = await context.request.fetch(origin + '/api' + path, {

@@ -474,7 +474,13 @@ const scenarios = [
         );
         const alerts = await body.getByRole('alert').count();
         await body.getByLabel(label, { exact: true }).first().fill('Правка');
-        await blur(page);
+        // The refresh after this save must not overtake the next change.
+        await Promise.all([
+          ...['/jtbd', '/offers', '/usp'].map((end) =>
+            saved(page, 'GET', path + end),
+          ),
+          blur(page),
+        ]);
         await body.getByRole('alert').nth(alerts).waitFor();
       }
     },
