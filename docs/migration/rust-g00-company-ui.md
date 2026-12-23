@@ -27,9 +27,9 @@ F02.2c contracts ([company](rust-g00-company-contracts.md),
 | `product-foundation.tsx`                                                                                                                                     | `foundation.rs`                         |
 | `keywords.tsx` (product list, overlaps)                                                                                                                      | `keywords.rs`, `product_model.rs`       |
 | `evaluation/lead-economic-limits.tsx`                                                                                                                        | `features/lead_economic_limits.rs`      |
-| `marketing.tsx` | `marketing.rs`, `marketing_model.rs` |
-| `platform.tsx`, `platform-url.ts` | `platform.rs`, `marketing_model.rs` |
-| `intent.tsx` | `intent.rs` |
+| `marketing.tsx`                                                                                                                                              | `marketing.rs`, `marketing_model.rs`    |
+| `platform.tsx`, `platform-url.ts`                                                                                                                            | `platform.rs`, `marketing_model.rs`     |
+| `intent.tsx`                                                                                                                                                 | `intent.rs`                             |
 | `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`                  |
 
 The company section renders all nine company blocks with their titles and
@@ -164,10 +164,8 @@ status loads, both sections show their skeletons.
 «Портрет ЦА» in a segment opens its Gate 1 portrait: it stores the same request
 as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01A).
 
-«→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate 1
-jump fallback belongs to the Gate 1 panel.
-
 @@V@@
+
 ## Verification of G00b2 (2026-12-23)
 
 The stack, the React reference build and the commands are those of G00a below,
@@ -310,7 +308,11 @@ React does not show them.
 
 ## Outside Gate 0
 
-Every path of `starting-point` that Gate 0 renders is ported. One file of the
-folder is not: `company-goal-metric-link.tsx` is used only by Gate 5
-(`forecasting/company-command.tsx`, G05) and the reports
-(`reports/report-baseline.tsx`, G06) and is ported with them.
+Every path of `starting-point` that Gate 0 runs is ported. These parts of the
+folder run only on other gates and are ported there:
+
+- `company-goal-metric-link.tsx`: Gate 5 (`forecasting/company-command.tsx`,
+  G05) and the reports (`reports/report-baseline.tsx`, G06);
+- `LazyDetails` with `anchor` (`hashOpens`): Gate 1 blocks opened by the address
+  hash (G01);
+- `setJumpFallback`: the company foundation panel on Gate 1 (G01).

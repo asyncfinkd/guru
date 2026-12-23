@@ -126,9 +126,16 @@ function trackApi(page) {
   page.on('requestfinished', note(false));
   page.on('requestfailed', note(false));
   return async () => {
+    const deadline = Date.now() + 30_000;
     changed = Date.now();
-    while (running.size > 0 || Date.now() - changed < 400)
+    while (running.size > 0 || Date.now() - changed < 400) {
+      if (Date.now() > deadline)
+        throw new Error(
+          'API requests still running: ' +
+            [...running].map((request) => request.url()).join(', '),
+        );
       await page.waitForTimeout(50);
+    }
   };
 }
 

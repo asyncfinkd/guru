@@ -55,6 +55,10 @@ success. It registers a disposable account and checks the actual authenticated
 `GURU_F05_BEHAVIOR_ONLY=1` isolate a subset and use a separate evidence
 directory.
 
+Chromium runs with `--disable-partial-raster`. With partial raster, two captures
+of the same page could differ by a few pixels on anti-aliased edges (12 of 68
+pairs on 2026-12-23); with it disabled all 68 were exact.
+
 For a raw differing pair, both commands below retain the original PNGs and
 manifest. They create separate repeat evidence directories and never mask pixels
 or apply a general tolerance:
