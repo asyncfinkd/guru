@@ -25,8 +25,12 @@ Browser retries use delays of one, two and four seconds. The native policy unit
 tests check the schedule; the deployed frontend uses browser timers. Active
 stale queries are considered on window focus or visibility returning to visible.
 A failed refresh retains the last confirmed value and exposes the error
-separately. A versioned query rejects data older than the current confirmed
-server version.
+separately. A failed query is never fresh, as in React Query: the next window
+focus, a new observer or a change to its key reads it again unless a read is
+already running (`TypedQuery::refresh_failed`; leptos-fetch itself would keep
+the error for the whole stale time). While a query without any data is read
+again, React shows its loading state and Rust still the error. A versioned query
+rejects data older than the current confirmed server version.
 
 `leptos-fetch` 0.4.10 is pinned. Its local resource and typed query scopes work
 with Leptos 0.8.23 and WASM. The library supports query invalidation, stale-time

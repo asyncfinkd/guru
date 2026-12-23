@@ -3,9 +3,10 @@
 // server-side writes (conflicts, saves) never leak between sides. The full page
 // (shell, gate header, section headings, product picker, Unit Economics) is
 // compared as exact decoded RGBA without masks, tolerance or retries. The blocks
-// that are not ported yet (G01A/G01B `WorkflowGroup`s) are hidden with
-// `display: none` on the React page, so everything below them moves up to the
-// place where the candidate renders it.
+// that are not completely ported yet (G01A/G01B `WorkflowGroup`s) are hidden with
+// `display: none` on both pages, so everything below them moves up to the same
+// place. The ported part of the company demand group has its own pair,
+// rust-g01a-demand-pair.mjs.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -359,9 +360,8 @@ async function capture(browser, origin, theme, viewport, scenario, rust) {
         .getByText('5. Проверка, источники и сохранение')
         .waitFor({ timeout: 60000 });
     const hidden = await page.locator(UNPORTED).count();
-    assert.equal(hidden, rust ? 0 : scenario.unselected ? 2 : 4);
-    if (!rust)
-      await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
+    assert.equal(hidden, rust ? 1 : scenario.unselected ? 2 : 4);
+    await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
     await settle();
     const extra =
       (await scenario.action({ ...opened, origin, seeded })) ?? undefined;
