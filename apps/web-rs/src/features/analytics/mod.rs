@@ -1,7 +1,10 @@
 #[cfg(target_arch = "wasm32")]
 pub mod company;
 #[cfg(target_arch = "wasm32")]
+mod company_comparison;
+#[cfg(target_arch = "wasm32")]
 mod company_demand;
+pub mod comparison_view;
 #[cfg(target_arch = "wasm32")]
 pub mod customer_lifecycle;
 #[cfg(target_arch = "wasm32")]

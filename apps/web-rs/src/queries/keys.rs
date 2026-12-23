@@ -218,8 +218,9 @@ pub enum Invalidation {
     Family(QueryFamily),
     Project(Uuid),
     ProjectFamily(Uuid, QueryFamily),
-    /// Every query of the project but this one, which already has the answer.
-    ProjectExcept(Uuid, QueryFamily),
+    /// Every query of the project but these: the one which already has the answer
+    /// and those the write does not change.
+    ProjectExcept(Uuid, &'static [QueryFamily]),
     ProductFamily(Uuid, Uuid, QueryFamily),
     /// The company's and this product's queries, not those of other products.
     CompanyAndProductFamily(Uuid, Uuid, QueryFamily),
@@ -233,7 +234,7 @@ impl Invalidation {
                 key.project_id() == Some(project) && wanted == family
             }
             Self::ProjectExcept(project, saved) => {
-                key.project_id() == Some(project) && saved != family
+                key.project_id() == Some(project) && !saved.contains(&family)
             }
             Self::ProductFamily(project, product, wanted) => {
                 key.project_id() == Some(project)
