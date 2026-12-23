@@ -13,6 +13,7 @@ leptos_router.workspace = true
 leptos-fetch.workspace = true
 futures = "0.3"
 guru-api-client.workspace = true
+guru-ui = { path = "../../crates/ui" }
 guru-contracts.workspace = true
 percent-encoding = "2.3"
 serde.workspace = true

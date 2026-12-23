@@ -5,3 +5,5 @@ pub mod browser_storage;
 
 #[cfg(target_arch = "wasm32")]
 pub mod unit_economics_autosave;
+
+pub mod product_selection;

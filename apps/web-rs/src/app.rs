@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 
 use crate::{
+    forms::product_selection::{SelectionMutationContext, SelectionMutations},
     queries::{ApiQueries, ApiQueryContext, QueryCache},
     router::AppRouter,
 };
@@ -39,9 +40,12 @@ impl AppConfig {
 #[component]
 pub fn App(config: AppConfig) -> impl IntoView {
     let cache = QueryCache::new().provide();
-    let queries: ApiQueryContext =
-        StoredValue::new_local(ApiQueries::new(cache, &config.api_origin));
+    let queries = ApiQueries::new(cache, &config.api_origin);
+    let selection: SelectionMutationContext =
+        StoredValue::new_local(queries.clone().map(SelectionMutations::new));
+    let queries: ApiQueryContext = StoredValue::new_local(queries);
     provide_context(queries);
+    provide_context(selection);
     provide_context(config);
     view! { <AppRouter /> }
 }

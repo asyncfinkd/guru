@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 
 const base = new URL(process.env.GURU_RUST_WEB_URL || 'http://127.0.0.1:5187');
 const expectedApi = process.env.GURU_EXPECT_API_ORIGIN || base.origin;
-const project = '01a24c15-e190-7734-8a3b-cf79f1daa46a';
+let project = '01a24c15-e190-7734-8a3b-cf79f1daa46a';
 const browser = await chromium.launch();
 const context = await browser.newContext({ colorScheme: 'light' });
 const page = await context.newPage();
@@ -16,10 +16,53 @@ try {
   assert.equal(manifest.status(), 200);
   const { build } = await manifest.json();
   assert.ok(build && build !== 'development');
-  const routes = [
-    ['/', 'projects'],
+  const proxy = process.env.GURU_CHECK_PROXY === '1';
+  const publicRoutes = [
     ['/login?redirect=%2Fprojects%2Fexample', 'login'],
     ['/register', 'register'],
+    ['/missing', 'not-found'],
+  ];
+  if (proxy) {
+    const health = await context.request.get(new URL('/healthz', base).href);
+    assert.equal(health.status(), 200);
+    assert.equal((await health.text()).trim(), 'ok');
+    const session = await context.request.get(
+      new URL('/api/auth/me', base).href,
+    );
+    assert.equal(session.status(), 401);
+    assert.match(session.headers()['content-type'], /application\/json/);
+    const target = `/projects/${project}/passport?source=direct#passport-source-direct`;
+    await page.goto(new URL(target, base).href);
+    await page.waitForURL((url) => url.pathname === '/login');
+    assert.equal(new URL(page.url()).searchParams.get('redirect'), target);
+    await page.goto(new URL('/register', base).href);
+    await page.getByLabel('Имя', { exact: true }).fill('Smoke test');
+    await page
+      .getByLabel('Email', { exact: true })
+      .fill(`rust-foundation-${Date.now()}@example.test`);
+    await page
+      .getByLabel('Пароль', { exact: true })
+      .fill('rust-foundation-test-password');
+    await page
+      .getByRole('button', { name: 'Создать аккаунт', exact: true })
+      .click();
+    await page.waitForURL((url) => url.pathname === '/');
+    await page.locator('[data-route="projects"]').waitFor();
+    assert.equal(
+      (await context.request.get(new URL('/api/auth/me', base).href)).status(),
+      200,
+    );
+    const created = await context.request.post(
+      new URL('/api/projects', base).href,
+      {
+        data: { name: 'Rust foundation smoke project' },
+      },
+    );
+    assert.equal(created.status(), 201);
+    project = (await created.json()).id;
+  }
+  const protectedRoutes = [
+    ['/', 'projects'],
     [`/projects/${project}/passport`, 'passport'],
     ...[
       'starting-point',
@@ -30,11 +73,13 @@ try {
       'forecasting',
       'reports',
     ].map((slug) => [`/projects/${project}/gates/${slug}`, 'gate', slug]),
-    ['/missing', 'not-found'],
   ];
+  // The standalone configured-origin artifact has a deliberately unreachable API.
+  // Real authenticated routes are covered by the proxy run above.
+  const routes = proxy ? [...publicRoutes, ...protectedRoutes] : publicRoutes;
   for (const [path, route, slug] of routes) {
     await page.goto(new URL(path, base).href);
-    const marker = page.locator(`main[data-route="${route}"]`);
+    const marker = page.locator(`[data-route="${route}"]`);
     await marker.waitFor();
     assert.equal(await marker.getAttribute('data-build-id'), build);
     assert.equal(await marker.getAttribute('data-api-origin'), expectedApi);
@@ -49,14 +94,20 @@ try {
       );
     }
   }
-  await page.goto(new URL(`/projects/${project}`, base).href);
-  await page.waitForURL(`**/projects/${project}/gates/starting-point`);
-  await page.locator('main[data-route="gate"]').waitFor();
-  await page.goto(new URL(`/projects/${project}/gates/calendar`, base).href);
-  await page.waitForURL(
-    `**/projects/${project}/gates/implementation#marketing-calendar`,
-  );
-  await page.locator('[data-gate-slug="implementation"]').waitFor();
+  if (proxy) {
+    await page.goto(new URL(`/projects/${project}`, base).href);
+    await page.waitForURL(`**/projects/${project}/gates/starting-point`);
+    await page.locator('main[data-route="gate"]').waitFor();
+    await page.goto(new URL(`/projects/${project}/gates/calendar`, base).href);
+    await page.waitForURL(
+      `**/projects/${project}/gates/implementation#marketing-calendar`,
+    );
+    await page.locator('[data-gate-slug="implementation"]').waitFor();
+  } else {
+    await page.goto(new URL('/login', base).href);
+    await page.locator('[data-route="login"]').waitFor();
+  }
+  const themeRoute = proxy ? 'gate' : 'login';
 
   // First paint and computed tokens are the same as the current React theme.
   const canvas = () =>
@@ -66,31 +117,21 @@ try {
   assert.equal(await canvas(), 'rgb(246, 245, 242)');
   await page.evaluate(() => localStorage.setItem('guru:theme', 'dark'));
   await page.reload();
-  await page.locator('main[data-route="gate"]').waitFor();
+  await page.locator(`[data-route="${themeRoute}"]`).waitFor();
   assert.equal(await canvas(), 'rgb(20, 20, 18)');
   await page.evaluate(() => localStorage.setItem('guru:theme', 'light'));
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.reload();
-  await page.locator('main[data-route="gate"]').waitFor();
+  await page.locator(`[data-route="${themeRoute}"]`).waitFor();
   assert.equal(await canvas(), 'rgb(246, 245, 242)');
   await page.evaluate(() => localStorage.removeItem('guru:theme'));
   await page.reload();
-  await page.locator('main[data-route="gate"]').waitFor();
+  await page.locator(`[data-route="${themeRoute}"]`).waitFor();
   assert.equal(await canvas(), 'rgb(20, 20, 18)');
 
-  if (process.env.GURU_CHECK_PROXY === '1') {
-    const health = await context.request.get(new URL('/healthz', base).href);
-    assert.equal(health.status(), 200);
-    assert.equal((await health.text()).trim(), 'ok');
-    const session = await context.request.get(
-      new URL('/api/auth/me', base).href,
-    );
-    assert.equal(session.status(), 401);
-    assert.match(session.headers()['content-type'], /application\/json/);
-  }
   assert.deepEqual(errors, []);
   console.log(
-    `F01 smoke passed: ${routes.length} routes, 2 redirects, 4 theme states, build ${build}`,
+    `F01 smoke passed: ${routes.length} routes, ${proxy ? 3 : 0} redirects, 4 theme states, build ${build}`,
   );
 } finally {
   await context.close();
