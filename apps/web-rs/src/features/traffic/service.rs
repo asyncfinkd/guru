@@ -2,28 +2,29 @@
 //! Port of `ServiceBlock` and `StepItem` in `gate2-page.tsx`. A service that is
 //! «Не требуется» is not shown, so those branches of React are not needed here.
 
-use guru_api_client::ApiError;
 use guru_contracts::{
     Review, ServiceLink, ServiceSection, ServiceStatus, ServiceStep, ServiceStepInput, StepResult,
     StepState, TrafficReadiness, TrafficService, Uuid,
 };
 use guru_ui::{Alert, Disclosure};
-use leptos::prelude::*;
+use leptos::{prelude::*, wasm_bindgen::JsCast};
 
 use super::guide::{MarkdownGuide, direct_passport_evidence, direct_personal_guide};
+use super::save::Save;
+use super::step_editor::{StepEditor, StepFieldInputs};
 use super::ui::{GuideLink, Pill, RelatedSettings};
 use super::view::{
     current_step, review_buttons, section_anchor, step_anchor, step_number, step_offset,
     step_title, step_title_anchor,
 };
+use super::vk_field::{VkCatalogFields, VkFieldInput};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::i18n::{Options, t, translate};
-use crate::queries::use_api_queries;
 
 const DIRECT: &str = "company-yandex-direct";
 
 /// The latest value; the last one while a removed item is being unmounted.
-fn latest<T: Clone + PartialEq + Send + Sync + 'static>(
+pub(super) fn latest<T: Clone + PartialEq + Send + Sync + 'static>(
     find: impl Fn() -> Option<T> + Send + Sync + 'static,
 ) -> Memo<T> {
     Memo::new(move |previous: Option<&T>| {
@@ -40,37 +41,18 @@ struct Service {
     id: StoredValue<String>,
     data: Memo<TrafficReadiness>,
     service: Memo<TrafficService>,
-    pending: RwSignal<bool>,
-    error: RwSignal<Option<ApiError>>,
+    save: Save,
 }
 
 impl Service {
     /// The answer replaces the whole checklist; the marks change only with it.
     fn mark(self, step: StoredValue<String>, result: Option<StepResult>) {
-        let Ok(queries) = use_api_queries() else {
-            return;
-        };
-        let Some(key) = queries.cache.project_key(Some(self.project)) else {
-            return;
-        };
         let (project, service, step) = (self.project, self.id.get_value(), step.get_value());
-        let (pending, error) = (self.pending, self.error);
-        pending.set(true);
-        error.set(None);
-        leptos::task::spawn_local(async move {
-            let body = ServiceStepInput { result };
-            match queries
-                .api()
-                .set_service_step(project, &service, &step, &body)
-                .await
-            {
-                Ok(next) => queries.traffic_readiness.set_saved(key, next),
-                Err(failure) => {
-                    error.try_set(Some(failure));
-                }
-            }
-            pending.try_set(false);
-        });
+        let body = ServiceStepInput { result };
+        self.save.run(
+            async move |api| api.set_service_step(project, &service, &step, &body).await,
+            || {},
+        );
     }
 }
 
@@ -94,10 +76,23 @@ pub fn ServiceBlock(
         id: StoredValue::new(id.to_owned()),
         data,
         service,
-        pending: RwSignal::new(false),
-        error: RwSignal::new(None),
+        save: Save::new(project),
     };
     let status = Signal::derive(move || service.with(|s| s.status));
+    let editable = Memo::new(move |_| service.with(|s| s.editable));
+    // «Изменить» → the step editor; «Готово» back.
+    let editing = RwSignal::new(false);
+    let edit = move |event: web_sys::MouseEvent| {
+        event.prevent_default();
+        editing.update(|editing| *editing = !*editing);
+        let button = event_target::<web_sys::Element>(&event);
+        let card = button.closest("details").ok().flatten();
+        if let Some(card) =
+            card.and_then(|card| card.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+        {
+            card.set_open(true);
+        }
+    };
     let title = move || service.with(|s| ta("traffic.companyTitle", &[("title", &s.title)]));
     let ready = move || {
         service.with(|s| {
@@ -150,11 +145,15 @@ pub fn ServiceBlock(
                         <a href=href target="_blank" rel="noopener noreferrer"
                             class="text-xs font-medium text-ink underline-offset-2 hover:underline">{label}</a>
                     })}
-                    // G02b: «Изменить» of an editable service.
+                    {move || editable.get().then(|| view! {
+                        <button type="button" class="text-sm font-semibold hover:underline" on:click=edit>
+                            {move || t(if editing.get() { "traffic.editor.done" } else { "traffic.editor.edit" })}
+                        </button>
+                    })}
                     {readiness_on_right.then(|| view! { <Pill status /> })}
                 </span>
             </summary>
-            <Details block />
+            <Details block editing=editing.read_only() />
         </Disclosure>
     }
 }
@@ -198,7 +197,7 @@ fn ProgressText(block: Service) -> impl IntoView {
 }
 
 #[component]
-fn Details(block: Service) -> impl IntoView {
+fn Details(block: Service, editing: ReadSignal<bool>) -> impl IntoView {
     let Service { service, data, .. } = block;
     let notice = Memo::new(move |_| service.with(|s| s.notice.clone()));
     let sections = Memo::new(move |_| service.with(|s| s.sections.len()));
@@ -215,9 +214,16 @@ fn Details(block: Service) -> impl IntoView {
             {move || Some(notice.get()).filter(|text| !text.is_empty()).map(|text| view! {
                 <p class="text-xs text-ink-muted">{text}</p>
             })}
-            {move || block.error.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
-            <For each=move || 0..sections.get() key=|at| *at let:at><Section block at /></For>
-            <RelatedSettings project=block.project rows=related />
+            {move || block.save.error.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
+            {move || if editing.get() {
+                view! { <StepEditor project=block.project id=block.id data service /> }.into_any()
+            } else {
+                view! {
+                    <For each=move || 0..sections.get() key=|at| *at let:at><Section block at /></For>
+                    <RelatedSettings project=block.project rows=related />
+                }
+                .into_any()
+            }}
         </div>
     }
 }
@@ -272,6 +278,8 @@ fn Section(block: Service, at: usize) -> impl IntoView {
             .into_any(),
         )
     };
+    let catalog =
+        Memo::new(move |_| section.with(|s| s.steps.iter().any(|step| step.id == "sync_admin")));
     let steps = Memo::new(move |_| {
         section.with(|s| {
             s.steps
@@ -283,7 +291,8 @@ fn Section(block: Service, at: usize) -> impl IntoView {
     view! {
         <section class="flex flex-col gap-2">
             {heading}
-            // G02b: the VK catalog fields; G02e: the primary Metrika goal.
+            {move || catalog.get().then(|| view! { <VkCatalogFields project=block.project data=block.data /> })}
+            // G02e: the primary Metrika goal.
             <ol class="flex flex-col gap-2">
                 <For each=move || steps.get() key=|id| id.clone() let:id>
                     <Subsection section id=id.clone() />
@@ -337,9 +346,10 @@ fn Step(block: Service, section: Memo<ServiceSection>, at: usize, id: String) ->
         project,
         data,
         service,
-        pending,
+        save,
         ..
     } = block;
+    let pending = save.pending;
     let service_id = block.id.get_value();
     let anchor = step_anchor(&service_id, &id);
     let title_anchor = step_title_anchor(&service_id, &id);
@@ -372,6 +382,7 @@ fn Step(block: Service, section: Memo<ServiceSection>, at: usize, id: String) ->
     let state = Memo::new(move |_| step.with(|s| s.state));
     let done = Memo::new(move |_| step.with(|s| s.result == Some(StepResult::Done)));
     let passport = Memo::new(move |_| data.with(|data| data.direct_passport.clone()));
+    let vk_field = Memo::new(move |_| step.with(|s| s.vk_field));
     let open = Memo::new(move |_| {
         service.with(|s| id.with_value(|id| current_step(s) == Some(id.as_str())))
     });
@@ -404,7 +415,9 @@ fn Step(block: Service, section: Memo<ServiceSection>, at: usize, id: String) ->
                         <Guide block step id personal shown=Signal::derive(move || shown.get() || open.get()) />
                     </Disclosure>
                     <Prerequisites block step />
-                    // G02b: the step's own and VK fields; G02e: the Metrika fields and page goals.
+                    <StepFieldInputs project service=block.id step />
+                    // G02e: the Metrika fields and page goals.
+                    {move || vk_field.get().map(|field| view! { <VkFieldInput project field data /> })}
                     {move || (!plain.get()).then(|| view! { <Marks block step id direct personal /> })}
                 </div>
             </div>
@@ -581,7 +594,7 @@ fn Marks(
         let pressed = move || result.get() == Some(of);
         view! {
             <button type="button" aria-pressed=move || pressed().to_string()
-                disabled=move || block.pending.get() || (gated && of == StepResult::Done && !pressed() && !can_pass.get())
+                disabled=move || block.save.pending.get() || (gated && of == StepResult::Done && !pressed() && !can_pass.get())
                 on:click=move |_| {
                     let next = (result.get_untracked() != Some(of)).then_some(of);
                     block.mark(id, next);
