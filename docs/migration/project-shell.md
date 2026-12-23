@@ -52,11 +52,12 @@ from F05.2b2) for the navigator's native selects.
 
 - X01: the active goal route (`navigator-route.tsx`), the «Компания целиком» and
   «Продукт или услуга целиком» quick routes (`navigator-quick.tsx`, missing-data
-  panels) and deep-link opening (`navigator-anchors.ts`, `use-open-target.ts`).
-  When the stored navigator view is `route` (with an active route), `company` or
-  `product`, the scoped area stays empty. The product-scope sidebar lists
-  (`product-sidebar.ts`), shown only in the `product` view, are deferred with
-  them.
+  panels) and the step addresses (`navTarget` in `navigator-anchors.ts`). The
+  opening itself (`use_open_target`, `reveal_target`) is ported in
+  `features/navigator/open_target.rs` since G01C.2b. When the stored navigator
+  view is `route` (with an active route), `company` or `product`, the scoped
+  area stays empty. The product-scope sidebar lists (`product-sidebar.ts`),
+  shown only in the `product` view, are deferred with them.
 - The gate placeholder card in `GatePage` cannot be reached in React: every slug
   in `/api/gates` has a page or redirect, so there is nothing to pair.
 - The remaining gate content and the passport page belong to the gate and

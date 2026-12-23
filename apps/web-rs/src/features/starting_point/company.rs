@@ -17,6 +17,7 @@ use super::segments::SegmentationBlock;
 use super::statements::{BrandPurposeBlock, PositioningBlock};
 use super::usp::UspBlock;
 use crate::features::gates::WorkflowGroup;
+pub(super) use crate::features::gates::{block_anchor, jump};
 use crate::forms::serial_save::{self, SaveState, is_field_error};
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
@@ -33,29 +34,6 @@ pub(super) fn ta(key: &str, args: &[(&str, &str)]) -> String {
 
 pub(super) fn error_message(error: &ApiError) -> String {
     serial_save::error_message(error, || t("errors.generic"))
-}
-
-/// DOM id of a Gate 0 block, for «→ Gate 0 · …» links.
-pub fn block_anchor(key: &str) -> String {
-    format!("gate0-block-{key}")
-}
-
-/// Open a Gate 0 block (a section, or a disclosure it opens) and bring it into view.
-pub fn jump(key: &str) {
-    use wasm_bindgen::JsCast;
-    let Some(element) = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.get_element_by_id(&block_anchor(key)))
-    else {
-        return;
-    };
-    if let Some(details) = element.dyn_ref::<web_sys::HtmlDetailsElement>() {
-        details.set_open(true);
-    }
-    let options = web_sys::ScrollIntoViewOptions::new();
-    options.set_behavior(web_sys::ScrollBehavior::Smooth);
-    options.set_block(web_sys::ScrollLogicalPosition::Start);
-    element.scroll_into_view_with_scroll_into_view_options(&options);
 }
 
 pub(super) fn pill_classes(status: BlockStatus) -> &'static str {
