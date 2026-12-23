@@ -22,7 +22,10 @@ const fixture = JSON.parse(
 );
 const dir = process.env.GURU_F05_OUTPUT;
 await mkdir(dir, { recursive: true });
-const browser = await chromium.launch();
+// Partial raster varies anti-aliased edges between identical captures.
+const browser = await chromium.launch({
+  args: ['--disable-partial-raster'],
+});
 const results = [];
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const ref = {

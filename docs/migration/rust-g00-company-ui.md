@@ -1,7 +1,7 @@
-# Gate 0 in Leptos (G00a, G00b)
+# Gate 0 in Leptos (G00a–G00c)
 
-G00a, G00b1 and G00b2 port the company and product paths of Gate 0 «Стартовая
-точка» from `apps/web/src/features/starting-point` to the Rust frontend
+G00a, G00b1, G00b2 and G00c port Gate 0 «Стартовая точка» from
+`apps/web/src/features/starting-point` to the Rust frontend
 (`apps/web-rs/src/features/starting_point`). They consume the typed F02.2b and
 F02.2c contracts ([company](rust-g00-company-contracts.md),
 [product](rust-g00-product-contracts.md)) through the shared query cache.
@@ -27,15 +27,17 @@ F02.2c contracts ([company](rust-g00-company-contracts.md),
 | `product-foundation.tsx`                                                                                                                                     | `foundation.rs`                         |
 | `keywords.tsx` (product list, overlaps)                                                                                                                      | `keywords.rs`, `product_model.rs`       |
 | `evaluation/lead-economic-limits.tsx`                                                                                                                        | `features/lead_economic_limits.rs`      |
+| `marketing.tsx`                                                                                                                                              | `marketing.rs`, `marketing_model.rs`    |
+| `platform.tsx`, `platform-url.ts`                                                                                                                            | `platform.rs`, `marketing_model.rs`     |
+| `intent.tsx`                                                                                                                                                 | `intent.rs`                             |
 | `lib/autosave.ts`, `field-error.ts`                                                                                                                          | `forms/serial_save.rs`                  |
 
 The company section renders all nine company blocks with their titles and
 statuses from `starting_point_status`, in the three workflow groups, plus the
-«Стратегическая основа · Компания» panel. Eight block bodies are migrated: basic
-info, project goal and constraints (with company economics), brand purpose,
-segmentation, positioning and USP (G00a), offer and CTA and keyword foundation
-(G00b1). The marketing system body follows in G00c; its summary and status are
-already complete.
+«Стратегическая основа · Компания» panel: basic info, project goal and
+constraints (with company economics), brand purpose, segmentation, positioning
+and USP (G00a), offer and CTA and keyword foundation (G00b1), marketing system
+(G00c).
 
 Elements, classes and strings follow the React components. Domain values come
 from the API; the Rust side only converts drafts to request bodies.
@@ -124,6 +126,34 @@ the authenticated project route.
   request cannot hold. For the company goal's deadline React sends it and shows
   the API's refusal; Rust shows the same error without the request.
 
+## Marketing system (G00c)
+
+- Pages, tools and channels are one document with one version. Typing changes
+  the form; the blur, a choice or a button saves the whole document. As in
+  React, a refetch does not replace the form; the answer to a save brings the
+  legal model, the page intents, and each row's visibility and source.
+- A failed save keeps the form and is not sent again until something changes. A
+  conflict loads the current version and drops the edit.
+- «Из названия» builds the address from the site's origin and the transliterated
+  name, with `-2`, `-3`… when another page has it. A legal row without an
+  address shows the server's fallback; a cleared one stays empty.
+- The intent badge and the choices in its panel change only with the server's
+  answer; until then, and after a failure, the old choice stays checked.
+- **Reference defect, kept:** all intent badges share one remembered preference,
+  so a click opens every panel at once, also after a reload. Each panel closes
+  on a mouse press outside itself, so a press inside one closes all of them. An
+  intent can be changed only from the keyboard. Rust behaves the same.
+
+## Spreadsheet import (G00c)
+
+The company and product keyword lists send an XLS or XLSX file to
+`POST /api/spreadsheet/rows` and read every sheet with the rules of the CSV
+import. The browser dialog shows the API's message for an unreadable file.
+
+The API returns the sheets of an `.xls` file in alphabetical order, not in
+workbook order as its contract says (`.xlsx` is right). Both frontends show the
+same order.
+
 ## Page
 
 `gate.rs` is the whole Gate 0 page inside the project shell
@@ -131,12 +161,53 @@ the authenticated project route.
 ([gate-page.md](gate-page.md)). A status error replaces the page; while the
 status loads, both sections show their skeletons.
 
-Known differences until the remaining slices land:
+«Портрет ЦА» in a segment opens its Gate 1 portrait: it stores the same request
+as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01Ad).
 
-- «Портрет ЦА» in a segment always shows the unlinked text; the link to a Gate 1
-  portrait needs the target audience query (G01A).
-- «→ Gate 0 · …» links in the foundation panel scroll within the page; the Gate
-  1 jump fallback belongs to the Gate 1 panel.
+## Verification of G00c (2026-12-23)
+
+The stack, the React reference build and the commands are those of G00a below,
+plus `test:rust-g00-marketing-journey` and `test:rust-g00-marketing-pair`.
+Candidate: optimized Trunk release `8fc6f530810a-my0gf8bg-afb02c82`, built from
+this work with `main` at `e6652013` (G01Aa) merged. #371, merged afterwards,
+changes only the API. The React sources are unchanged since the reference build.
+
+- Formatting, native and WASM Clippy with `-D warnings`, 55/55 `guru-web` unit
+  tests, ESLint, knip and the optimized Trunk release passed (WASM 8,811,374
+  bytes, 2,819,595 gzip).
+- Foundation proxy smoke: 12 routes, 3 redirects, 4 theme states.
+- All four Gate 0 journeys: React and Rust observations are identical, apart
+  from the five-digit year above. The Gate 1 Unit Economics journey is identical
+  too. The new journey covers pages, legal answers, tools, channels and intents,
+  a conflict, failed saves, focus while a save refreshes, a segment's portrait
+  link, leaving the gate with a queued save, and XLSX and XLS import for the
+  company and a product, with an unreadable file and a failed request.
+- Pairs: 252/252 exact decoded-RGBA pairs with equal states, without a mask or
+  tolerance, in light/dark × 1440/390: 16 new states (64), 24 product states
+  (96) and 23 company states (92). New: the marketing system loading, without
+  its catalog, failed, empty, filled, with details, without questions, saved, in
+  conflict, invalid and with a failed save; intent panels and their edit; the
+  portrait link; and the import dialogs for XLSX (company) and XLS (product).
+- Auth pages with the changed `rust-auth-pair.mjs` (partial raster disabled):
+  68/68 exact and all five auth behaviours pass.
+
+The pair runner now also waits until API requests have been quiet for 400 ms. In
+`marketing-conflict` React itself was captured both before and after the refresh
+that follows a save.
+
+An earlier run on the build before the last fix had one differing pair,
+`light-1440-cta-picker`: Rust focused the CTA search one animation frame after
+React. The search and a phrase added by «+ Добавить вручную» are now focused on
+mount. The product and keyword journeys check both without animation frames; the
+checks failed on the build before the fix.
+
+Evidence on the build host, in `/tmp/guru-agent-c/g00c`: `marketing/`,
+`product/` and `company/` (`manifest.json` SHA-256
+`a16f214eee6596005a56ddd6cbb2b64705eb7ebbb729dfb2bc6739c790f7e601`,
+`cebb21750b57402aaa870217bede4256422950eca399e4d45a00664f08f76edb` and
+`de484429875357becab04a686d0e05016dcbde3a22107d74951859f19994fc67`), five
+`*-journey.log`, three `pairs-*.log`, `smoke.log`, `auth.log`, `checks.log` and
+`trunk.log`. The differing pair is in `superseded/product/`.
 
 ## Verification of G00b2 (2026-12-23)
 
@@ -278,8 +349,13 @@ and rows were recreated by a refetch, losing focus and the click in progress;
 and HTTP errors of «Сделать основной» and «Архивировать» were shown although
 React does not show them.
 
-## Remaining
+## Outside Gate 0
 
-- G00c: the marketing system body and XLS/XLSX keyword import. Both use the
-  F02.2g1 contracts, which are on `main`.
-- Gate 1 portrait link in segments (with G01A).
+Every path of `starting-point` that Gate 0 runs is ported. These parts of the
+folder run only on other gates and are ported there:
+
+- `company-goal-metric-link.tsx`: Gate 5 (`forecasting/company-command.tsx`,
+  G05) and the reports (`reports/report-baseline.tsx`, G06);
+- `LazyDetails` with `anchor` (`hashOpens`): the Gate 1 site audit blocks opened
+  by the address hash (G01B) and published content
+  (`traffic/published-content.tsx`, G02).

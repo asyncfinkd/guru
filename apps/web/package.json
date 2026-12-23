@@ -51,6 +51,8 @@
     "test:rust-g00-company-pair": "node e2e/rust-g00-company-pair.mjs",
     "test:rust-g00-product-pair": "node e2e/rust-g00-product-pair.mjs",
     "test:rust-g00-product-journey": "node e2e/rust-g00-product-journey.mjs",
+    "test:rust-g00-marketing-pair": "node e2e/rust-g00-marketing-pair.mjs",
+    "test:rust-g00-marketing-journey": "node e2e/rust-g00-marketing-journey.mjs",
     "test:rust-g00-company-journey": "node e2e/rust-g00-company-journey.mjs",
     "test:rust-g00-offers-keywords-journey": "node e2e/rust-g00-offers-keywords-journey.mjs",
     "test:rust-g01a-demand-journey": "node e2e/rust-g01a-demand-journey.mjs",
