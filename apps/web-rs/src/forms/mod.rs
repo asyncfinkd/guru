@@ -7,3 +7,4 @@ pub mod browser_storage;
 pub mod unit_economics_autosave;
 
 pub mod product_selection;
+pub mod serial_save;
