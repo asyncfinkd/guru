@@ -1584,6 +1584,7 @@ dependencies = [
  "gloo-timers",
  "guru-api-client",
  "guru-contracts",
+ "guru-ui",
  "i18next",
  "js-sys",
  "leptos",
