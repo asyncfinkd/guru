@@ -93,7 +93,7 @@ Known differences until the remaining slices land:
 Isolated stack: disposable PostgreSQL 16 database `guru_agent_c_g00` on
 `127.0.0.1:5400`, the worktree's `guru-api` on `5401` (signup enabled,
 non-Secure cookies), the production React build `cf12b069360e-react-g00a` on
-`5402` and the optimized Trunk release `cf12b069360e-mxzvv7x3-3d751796` on
+`5402` and the optimized Trunk release `72f49c1c3f7e-mxzxw9ke-bee939d0` on
 `5403`, both by `vite preview` with `/api` proxied to the same API. Chromium
 160.0.8195.19.
 
@@ -110,7 +110,48 @@ GURU_REFERENCE_ORIGIN=http://127.0.0.1:5402 GURU_RUST_ORIGIN=http://127.0.0.1:54
   GURU_G00_OUTPUT=/path/to/evidence pnpm --filter @guru/web test:rust-g00-company-pair
 ```
 
-RESULTS_PLACEHOLDER
+Results on `main` at `beb7447b` plus this work. The React sources are unchanged
+since the reference build.
+
+- Formatting, native and WASM Clippy with `-D warnings`, 31/31 `guru-web` unit
+  tests and the optimized Trunk release passed (WASM 5,658,363 bytes, 1,890,867
+  gzip).
+- Foundation proxy smoke: 12 routes, 3 redirects, 4 theme states.
+- Journey: React and Rust observations are identical, including the 19 project
+  writes with their paths, `If-Match` values and statuses. It covers serial
+  saves, invalidation, reload, first goal, segment conflict, typing during a
+  refetch, pressing and focusing controls while a blur save refreshes the
+  project, and leaving the gate with a queued save.
+- Pairs: 60/60 exact decoded-RGBA pairs with equal text, inputs, open details,
+  pressed, disabled and invalid states, without a mask or tolerance: 15 states ×
+  light/dark × 1440/390. The states are section loading, block bodies loading,
+  economics loading, load errors, offer and CTA history, action error, economics
+  conflict, collapsed, empty open, filled open, segment filter, validation,
+  saved, conflict and failed request. Every React reference was captured twice
+  with identical bytes.
+
+Evidence on the build host, in `/tmp/guru-agent-c/final`: `paired/` (screenshots
+and `manifest.json`, SHA-256
+`bbc17e9d9770e68ceac2d4cf7e5290fba12ccd3055e16dc9a6b6208e7c28db3e`),
+`journey.log`, `pairs.log`, `smoke.log`, `checks-head.log` and `trunk.log`.
+
+How the pairs are made comparable, and what they do not cover:
+
+- Only the company `<section>` is compared. The candidate gets empty spacers
+  above it and the React sidebar scroller's height, because the app header, gate
+  header and sidebar content belong to F05.2b.
+- Both browsers run with `--disable-partial-raster`; with partial raster, two
+  React captures of the same state could differ on anti-aliased edges.
+- In the offer history state both sides receive the same fixed history and
+  keywords in the real `company-foundation` response, since approval times
+  differ between seeds and Gate 1 approvals need a portrait.
+
+The browser checks found these defects in the first version of the port, all
+fixed here: a save queued by leaving the gate was dropped; the economics form
+remounted on every refetch, losing its conflict alert and unsaved text; buttons
+and rows were recreated by a refetch, losing focus and the click in progress;
+and HTTP errors of «Сделать основной» and «Архивировать» were shown although
+React does not show them.
 
 ## Remaining (G00b and later)
 

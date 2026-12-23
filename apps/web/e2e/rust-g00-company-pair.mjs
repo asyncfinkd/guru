@@ -716,7 +716,7 @@ try {
   // Captures mostly wait for the page to settle, so several run side by side,
   // each worker in its own browser.
   const workers = Math.min(
-    Number(process.env.GURU_G00_WORKERS ?? 6),
+    Number(process.env.GURU_G00_WORKERS ?? 10),
     jobs.length,
   );
   const failures = [];
