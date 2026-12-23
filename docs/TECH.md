@@ -335,6 +335,18 @@ A conflict keeps the local draft available for JSON export.
 - Pre-commit: `cargo fmt`, `clippy`, `eslint`, `prettier`.
 - Conventional commits; squash merge; `main` protected; every PR needs green CI.
 
+### Local multi-worktree builds
+
+Parallel worktrees on one host may share one `CARGO_TARGET_DIR` (serialised with
+`flock` on a lock file) to save disk. Cargo fingerprints workspace crates by
+their workspace-relative path and source mtimes, so a build from another
+worktree can leave an artifact that Cargo still treats as fresh for your changed
+sources. The symptom is a compile error naming items you just added or generated
+(e.g. `cannot find type …` from `guru_contracts`). Workaround: `touch` the
+changed sources (e.g. `crates/contracts/src/*.rs`, `crates/api-client/src/*.rs`)
+before building or testing, or use a dedicated target dir. CI always builds in a
+clean target and is unaffected.
+
 ## CI (GitHub Actions)
 
 CI runs on pull requests into `main`, pushes to `main`, and manual dispatch.

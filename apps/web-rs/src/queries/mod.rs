@@ -53,6 +53,7 @@ pub struct ApiQueries {
     pub product_comparison: TypedQuery<ProductKey, ProductComparison>,
     pub target_audience: TypedQuery<ProjectKey, TargetAudience>,
     pub market: TypedQuery<MarketKey, MarketView>,
+    pub site_audit: TypedQuery<ProjectKey, SiteAudit>,
 }
 
 impl ApiQueries {
@@ -448,6 +449,13 @@ impl ApiQueries {
                 async move { api.get_market(key.project.project_id, key.product_id).await }
             }
         });
+        let site_audit = TypedQuery::new(cache, QueryFamily::SiteAudit, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_site_audit(key.project_id).await }
+            }
+        });
         Ok(Self {
             cache,
             api,
@@ -491,6 +499,7 @@ impl ApiQueries {
             product_comparison,
             target_audience,
             market,
+            site_audit,
         })
     }
 

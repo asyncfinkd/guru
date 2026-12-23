@@ -160,6 +160,7 @@ pub enum QueryFamily {
     ProductComparison,
     TargetAudience,
     Market,
+    SiteAudit,
     Evaluation,
     Forecast,
     PaidTools,

@@ -32,48 +32,6 @@ fn phrase<'a>(demand: &'a ProductDemand, key: &str) -> Option<&'a ProductDemandP
     demand.phrases.iter().find(|phrase| phrase.key == key)
 }
 
-/// Fixture only: «Карточка товара» belongs to the untyped G01B site audit, so the
-/// page the card candidates read is created by one plain request.
-async fn seed_product_card_page(
-    api: &ApiClient,
-    email: &str,
-    password: &str,
-    project: Uuid,
-    product: Uuid,
-) {
-    let mut url = api.origin().clone();
-    url.set_path(&format!(
-        "/api/projects/{project}/site-audit/product-pages/{product}"
-    ));
-    #[cfg(not(target_arch = "wasm32"))]
-    let request = {
-        let client = reqwest::Client::builder()
-            .cookie_store(true)
-            .build()
-            .unwrap();
-        let mut login = api.origin().clone();
-        login.set_path("/api/auth/login");
-        let response = client
-            .post(login)
-            .header("content-type", "application/json")
-            .body(json!({ "email": email, "password": password }).to_string())
-            .send()
-            .await
-            .expect("fixture login");
-        assert!(response.status().is_success(), "fixture login");
-        client.post(url)
-    };
-    #[cfg(target_arch = "wasm32")]
-    let request = {
-        let _ = (email, password);
-        reqwest::Client::new().post(url).fetch_credentials_include()
-    };
-    let response = request.send().await.expect("fixture product page");
-    assert_eq!(response.status().as_u16(), 200, "fixture product page");
-    // Read the body: a dropped browser response aborts its fetch.
-    response.bytes().await.expect("fixture product page body");
-}
-
 pub async fn exercise(origin: &str, email: String) -> Result<(), ApiError> {
     let api = ApiClient::new(origin)?;
     assert!(matches!(
@@ -603,7 +561,9 @@ pub async fn exercise(origin: &str, email: String) -> Result<(), ApiError> {
         },
     )
     .await?;
-    seed_product_card_page(&api, &email, password, id, a).await;
+    // «Карточка товара» of the product: the page the card candidates read.
+    let audit = api.add_product_page(id, a).await?;
+    assert!(audit.products.iter().any(|page| page.product_id == a));
     let demand = api.get_product_demand(id, a).await?;
     assert_eq!(demand.page_target, Some(ProductDemandSource::ProductPage));
     assert_eq!(demand.page_blocked, None);
