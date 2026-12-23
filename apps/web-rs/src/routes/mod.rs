@@ -16,18 +16,9 @@ use leptos_router::{NavigateOptions, components::Redirect, hooks::use_params_map
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::{AppConfig, BUILD_ID, i18n::t, queries::use_api_queries};
+use guru_contracts::{GateDefinition, GateSlug, Uuid};
 
-/// The seven gate routes and calendar alias follow the existing React router/API contract.
-pub const GATE_SLUGS: &[&str] = &[
-    "starting-point",
-    "analytics",
-    "traffic-readiness",
-    "implementation",
-    "evaluation",
-    "forecasting",
-    "reports",
-];
+use crate::{AppConfig, BUILD_ID, features::gates::GateHeader, i18n::t, queries::use_api_queries};
 
 const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -89,80 +80,76 @@ pub fn PassportRoute() -> impl IntoView {
     view! { <FoundationRoute route="passport" /> }
 }
 
+/// React `GatePage`: nothing until the gate list has loaded, then the page of the
+/// gate, the calendar redirect or the not-found text inside the shell.
 #[component]
 pub fn GateRoute() -> impl IntoView {
     let params = use_params_map();
+    let gates = use_api_queries()
+        .ok()
+        .map(|queries| queries.gates.observe(|| Some(())));
+    // Memoized: a refetch of the gate list keeps the mounted page.
+    let page = Memo::new(move |_| {
+        let params = params.read();
+        let slug = params.get("gateSlug").unwrap_or_default();
+        let gate = gates?
+            .data()?
+            .into_iter()
+            .find(|gate| gate.slug.as_str() == slug);
+        Some((params.get("projectId").unwrap_or_default(), gate))
+    });
     move || {
-        let project = params.read().get("projectId").unwrap_or_default();
-        let gate = params.read().get("gateSlug").unwrap_or_default();
-        if gate == "calendar" {
+        let (project, gate) = page.get()?;
+        let Some(gate) = gate else {
+            return Some(view! { <p class="text-ink-muted">{t("errors.notFound")}</p> }.into_any());
+        };
+        if gate.slug == GateSlug::Calendar {
             let path = format!(
                 "{}#marketing-calendar",
                 project_gate(&project, "implementation")
             );
-            view! { <Redirect path=path options=replace_navigation() /> }.into_any()
-        } else if cfg!(target_arch = "wasm32") && gate == "analytics" {
-            analytics_gate()
-        } else if cfg!(target_arch = "wasm32") && gate == "starting-point" {
-            starting_point_gate()
-        } else if GATE_SLUGS.contains(&gate.as_str()) {
-            view! { <div data-gate-slug=gate><FoundationRoute route="gate" /></div> }.into_any()
-        } else {
-            view! { <GateNotFound /> }.into_any()
+            return Some(view! { <Redirect path=path options=replace_navigation() /> }.into_any());
+        }
+        // The shell shows the project error instead for an invalid id.
+        Some(gate_page(gate, project.parse().ok()?))
+    }
+}
+
+/// Pages that are not migrated yet show the shared header above the foundation
+/// marker. Gate 5 has its own header (`gate5-page.tsx`) and shows only the marker.
+fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
+    let slug = gate.slug;
+    #[cfg(target_arch = "wasm32")]
+    {
+        // Migrated pages carry their own route marker with the same build and
+        // API identity as the foundation placeholders.
+        let config = expect_context::<AppConfig>();
+        if slug == GateSlug::StartingPoint {
+            return view! {
+                <div data-route="gate-starting-point-company" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
+                    data-api-origin=config.api_origin>
+                    <starting_point::StartingPointGate gate project />
+                </div>
+            }
+            .into_any();
+        }
+        if slug == GateSlug::Analytics {
+            return view! {
+                <div data-route="gate-unit-economics" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
+                    data-api-origin=config.api_origin>
+                    <analytics::AnalyticsGate gate project />
+                </div>
+            }
+            .into_any();
         }
     }
-}
-
-#[cfg(target_arch = "wasm32")]
-fn analytics_gate() -> AnyView {
-    // The real Unit Economics view exposes its own route marker with the same
-    // build and API identity as the remaining foundation placeholders.
-    let config = expect_context::<AppConfig>();
     view! {
-        <div data-route="gate-unit-economics" data-gate-slug="analytics" data-build-id=BUILD_ID
-            data-api-origin=config.api_origin>
-            <analytics::AnalyticsGate />
+        <div class="flex flex-col gap-10" data-gate-slug=slug.as_str()>
+            {(slug != GateSlug::Forecasting).then(|| view! { <GateHeader gate project /> })}
+            <FoundationRoute route="gate" />
         </div>
     }
     .into_any()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn analytics_gate() -> AnyView {
-    view! { <FoundationRoute route="gate" /> }.into_any()
-}
-
-#[cfg(target_arch = "wasm32")]
-fn starting_point_gate() -> AnyView {
-    // The Gate 0 company section (G00a) has its own route marker with the same
-    // build and API identity as the remaining foundation placeholders.
-    let config = expect_context::<AppConfig>();
-    view! {
-        <div data-route="gate-starting-point-company" data-gate-slug="starting-point" data-build-id=BUILD_ID
-            data-api-origin=config.api_origin>
-            <starting_point::StartingPointGate />
-        </div>
-    }
-    .into_any()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn starting_point_gate() -> AnyView {
-    view! { <FoundationRoute route="gate" /> }.into_any()
-}
-
-/// React `GatePage` for a slug outside `/api/gates`: shown in the shell once the
-/// gate list has loaded (nothing while it loads).
-#[component]
-fn GateNotFound() -> impl IntoView {
-    let gates = use_api_queries()
-        .ok()
-        .map(|queries| queries.gates.observe(|| Some(())));
-    move || {
-        gates
-            .is_some_and(|gates| gates.data().is_some())
-            .then(|| view! { <p class="text-ink-muted">{t("errors.notFound")}</p> })
-    }
 }
 
 /// React's root `notFoundComponent`: a public page (no session check), rendered
@@ -188,7 +175,5 @@ mod tests {
             project_gate("sample-id", "starting-point"),
             "/projects/sample-id/gates/starting-point"
         );
-        assert_eq!(GATE_SLUGS.len(), 7);
-        assert!(!GATE_SLUGS.contains(&"calendar"));
     }
 }
