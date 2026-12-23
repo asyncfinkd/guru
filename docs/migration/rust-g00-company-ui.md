@@ -42,11 +42,23 @@ port of `useSerial`, `orNull`, `decimalOrNull`, `isConflict`, `fieldError` and
   `Serial` queue so each request sends the version the previous one returned;
 - a 409 response loads `details.current` into the draft and shows the conflict
   alert (economics shows it under the status line, as in React);
+- the queue and the saved version outlive the form, like the React promise chain
+  and refs: a save queued by the blur that leaves the gate is still sent;
 - a 422 marks the field named in `details.field`; other errors show the server
   message or the generic text;
 - after each attempt, including conflicts, `ApiQueries::invalidate_project`
   refreshes the project queries, so statuses, the foundation panel and lists
   update like `useInvalidateProject`.
+
+A refetch updates the mounted elements instead of recreating them, which is what
+React's keyed reconciliation does: forms, action buttons, archive lists, the
+passport link and the foundation rows depend on the values they show, not on the
+query record. Otherwise the refresh after a blur save would drop a draft, the
+focus, an open CTA history or the click that caused the blur.
+
+React sends «Сделать основной» and «Архивировать»/«Удалить» without `unwrap`, so
+an HTTP error there is not shown (a failed transport is). `response_ignored` in
+`goals.rs` keeps that behavior; «+ Добавить» and «Восстановить» do show it.
 
 `company_model.rs` holds the pure parts with native tests: drafts built from the
 typed values, request bodies (`orNull`, `decimalOrNull`, goal metric/date), the

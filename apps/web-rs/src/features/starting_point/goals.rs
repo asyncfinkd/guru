@@ -151,7 +151,7 @@ fn Goals(project: Uuid, data: Memo<CompanyGoals>, queries: ApiQueries) -> impl I
                                 view! {
                                     <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
                                         <span class=if description.is_some() { "" } else { "text-ink-faint" }>
-                                            {description.unwrap_or_else(|| tg("untitled"))}
+                                            {description.clone().unwrap_or_else(|| tg("untitled"))}
                                         </span>
                                         <Button variant=ButtonVariant::Secondary class_name="!h-8" attr:disabled=move || full.get() on:click=restore>
                                             {tg("restore")}
@@ -389,7 +389,8 @@ fn EconomicsBody(project: Uuid) -> impl IntoView {
             .into_any(),
         1 => view! { <EconomicsSkeleton /> }.into_any(),
         _ => {
-            let initial = economics.data().expect("mounted with data");
+            // Untracked: a refetch must not remount the form and drop its draft.
+            let initial = untrack(|| economics.data()).expect("mounted with data");
             view! { <EconomicsForm project initial queries=queries.get_value() /> }.into_any()
         }
     })

@@ -223,6 +223,30 @@ async function journey(origin) {
     .last();
   await positioning.getByLabel('Категория', { exact: true }).fill('Ателье 3');
   observed.pressRow = await slowClick(row);
+  // Economics: text typed while the refresh of the previous save is running
+  // stays in its field and is saved with the next version.
+  await goal
+    .locator('summary')
+    .filter({ hasText: 'Экономические параметры компании' })
+    .click();
+  await goal.getByLabel('Средний чек').fill('4500');
+  const economicsRefreshed = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'GET' && r.url().endsWith(root + '/economics'),
+  );
+  await goal.getByLabel('Целевой CPA').focus();
+  await page.keyboard.type('90');
+  await economicsRefreshed;
+  await page.waitForLoadState('networkidle');
+  await page.keyboard.type('0');
+  await blur();
+  await page.waitForLoadState('networkidle');
+  const economics = await api(root + '/economics');
+  observed.economics = {
+    average_check: economics.average_check,
+    target_cpa: economics.target_cpa,
+    version: economics.version,
+  };
   await goal.getByLabel('Допустимый бюджет, ₽').fill('90000');
   observed.pressArchive = await slowClick(
     goal.getByRole('button', { name: 'Архивировать' }),
@@ -333,6 +357,7 @@ try {
   assert(react.detailsOpened && react.goalArchived && react.passportKept);
   assert.equal(react.dialogs.length, 1);
   assert.equal(react.left.basis, 'Вторая');
+  assert.equal(react.economics.version, 2);
   assert.deepEqual(rust, react);
   console.log('G00a journey: React and Rust observations are identical.');
 } finally {

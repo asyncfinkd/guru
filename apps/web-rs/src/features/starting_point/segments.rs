@@ -186,7 +186,7 @@ fn Segments(
                                     <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
                                         <span class="flex flex-col">
                                             <span class=if unified.is_some() { "" } else { "text-ink-faint" }>
-                                                {unified.unwrap_or_else(|| ts("untitled"))}
+                                                {unified.clone().unwrap_or_else(|| ts("untitled"))}
                                             </span>
                                             {taken.then(|| view! { <small class="text-status-problem">{ts("nameTaken")}</small> })}
                                         </span>
