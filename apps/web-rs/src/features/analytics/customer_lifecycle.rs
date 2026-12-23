@@ -1,6 +1,5 @@
 //! Read-only `LifecycleSummary` from `customer-lifecycle.tsx`, shown under the
-//! Unit Economics calculator. The research form remains with the lifecycle
-//! research block migration.
+//! Unit Economics calculator. The form is in `lifecycle_research.rs`.
 
 use guru_contracts::{Distribution, LifecycleEntry, LifecycleMeasurement, LifecycleView, Uuid};
 use guru_ui::{Alert, Skeleton};
@@ -14,7 +13,7 @@ use crate::queries::use_api_queries;
 
 const K: &str = "lifecycle";
 
-fn tk(key: &str) -> String {
+pub(super) fn tk(key: &str) -> String {
     t(&format!("{K}.{key}"))
 }
 
@@ -45,7 +44,13 @@ fn percent(value: f64) -> String {
     })
 }
 
-fn buckets(d: &Distribution, missing: &str) -> String {
+/// JSX makes a text node of every piece of a line, and the browser shapes each
+/// on its own: a line joined into one node has other pixels.
+fn texts<const N: usize>(parts: [&dyn ToString; N]) -> [String; N] {
+    parts.map(|part| part.to_string())
+}
+
+fn buckets(d: &Distribution, missing: &str) -> impl IntoView + use<> {
     let share = |count: u64| {
         if d.sample_size > 0 {
             format!("{count} ({})", percent(count as f64 / d.sample_size as f64))
@@ -53,14 +58,20 @@ fn buckets(d: &Distribution, missing: &str) -> String {
             missing.to_owned()
         }
     };
-    format!(
-        "0: {} · 1–3: {} · 4–7: {} · 8–30: {} · 31+: {}",
-        share(d.same_day),
-        share(d.days_1_to_3),
-        share(d.days_4_to_7),
-        share(d.days_8_to_30),
-        share(d.over_30)
-    )
+    texts([
+        &"0: ",
+        &share(d.same_day),
+        &" · 1–3: ",
+        &share(d.days_1_to_3),
+        &" · 4–7:",
+        &" ",
+        &share(d.days_4_to_7),
+        &" · 8–30: ",
+        &share(d.days_8_to_30),
+        &" · 31+:",
+        &" ",
+        &share(d.over_30),
+    ])
 }
 
 fn measurement(
@@ -88,7 +99,7 @@ fn measurement(
         view! {
             <div>
                 <dt>{tk(name)}</dt>
-                <dd>{format!("P50 {p50} · P75 {p75} · N={}", d.sample_size)}</dd>
+                <dd>{texts([&"P50 ", &p50, &" · P75 ", &p75, &" ", &"· N=", &d.sample_size])}</dd>
                 <dd class="text-xs text-ink-muted">{buckets(d, &missing)}</dd>
             </div>
         }
@@ -128,16 +139,16 @@ fn measurement(
     let channel = wire(&m.channel);
     view! {
         <div class="rounded border border-line p-3">
-            <h4 class="font-medium">{format!("{} · {} — {}", t(&format!("evaluation.tools.{channel}.label")), m.cohort_start, m.cohort_end)}</h4>
-            <p>{format!("{} {} · {} {} · {} {}", tk("linked"), m.linked_customers, tk("pending"), m.pending_customers, tk("incomplete"), m.incomplete_customers)}</p>
+            <h4 class="font-medium">{texts([&t(&format!("evaluation.tools.{channel}.label")), &" · ", &m.cohort_start, &" —", &" ", &m.cohort_end])}</h4>
+            <p>{texts([&tk("linked"), &" ", &m.linked_customers, &" · ", &tk("pending"), &" ", &m.pending_customers, &" · ", &tk("incomplete"), &" ", &m.incomplete_customers])}</p>
             <dl class="grid gap-1 sm:grid-cols-2">{distributions}{values}</dl>
-            <p>{format!("{} {} · {} {}", tk("observed"), m.observed_customers, m.horizon_days, tk("days"))}</p>
+            <p>{texts([&tk("observed"), &" ", &m.observed_customers, &" · ", &m.horizon_days, &" ", &tk("days")])}</p>
             <p class="text-xs text-ink-muted">{m.source_labels.join(" · ")}</p>
         </div>
     }
 }
 
-fn measurements(
+pub(super) fn measurements(
     entry: LifecycleEntry,
     data: &LifecycleView,
     stage: Option<&'static str>,
@@ -165,16 +176,20 @@ fn measurements(
             .actions
             .iter()
             .map(|action| {
-                let when = action.date.map(|d| d.to_string()).unwrap_or_else(|| match &action.period {
-                    Some(period) => format!("{}–{} {}", period.min, period.max, tk("days")),
-                    None => missing.clone(),
-                });
+                let when =
+                    action
+                        .date
+                        .map(|d| d.to_string())
+                        .unwrap_or_else(|| match &action.period {
+                            Some(period) => format!("{}–{} {}", period.min, period.max, tk("days")),
+                            None => missing.clone(),
+                        });
                 view! {
-                    <p class="text-xs">{format!(
-                        "{} · {} · {} · {} · {when} · {} · {}",
-                        tk(&wire(&action.relationship)), action.trigger, action.offer, action.channel,
-                        action.economic_goal, action.restriction
-                    )}</p>
+                    <p class="text-xs">{texts([
+                        &tk(&wire(&action.relationship)), &" · ", &action.trigger, &" ·", &" ",
+                        &action.offer, &" · ", &action.channel, &" ·", &" ", &when, &" ", &"· ",
+                        &action.economic_goal, &" · ", &action.restriction,
+                    ])}</p>
                 }
             })
             .collect_view()
@@ -185,20 +200,24 @@ fn measurements(
         .then(|| view! { <p class="text-ink-muted">{missing.clone()}</p> });
     let forecast = entry.forecast.as_ref().filter(|_| advocate).map(|f| {
         view! {
-            <p>{format!(
-                "{} ({} {}): {} {} · {} {}",
-                tk("forecast"), f.horizon_days, tk("days"), tk("expected_revenue"), f.expected_revenue,
-                tk("expected_contribution"), f.expected_contribution.clone().unwrap_or_else(|| missing.clone())
-            )}</p>
+            <p>{texts([
+                &tk("forecast"), &" (", &f.horizon_days, &" ", &tk("days"), &"):", &" ",
+                &tk("expected_revenue"), &" ", &f.expected_revenue, &" ·", &" ",
+                &tk("expected_contribution"), &" ", f.expected_contribution.as_ref().unwrap_or(&missing),
+            ])}</p>
         }
     });
-    let header = format!(
-        "{} · {} · {} · {}",
-        research.source,
-        research.source_date,
-        tk(&wire(&research.kind)),
-        tk(&wire(&research.confidence))
-    );
+    let header = texts([
+        &research.source,
+        &" · ",
+        &research.source_date,
+        &" ·",
+        &" ",
+        &tk(&wire(&research.kind)),
+        &" ·",
+        &" ",
+        &tk(&wire(&research.confidence)),
+    ]);
     let rows = entry
         .measurements
         .iter()

@@ -10,6 +10,12 @@ pub mod demand_view;
 #[cfg(target_arch = "wasm32")]
 mod keyed_rows;
 #[cfg(target_arch = "wasm32")]
+mod lifecycle_research;
+#[cfg(target_arch = "wasm32")]
+mod market_assessment;
+#[cfg(target_arch = "wasm32")]
+pub mod product;
+#[cfg(target_arch = "wasm32")]
 pub mod unit_economics;
 pub mod unit_economics_fields;
 pub mod unit_economics_view;

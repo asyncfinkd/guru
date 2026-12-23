@@ -8,3 +8,5 @@ pub mod unit_economics_autosave;
 
 pub mod product_selection;
 pub mod serial_save;
+#[cfg(target_arch = "wasm32")]
+pub mod uncontrolled;
