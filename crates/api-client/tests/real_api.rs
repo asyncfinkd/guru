@@ -7,6 +7,7 @@ mod support {
     pub mod g01_comparison;
     pub mod g01_demand;
     pub mod g01_site_audit;
+    pub mod g01_site_pages;
     pub mod journey;
 }
 /// Start a disposable PostgreSQL/API with registration enabled before running.
@@ -119,6 +120,20 @@ async fn g01_site_audit_operations_through_real_api() {
         .unwrap()
         .as_nanos();
     support::g01_site_audit::exercise(&origin, format!("f02-site-audit-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+/// Start a disposable PostgreSQL/API with registration enabled before running.
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g01_site_pages_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g01_site_pages::exercise(&origin, format!("f02-site-pages-native-{now}@example.test"))
         .await
         .unwrap();
 }

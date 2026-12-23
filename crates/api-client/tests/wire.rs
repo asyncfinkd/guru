@@ -3,7 +3,7 @@
 //! Deterministic transport regressions for error responses and cookie handling.
 use guru_api_client::{ApiClient, ApiError, contracts::*};
 use serde_json::json;
-use wiremock::matchers::{body_json, header, method, path, query_param};
+use wiremock::matchers::{body_bytes, body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 const ID: &str = "00000000-0000-4000-8000-000000000001";
 fn me_body() -> serde_json::Value {
@@ -196,4 +196,26 @@ async fn attachment_preserves_original_json_and_optional_header() {
         api.export_gate(id, GateSlug::Analytics).await.unwrap_err(),
         ApiError::Decode { status: 200, .. }
     ));
+}
+
+#[tokio::test]
+async fn image_upload_sends_the_raw_file_and_its_name() {
+    let server = MockServer::start().await;
+    let file = vec![0x89, b'P', b'N', b'G', 0, 0xff];
+    let value = format!("/api/projects/{ID}/site-images/{ID}#photo");
+    Mock::given(method("POST"))
+        .and(path(format!("/api/projects/{ID}/site-images")))
+        .and(query_param("name", "Фото & 1.png"))
+        .and(header("content-type", "application/octet-stream"))
+        .and(body_bytes(file.clone()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"value": value})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let uploaded = ApiClient::new(&server.uri())
+        .unwrap()
+        .upload_site_image(ID.parse().unwrap(), "Фото & 1.png", file)
+        .await
+        .unwrap();
+    assert_eq!(uploaded.value, value);
 }

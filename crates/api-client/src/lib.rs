@@ -164,6 +164,13 @@ impl ApiClient {
             .body(bytes))
     }
 
+    /// A file sent as the raw request body, as the React frontend does.
+    fn bytes_body(&self, request: RequestBuilder, body: Vec<u8>) -> RequestBuilder {
+        request
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .body(body)
+    }
+
     async fn response(&self, request: RequestBuilder, expected: u16) -> Result<Response, ApiError> {
         let response = request.send().await.map_err(transport)?;
         let status = response.status().as_u16();
