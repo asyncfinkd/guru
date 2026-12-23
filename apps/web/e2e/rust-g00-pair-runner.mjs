@@ -1,5 +1,5 @@
-// Shared runner of the paired G00 React/Rust verifications against one isolated
-// local API. Every capture seeds its own project with identical data, so
+// Shared runner of the paired G00 and G01A React/Rust verifications against one
+// isolated local API. Every capture seeds its own project with identical data, so
 // server-side writes (saves, conflicts) never leak between sides. Whole pages
 // are compared with exact decoded RGBA, without masks or tolerance.
 import { chromium, request } from 'playwright';
@@ -175,10 +175,17 @@ async function capture(
       settleVisualPage(opened.page, {
         waitForNetworkIdle: !scenario.pending,
       });
-    await opened.page.goto(origin + seeded.root + '/gates/starting-point');
+    await opened.page.goto(
+      `${origin}${seeded.root}/gates/${suite.gate ?? 'starting-point'}`,
+    );
     await (scenario.ready ?? suite.ready)(opened.page).waitFor({
       timeout: 60000,
     });
+    // React blocks which the candidate does not have yet.
+    if (suite.unported)
+      await opened.page.addStyleTag({
+        content: `${suite.unported} { display: none; }`,
+      });
     // The sidebar gets its progress lines from a query of its own.
     await opened.page
       .locator('aside')
@@ -221,29 +228,40 @@ async function capture(
             ...options,
             fullPage: !scenario.floating,
           });
-    const state = await target.evaluate((node) => ({
-      theme: document.documentElement.dataset.theme,
-      font: getComputedStyle(document.body).fontFamily,
-      open: [...node.querySelectorAll('details[open] > summary')].map((e) =>
-        e.innerText.trim(),
-      ),
-      // A segment option's value is an id of this side's own project.
-      inputs: [...node.querySelectorAll('input, select, textarea')].map((e) =>
-        e.matches('select')
-          ? e.selectedOptions[0]?.text
-          : e.matches('[type="checkbox"], [type="radio"]')
-            ? e.checked
-            : e.value,
-      ),
-      invalid: [...node.querySelectorAll('[aria-invalid="true"]')].length,
-      pressed: [...node.querySelectorAll('[aria-pressed="true"]')].map((e) =>
-        e.innerText.trim(),
-      ),
-      disabled: [...node.querySelectorAll('button:disabled')].map((e) =>
-        e.innerText.trim(),
-      ),
-      text: node.innerText,
-    }));
+    const state = await target.evaluate((node, unported) => {
+      const shown = (e) => !unported || !e.closest(unported);
+      return {
+        theme: document.documentElement.dataset.theme,
+        font: getComputedStyle(document.body).fontFamily,
+        open: [...node.querySelectorAll('details[open] > summary')]
+          .filter(shown)
+          .map((e) => e.innerText.trim()),
+        // Option values and hidden inputs hold ids of this side's own project.
+        inputs: [
+          ...node.querySelectorAll(
+            'input:not([type="hidden"]), select, textarea',
+          ),
+        ]
+          .filter(shown)
+          .map((e) =>
+            e.matches('select')
+              ? e.selectedOptions[0]?.text
+              : e.matches('[type="checkbox"], [type="radio"]')
+                ? e.checked
+                : e.value,
+          ),
+        invalid: [...node.querySelectorAll('[aria-invalid="true"]')].filter(
+          shown,
+        ).length,
+        pressed: [...node.querySelectorAll('[aria-pressed="true"]')]
+          .filter(shown)
+          .map((e) => e.innerText.trim()),
+        disabled: [...node.querySelectorAll('button:disabled')]
+          .filter(shown)
+          .map((e) => e.innerText.trim()),
+        text: node.innerText,
+      };
+    }, suite.unported);
     assert.equal(state.theme, theme);
     assert.deepEqual(opened.errors, [], 'Browser page errors');
     if (rust) assert(wasm.size > 0, 'Rust candidate must load its WASM.');
@@ -334,6 +352,7 @@ async function comparePair(
  * Capture and compare every scenario of a suite: `seed(context, origin,
  * scenario)` returns the project's `{ root }`, `ready` and `section` are
  * locators of the loaded page and of the section whose position is compared.
+ * `gate` is the page's slug, Gate 0 by default.
  */
 export async function runPairs(suite) {
   try {

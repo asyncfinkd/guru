@@ -1,11 +1,13 @@
 //! Gate 1 «Компания», the group «Спрос и аудитория». Port of the company part
-//! of `gate1-page.tsx`: the company foundation and «Спрос · Компания». Market
-//! assessment, comparison, audience and lifecycle follow here, in React's order.
+//! of `gate1-page.tsx`: the company foundation, «Спрос · Компания», market
+//! assessment and lifecycle research. The comparison and the audience follow.
 
 use guru_contracts::Uuid;
 use leptos::prelude::*;
 
 use super::company_demand::CompanyDemandBlock;
+use super::lifecycle_research::LifecycleResearchBlock;
+use super::market_assessment::MarketAssessmentBlock;
 use crate::features::gates::WorkflowGroup;
 use crate::features::starting_point::company::{CompanyFoundationPanel, LazyDetails, StatusPill};
 use crate::i18n::t;
@@ -19,6 +21,9 @@ pub fn CompanyDemandGroup(project: Uuid) -> impl IntoView {
             // «Без оценки релевантности» opens the comparison's unrated phrases
             // once that block is ported.
             <DemandBlock project on_unrated=Callback::new(|()| ()) />
+            <MarketAssessmentBlock project product=None />
+            // G01Ac company comparison, then G01Ad target audience.
+            <LifecycleResearchBlock project product=None />
         </WorkflowGroup>
     }
 }

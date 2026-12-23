@@ -877,6 +877,33 @@ impl ApiQueries {
         ]);
     }
 
+    /// A market assessment save: the forecasts are limited by it.
+    pub fn market_saved(&self, key: MarketKey, saved: MarketView) {
+        self.forecast_source_saved(key, |queries, key| queries.market.set_saved(key, saved));
+    }
+
+    /// A lifecycle research save. React also refreshes the message logic of
+    /// Gate 3, which has no Rust query until G03A.
+    pub fn lifecycle_saved(&self, key: LifecycleKey, saved: LifecycleView) {
+        self.forecast_source_saved(key, |queries, key| queries.lifecycle.set_saved(key, saved));
+    }
+
+    fn forecast_source_saved(
+        &self,
+        key: CompanyProductKey,
+        save: impl FnOnce(&Self, CompanyProductKey),
+    ) {
+        let project = key.project;
+        save(self, key);
+        self.cache.mutation_succeeded(
+            project.session.epoch,
+            &[Invalidation::ProjectFamily(
+                project.project_id,
+                QueryFamily::Forecast,
+            )],
+        );
+    }
+
     /// The Unit Economics save's exact cache update and dependent invalidation
     /// from the React autosave hook, including the global sidebar refresh.
     pub fn unit_economics_saved(&self, key: ProductKey, saved: ProductUnitEconomics) {

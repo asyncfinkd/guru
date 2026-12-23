@@ -1,9 +1,8 @@
 //! Gate 1 «Аналитика» (React `features/analytics/gate1-page.tsx`).
 //!
 //! The header, both section headings, the product picker and Unit Economics are
-//! in their final places. The company demand group has its first blocks; the
-//! company audit group (G01B) and the two product ones, which React renders above
-//! Unit Economics, go into the marked places below.
+//! in their final places. The demand groups have their first blocks; the audit
+//! groups (G01B) go into the marked places below.
 
 use guru_contracts::{BlockStatus, GateDefinition, Uuid};
 use leptos::prelude::*;
@@ -12,6 +11,7 @@ use std::time::Duration;
 
 use super::sidebar_anchors::{StepAnchor, reveal};
 use crate::features::analytics::company::CompanyDemandGroup;
+use crate::features::analytics::product::ProductDemandGroup;
 use crate::features::analytics::unit_economics::UnitEconomicsBlock;
 use crate::features::gates::{GateHeader, use_gate0_jump_fallback};
 use crate::features::product_picker::ui::ProductPicker;
@@ -86,15 +86,16 @@ pub fn AnalyticsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
 
 fn product_blocks(project: Uuid, selected: Signal<Option<guru_contracts::Product>>) -> AnyView {
     let product = Memo::new(move |_| selected.with(|product| product.as_ref().map(|p| p.id)));
-    (move || {
-        product.get().map(|product| {
-            view! {
-                <div class="mt-2 flex min-w-0 flex-col gap-4">
-                    // G01A `gates.workflow.demand`, then G01B `gates.workflow.audit`.
-                    <UnitEconomicsBlock project product />
-                </div>
-            }
-        })
-    })
+    // Another product starts new forms, as React's `key`. A closure would rebuild
+    // the same elements and keep the texts of the previous one.
+    view! {
+        <For each=move || product.get() key=|product| *product let:product>
+            <div class="mt-2 flex min-w-0 flex-col gap-4">
+                <ProductDemandGroup project product />
+                // G01B `gates.workflow.audit`.
+                <UnitEconomicsBlock project product />
+            </div>
+        </For>
+    }
     .into_any()
 }

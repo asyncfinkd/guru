@@ -9,7 +9,7 @@ use guru_ui::{Alert, Disclosure, Skeleton, disclosure_preference};
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-pub(crate) use super::foundation::CompanyFoundationPanel;
+pub(crate) use super::foundation::{CompanyFoundationPanel, ProductFoundationPanel};
 use super::goals::ProjectGoalBlock;
 use super::keywords::KeywordFoundationBlock;
 use super::marketing::MarketingSystemBlock;
