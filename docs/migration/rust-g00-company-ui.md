@@ -164,7 +164,32 @@ status loads, both sections show their skeletons.
 «Портрет ЦА» in a segment opens its Gate 1 portrait: it stores the same request
 as React and goes to Gate 1. Showing that portrait belongs to Gate 1 (G01A).
 
-@@V@@
+## Verification of G00c (2026-12-23)
+
+The stack, the React reference build and the commands are those of G00a below,
+plus `test:rust-g00-marketing-journey` and `test:rust-g00-marketing-pair`.
+Candidate: optimized Trunk release `a932d287557f-my0cwk2d-0e6dd06a`, built from
+this work with `main` at `8e97c657` (G01C.2b) merged. The React sources are
+unchanged since the reference build.
+
+- Formatting, native and WASM Clippy with `-D warnings`, 52/52 `guru-web` unit
+  tests, ESLint, knip and the optimized Trunk release passed (WASM 8,466,268
+  bytes, 2,723,719 gzip).
+- @@SMOKE@@
+- All four Gate 0 journeys: React and Rust observations are identical, apart
+  from the five-digit year above. The Gate 1 Unit Economics journey is identical
+  too. The new journey covers pages, legal answers, tools, channels and intents,
+  a conflict, failed saves, focus while a save refreshes, a segment's portrait
+  link, leaving the gate with a queued save, and XLSX and XLS import for the
+  company and a product, with an unreadable file and a failed request.
+- @@PAIRS@@
+- @@AUTH@@
+
+The pair runner now also waits until API requests have been quiet for 400 ms. In
+`marketing-conflict` React itself was captured both before and after the refresh
+that follows a save.
+
+Evidence on the build host, in `/tmp/guru-agent-c/g00c`: @@EV@@
 
 ## Verification of G00b2 (2026-12-23)
 
