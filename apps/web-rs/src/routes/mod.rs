@@ -6,20 +6,17 @@ pub mod auth;
 pub mod header;
 pub mod projects;
 pub use auth::{AuthGuard, LoginRoute, RegisterRoute};
+pub mod shell;
 pub mod sidebar_anchors;
 #[cfg(target_arch = "wasm32")]
 pub mod starting_point;
 
 use leptos::prelude::*;
-use leptos_router::{
-    NavigateOptions,
-    components::{Outlet, Redirect},
-    hooks::use_params_map,
-};
+use leptos_router::{NavigateOptions, components::Redirect, hooks::use_params_map};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
-use crate::{AppConfig, BUILD_ID, i18n::t};
+use crate::{AppConfig, BUILD_ID, i18n::t, queries::use_api_queries};
 
 /// The seven gate routes and calendar alias follow the existing React router/API contract.
 pub const GATE_SLUGS: &[&str] = &[
@@ -74,8 +71,8 @@ pub fn ProjectLayout() -> impl IntoView {
     let params = use_params_map();
     view! {
         <AuthGuard>
-            <div data-project-id=move || params.read().get("projectId")>
-                <Outlet />
+            <div class="contents" data-project-id=move || params.read().get("projectId")>
+                <shell::ProjectShell />
             </div>
         </AuthGuard>
     }
@@ -111,7 +108,7 @@ pub fn GateRoute() -> impl IntoView {
         } else if GATE_SLUGS.contains(&gate.as_str()) {
             view! { <div data-gate-slug=gate><FoundationRoute route="gate" /></div> }.into_any()
         } else {
-            view! { <NotFoundRoute /> }.into_any()
+            view! { <GateNotFound /> }.into_any()
         }
     }
 }
@@ -152,6 +149,20 @@ fn starting_point_gate() -> AnyView {
 #[cfg(not(target_arch = "wasm32"))]
 fn starting_point_gate() -> AnyView {
     view! { <FoundationRoute route="gate" /> }.into_any()
+}
+
+/// React `GatePage` for a slug outside `/api/gates`: shown in the shell once the
+/// gate list has loaded (nothing while it loads).
+#[component]
+fn GateNotFound() -> impl IntoView {
+    let gates = use_api_queries()
+        .ok()
+        .map(|queries| queries.gates.observe(|| Some(())));
+    move || {
+        gates
+            .is_some_and(|gates| gates.data().is_some())
+            .then(|| view! { <p class="text-ink-muted">{t("errors.notFound")}</p> })
+    }
 }
 
 /// React's root `notFoundComponent`: a public page (no session check), rendered

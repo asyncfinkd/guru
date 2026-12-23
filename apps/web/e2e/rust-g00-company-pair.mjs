@@ -811,6 +811,18 @@ const scenarios = [
   },
 ];
 
+/** The header height above the project row and the sidebar scroller's height. */
+const shellGeometry = (page) =>
+  page.evaluate(() => {
+    const sidebar = document.querySelector('aside > div.overflow-y-auto');
+    return {
+      rowTop:
+        sidebar.parentElement.parentElement.getBoundingClientRect().top +
+        scrollY,
+      sidebarHeight: sidebar.getBoundingClientRect().height,
+    };
+  });
+
 async function capture(
   browser,
   origin,
@@ -862,27 +874,12 @@ async function capture(
     const offset = () =>
       element.evaluate((node) => node.getBoundingClientRect().top + scrollY);
     if (alignTo !== undefined) {
-      // The React page renders the app header above the project row and the
-      // gate header (title, exports, progress) above the section; both belong
-      // to F05.2b, as does the sidebar content. Chromium rasterizes
-      // anti-aliased edges relative to the document and composites content
-      // beside the sticky sidebar scroller, so the candidate gets empty
-      // spacers for the header heights and its empty sticky scroller gets the
-      // React scroller's height. The section and its pixels are untouched.
-      const { rowTop, sidebarHeight, offset: target } = alignTo;
-      await opened.page.evaluate(
-        ({ rowTop, sidebarHeight }) => {
-          const sidebar = document.querySelector('aside > div.overflow-y-auto');
-          const row = sidebar.parentElement.parentElement;
-          const spacer = document.createElement('div');
-          spacer.dataset.g00Alignment = '';
-          spacer.style.height = `${rowTop - (row.getBoundingClientRect().top + scrollY)}px`;
-          row.before(spacer);
-          if (getComputedStyle(sidebar).display !== 'none')
-            sidebar.style.height = `${sidebarHeight}px`;
-        },
-        { rowTop, sidebarHeight },
-      );
+      // The project shell must have React's own geometry. The gate header
+      // (title, exports, progress) above the section is not ported yet;
+      // Chromium rasterizes anti-aliased edges relative to the document, so an
+      // empty spacer replaces it. The section and its pixels are untouched.
+      const { shell, offset: target } = alignTo;
+      assert.deepEqual(await shellGeometry(opened.page), shell);
       const delta = target - (await offset());
       assert(delta >= 0, `React section is above the candidate by ${-delta}px`);
       await element.evaluate((node, height) => {
@@ -933,15 +930,7 @@ async function capture(
       state,
       wasm: [...wasm],
       documentOffset,
-      shell: await opened.page.evaluate(() => {
-        const sidebar = document.querySelector('aside > div.overflow-y-auto');
-        return {
-          rowTop:
-            sidebar.parentElement.parentElement.getBoundingClientRect().top +
-            scrollY,
-          sidebarHeight: sidebar.getBoundingClientRect().height,
-        };
-      }),
+      shell: await shellGeometry(opened.page),
     };
   } finally {
     await opened.context.close();
@@ -1026,7 +1015,7 @@ async function comparePair(browser, comparer, { theme, viewport, scenario }) {
     true,
     process.env.GURU_G00_UNALIGNED
       ? undefined
-      : { ...react.shell, offset: react.documentOffset },
+      : { shell: react.shell, offset: react.documentOffset },
   );
   const { diff, ...comparison } = await comparePng(
     comparer,

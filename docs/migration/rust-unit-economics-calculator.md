@@ -39,18 +39,16 @@ result comes from the typed `ProductUnitEconomics.calc`.
 
 ## Mount and shell boundary
 
-`routes/analytics.rs` is an interim Gate 1 mount used until F05.2b provides the
-project shell, header, sidebar, product picker and remaining Gate 1 blocks. It
-reproduces only the geometry of the React main column (`lg:w-72` aside, main
-padding, `flex-col gap-10` page, `mt-2 … gap-4` product stack) and the
-disclosure scopes (`ProjectDisclosureScope` → pathname → `product:<id>`), so the
-block has the same width and localStorage keys. It renders the block for the
-saved product selection. F05.2b should replace `AnalyticsGate` with its gate
-page and render `<ProductScope><UnitEconomicsBlock/></ProductScope>` as the last
-product child. Its wrapper carries `data-route="gate-unit-economics"` with the
-build and API origin attributes; the foundation smoke (`rust-foundation.mjs`)
-seeds a selected product and expects that marker and the rendered block on
-Analytics, and the placeholder marker on the other gates.
+`routes/analytics.rs` is the interim Gate 1 content inside the F05.2b3 project
+shell ([project-shell.md](project-shell.md)), which now provides the header,
+sidebar, main column and the `ProjectDisclosureScope` → pathname scopes. It
+renders the `flex-col gap-10` page stack with
+`<ProductScope><UnitEconomicsBlock/></ProductScope>` (`mt-2 … gap-4`) for the
+saved product selection, until the Gate 1 heading, product picker and other
+blocks are ported. Its wrapper carries `data-route="gate-unit-economics"` with
+the build and API origin attributes; the foundation smoke
+(`rust-foundation.mjs`) seeds a selected product and expects that marker and the
+rendered block on Analytics, and the placeholder marker on the other gates.
 
 Two destinations remain simplified until the navigator open-target (F05.2)
 exists: the «Gate 4 · …» / «Gate 5 · …» buttons navigate to the gate URL with
@@ -137,10 +135,15 @@ journey and again 28/28 exact pairs (`rebased-paired/manifest.json` SHA-256
 `45ac346298fb0912a5376eb196d6e972949406d9e904f6c5250f821c511b8b73`; logs
 prefixed `rebased-`).
 
+After moving the block into the F05.2b3 project shell, the autosave journey
+(React and Rust), the cache journey and all 28 pairs passed again, exact; see
+[project-shell.md](project-shell.md).
+
 ## Remaining (G01C.2b)
 
-- Mount inside the F05.2b gate page with the real product picker and remove the
-  interim frame and spacer alignment; re-run the pair on full pages.
+- Add the Gate 1 heading, the real product picker and the blocks above the
+  calculator, then remove the spacer alignment and re-run the pair on full pages
+  (the interim frame is already replaced by the project shell).
 - Navigator open-target behavior of the destination links and the Gate 0 jump
   fallback (F05.2).
 - Browser checks of JSON import (valid, invalid JSON, non-object), reset
