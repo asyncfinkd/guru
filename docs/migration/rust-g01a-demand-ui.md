@@ -56,9 +56,6 @@ These look like defects of the reference and are reproduced on purpose:
 
 ## Gaps
 
-- «Без оценки релевантности · N» does nothing yet. In React it opens the
-  comparison with the unrated phrases, which G01Ac ports; `DemandBlock` has the
-  `on_unrated` callback for it.
 - A year with more than four digits in a Wordstat date: React sends the request
   and the API answers 422. The typed Rust request cannot hold such a date, so
   the same text appears in the same place without a request. The journey checks

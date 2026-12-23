@@ -1,10 +1,11 @@
 //! Gate 1 «Компания», the group «Спрос и аудитория». Port of the company part
 //! of `gate1-page.tsx`: the company foundation, «Спрос · Компания», market
-//! assessment and lifecycle research. The comparison and the audience follow.
+//! assessment, the comparison and lifecycle research. The audience follows.
 
 use guru_contracts::Uuid;
 use leptos::prelude::*;
 
+use super::company_comparison::CompanyComparisonBlock;
 use super::company_demand::CompanyDemandBlock;
 use super::lifecycle_research::LifecycleResearchBlock;
 use super::market_assessment::MarketAssessmentBlock;
@@ -15,14 +16,15 @@ use crate::queries::use_api_queries;
 
 #[component]
 pub fn CompanyDemandGroup(project: Uuid) -> impl IntoView {
+    // «Без оценки релевантности» opens the comparison's unrated phrases.
+    let unrated = RwSignal::new(0_u32);
     view! {
         <WorkflowGroup title=t("gates.workflow.demand") scope="company" label_id="gate1-workflow-company-demand">
             <CompanyFoundationPanel project />
-            // «Без оценки релевантности» opens the comparison's unrated phrases
-            // once that block is ported.
-            <DemandBlock project on_unrated=Callback::new(|()| ()) />
+            <DemandBlock project on_unrated=Callback::new(move |()| unrated.update(|request| *request += 1)) />
             <MarketAssessmentBlock project product=None />
-            // G01Ac company comparison, then G01Ad target audience.
+            <CompanyComparisonBlock project unrated />
+            // G01Ad target audience.
             <LifecycleResearchBlock project product=None />
         </WorkflowGroup>
     }
