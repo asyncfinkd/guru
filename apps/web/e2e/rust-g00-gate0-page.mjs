@@ -44,7 +44,9 @@ export async function openGate0(browser, origin, account, name) {
       status: null,
     };
     writes.push(write);
-    write.status = (await request.response())?.status() ?? null;
+    // A failed step closes the page; its own error is the one to report.
+    const response = await request.response().catch(() => null);
+    write.status = response?.status() ?? null;
   });
   const api = async (path, method = 'GET', data, version) => {
     const response = await context.request.fetch(origin + '/api' + path, {

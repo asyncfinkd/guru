@@ -2,16 +2,15 @@
 //! `FrequencyReadout` and `WordstatEditor` in `wordstat-frequency.tsx`; the
 //! filters follow with the product demand block.
 
-use chrono::NaiveDate;
 use guru_api_client::ApiError;
 use guru_contracts::{
     FrequencyClassification, FrequencyObservation, FrequencySource, Intent, Relevance,
 };
-use leptos::{ev::SubmitEvent, html, prelude::*, wasm_bindgen::JsCast};
+use leptos::{ev::SubmitEvent, prelude::*};
 
 use super::unit_economics_view::{amount, number};
 use crate::features::starting_point::company::{error_message, ta};
-use crate::forms::serial_save::js_trim;
+use crate::forms::uncontrolled::{DefaultInput, FormValues};
 use crate::i18n::t;
 
 const K: &str = "analytics.demand.wordstat";
@@ -97,60 +96,18 @@ pub type WordstatSave = (
     Callback<Result<(), ApiError>>,
 );
 
-/// A date input takes years which the API refuses with a plain 422 and the
-/// typed request cannot hold.
-fn date(value: &str) -> Result<NaiveDate, ApiError> {
-    value.parse().map_err(|_| ApiError::Http {
-        status: 422,
-        body: None,
-        retry_after: None,
-    })
-}
-
-fn observation(
-    form: &web_sys::HtmlFormElement,
-    phrase_key: String,
-) -> Result<FrequencyObservation, ApiError> {
-    let data = web_sys::FormData::new_with_form(form).ok();
-    let value = |name: &str| {
-        let value = data.as_ref().and_then(|data| data.get(name).as_string());
-        js_trim(&value.unwrap_or_default()).to_owned()
-    };
+fn observation(form: &FormValues, phrase_key: String) -> Result<FrequencyObservation, ApiError> {
     Ok(FrequencyObservation {
         // The browser accepts whole numbers from 0 to 10¹² only.
-        count: number(&value("count")) as u64,
-        period_end: date(&value("period_end"))?,
-        period_start: date(&value("period_start"))?,
+        count: number(&form.get("count")) as u64,
+        period_end: form.date("period_end")?,
+        period_start: form.date("period_start")?,
         phrase_key,
-        query_type: value("query_type"),
-        received_on: date(&value("received_on"))?,
-        region: value("region"),
+        query_type: form.get("query_type"),
+        received_on: form.date("received_on")?,
+        region: form.get("region"),
         source: FrequencySource::Wordstat,
     })
-}
-
-/// React's uncontrolled `<input defaultValue>`: a later value reaches the input
-/// only while it has never held one.
-#[component]
-fn DefaultInput(
-    name: &'static str,
-    input_type: &'static str,
-    #[prop(into)] value: Signal<String>,
-) -> impl IntoView {
-    let node = NodeRef::<html::Input>::new();
-    node.on_load(move |input| {
-        let initial = value.get_untracked();
-        if !initial.is_empty() {
-            input.set_value(&initial);
-        }
-    });
-    let is_number = input_type == "number";
-    view! {
-        <input node_ref=node name=name type=input_type required value=move || value.get()
-            class="min-w-0 rounded border border-line bg-canvas p-1"
-            min=is_number.then_some("0") max=is_number.then_some("1000000000000") step=is_number.then_some("1")
-            maxlength=(input_type == "text").then_some("200") />
-    }
 }
 
 #[component]
@@ -174,11 +131,7 @@ pub fn WordstatEditor(
         save.run((observation, finish));
     };
     let submit = move |event: SubmitEvent| {
-        event.prevent_default();
-        let form = event
-            .current_target()
-            .and_then(|form| form.dyn_into::<web_sys::HtmlFormElement>().ok());
-        if let Some(form) = form {
+        if let Some(form) = FormValues::submitted(&event) {
             run(observation(&form, phrase_key.get_value()).map(Some));
         }
     };
@@ -188,10 +141,14 @@ pub fn WordstatEditor(
         let value = Memo::new(move |_| {
             frequency.with(|f| f.as_ref().map(|f| read(&f.observation)).unwrap_or_default())
         });
+        let is_number = input_type == "number";
         view! {
             <label class="flex flex-col gap-1">
                 <span>{tw(name)}</span>
-                <DefaultInput name input_type value />
+                <DefaultInput name input_type value required=true
+                    class="min-w-0 rounded border border-line bg-canvas p-1"
+                    min=is_number.then_some("0") max=is_number.then_some("1000000000000") step=is_number.then_some("1")
+                    maxlength=(input_type == "text").then_some("200") />
             </label>
         }
     };
