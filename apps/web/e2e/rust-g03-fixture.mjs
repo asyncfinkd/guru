@@ -4,8 +4,6 @@
 export const UNPORTED = [
   'section:has(> #g4-company-direct-search)',
   '#g4-product-paid-tools',
-  // Its anchor is only the heading.
-  'div:has(> [data-calendar-embedded])',
 ].join(', ');
 
 const MEDIA = 'https://media.example.com/';
@@ -365,3 +363,96 @@ export async function seedBlog(call, root, products) {
   await edit('product', { product: products.first, linked: true });
   await call(articles, 'POST');
 }
+
+/** The clock of the calendar stands still, so that two captures are equal. */
+export const routeClock = (page) =>
+  page.route('**/api/projects/*/calendar?*', async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const json = await response.json();
+    json.time = '12:00';
+    return route.fulfill({ response, json });
+  });
+
+/** Events of every kind around today, one with each status, and the plan of an
+ * occasion for the company and a product. */
+export async function seedCalendar(call, root, products) {
+  const path = root + '/calendar';
+  const read = () => call(path + '?scope=all&range=quarter');
+  const { view } = await read();
+  const day = (offset) => {
+    const date = new Date(view.today + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  };
+  const ids = {};
+  for (const [name, event] of Object.entries({
+    launch: {
+      title: 'Запуск коллекции',
+      date: day(0),
+      type: 'campaign',
+      details: 'Письмо и показ.\nПроверить ссылки.',
+      preparation: day(-3),
+      tool: 'vk_ads',
+      format: 'Показ',
+    },
+    story: {
+      title: 'Рассказ о ткани',
+      date: day(0),
+      type: 'content',
+      product_ids: [products.first],
+      yearly: true,
+    },
+    fair: {
+      title: 'Ярмарка тканей',
+      date: day(2),
+      type: 'external',
+      source: 'https://example.com/fair',
+      checked: day(-1),
+      geography: 'Москва',
+    },
+    review: { title: 'Сверка заявок', date: day(-2), type: 'review' },
+    meeting: { title: 'Планёрка', date: day(-1), type: 'internal' },
+    later: {
+      title: 'Весенний показ',
+      date: day(5),
+      preparation: day(0),
+      type: 'internal',
+    },
+  }))
+    ids[name] = (await call(path + '/events', 'POST', event)).id;
+  const act = async (name, action, date) => {
+    const calendar = await read();
+    const cards = [...calendar.view.day, ...calendar.view.period];
+    const { revision } = cards.find(
+      ({ event }) => event?.id === ids[name],
+    ).event;
+    await call(`${path}/events/${ids[name]}/actions`, 'POST', {
+      action,
+      date,
+      revision,
+    });
+  };
+  await act('meeting', 'done', day(-1));
+  await act('fair', 'working', day(2));
+  const { view: seen } = await read();
+  const occasion = [...seen.period, ...seen.undated].find(
+    ({ template }) => template,
+  );
+  for (const product_id of [null, products.first])
+    await call(path + '/plans', 'PUT', {
+      key: occasion.template.key,
+      product_id,
+      decision: product_id ? 'question' : 'use',
+      campaign: 'Скидка на примерку',
+      preparation: product_id ? '' : 'Макет до пятницы',
+    });
+  return { ...ids, occasion: occasion.template.name, day };
+}
+
+/** The control whose label starts with `name`, wrapped by it or not. */
+export const labelled = (scope, name) =>
+  scope
+    .getByLabel(new RegExp('^' + name))
+    .and(scope.page().locator('input, select, textarea'))
+    .first();
