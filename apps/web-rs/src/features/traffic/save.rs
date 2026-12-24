@@ -62,6 +62,8 @@ impl Save {
             let failure = match answer {
                 Ok(next) => {
                     apply(&queries, key, next);
+                    // Any saved change may move a block status in the sidebar.
+                    queries.cache.mutation_succeeded(key.session.epoch, &[]);
                     None
                 }
                 Err(error) => Some(error),

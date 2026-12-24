@@ -44,9 +44,11 @@ async function journey(origin) {
   const observed = {};
   const bodies = [];
   const reads = [];
+  let sidebar = 0;
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
     const [, path] = pathname.split('/traffic-readiness/');
+    if (pathname === '/api' + root + '/sidebar') sidebar += 1;
     if (!path) return;
     if (request.method() === 'GET') reads.push(path);
     else bodies.push([request.method(), path, request.postDataJSON()]);
@@ -162,12 +164,17 @@ async function journey(origin) {
     await text(step('legal_rkn')),
     await controls(step('legal_rkn')),
   ];
+  // A saved change reads the sidebar progress again, a refused one does not.
+  sidebar = 0;
   await button(step('legal_rkn'), 'Готово').click();
   await quiet();
   observed.unmarked = await text(step('legal_rkn'));
+  observed.sidebar = [sidebar];
   await refuse(traffic + '/legal/steps/**');
   await button(step('consent'), 'Готово').click();
   await legal.getByRole('alert').waitFor();
+  await quiet();
+  observed.sidebar.push(sidebar);
   observed.markRefused = await controls(step('consent'));
   await button(step('consent'), 'Готово').click();
   await quiet();
@@ -332,6 +339,7 @@ try {
   // The reference itself must show the behavior these steps look for.
   assert.equal(react.scopeRefused[0], 'Данные изменены.');
   assert(react.opened[1] > react.opened[0] + 1);
+  assert.deepEqual(react.sidebar, [1, 1]);
   assert.deepEqual(react.readsBefore, []);
   assert.equal(react.json.length, 3);
   assert.deepEqual(react.errors, []);

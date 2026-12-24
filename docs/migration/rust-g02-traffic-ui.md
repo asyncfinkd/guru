@@ -43,6 +43,8 @@ are in PLAN.MD.
   «Готово» of the service hides it and «Изменить» shows it again with the saved
   texts. A save that ends after the editor is closed does not close the form.
 - «+ Добавить шаг» pressed again in the same group keeps the typed text.
+- Every saved change reads the sidebar progress again (`save.rs`), as React's
+  `MutationCache` does. G02a and G02b did not do it before G02c.
 - A field that is removed while it has the focus also gets `blur`.
   `forms/blur.rs::on_leave` drops that text, as React does; `on:blur` of a field
   which saves uses it.
