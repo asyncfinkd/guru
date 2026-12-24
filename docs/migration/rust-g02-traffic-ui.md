@@ -261,3 +261,15 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   the product Yandex group makes it, and G02g counts it again. The G02a to G02e
   journeys are identical again.
 - WASM: 12,109,335 bytes, 3,879,229 with gzip.
+
+## Verification (G02g)
+
+`pnpm --filter @guru/web test:rust-g02g-yandex-journey` and
+`test:rust-g02g-yandex-pair`, optimized build `9862ca37d791-my1gnzoj-c79363ad`:
+
+- Pairs: 72/72 exact (18 states × light/dark × 1440/390) of «Яндекс ·
+  Продукт/Услуга». The answers of Metrika, Webmaster and Direct are prepared.
+- The G02g journey is identical, also in the interval between two reads while
+  the index is being checked. It leaves out when the first of these reads
+  starts: see the order after a save above.
+- WASM: 13,309,236 bytes, 4,282,371 with gzip.
