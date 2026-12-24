@@ -1,25 +1,26 @@
 //! «Семантика страницы»: the page's search queries (its SEO «Ключевые слова»).
 //! Port of `PageSemanticsSection` and `ImportDialog` in
-//! `site-audit-semantics.tsx`. Picking queries of a product comes with the
-//! first product page (G01Bf).
+//! `site-audit-semantics.tsx`; picking queries of a product is in `sources.rs`.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use guru_contracts::{
-    DemandRow, SemanticKeyword, SemanticMetrics, SemanticsFile, SemanticsImport,
-    SemanticsImportMode, SemanticsInput, SemanticsPageInput, SemanticsPreview, SiteAudit,
+    DemandRow, SemanticKeyword, SemanticMetrics, SemanticPickInput, SemanticsFile, SemanticsImport,
+    SemanticsImportMode, SemanticsInput, SemanticsPageInput, SemanticsPreview, SiteAudit, Uuid,
 };
 use guru_ui::{Alert, Disclosure};
 use leptos::leptos_dom::helpers::{TimeoutHandle, set_timeout_with_handle};
 use leptos::portal::Portal;
 use leptos::{ev, html, prelude::*};
 
+use super::sources::{SourcePicker, link_note, tk};
 use super::state::{Saver, ts, ts_args, use_audit};
 use super::view::semantics_file_name;
 use crate::features::analytics::company_demand::{read_table, write_clipboard};
 use crate::features::analytics::demand_view::demand_csv;
 use crate::features::analytics::unit_economics_view::download;
 use crate::forms::{blur::on_leave, serial_save::js_trim};
+use crate::queries::{PageSourcesKey, ProductKey, use_api_queries};
 
 const TOOL: &str = "rounded border border-line px-2 py-1 text-xs hover:bg-surface-muted";
 const METRICS: [&str; 7] = [
@@ -266,8 +267,32 @@ impl Editor {
 
 /// `name` is the page's title.
 #[component]
-pub fn PageSemantics(#[prop(into)] page: String, name: String) -> impl IntoView {
+pub fn PageSemantics(
+    #[prop(into)] page: String,
+    name: String,
+    /// A product's page: queries can be picked from its «Семантика и спрос».
+    #[prop(optional)]
+    product: Option<Uuid>,
+) -> impl IntoView {
     let audit = use_audit();
+    let sources = product.and_then(|product_id| {
+        let queries = use_api_queries().ok()?;
+        let project = untrack(|| queries.cache.project_key(Some(audit.project)))?;
+        let key = PageSourcesKey {
+            scope: ProductKey {
+                project,
+                product_id,
+            },
+            params: page.clone(),
+        };
+        let query = queries
+            .page_semantic_sources
+            .observe(move || Some(key.clone()));
+        let data = Memo::new(move |_| query.data());
+        let loading = Memo::new(move |_| query.data().is_none() && query.error().is_none());
+        Some((data, loading))
+    });
+    let picking = RwSignal::new(false);
     let page = StoredValue::new(page);
     let name = StoredValue::new(name);
     let keywords = audit.pick(move |data| page.with_value(|page| keywords_of(data, page).to_vec()));
@@ -386,6 +411,30 @@ pub fn PageSemantics(#[prop(into)] page: String, name: String) -> impl IntoView 
         });
     };
 
+    let pick = move |key: String| {
+        editor().state.borrow_mut().editing = false;
+        let page = page.get_value();
+        audit.saver().save(async move |api, project| {
+            let body = SemanticPickInput { key, page };
+            api.pick_page_semantic(project, &body).await
+        });
+    };
+    let toggle = sources.map(|_| {
+        let pressed = move || if picking.get() { "true" } else { "false" };
+        view! {
+            <button type="button" class=TOOL aria-pressed=pressed on:click=move |_| picking.update(|picking| *picking = !*picking)>
+                {move || tk(if picking.get() { "hide" } else { "open" })}
+            </button>
+        }
+    });
+    let picker = sources.map(|(sources, loading)| {
+        move || {
+            picking.get().then(|| {
+                view! { <SourcePicker name=name.get_value() sources loading on_pick=Callback::new(pick) /> }
+            })
+        }
+    });
+
     let ids = Memo::new(move |_| rows.with(|rows| rows.iter().map(|r| r.id).collect::<Vec<_>>()));
     let row = move |id: u32| {
         let value = Memo::new(move |previous: Option<&String>| {
@@ -414,6 +463,43 @@ pub fn PageSemantics(#[prop(into)] page: String, name: String) -> impl IntoView 
         let detail = Memo::new(move |_| {
             keyword.with(|kw| metrics_line(kw.as_ref().and_then(|kw| kw.metrics.as_ref())))
         });
+        let linked =
+            Memo::new(move |_| keyword.with(|kw| kw.as_ref().is_some_and(|kw| kw.link.is_some())));
+        let note = Memo::new(move |_| {
+            keyword.with(|keyword| {
+                let keyword = keyword.as_ref()?;
+                let link = keyword.link.as_ref()?.relevance;
+                let state = sources.and_then(|(sources, _)| {
+                    sources.with(|sources| {
+                        let mut links = sources.as_ref()?.links.iter();
+                        links.find(|state| state.key == keyword.key).cloned()
+                    })
+                });
+                Some((link, state))
+            })
+        });
+        let marked =
+            Memo::new(move |_| keyword.with(|kw| kw.as_ref().is_some_and(|kw| kw.not_relevant)));
+        let known = Memo::new(move |_| {
+            keyword.with(|kw| kw.as_ref().map(|kw| (kw.key.clone(), kw.value.clone())))
+        });
+        // «Не релевантна» of a saved query.
+        let mark = product.map(|product| move || {
+            let (key, query) = known.get()?;
+            let label = ts_args("semantics.pick.notRelevantLabel", &[("query", &query)]);
+            let change = move |event| {
+                let next = event_target_checked(&event);
+                // Controlled: the box changes with the answer.
+                event_target::<web_sys::HtmlInputElement>(&event).set_checked(marked.get_untracked());
+                audit.saver().mark_not_relevant(product, key.clone(), next);
+            };
+            Some(view! {
+                <label class="flex items-center gap-1 py-1.5 text-xs whitespace-nowrap text-ink-muted">
+                    <input type="checkbox" aria-label=label prop:checked=marked on:change=change />
+                    {tk("notRelevant")}
+                </label>
+            })
+        });
         let blur = move |event| {
             // A removed row keeps `editing`, as React ignores its blur.
             on_leave(&event, move |_| {
@@ -432,13 +518,17 @@ pub fn PageSemantics(#[prop(into)] page: String, name: String) -> impl IntoView 
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <input type="text" class="rounded-lg border border-line bg-surface px-2 py-1.5"
                         aria-label=move || tm_args("query", &[("n", &number().to_string())])
-                        placeholder=tm("placeholder") maxlength="200" prop:value=value
+                        placeholder=tm("placeholder") maxlength="200" prop:value=value readonly=linked
+                        title=move || linked.get().then(|| tk("readOnly"))
                         on:focus=move |_| editor().state.borrow_mut().editing = true
                         on:input=move |event| editor().change_later(id, event_target_value(&event))
                         on:blur=blur />
+                    {move || note.get().map(|(link, state)| link_note(link, state))}
+                    {move || marked.get().then(|| view! { <small class="text-xs text-status-problem">{tk("notRelevantNote")}</small> })}
                     {move || Some(detail.get()).filter(|detail| !detail.is_empty())
                         .map(|detail| view! { <small class="text-xs text-ink-faint">{detail}</small> })}
                 </div>
+                {mark}
                 <button type="button" class="rounded border border-line px-1.5 py-1 text-ink-muted hover:text-ink"
                     aria-label=move || tm_args("remove", &[("query", &value.get())]) title=tm("removeShort")
                     on:click=remove>
@@ -468,6 +558,7 @@ pub fn PageSemantics(#[prop(into)] page: String, name: String) -> impl IntoView 
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" class=TOOL on:click=analyze>{tm("analyze")}</button>
+                        {toggle}
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" class="rounded border border-line px-2 py-0.5 text-sm text-ink-muted hover:text-ink"
@@ -485,6 +576,7 @@ pub fn PageSemantics(#[prop(into)] page: String, name: String) -> impl IntoView 
                             accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
                     </div>
                 </div>
+                {picker}
                 <div node_ref=list class="flex flex-col gap-2">
                     <For each=move || ids.get() key=|id| *id children=row />
                 </div>

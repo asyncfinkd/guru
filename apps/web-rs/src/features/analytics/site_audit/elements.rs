@@ -5,8 +5,9 @@ use guru_ui::use_controlled_select;
 use leptos::prelude::*;
 
 use super::cta::CtaPicker;
+use super::site::{SITE_BOX, SITE_FIELD};
 use super::state::ts;
-use super::text::{PageTexts, SiteInput, Text};
+use super::text::{PageTexts, SiteCaption, SiteInput, Text};
 use super::view::is_cta_key;
 
 /// «Выбрать», «Работает», «Требует улучшения», «Не работает», «Отсутствует»,
@@ -270,6 +271,65 @@ pub fn ElementField(
                 <SiteInput label=ts("generic.improvement") value=texts.value(of.note()) multiline=true
                     placeholder=ts("generic.improvementPlaceholder")
                     class=format!("{BOX} border-dashed border-status-work/70! text-[13px]") on_save=of.save(of.note()) />
+            })}
+        </div>
+    }
+}
+
+/// Draws a text of the page in its place.
+pub type Draw = Box<dyn Fn(Memo<String>, Callback<String>) -> AnyView + Send>;
+
+/// A text of a product page with «Статус элемента», as `Flagged`: its caption
+/// with the status beside it, then the text drawn by `draw`.
+#[component]
+pub fn SiteFlagged(
+    texts: PageTexts,
+    name: &'static str,
+    label: String,
+    hint: String,
+    /// On a brand-coloured band of the page.
+    #[prop(optional)]
+    inverse: bool,
+    draw: Draw,
+) -> impl IntoView {
+    let of = Flag::new(texts, name);
+    let improve = of.improve();
+    let select = of.select(
+        &label,
+        Signal::derive(move || {
+            let tone = of.flag.with(|flag| match flag.as_str() {
+                "" | "not_needed" => "border-line text-ink-muted",
+                flag => flag_tone(flag),
+            });
+            format!(
+                "h-6 max-w-full shrink-0 cursor-pointer rounded-full border bg-surface px-2 text-[11px] leading-none font-semibold {tone}"
+            )
+        }),
+    );
+    let (group, caption) = (label.clone(), label.clone());
+    let text = move || {
+        if of.inline.get() {
+            view! {
+                <SiteInput label=label.clone() value=texts.value(of.note()) placeholder=label.clone() multiline=true
+                    class=format!("{SITE_FIELD} min-h-[52px] resize-y text-left") on_save=of.save(of.note()) />
+            }
+            .into_any()
+        } else {
+            draw(texts.value(name), of.save(name.to_owned()))
+        }
+    };
+    view! {
+        <div role="group" aria-label=group class=move || format!("flex min-w-0 flex-col gap-[5px] {}", of.dimmed())>
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-left">
+                <SiteCaption label=caption hint=Some(hint) large=true inverse />
+                {select}
+            </div>
+            {text}
+            {move || improve.get().then(|| view! {
+                <SiteInput label=ts("generic.improvement") value=texts.value(of.note()) multiline=true
+                    placeholder=ts("generic.improvementPlaceholder")
+                    class=format!("{SITE_BOX} w-full min-h-9 resize-y border-dashed border-status-work/70! px-[11px] py-1.5 text-[13px] text-left")
+                    on_save=of.save(of.note()) />
             })}
         </div>
     }

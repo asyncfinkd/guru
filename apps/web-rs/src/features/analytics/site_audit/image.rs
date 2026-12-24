@@ -24,7 +24,7 @@ fn message(error: UploadError) -> String {
     }
 }
 
-async fn upload(saver: &Saver, file: &web_sys::File) -> Result<String, String> {
+pub async fn upload(saver: &Saver, file: &web_sys::File) -> Result<String, String> {
     let invalid = ts("image.invalid");
     upload_site_image(&saver.api(), saver.project, file, &invalid, MAX_SIDE)
         .await

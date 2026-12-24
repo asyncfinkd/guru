@@ -44,6 +44,8 @@ pub type BusinessKey = FeatureKey<CompanyProductKey, bool>;
 
 /// Published page content: the catalog (no product) or one product page.
 pub type PublishedContentKey = CompanyProductKey;
+/// A product's page with its queries: `product:<id>` or `service:<id>`.
+pub type PageSourcesKey = FeatureKey<ProductKey, String>;
 /// Service and step IDs of one «Как сделать» guide.
 pub type StepGuideKey = FeatureKey<SessionKey, (String, String)>;
 /// The control view belongs to the counter that the panel shows.
@@ -195,6 +197,7 @@ pub enum QueryFamily {
     TargetAudience,
     Market,
     SiteAudit,
+    PageSemanticSources,
     MarketingSystem,
     PassportMetrics,
     YandexSources,

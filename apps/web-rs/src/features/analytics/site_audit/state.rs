@@ -5,7 +5,9 @@
 use std::future::Future;
 
 use guru_api_client::{ApiClient, ApiError};
-use guru_contracts::{AuditCard, SiteAudit, SiteAuditFieldInput, Uuid};
+use guru_contracts::{
+    AuditCard, ProductDemandNotRelevantInput, SiteAudit, SiteAuditFieldInput, Uuid,
+};
 use leptos::prelude::*;
 
 use crate::forms::serial_save::SerialQueue;
@@ -85,6 +87,24 @@ impl Saver {
         request: impl FnOnce(ApiClient, Uuid) -> F + 'static,
     ) {
         self.save_then(request, |_| ());
+    }
+
+    /// «Не релевантна» of a product page's query: the mark lives in «Семантика и
+    /// спрос», so this is not a write of the block, which is read again.
+    pub fn mark_not_relevant(&self, product: Uuid, key: String, not_relevant: bool) {
+        let saver = self.clone();
+        self.report(None);
+        leptos::task::spawn_local(async move {
+            let body = ProductDemandNotRelevantInput { key, not_relevant };
+            let answer = saver
+                .api()
+                .set_product_demand_not_relevant(saver.project, product, &body)
+                .await;
+            if let Err(error) = answer {
+                saver.report(Some(error));
+            }
+            saver.queries.invalidate_project(saver.key);
+        });
     }
 
     /// A text of a page card by its key.

@@ -2,9 +2,9 @@
 // version)` is a signed-in API request.
 import { randomUUID } from 'node:crypto';
 
-/** The React blocks of the Gate 1 page that are not ported yet: none, as long as
- * no product is chosen. */
-export const UNPORTED = ':not(*)';
+/** The React blocks of the Gate 1 page that are not ported yet; both belong to a
+ * chosen product. */
+export const UNPORTED = '#product-demand-block, #product-card-block';
 
 export const PICTURE = 'https://images.example.com/photo.png';
 /** 6 × 4 px, orange. */
@@ -465,3 +465,169 @@ export const banner = (texts) =>
       value,
     ]),
   );
+
+/** «Страница услуги» of the chosen product. */
+export const service = (page) => page.locator('#service-page-block');
+const PHOTO = { url: PICTURE, alt: 'Платье на манекене' };
+const LISTS = {
+  service_pain_solutions: 'Не садится → снимем мерки\nДолго → семь дней',
+  service_cases: 'Свадьба за неделю\nПиджак по фото',
+  service_reviews: '«Село идеально»\nАнна\n\n«Быстро»',
+  service_process_steps: 'Замер\nЭскиз\nПримерка\nГотово',
+  service_package_cards: 'Базовый\nСрочный',
+  service_price: 'От 15 000 ₽\nтри примерки\n\nОт 30 000 ₽',
+  service_payment: 'Предоплата 30 %\nВозврат до раскроя',
+  service_faq: 'Сколько ждать? Неделю.\nЕсть примерка? Да.',
+  service_other_services: 'Ремонт\nПодгонка\nХимчистка',
+};
+export const SERVICE = {
+  h1: 'Платье на заказ за семь дней',
+  service_subhead: 'Примерка дома и один мастер',
+  service_social_proof: '4,9 на Картах',
+  service_mini_block: 'Гарантия год',
+  service_hero_button: 'Записаться',
+  service_pain_title: 'Платье из магазина не садится?',
+  service_pain_button: 'Обсудить',
+  service_cases_format: 'Сетка',
+  service_process_title: 'Как мы шьём',
+  service_video: 'https://example.com/video',
+  service_process_buttons: 'Записаться на замер',
+  service_packages_title: 'Три варианта',
+  service_packages_subtitle: 'Выберите свой',
+  service_packages: 'Ткань входит в цену',
+  service_price_title: 'Цена без доплат',
+  service_bonus: 'Чехол в подарок',
+  service_calculator: 'Длина и ткань',
+  service_price_buttons: 'Рассчитать',
+  service_faq_button: 'Задать вопрос',
+  service_contact_form: 'Перезвоним за час',
+  service_contact_phone: '+7 (999) 123-45-67',
+  service_contact_messengers: 'Telegram',
+  service_contact_hours: 'Ежедневно с 10 до 20',
+  service_final_offer: 'Сошьём ваше платье',
+  service_final_trust: 'Срок в договоре',
+  service_final_button: 'Начать',
+  page_title: 'Платье на заказ',
+  page_description: 'Пошив платьев за семь дней.',
+  seo_title: 'Платье на заказ в Москве',
+  seo_description: 'Сошьём платье по меркам.',
+  seo_keywords: 'платье на заказ',
+  ...LISTS,
+};
+
+/** A product without a type, which has «Страница услуги», and its page. */
+export async function seedService(call, seeded, fields, { page = true } = {}) {
+  const { root, audit, categories } = seeded;
+  const { id } = await call(root + '/products', 'POST', {
+    name: 'Пошив платья',
+    primary_category_id: categories[0],
+    additional_category_ids: [],
+  });
+  seeded.product = id;
+  await call(root + '/product-selection', 'PUT', {
+    category_id: categories[0],
+    product_id: id,
+    uncategorized: false,
+  });
+  if (!page) return;
+  await call(`${audit}/service-pages/${id}`, 'POST');
+  const set = (key, value) =>
+    call(`${audit}/service-pages/${id}/fields`, 'PATCH', { key, value });
+  for (const [key, value] of Object.entries(fields ?? {}))
+    await set(key, value);
+}
+
+/** Photos of the first screen, the process, two cases and one other service. */
+export async function seedPhotos(call, { audit, product }) {
+  const set = (key, value) =>
+    call(`${audit}/service-pages/${product}/fields`, 'PATCH', {
+      key,
+      value: JSON.stringify(value),
+    });
+  const photos = (after, before = null) => ({ after, before });
+  for (const [key, value] of [
+    ['service_hero_media', photos(PHOTO, { ...PHOTO, alt: '' })],
+    [
+      'service_process_media',
+      photos({ url: 'https://images.example.com/missing.png', alt: 'Нет' }),
+    ],
+  ])
+    await set(key, { previous_media: '', value: JSON.stringify(value) });
+  for (const [key, list, before] of [
+    ['service_cases_media', 'service_cases', PHOTO],
+    ['service_related_media', 'service_other_services', null],
+  ]) {
+    const source = LISTS[list];
+    const cards = source.split('\n').map((text, i) => ({
+      id: `card-${i}`,
+      text,
+      photos: i ? photos(null) : photos(PHOTO, before),
+    }));
+    await set(key, {
+      previous_source: source,
+      previous_media: '',
+      value: JSON.stringify({ source, cards }),
+    });
+  }
+}
+
+const PHRASES = {
+  'платье на заказ': 'high',
+  'пошив платья': 'high',
+  'сшить платье': 'medium',
+  'выкройка платья': 'low',
+  'платье напрокат': null,
+};
+/** Phrases of «Семантика и спрос» with their relevance; `picked` of
+ * them and two other queries are on the page. */
+export async function seedPhrases(call, seeded, picked = 1) {
+  const { root, audit, product } = seeded;
+  const demand = `${root}/products/${product}/demand`;
+  for (const [key, relevance] of Object.entries(PHRASES)) {
+    await call(`${demand}/phrases`, 'POST', { value: key });
+    if (relevance) await call(`${demand}/relevance`, 'PUT', { key, relevance });
+  }
+  if (!picked) return;
+  const page = `service:${product}`;
+  await call(`${audit}/semantics`, 'PUT', {
+    page,
+    keywords: ['сшить платье', 'ателье рядом'],
+  });
+  for (const key of ['платье на заказ', 'пошив платья'].slice(0, picked))
+    await call(`${audit}/semantics/pick`, 'POST', { page, key });
+}
+export const rate = (call, { root, product }, key, relevance) =>
+  call(`${root}/products/${product}/demand/relevance`, 'PUT', {
+    key,
+    relevance,
+  });
+
+/** «Семантика страницы» of the service. */
+export const serviceSemantics = (page) =>
+  service(page)
+    .locator('details')
+    .filter({
+      has: page.locator(':scope > summary > span', {
+        hasText: 'Семантика страницы',
+      }),
+    });
+/** The page block «1. Герой»… of the service, opened. */
+export async function openServiceSection(page, title) {
+  const of = service(page)
+    .locator('details')
+    .filter({
+      has: page.locator(':scope > summary > span', { hasText: title }),
+    })
+    .last();
+  if (!(await of.evaluate((node) => node.open)))
+    await of.locator(':scope > summary > span').first().click();
+  return of;
+}
+/** Every block and setting of the service, but not its queries. */
+export async function openService(page) {
+  const closed = service(page).locator(
+    'details[class*="rounded-[11px]"]:not([open]) > summary',
+  );
+  while (await closed.count())
+    await closed.first().click({ position: { x: 14, y: 10 } });
+}
