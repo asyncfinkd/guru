@@ -3,13 +3,15 @@
 //! «Не требуется» is not shown, so those branches of React are not needed here.
 
 use guru_contracts::{
-    Review, ServiceLink, ServiceSection, ServiceStatus, ServiceStep, ServiceStepInput, StepResult,
-    StepState, TrafficReadiness, TrafficService, Uuid,
+    MetrikaField, Review, ServiceLink, ServiceSection, ServiceStatus, ServiceStep,
+    ServiceStepInput, StepResult, StepState, TrafficReadiness, TrafficService, Uuid,
 };
 use guru_ui::{Alert, Disclosure};
 use leptos::{prelude::*, wasm_bindgen::JsCast};
 
 use super::guide::{MarkdownGuide, direct_passport_evidence, direct_personal_guide};
+use super::metrika::{MetrikaHtml, MetrikaValue, PrimaryGoal};
+use super::page_goals::PageGoals;
 use super::save::Save;
 use super::step_editor::{StepEditor, StepFieldInputs};
 use super::ui::{GuideLink, Pill, RelatedSettings};
@@ -22,6 +24,7 @@ use crate::features::starting_point::company::{error_message, ta};
 use crate::i18n::{Options, t, translate};
 
 const DIRECT: &str = "company-yandex-direct";
+const METRIKA: &str = "company-yandex-metrika";
 
 /// The latest value; the last one while a removed item is being unmounted.
 pub(super) fn latest<T: Clone + PartialEq + Send + Sync + 'static>(
@@ -278,6 +281,10 @@ fn Section(block: Service, at: usize) -> impl IntoView {
             .into_any(),
         )
     };
+    let primary_goal = Memo::new(move |_| {
+        block.id.with_value(|id| id == METRIKA)
+            && section.with(|s| s.steps.iter().any(|step| step.id == "s311"))
+    });
     let catalog =
         Memo::new(move |_| section.with(|s| s.steps.iter().any(|step| step.id == "sync_admin")));
     let steps = Memo::new(move |_| {
@@ -292,7 +299,7 @@ fn Section(block: Service, at: usize) -> impl IntoView {
         <section class="flex flex-col gap-2">
             {heading}
             {move || catalog.get().then(|| view! { <VkCatalogFields project=block.project data=block.data /> })}
-            // G02e: the primary Metrika goal.
+            {move || primary_goal.get().then(|| view! { <PrimaryGoal project=block.project data=block.data /> })}
             <ol class="flex flex-col gap-2">
                 <For each=move || steps.get() key=|id| id.clone() let:id>
                     <Subsection section id=id.clone() />
@@ -382,6 +389,11 @@ fn Step(block: Service, section: Memo<ServiceSection>, at: usize, id: String) ->
     let state = Memo::new(move |_| step.with(|s| s.state));
     let done = Memo::new(move |_| step.with(|s| s.result == Some(StepResult::Done)));
     let passport = Memo::new(move |_| data.with(|data| data.direct_passport.clone()));
+    let metrika = Memo::new(move |_| step.with(|s| s.field));
+    let company_metrika = block.id.with_value(|id| id == METRIKA);
+    let page_goals = company_metrika && id.with_value(|id| id == "s332");
+    let html =
+        Memo::new(move |_| company_metrika && metrika.get() == Some(MetrikaField::CounterCheck));
     let vk_field = Memo::new(move |_| step.with(|s| s.vk_field));
     let open = Memo::new(move |_| {
         service.with(|s| id.with_value(|id| current_step(s) == Some(id.as_str())))
@@ -410,13 +422,15 @@ fn Step(block: Service, section: Memo<ServiceSection>, at: usize, id: String) ->
                     {move || description.get().map(|text| view! { <p class="text-sm text-ink-muted">{text}</p> })}
                     {move || direct.then(|| passport.with(|proof| direct_passport_evidence(project, proof, personal)))}
                     <Disclosure preference=preference open=open class_name="text-sm"
-                        on_toggle=Callback::new(move |open: bool| if open { shown.set(true) })>
+                        on_toggle=Callback::new(move |open: bool| if open && !shown.get_untracked() { shown.set(true) })>
                         <summary class="cursor-pointer text-xs font-medium text-ink-muted">{t("traffic.how")}</summary>
                         <Guide block step id personal shown=Signal::derive(move || shown.get() || open.get()) />
                     </Disclosure>
                     <Prerequisites block step />
                     <StepFieldInputs project service=block.id step />
-                    // G02e: the Metrika fields and page goals.
+                    {move || metrika.get().map(|field| view! { <MetrikaValue project field data /> })}
+                    {page_goals.then(|| view! { <PageGoals project /> })}
+                    {move || html.get().then(|| view! { <MetrikaHtml data /> })}
                     {move || vk_field.get().map(|field| view! { <VkFieldInput project field data /> })}
                     {move || (!plain.get()).then(|| view! { <Marks block step id direct personal /> })}
                 </div>

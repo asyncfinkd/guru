@@ -13,7 +13,6 @@ import {
   seedLayouts,
   seedMarks,
   seedProject,
-  UNPORTED,
 } from './rust-g02-fixture.mjs';
 
 async function seed(context, origin, scenario) {
@@ -224,7 +223,6 @@ const scenarios = [
 
 await runPairs({
   gate: 'traffic-readiness',
-  unported: UNPORTED,
   seed,
   ready: (page) => page.locator('#g2-group-company-site'),
   section: (page) => page.locator('main section').first(),

@@ -11,6 +11,7 @@ import { chromium, request } from 'playwright';
 
 import {
   comparePng,
+  focusedScreenshot,
   localVisualOrigin,
   openVisualPage,
   settleVisualPage,
@@ -162,7 +163,7 @@ async function capture(browser, side, { theme, viewport, scenario }) {
     await page.evaluate(() => window.scrollTo(0, 0));
     const header = page.locator('main header:has(h1)');
     const box = await header.boundingBox();
-    const bytes = await page.screenshot({
+    const bytes = await focusedScreenshot(page, {
       fullPage: true,
       clip: { x: 0, y: 0, width: viewport.width, height: box.y + box.height },
       animations: 'disabled',

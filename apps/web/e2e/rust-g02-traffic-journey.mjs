@@ -6,13 +6,14 @@
 // - a failed mark, and the next one that removes its error;
 // - guides: read once and only when opened, links to a step of another service,
 //   to Gate 0 and to the passport, opened blocks remembered after a reload;
-// - the next open step after a mark, links with a fragment;
+// - the next open step after a mark, links with a fragment, also to a block in a
+//   group that is remembered as open, whose body mounts once;
 // - a mark in flight while the gate is left.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openGate0, origins, register } from './rust-g00-gate0-page.mjs';
-import { openService, UNPORTED } from './rust-g02-fixture.mjs';
+import { openService } from './rust-g02-fixture.mjs';
 
 const account = {
   email: `g02a-journey-${randomUUID()}@example.com`,
@@ -64,12 +65,10 @@ async function journey(origin) {
       ]),
     );
   const opened = () =>
-    page.evaluate(
-      (unported) =>
-        [...document.querySelectorAll('main details[open]')]
-          .filter((node) => !node.closest(unported))
-          .map((node) => node.id || node.closest('li')?.id || node.innerText),
-      UNPORTED,
+    page.evaluate(() =>
+      [...document.querySelectorAll('main details[open]')].map(
+        (node) => node.id || node.closest('li')?.id || node.innerText,
+      ),
     );
   /** Hold the next mark until `release`. */
   const holdMark = async () => {
@@ -218,6 +217,41 @@ async function journey(origin) {
     observed.fragments.push(await opened());
   }
 
+  // The group is remembered as open: its body mounts once, and a fragment still
+  // opens a block in it and scrolls there.
+  await page.evaluate(() => localStorage.clear());
+  await visit();
+  await page.locator('#g2-group-yandex > summary').click();
+  await page.locator('#g2-company-yandex-business').waitFor();
+  await page.addInitScript(() => {
+    window.blockMounts = 0;
+    const id = '#g2-company-yandex-business';
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes]))
+        if (node.nodeType === 1 && (node.matches(id) || node.querySelector(id)))
+          window.blockMounts += 1;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  observed.rememberedGroup = [];
+  for (const hash of ['', '#g2-company-yandex-business']) {
+    await visit(hash);
+    await page.locator('#g2-company-yandex-business').waitFor();
+    // Longer than the smooth scroll to the block.
+    await page.waitForTimeout(2000);
+    observed.rememberedGroup.push(
+      await page.evaluate(() => {
+        const block = document.getElementById('g2-company-yandex-business');
+        const { top } = block.getBoundingClientRect();
+        return {
+          mounts: window.blockMounts,
+          open: block.open,
+          scrolled: scrollY > 0,
+          visible: top >= 0 && top < innerHeight,
+        };
+      }),
+    );
+  }
+
   // To Gate 0 with a mark in flight: it is saved and nothing breaks.
   const again = await openService(page, 'company-leads', { guides: true });
   release = await holdMark();
@@ -313,6 +347,13 @@ try {
   assert.equal(react.markedBoxes[0][0], true);
   assert.equal(react.failed[0], 'Шаг изменён.');
   assert.equal(react.retried[0], 0);
+  assert.deepEqual(
+    react.rememberedGroup.map(({ mounts, open }) => [mounts, open]),
+    [
+      [1, false],
+      [1, true],
+    ],
+  );
   assert.deepEqual(react.errors, []);
   assert.deepEqual(rust, react);
   console.log('G02a journey: React and Rust observations are identical.');

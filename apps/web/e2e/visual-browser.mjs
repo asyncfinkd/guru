@@ -154,6 +154,30 @@ export async function settleVisualPage(
   throw new Error(`Layout did not settle at ${page.url()}`);
 }
 
+/** `page.screenshot` that keeps the focus. For a full page Chromium can shrink the
+ * viewport to 1 x 1 for a moment: what a narrow screen hides is hidden then, and
+ * a focused field in it is blurred. Such a picture is taken again. */
+export async function focusedScreenshot(page, options) {
+  const focused = await page.evaluateHandle(() => document.activeElement);
+  if (
+    await focused.evaluate((element) => !element || element === document.body)
+  )
+    return page.screenshot(options);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const bytes = await page.screenshot(options);
+    const kept = await focused.evaluate(
+      (element) => document.activeElement === element,
+    );
+    if (kept) return bytes;
+    // The field can take the focus once the viewport has its size again.
+    await page.waitForFunction((element) => {
+      element.focus({ preventScroll: true });
+      return document.activeElement === element;
+    }, focused);
+  }
+  throw new Error('The focus was lost in every screenshot');
+}
+
 /** Capture the actual route, scroll, layout, font and interaction state. */
 export async function captureVisualPage(
   page,
@@ -199,7 +223,7 @@ export async function captureVisualPage(
       (element) => element.innerText.trim(),
     ),
   }));
-  const bytes = await page.screenshot({
+  const bytes = await focusedScreenshot(page, {
     fullPage,
     animations: 'disabled',
     caret: 'hide',

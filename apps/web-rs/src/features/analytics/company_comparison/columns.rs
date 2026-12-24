@@ -155,7 +155,7 @@ pub(super) fn OwnColumn(editor: Editor, data: Data) -> impl IntoView {
                 <small class=MUTED>{move || frequency(phrase.with(|p| p.frequency))}</small>
                 <div class="flex flex-wrap items-center gap-2">
                     <CopyButton text=Signal::derive(move || phrase.with(|p| p.value.clone())) small=true />
-                    <RelevanceSelect editor phrase />
+                    <PhraseRelevance editor phrase />
                 </div>
             </div>
         }

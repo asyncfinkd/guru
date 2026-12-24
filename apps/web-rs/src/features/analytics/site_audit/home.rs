@@ -5,7 +5,6 @@ use guru_contracts::{
     AuditCard, BlockStatus, Case, CaseField, Decision, HomeAudit, HomeSection, PageNeeded,
     SiteAuditCaseInput, Uuid,
 };
-use leptos::context::Provider;
 use leptos::prelude::*;
 
 use super::image::SiteImage;
@@ -226,10 +225,8 @@ fn Segments(home: Home) -> impl IntoView {
             })
         });
         view! {
-            <Provider value=keyed>
                 <CategoryCard category ends node=keyed.row(key) image_summary=ts("image.photo") cta_title=th("ctaTitle")
                     on_image=move |saver, value| saver.set_field(CARD, format!("segment_image:{id}"), value) />
-            </Provider>
         }
     };
     let list = move || {

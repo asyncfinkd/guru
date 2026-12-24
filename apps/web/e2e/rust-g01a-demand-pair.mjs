@@ -11,6 +11,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   comparePng,
+  focusedScreenshot,
   localVisualOrigin,
   openVisualPage,
   settleVisualPage,
@@ -366,7 +367,7 @@ async function capture(browser, side, { theme, viewport, scenario }, reactTop) {
       height: to.y + to.height - from.y,
     };
     if (reactTop !== undefined) assert.equal(from.y, reactTop, 'Page offset');
-    const bytes = await page.screenshot({
+    const bytes = await focusedScreenshot(page, {
       fullPage: true,
       clip,
       animations: 'disabled',

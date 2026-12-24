@@ -24,6 +24,7 @@ use super::unit_economics_view::download;
 use super::wordstat_frequency::{FrequencyReadout, WordstatEditor, WordstatSave};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::starting_point::keyword_csv::{csv_rows, is_spreadsheet};
+use crate::forms::blur::on_leave;
 use crate::forms::serial_save::{Serial, js_trim};
 use crate::i18n::t;
 use crate::queries::{ApiQueries, use_api_queries};
@@ -473,10 +474,7 @@ fn Row(
             });
             let header = headers.with_value(|headers| headers[i + 1].clone());
             let save = move |value: String| {
-                let key = key.get_value();
-                if rows.editable(&key) {
-                    block.save_metric(key, metric, value);
-                }
+                block.save_metric(key.get_value(), metric, value);
             };
             view! { <MetricCell label=Signal::derive(move || format!("{} · {header}", phrase.get())) value save=Callback::new(save) /> }
         })
@@ -517,13 +515,12 @@ fn MetricCell(
     );
     let node = NodeRef::<html::Textarea>::new();
     use_auto_grow(node, Signal::derive(move || draft.get()).into());
-    let blur = move |_| {
-        // A cell blurred by its own removal has no value any more.
-        if let (Some(next), Some(value)) = (draft.try_get_untracked(), value.try_get_untracked())
-            && next != value
-        {
-            save.run(next);
-        }
+    let blur = move |event| {
+        on_leave(&event, move |next| {
+            if next != value.get_untracked() {
+                save.run(next);
+            }
+        });
     };
     view! {
         <textarea node_ref=node rows="1" aria-label=move || label.get() maxlength="64"

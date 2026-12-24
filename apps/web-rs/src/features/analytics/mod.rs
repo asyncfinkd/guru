@@ -4,6 +4,8 @@ pub mod company;
 mod company_comparison;
 #[cfg(target_arch = "wasm32")]
 mod company_demand;
+#[cfg(target_arch = "wasm32")]
+mod comparison_controls;
 pub mod comparison_view;
 #[cfg(target_arch = "wasm32")]
 pub mod customer_lifecycle;
@@ -18,6 +20,9 @@ mod lifecycle_research;
 mod market_assessment;
 #[cfg(target_arch = "wasm32")]
 pub mod product;
+#[cfg(target_arch = "wasm32")]
+mod product_comparison;
+pub mod product_comparison_view;
 pub mod site_audit;
 #[cfg(target_arch = "wasm32")]
 pub mod unit_economics;
