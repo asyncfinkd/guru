@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use leptos::{html, prelude::*, wasm_bindgen::JsCast};
 
 use super::demand_view::slots;
+use crate::forms::blur::moving;
 
 type Elements = HashMap<String, web_sys::Element>;
 
@@ -19,7 +20,6 @@ pub struct KeyedRows {
     order: Memo<Vec<String>>,
     mounted: Memo<Vec<String>>,
     elements: RwSignal<Elements, LocalStorage>,
-    moving: StoredValue<bool>,
 }
 
 impl KeyedRows {
@@ -31,7 +31,6 @@ impl KeyedRows {
             order,
             mounted,
             elements: RwSignal::new_local(HashMap::new()),
-            moving: StoredValue::new(false),
         };
         Effect::new(move |_| {
             rows.order.with(|order| {
@@ -40,9 +39,7 @@ impl KeyedRows {
                     let ordered: Option<Vec<_>> =
                         order.iter().map(|key| elements.get(key).cloned()).collect();
                     if let Some(ordered) = ordered {
-                        rows.moving.set_value(true);
-                        place(&ordered);
-                        rows.moving.set_value(false);
+                        moving(|| place(&ordered));
                     }
                 });
             });
@@ -53,20 +50,6 @@ impl KeyedRows {
     /// The keys to render; their places are only slots (see [`slots`]).
     pub fn mounted(self) -> Vec<String> {
         self.mounted.get()
-    }
-
-    /// Whether rows are being moved: the blur that this causes is not the user's.
-    pub fn is_moving(self) -> bool {
-        self.moving.try_get_value() == Some(true)
-    }
-
-    /// Whether a blur of this row is the user's, not that of a move or removal.
-    pub fn editable(self, key: &str) -> bool {
-        self.moving.try_get_value() == Some(false)
-            && self
-                .order
-                .try_with_untracked(|order| order.iter().any(|k| k == key))
-                == Some(true)
     }
 
     /// The node reference of the row's element.

@@ -11,6 +11,7 @@ use leptos::{ev, html, prelude::*};
 use super::state::{Saver, ts, ts_args, use_audit};
 use super::view::tilda_codes;
 use crate::features::analytics::keyed_rows::KeyedRows;
+use crate::forms::blur::on_leave;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Row {
@@ -375,11 +376,7 @@ pub fn TildaDialog(
                     class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1.5"
                     aria-label=ts("tildaEditor.code") placeholder=ts("tildaEditor.placeholder")
                     prop:value=value on:input=edit
-                    on:blur=move |_| {
-                        if id.try_with_value(|id| keyed.editable(id)) == Some(true) {
-                            editor().commit(|_| ());
-                        }
-                    } />
+                    on:blur=move |event| on_leave(&event, move |_| editor().commit(|_| ())) />
                 <button type="button" class="rounded border border-line px-1.5 text-ink-muted hover:text-ink"
                     aria-label=ts("tildaEditor.remove") title=ts("tildaEditor.remove") on:click=remove>
                     "×"

@@ -16,12 +16,12 @@ use super::links::{AddLink, LinkList, LinksNote, PagePicker, PaginationPreview, 
 use super::parts::{AuditCardFrame, Group, NeededSelect, SectionFrame, SettingSections};
 use super::semantics::PageSemantics;
 use super::site::{ReviewsSetting, SITE_EMPTY, SITE_KICKER, SiteFrame, SiteGrid};
-use super::state::{Audit, ts, ts_args, use_audit, use_leave};
+use super::state::{Audit, ts, ts_args, use_audit};
 use super::text::{LocField, PageTexts, Place, SiteCtaField, SiteLook, SiteText};
 use crate::features::analytics::company_demand::write_clipboard;
 use crate::features::gates::jump;
 use crate::features::starting_point::company::StatusPill;
-use crate::forms::serial_save::js_trim;
+use crate::forms::{blur::on_leave, serial_save::js_trim};
 use crate::i18n::t;
 
 const AREA: Place = Place::Look(SiteLook::Area);
@@ -180,7 +180,6 @@ fn Header(
     let Page { audit, id, .. } = page;
     let is_category = page.pick(|page| page.category_id.is_some());
     let own = page.pick(|page| page.name.clone());
-    let leave = use_leave();
     // Another saved name starts a new field.
     let input = move |saved: String| {
         let initial = saved.clone();
@@ -195,7 +194,7 @@ fn Header(
         view! {
             <input aria-label=tc("namePlaceholder") placeholder=tc("namePlaceholder") prop:value=initial
                 class="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 font-medium"
-                on:blur=move |event| leave(&event, left) />
+                on:blur=move |event| on_leave(&event, move |text| left.run(text)) />
         }
     };
     let title = move || {

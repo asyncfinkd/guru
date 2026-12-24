@@ -74,6 +74,14 @@ pub struct ApiQueries {
     pub published_content: TypedQuery<PublishedContentKey, ContentComparison>,
 }
 
+/// What a Metrika save changed.
+#[derive(Clone, Copy)]
+pub enum MetrikaChange {
+    Setting,
+    Counter,
+    PrimaryGoal,
+}
+
 impl ApiQueries {
     pub fn new(cache: QueryCache, origin: &str) -> Result<Self, ApiError> {
         let api = ApiClient::new(origin)?;
@@ -802,21 +810,23 @@ impl ApiQueries {
         self.invalidate_families(key, &QueryFamily::YANDEX);
     }
 
-    /// A saved Metrika field or primary goal replaces the checklist. The company
-    /// page checks follow the counter and goal; the passport metrics follow the goal.
-    pub fn metrika_saved(&self, key: ProjectKey, saved: TrafficReadiness, goal: bool) {
+    /// A saved Metrika value replaces the checklist. The company page checks follow
+    /// the counter and the primary goal, the passport metrics the goal.
+    pub fn metrika_saved(&self, key: ProjectKey, saved: TrafficReadiness, change: MetrikaChange) {
         self.traffic_readiness.set_saved(key, saved);
-        let mut effects = vec![Invalidation::ProjectFamily(
-            key.project_id,
-            QueryFamily::CompanyPageTraffic,
-        )];
-        if goal {
-            effects.push(Invalidation::ProjectFamily(
-                key.project_id,
-                QueryFamily::PassportMetrics,
-            ));
+        match change {
+            MetrikaChange::Setting => {}
+            MetrikaChange::Counter => {
+                self.invalidate_families(key, &[QueryFamily::CompanyPageTraffic]);
+            }
+            MetrikaChange::PrimaryGoal => self.invalidate_families(
+                key,
+                &[
+                    QueryFamily::CompanyPageTraffic,
+                    QueryFamily::PassportMetrics,
+                ],
+            ),
         }
-        self.cache.mutation_succeeded(key.session.epoch, &effects);
     }
 
     /// A control view step replaces the view and refreshes the company page checks,
@@ -824,21 +834,13 @@ impl ApiQueries {
     pub fn control_view_changed(&self, key: ControlViewKey, view: MetrikaControlView) {
         let project = key.scope;
         self.metrika_control_view.set_saved(key, view);
-        self.cache.mutation_succeeded(
-            project.session.epoch,
-            &[Invalidation::ProjectFamily(
-                project.project_id,
-                QueryFamily::CompanyPageTraffic,
-            )],
-        );
+        self.invalidate_families(project, &[QueryFamily::CompanyPageTraffic]);
     }
 
     /// After creating page goals, also when refused halfway: React's `onSettled`.
+    /// The page goals themselves have been read by then.
     pub fn page_goals_changed(&self, key: ProjectKey) {
-        self.invalidate_families(
-            key,
-            &[QueryFamily::MetrikaPageGoals, QueryFamily::MetrikaGoals],
-        );
+        self.invalidate_families(key, &[QueryFamily::MetrikaGoals]);
     }
 
     /// After a company recrawl batch, also a refused one.

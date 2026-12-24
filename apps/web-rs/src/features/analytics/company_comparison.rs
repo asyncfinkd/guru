@@ -16,6 +16,7 @@ use guru_ui::{
 use leptos::{ev::SubmitEvent, html, prelude::*};
 
 use super::company_demand::write_clipboard;
+use super::comparison_controls::*;
 use super::comparison_view::{
     self as cv, CompaniesSort, CompaniesView, KINDS, QueriesView, UNRATED, can_leave,
 };
@@ -75,16 +76,6 @@ fn progress_text(key: &str, phrases: &[ComparisonPhrase]) -> String {
     tc_args(key, &[(a, &x), (b, &y)])
 }
 
-/// The text before, inside and after the only element of a translation.
-fn marked(text: &str, tag: &str) -> (String, String) {
-    let (before, rest) = text.split_once(&format!("<{tag}>")).unwrap_or((text, ""));
-    let inside = rest
-        .split_once(&format!("</{tag}>"))
-        .unwrap_or((rest, ""))
-        .0;
-    (before.to_owned(), inside.to_owned())
-}
-
 fn frequency(value: Option<f64>) -> String {
     match value {
         None => tc("frequencyNone"),
@@ -93,17 +84,6 @@ fn frequency(value: Option<f64>) -> String {
             tc_args("frequency", &[("value", &String::from(value))])
         }
     }
-}
-
-/// An item of a list by its key. The last value stays while the item is removed.
-fn item<T: Clone + PartialEq + Send + Sync + 'static>(
-    find: impl Fn() -> Option<T> + Send + Sync + 'static,
-) -> Memo<T> {
-    Memo::new(move |previous: Option<&T>| {
-        find()
-            .or_else(|| previous.cloned())
-            .expect("a listed item exists when it is mounted")
-    })
 }
 
 #[derive(Clone, Default, PartialEq)]

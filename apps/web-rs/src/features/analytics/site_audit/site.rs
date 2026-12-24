@@ -5,7 +5,7 @@ use guru_contracts::{
     AuditCard, CategoryDescriptionInput, CategoryMoveInput, HomeCategory, MoveDirection, Uuid,
 };
 use guru_ui::use_controlled_select;
-use leptos::{context::Provider, html, prelude::*};
+use leptos::{html, prelude::*};
 
 use super::image::SiteImage;
 use super::state::{Saver, ts, ts_args, use_audit};
@@ -162,10 +162,8 @@ pub fn CategoryGrid(
         });
         let (image_summary, image_label, cta_title) = texts.get_value();
         view! {
-            <Provider value=keyed>
-                <CategoryCard category ends node=keyed.row(key) image_summary image_label cta_title
-                    on_image=move |saver, value| on_image(saver, id, value) />
-            </Provider>
+            <CategoryCard category ends node=keyed.row(key) image_summary image_label cta_title
+                on_image=move |saver, value| on_image(saver, id, value) />
         }
     };
     move || {

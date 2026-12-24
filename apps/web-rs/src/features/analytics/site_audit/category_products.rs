@@ -10,12 +10,11 @@ use leptos::{prelude::*, wasm_bindgen::JsCast};
 use super::categories::{Page, tc, tc_args};
 use super::cta::{CtaPicker, ProductCtas};
 use super::site::{SITE_EMPTY, SiteGrid};
-use super::state::use_leave;
 use super::view::image_src;
 use crate::app::AppConfig;
 use crate::features::analytics::keyed_rows::KeyedRows;
 use crate::features::gates::jump;
-use crate::forms::serial_save::js_trim;
+use crate::forms::{blur::on_leave, serial_save::js_trim};
 
 const INPUT: &str = "w-full rounded-lg border border-line bg-surface px-2 py-1.5";
 
@@ -101,7 +100,7 @@ pub fn Products(page: Page) -> impl IntoView {
                 })}
                 <SiteGrid>
                     <For each=move || keyed.mounted() key=|id| id.clone() children=move |key| view! {
-                        <Provider value=keyed><ProductCard page order key keyed /></Provider>
+                        <ProductCard page order key keyed />
                     } />
                 </SiteGrid>
             </div>
@@ -258,7 +257,6 @@ fn CardInput(
     pick_cta: bool,
     #[prop(into)] on_save: Callback<String>,
 ) -> impl IntoView {
-    let leave = use_leave();
     let open = RwSignal::new(false);
     let input = move |saved: String| {
         let initial = saved.clone();
@@ -271,7 +269,7 @@ fn CardInput(
             <input id=id.clone() class=INPUT prop:value=initial placeholder=placeholder
                 aria-haspopup=pick_cta.then_some("dialog")
                 on:click=move |_| if pick_cta { open.set(true) }
-                on:blur=move |event| leave(&event, left) />
+                on:blur=move |event| on_leave(&event, move |text| left.run(text)) />
         }
     };
     let input =

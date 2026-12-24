@@ -311,6 +311,9 @@ async function journey(origin) {
   await step('productUp', () =>
     card(1).getByRole('button', { name: /выше$/ }).click(),
   );
+  await step('productSettings', () =>
+    card(0).getByText('Настроить карточку').click(),
+  );
   await step('productPrice', () =>
     type(card(0).getByLabel('Цена'), 'от 30 000 ₽'),
   );

@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use leptos::{html, prelude::*};
 
 use super::cta::CtaPicker;
-use super::state::{ts, use_leave};
+use super::state::ts;
 use super::view::{Draft, is_cta_key};
+use crate::forms::blur::on_leave;
 use crate::i18n::t;
 
 pub type Fields = Memo<BTreeMap<String, String>>;
@@ -118,7 +119,6 @@ pub fn Text(
 ) -> impl IntoView {
     const CLASS: &str =
         "min-h-[42px] w-full rounded-lg border border-line bg-surface px-[11px] py-[9px]";
-    let leave = use_leave();
     let open = RwSignal::new(false);
     let text = DraftText::new(value, on_save);
     let aria = label.clone();
@@ -134,7 +134,7 @@ pub fn Text(
         }
     };
     let left = Callback::new(move |next| text.blur(next));
-    let blur = move |event| leave(&event, left);
+    let blur = move |event| on_leave(&event, move |text| left.run(text));
     let field = if multiline {
         let node = NodeRef::new();
         text.follow_area(node);
@@ -229,7 +229,6 @@ pub fn SiteInput(
     #[prop(into)] on_save: Callback<String>,
     #[prop(optional)] on_input: Option<Callback<String>>,
 ) -> impl IntoView {
-    let leave = use_leave();
     let texts = StoredValue::new((label, placeholder, class));
     let field = move |own: String| {
         let initial = own.clone();
@@ -238,7 +237,7 @@ pub fn SiteInput(
                 on_save.run(next);
             }
         });
-        let blur = move |event| leave(&event, left);
+        let blur = move |event| on_leave(&event, move |text| left.run(text));
         let input = move |event| {
             if let Some(on_input) = on_input {
                 on_input.run(event_target_value(&event));
@@ -315,7 +314,6 @@ pub fn SiteCtaField(
     #[prop(optional)] secondary: bool,
     #[prop(into)] on_save: Callback<String>,
 ) -> impl IntoView {
-    let leave = use_leave();
     let open = RwSignal::new(false);
     let text = DraftText::new(value, on_save);
     let node = NodeRef::new();
@@ -334,7 +332,7 @@ pub fn SiteCtaField(
                 class="field-sizing-content max-w-[42ch] min-w-[6ch] border-0 bg-transparent p-0 text-[13px] font-semibold text-inherit outline-none placeholder:text-current placeholder:opacity-70"
                 on:input=move |_| text.edited()
                 on:click=move |_| open.set(true)
-                on:blur=move |event| leave(&event, left) />
+                on:blur=move |event| on_leave(&event, move |text| left.run(text)) />
             <CtaPicker open value on_pick=move |picked| text.submit(picked)
                 trigger_class="rounded px-1 text-current opacity-80 hover:opacity-100" />
             <span aria-hidden="true" class="text-[17px] leading-none">"→"</span>

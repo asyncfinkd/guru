@@ -62,9 +62,9 @@ fn Comparison(project: Uuid, product: Option<Uuid>) -> impl IntoView {
     });
     let check = Save::new(project);
     let open = use_open_target(project);
-    let failure = Memo::new(move |_| query.error().or_else(|| check.error.get()));
+    let failure = Memo::new(move |_| query.failure().or_else(|| check.error.get()));
     let loaded = Memo::new(move |_| query.data().is_some());
-    let loading = move || !loaded.get() && query.error().is_none();
+    let loading = Memo::new(move |_| query.is_pending());
     let content = move || {
         if !loaded.get() {
             return None;
@@ -143,7 +143,7 @@ fn Comparison(project: Uuid, product: Option<Uuid>) -> impl IntoView {
     view! {
         <div class="mt-3 flex flex-col gap-3">
             {move || failure.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
-            {move || loading().then(|| view! { <p>{t("startingPoint.gate.loading")}</p> })}
+            {move || loading.get().then(|| view! { <p>{t("startingPoint.gate.loading")}</p> })}
             {content}
         </div>
     }

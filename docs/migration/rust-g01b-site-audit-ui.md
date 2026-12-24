@@ -66,3 +66,35 @@ production React build and the optimized Trunk build of `c3206e23`.
   earlier ones are ready.
 - Not verified: a link inside the application to `#site-audit-…`; its first
   source is the forecast page (G05).
+
+## G01Bb: «Семантика страницы»
+
+`PageSemanticsSection` and `ImportDialog` of `site-audit-semantics.tsx` are in
+`semantics.rs`; every page card mounts it with its own page key. Picking the
+queries of a product comes with the first page that offers it (G01Bf).
+
+- A typed query is saved 0.8 seconds after the last key, or on blur. The editor
+  keeps the newest text while an older save is confirmed, and takes other saved
+  queries only when nothing is being typed.
+- The import uses the shared spreadsheet reader through `read_table`, which
+  G01Aa's company demand import now shares.
+- The new row gets the focus in the next animation frame, so checks wait for it.
+
+## G01Bc: «Каталог (хаб)», «Категории» and «Страница блога»
+
+| React reference                                           | Rust                                    |
+| --------------------------------------------------------- | --------------------------------------- |
+| `site-audit-hub.tsx`                                      | `hub.rs`                                |
+| `site-audit-categories.tsx`                               | `categories.rs`, `category_products.rs` |
+| `site-audit-blog.tsx`                                     | `blog.rs`                               |
+| `LinkItem`, `PagePicker`, `PaginationPreview`             | `links.rs`                              |
+| `pagination`                                              | `view.rs`                               |
+| `SiteSettings`, `SiteSetting` of `site-audit-company.tsx` | `site.rs`                               |
+
+- `AuditCardFrame` is the frame of every page card (status, content, decisions)
+  and `PageTexts` its texts by key; «Главная» uses them too. `CategoryGrid` is
+  shared by «Главная», where a category can be moved, and the hub.
+- Every text of the hub has the id `catalog-hub-field-<key>`: the navigator
+  targets of G01Bg open them.
+- The settings of all product cards share one remembered preference, as in
+  React.

@@ -1,100 +1,34 @@
 //! «Добавить изображение · по желанию»: click the preview to upload a file, or
-//! paste a direct link. Port of `Image` in `site-audit-parts.tsx` and
-//! `uploadSiteImage` in `lib/api.ts`.
+//! paste a direct link. Port of `Image` in `site-audit-parts.tsx`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use guru_api_client::ApiError;
 use guru_ui::Disclosure;
-use leptos::{prelude::*, wasm_bindgen::JsCast, wasm_bindgen::prelude::*};
-use wasm_bindgen_futures::JsFuture;
+use leptos::prelude::*;
 
 use super::state::{Saver, ts, use_audit};
 use super::text::Text;
 use super::view::{image_src, is_uploaded, uploaded_name};
 use crate::app::AppConfig;
+use crate::forms::site_image::{UploadError, upload_site_image};
 
 const MAX_SIDE: f64 = 1200.0;
 
-/// The message of a failed browser call, if it has one.
-fn js_message(error: JsValue) -> String {
-    js_sys::Reflect::get(&error, &"message".into())
-        .ok()
-        .and_then(|message| message.as_string())
-        .unwrap_or_default()
-}
-
-/// The image scaled down to `MAX_SIDE`, as WebP at 0.82.
-async fn webp_image(file: &web_sys::File, invalid: &str) -> Result<Vec<u8>, String> {
-    let kind = file.type_().to_ascii_lowercase();
-    if !["image/png", "image/jpeg", "image/webp", "image/gif"].contains(&kind.as_str()) {
-        return Err(invalid.to_owned());
-    }
-    let decoded = window()
-        .create_image_bitmap_with_blob(file)
-        .map_err(js_message)?;
-    let bitmap: web_sys::ImageBitmap = JsFuture::from(decoded)
-        .await
-        .map_err(js_message)?
-        .unchecked_into();
-    let encoded = encode(&bitmap, invalid).await;
-    bitmap.close();
-    let bytes = JsFuture::from(encoded?.array_buffer())
-        .await
-        .map_err(js_message)?;
-    Ok(js_sys::Uint8Array::new(&bytes).to_vec())
-}
-
-async fn encode(bitmap: &web_sys::ImageBitmap, invalid: &str) -> Result<web_sys::Blob, String> {
-    let (width, height) = (f64::from(bitmap.width()), f64::from(bitmap.height()));
-    let scale = (MAX_SIDE / width.max(height)).min(1.0);
-    let side = |length: f64| js_sys::Math::round(length * scale).max(1.0);
-    let canvas: web_sys::HtmlCanvasElement = document()
-        .create_element("canvas")
-        .map_err(js_message)?
-        .unchecked_into();
-    canvas.set_width(side(width) as u32);
-    canvas.set_height(side(height) as u32);
-    if let Ok(Some(context)) = canvas.get_context("2d") {
-        context
-            .unchecked_into::<web_sys::CanvasRenderingContext2d>()
-            .draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, side(width), side(height))
-            .map_err(js_message)?;
-    }
-    let blob = js_sys::Promise::new(&mut |resolve, reject| {
-        let answer = Closure::once_into_js(move |blob: JsValue| {
-            let _ = resolve.call1(&JsValue::NULL, &blob);
-        });
-        if let Err(error) = canvas.to_blob_with_type_and_encoder_options(
-            answer.unchecked_ref(),
-            "image/webp",
-            &0.82.into(),
-        ) {
-            let _ = reject.call1(&JsValue::NULL, &error);
-        }
-    });
-    JsFuture::from(blob)
-        .await
-        .map_err(js_message)?
-        .dyn_into()
-        .map_err(|_| invalid.to_owned())
-}
-
 /// React shows the message of the thrown error.
-fn api_message(error: &ApiError) -> String {
-    error
-        .server_message()
-        .map_or_else(|| error.to_string(), str::to_owned)
+fn message(error: UploadError) -> String {
+    match error {
+        UploadError::Browser(message) => message,
+        UploadError::Api(error) => error
+            .server_message()
+            .map_or_else(|| error.to_string(), str::to_owned),
+    }
 }
 
 async fn upload(saver: &Saver, file: &web_sys::File) -> Result<String, String> {
-    let bytes = webp_image(file, &ts("image.invalid")).await?;
-    saver
-        .api()
-        .upload_site_image(saver.project, &file.name(), bytes)
+    let invalid = ts("image.invalid");
+    upload_site_image(&saver.api(), saver.project, file, &invalid, MAX_SIDE)
         .await
-        .map(|image| image.value)
-        .map_err(|error| api_message(&error))
+        .map_err(message)
 }
 
 /// A grey picture area of the page with `summary` («Вставить URL») on it.
