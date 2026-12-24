@@ -175,7 +175,7 @@ pub fn project(p: &Parameters, budget: Option<f64>, actual: Option<&Actual>, w: 
     if let (Some(revenue), Some(spend), Some(margin)) = (v.revenue, v.spend, p.margin) {
         let profit = revenue * margin / 100.0 - spend;
         v.profit = Some(profit);
-        v.roi = (spend > 0.0).then(|| profit / spend * 100.0);
+        v.roi = (spend > 0.0).then_some(profit / spend * 100.0);
     }
     // The funnel rails: impressions from the baseline CTR while no day is measured, then the rates.
     if !w.completed {
