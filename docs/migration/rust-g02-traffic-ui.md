@@ -150,3 +150,17 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   published content and of the sidebar; the G02b journey now also removes a
   field with half-typed text.
 - WASM: 11,189,980 bytes, 3,594,144 with gzip.
+
+## Verification (G02d)
+
+`pnpm --filter @guru/web test:rust-g02d-webmaster-journey` and
+`test:rust-g02d-webmaster-pair`, optimized build
+`914db0166ba5-my11jfw6-a6cff4d1`:
+
+- Pairs: 76/76 exact (19 states × light/dark × 1440/390) of «Яндекс Вебмастер ·
+  Компания». The answers of the crawl and of the Webmaster API are prepared, the
+  marks are real.
+- The G02d journey is identical, also with the first read after a page load: it
+  keeps the selection and the answers of the recrawl. The G02a, G02b and G02c
+  journeys are identical again and the foundation smoke passes.
+- WASM: 11,467,625 bytes, 3,687,047 with gzip.
