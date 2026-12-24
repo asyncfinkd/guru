@@ -163,4 +163,6 @@ build only by the typed Gate 3 operations of #393.
   applications.
 - `test:rust-g01bd-cards-journey`: identical observations after 62 steps with 40
   writes.
+- Regressions: G01Ba 80/80, G01Bb 36/36 and G01Bc 60/60 pairs, and the three
+  journeys. The G01Bc pairs now have the target audience on the page.
 - WASM and native Clippy and the unit tests pass on the same commit.
