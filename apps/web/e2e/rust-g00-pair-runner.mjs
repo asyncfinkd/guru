@@ -140,6 +140,25 @@ function trackApi(page) {
   };
 }
 
+/** Chromium draws at most 16384 px in one picture: a longer page takes several. */
+const PICTURE_HEIGHT = 16000;
+async function pagePictures(page, options) {
+  const { width, height } = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.scrollHeight,
+  }));
+  if (height <= PICTURE_HEIGHT) return [await focusedScreenshot(page, options)];
+  const pictures = [];
+  for (let y = 0; y < height; y += PICTURE_HEIGHT)
+    pictures.push(
+      await focusedScreenshot(page, {
+        ...options,
+        clip: { x: 0, y, width, height: Math.min(PICTURE_HEIGHT, height - y) },
+      }),
+    );
+  return pictures;
+}
+
 async function capture(
   suite,
   browser,
@@ -222,13 +241,12 @@ async function capture(
       scenario.target?.(opened.page) ?? opened.page.locator('body');
     const box = await target.boundingBox();
     const options = { animations: 'disabled', caret: 'hide', scale: 'css' };
-    const bytes =
+    const pictures =
       scenario.target && !scenario.floating
-        ? await target.screenshot(options)
-        : await focusedScreenshot(opened.page, {
-            ...options,
-            fullPage: !scenario.floating,
-          });
+        ? [await target.screenshot(options)]
+        : scenario.floating
+          ? [await focusedScreenshot(opened.page, options)]
+          : await pagePictures(opened.page, { ...options, fullPage: true });
     const state = await target.evaluate((node, unported) => {
       const shown = (e) => !unported || !e.closest(unported);
       return {
@@ -267,7 +285,8 @@ async function capture(
     assert.deepEqual(opened.errors, [], 'Browser page errors');
     if (rust) assert(wasm.size > 0, 'Rust candidate must load its WASM.');
     return {
-      bytes,
+      pictures,
+      bytes: Buffer.concat(pictures),
       box,
       state,
       wasm: [...wasm],
@@ -309,14 +328,33 @@ async function comparePair(
       ? undefined
       : { shell: react.shell, offset: react.documentOffset },
   );
-  const { diff, ...comparison } = await comparePng(
-    comparer,
-    react.bytes,
-    rust.bytes,
-  );
-  await writeFile(join(dir, name + '-react.png'), react.bytes);
-  await writeFile(join(dir, name + '-rust.png'), rust.bytes);
-  if (diff) await writeFile(join(dir, name + '-diff.png'), diff);
+  const file = (i, kind) =>
+    join(dir, `${name}${i ? `-part${i + 1}` : ''}-${kind}.png`);
+  for (const [i, picture] of react.pictures.entries())
+    await writeFile(file(i, 'react'), picture);
+  for (const [i, picture] of rust.pictures.entries())
+    await writeFile(file(i, 'rust'), picture);
+  assert.equal(rust.pictures.length, react.pictures.length, 'Page height');
+  let comparison;
+  for (const [i, picture] of react.pictures.entries()) {
+    const { diff, ...compared } = await comparePng(
+      comparer,
+      picture,
+      rust.pictures[i],
+    );
+    if (diff) await writeFile(file(i, 'diff'), diff);
+    comparison = comparison
+      ? {
+          ...comparison,
+          differingPixels:
+            comparison.differingPixels + compared.differingPixels,
+          maxChannelDelta: Math.max(
+            comparison.maxChannelDelta,
+            compared.maxChannelDelta,
+          ),
+        }
+      : compared;
+  }
   const stateEqual =
     JSON.stringify(react.state) === JSON.stringify(rust.state) &&
     JSON.stringify(react.box) === JSON.stringify(rust.box);
