@@ -179,7 +179,7 @@ fn HistoryEntry(entry: Memo<SiteCheckEntry>) -> impl IntoView {
     };
     view! {
         <Disclosure preference=preference>
-            <summary class="cursor-pointer text-xs">{time}" · "{result}</summary>
+            <summary class="cursor-pointer text-xs">{time}" ·"{" "}{result}</summary>
             <pre class=PRE>{move || entry.with(|entry| check_json(&entry.observation))}</pre>
         </Disclosure>
     }

@@ -63,6 +63,9 @@ are in PLAN.MD.
   the first user of `LazyDetails` with `anchor`: the address hash opens the
   block on mount. The Gate 1 site audit (G01B) needs the same. The component
   takes a product too; the product page itself comes with G02f.
+- A query with a zero stale time is read on every mount and focus, but not after
+  its own answer or a save. leptos-fetch refetches in both cases, so
+  `queries/cache.rs` invalidates such a query itself.
 - Its links open blocks of the Gate 1 site audit, which is not ported yet
   (G01B); until then they only open the gate.
 
