@@ -126,18 +126,16 @@ pub fn ReportBaselineBlock(project: Uuid, product: Option<Uuid>) -> impl IntoVie
     let failure = Memo::new(move |_| view.failure());
     let data = Memo::new(move |_| view.data());
     let loaded = Memo::new(move |_| data.with(Option::is_some));
-    move || {
-        {
-            if let Some(error) = failure.get() {
-                return view! { <Alert>{error_message(&error)}</Alert> }.into_any();
-            }
-            if !loaded.get() {
-                return view! { <Skeleton class_name="h-40" /> }.into_any();
-            }
-            view! { <Baseline project product data /> }.into_any()
+    let body = move || {
+        if let Some(error) = failure.get() {
+            return view! { <Alert>{error_message(&error)}</Alert> }.into_any();
         }
-        .into_any()
-    }
+        if !loaded.get() {
+            return view! { <Skeleton class_name="h-40" /> }.into_any();
+        }
+        view! { <Baseline project product data /> }.into_any()
+    };
+    body.into_any()
 }
 
 /// Mounted with its data; the fields stay as they were while it is removed.
