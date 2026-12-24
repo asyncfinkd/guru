@@ -95,6 +95,18 @@ pub fn PageAddress(#[prop(into)] url: Signal<String>) -> impl IntoView {
     }
 }
 
+/// How `SectionFrame` is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SectionLook {
+    /// On a company card.
+    #[default]
+    Plain,
+    /// A block of a product page: its title in capitals, the Tilda label as a pill.
+    Block,
+    /// A setting of a product page.
+    Setting,
+}
+
 /// A page section: title, Tilda label with «✎» («Изменить коды Tilda»), status.
 /// `block` is `<card>:<section>`; a section without it has no codes to edit.
 /// A `label` stands instead of the status.
@@ -106,9 +118,23 @@ pub fn SectionFrame(
     #[prop(optional, into)] label: Signal<Option<String>>,
     #[prop(optional, into)] open: Signal<bool>,
     #[prop(optional, into)] block: Option<String>,
+    #[prop(optional)] look: SectionLook,
     children: Children,
 ) -> impl IntoView {
     let audit = use_audit();
+    let plain = look == SectionLook::Plain;
+    let title_class = match look {
+        SectionLook::Plain => "font-medium",
+        SectionLook::Block => "text-sm leading-[1.35] font-[650] tracking-[-0.01em] uppercase",
+        SectionLook::Setting => "text-sm leading-[1.35] font-[650] tracking-[-0.01em]",
+    };
+    let label_class = match look {
+        SectionLook::Plain => "text-xs text-ink-faint",
+        SectionLook::Block => {
+            "rounded-full border border-line px-[9px] py-1 text-[11px] font-semibold text-ink-muted"
+        }
+        SectionLook::Setting => "text-[11px] font-semibold text-ink-muted",
+    };
     let editing = RwSignal::new(false);
     let editable = block.is_some() && is_tilda_block(&tilda);
     let block = block.unwrap_or_else(|| title.clone());
@@ -132,12 +158,17 @@ pub fn SectionFrame(
         editing.set(true);
     };
     view! {
-        <Disclosure preference=format!("site-section:{block}") open class_name="rounded-lg border border-line">
-            <summary class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                <span class="font-medium">{title}</span>
+        <Disclosure preference=format!("site-section:{block}") open
+            class_name=if plain { "rounded-lg border border-line" } else { "min-w-0 rounded-[11px] border border-line" }>
+            <summary class=if plain {
+                "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+            } else {
+                "flex min-h-[50px] cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3"
+            }>
+                <span class=title_class>{title}</span>
                 <span class="ml-auto flex flex-wrap items-center justify-end gap-2">
                     {move || Some(shown.get()).filter(|shown| !shown.is_empty())
-                        .map(|shown| view! { <small class="text-xs text-ink-faint">{shown}</small> })}
+                        .map(|shown| view! { <small class=label_class>{shown}</small> })}
                     {editable.then(|| view! {
                         <button type="button" class="rounded border border-line px-1.5 text-xs text-ink-muted hover:text-ink"
                             title=ts("tildaEditor.edit") aria-label=ts("tildaEditor.edit") on:click=edit>
@@ -163,7 +194,11 @@ pub fn SectionFrame(
                     </Portal>
                 }
             })}
-            <div class="flex flex-col gap-3 border-t border-line p-3">{children()}</div>
+            <div class=if plain {
+                "flex flex-col gap-3 border-t border-line p-3"
+            } else {
+                "flex min-w-0 flex-col gap-4 border-t border-line px-5 pt-[18px] pb-5 max-[700px]:p-3.5"
+            }>{children()}</div>
         </Disclosure>
     }
 }
@@ -179,16 +214,30 @@ pub fn Decisions(
     locked: Signal<bool>,
 ) -> impl IntoView {
     let audit = use_audit();
+    let change = move |decision| {
+        audit.saver().save(async move |api, project| {
+            let body = SiteAuditDecisionInput { decision };
+            api.set_site_audit_decision(project, card, &body).await
+        });
+    };
+    view! { <DecisionBoxes title decision locked on_change=change /> }
+}
+
+/// The same for anything with a decision: saved by `on_change`.
+#[component]
+pub fn DecisionBoxes(
+    title: String,
+    #[prop(into)] decision: Signal<Option<Decision>>,
+    #[prop(optional, into)] locked: Signal<bool>,
+    #[prop(into)] on_change: Callback<Option<Decision>>,
+) -> impl IntoView {
     let choice = move |value: Decision, label: &str| {
         let checked = Memo::new(move |_| decision.get() == Some(value));
         let change = move |event| {
             let next = event_target_checked(&event).then_some(value);
             // Controlled: the box changes with the answer.
             event_target::<web_sys::HtmlInputElement>(&event).set_checked(checked.get_untracked());
-            audit.saver().save(async move |api, project| {
-                let body = SiteAuditDecisionInput { decision: next };
-                api.set_site_audit_decision(project, card, &body).await
-            });
+            on_change.run(next);
         };
         view! {
             <label class="flex items-center gap-2">

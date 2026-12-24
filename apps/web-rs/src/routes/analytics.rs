@@ -12,7 +12,7 @@ use std::time::Duration;
 use super::sidebar_anchors::{StepAnchor, reveal};
 use crate::features::analytics::company::CompanyDemandGroup;
 use crate::features::analytics::product::ProductDemandGroup;
-use crate::features::analytics::site_audit::CompanyAuditGroup;
+use crate::features::analytics::site_audit::{CompanyAuditGroup, ProductAuditGroup};
 use crate::features::analytics::unit_economics::UnitEconomicsBlock;
 use crate::features::gates::{GateHeader, use_gate0_jump_fallback};
 use crate::features::product_picker::ui::ProductPicker;
@@ -87,13 +87,17 @@ pub fn AnalyticsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
 
 fn product_blocks(project: Uuid, selected: Signal<Option<guru_contracts::Product>>) -> AnyView {
     let product = Memo::new(move |_| selected.with(|product| product.as_ref().map(|p| p.id)));
+    let name = Memo::new(move |previous: Option<&String>| {
+        let name = selected.with(|product| product.as_ref().map(|p| p.name.clone()));
+        name.or_else(|| previous.cloned()).unwrap_or_default()
+    });
     // Another product starts new forms, as React's `key`. A closure would rebuild
     // the same elements and keep the texts of the previous one.
     view! {
         <For each=move || product.get() key=|product| *product let:product>
             <div class="mt-2 flex min-w-0 flex-col gap-4">
                 <ProductDemandGroup project product />
-                // G01Bf, G01Bg `gates.workflow.audit`.
+                <ProductAuditGroup project product name=name.into() />
                 <UnitEconomicsBlock project product />
             </div>
         </For>

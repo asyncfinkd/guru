@@ -268,6 +268,58 @@ impl Draft {
     }
 }
 
+/// Digits as «+7 (999) 123-45-67», as far as they are typed.
+pub fn phone_mask(raw: &str) -> String {
+    let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return String::new();
+    }
+    let local = digits.strip_prefix(['7', '8']).unwrap_or(&digits);
+    let local = &local[..local.len().min(10)];
+    if local.is_empty() {
+        return "+7".to_owned();
+    }
+    let part = |from: usize, to: usize| &local[from..to.min(local.len())];
+    let mut out = format!("+7 ({}", part(0, 3));
+    if local.len() >= 3 {
+        out.push(')');
+    }
+    for (from, to, sign) in [(3, 6, ' '), (6, 8, '-'), (8, 10, '-')] {
+        if local.len() > from {
+            out.push(sign);
+            out.push_str(part(from, to));
+        }
+    }
+    out
+}
+
+fn unix_lines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The cards of a list text: blocks split by an empty line, else its lines.
+pub fn site_cards(raw: &str) -> Vec<String> {
+    let text = unix_lines(raw);
+    let lines: Vec<&str> = js_trim(&text).split('\n').collect();
+    let blank = |line: &&str| line.chars().all(|c| c == ' ' || c == '\t');
+    let cards: Vec<String> = if lines.iter().any(blank) {
+        lines.split(blank).map(|block| block.join("\n")).collect()
+    } else {
+        lines.into_iter().map(str::to_owned).collect()
+    };
+    let cards = cards.iter().map(|card| js_trim(card).to_owned());
+    cards.filter(|card| !card.is_empty()).collect()
+}
+
+/// The list text of edited cards, the inverse of `site_cards`.
+pub fn join_site_cards<S: AsRef<str>>(cards: &[S]) -> String {
+    let cards = cards.iter().map(|card| unix_lines(card.as_ref()));
+    let cards = cards.map(|card| js_trim(&card).to_owned());
+    let kept: Vec<String> = cards.filter(|card| !card.is_empty()).collect();
+    let several = kept.iter().any(|card| card.contains('\n'));
+    kept.join(if several { "\n\n" } else { "\n" })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,5 +461,31 @@ mod tests {
             assert!(!draft.confirm("6 000 ₽"));
             assert!(draft.confirm(next));
         }
+    }
+
+    #[test]
+    fn masks_a_phone_while_it_is_typed() {
+        let masks = [
+            ("", ""),
+            ("abc", ""),
+            ("8", "+7"),
+            ("9", "+7 (9"),
+            ("+7 (999", "+7 (999)"),
+            ("89991234", "+7 (999) 123-4"),
+            ("9991234567", "+7 (999) 123-45-67"),
+            ("+7 999 123 45 67 89", "+7 (999) 123-45-67"),
+        ];
+        for (raw, mask) in masks {
+            assert_eq!(phone_mask(raw), mask, "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_list_text_is_cards_and_back() {
+        assert!(site_cards(" \n ").is_empty());
+        assert_eq!(site_cards("a\r\n b \rc"), ["a", "b", "c"]);
+        assert_eq!(site_cards("a\nb\n \t\n\n\nc\n"), ["a\nb", "c"]);
+        assert_eq!(join_site_cards(&["a", " ", "b "]), "a\nb");
+        assert_eq!(join_site_cards(&["a\r\nb", "", "c"]), "a\nb\n\nc");
     }
 }

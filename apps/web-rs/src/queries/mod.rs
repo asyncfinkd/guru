@@ -54,6 +54,7 @@ pub struct ApiQueries {
     pub target_audience: TypedQuery<ProjectKey, TargetAudience>,
     pub market: TypedQuery<MarketKey, MarketView>,
     pub site_audit: TypedQuery<ProjectKey, SiteAudit>,
+    pub page_semantic_sources: TypedQuery<PageSourcesKey, PageSemanticSources>,
     pub marketing_system: TypedQuery<ProjectKey, MarketingSystem>,
     /// Polled by the panel every 3 s while `fetching`, as in React.
     pub passport_metrics: TypedQuery<ProjectKey, PassportMetrics>,
@@ -491,6 +492,17 @@ impl ApiQueries {
                 async move { api.get_site_audit(key.project_id).await }
             }
         });
+        let page_semantic_sources =
+            TypedQuery::new(cache, QueryFamily::PageSemanticSources, default, None, {
+                let api = api.clone();
+                move |key: PageSourcesKey| {
+                    let api = api.clone();
+                    async move {
+                        let project = key.scope.project.project_id;
+                        api.get_page_semantic_sources(project, &key.params).await
+                    }
+                }
+            });
         let marketing_system = TypedQuery::new(
             cache,
             QueryFamily::MarketingSystem,
@@ -820,6 +832,7 @@ impl ApiQueries {
             target_audience,
             market,
             site_audit,
+            page_semantic_sources,
             marketing_system,
             passport_metrics,
             yandex_sources,

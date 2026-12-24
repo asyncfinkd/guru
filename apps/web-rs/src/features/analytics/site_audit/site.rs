@@ -25,6 +25,59 @@ pub const SITE_EMPTY: &str = "self-start rounded-md border border-line px-2 py-1
 pub const SITE_KICKER: &str =
     "text-[11px] leading-snug font-extrabold tracking-[0.04em] text-ink-muted uppercase";
 
+/// The box of a text typed in place on a product page: the place it stands in
+/// adds the size and the font.
+pub const SITE_BOX: &str = "min-w-0 rounded-lg border border-line bg-surface placeholder:text-ink-muted placeholder:font-normal";
+/// The common page field: 15 px text in a 42 px box.
+pub const SITE_FIELD: &str = "min-w-0 rounded-lg border border-line bg-surface placeholder:text-ink-muted placeholder:font-normal w-full min-h-[42px] px-[11px] py-[9px] text-[15px] leading-normal";
+/// Sizes of the page headings typed in place.
+pub const SITE_H1: &str =
+    "min-h-11 px-1 py-0.5 text-[clamp(28px,3vw,40px)] leading-[1.2] font-bold tracking-[-0.025em]";
+pub const SITE_H2: &str = "min-h-11 px-1 py-0.5 text-[clamp(24px,2.2vw,32px)] leading-[1.2] font-bold tracking-[-0.025em]";
+/// A small white action inside a product page.
+pub const SMALL_BUTTON: &str = "inline-flex min-h-8 items-center justify-center gap-1 self-start rounded-full border border-ink-faint/60 bg-surface px-3 py-1 text-[13px] font-semibold text-ink hover:bg-canvas disabled:cursor-default disabled:opacity-50";
+
+/// The page as a browser window with its address.
+#[component]
+pub fn SiteWindow(
+    #[prop(into)] url: Signal<String>,
+    label: String,
+    children: Children,
+) -> impl IntoView {
+    let address = move || {
+        Some(url.get())
+            .filter(|url| !url.is_empty())
+            .unwrap_or_else(|| ts("site.noUrl"))
+    };
+    view! {
+        <section aria-label=label class="overflow-hidden rounded-xl border border-line bg-surface">
+            <div class="flex items-center gap-2 border-b border-line bg-canvas px-3 py-2">
+                <span aria-hidden="true" class="flex gap-1">
+                    {[(); 3].map(|()| view! { <span class="size-2.5 rounded-full bg-line"></span> })}
+                </span>
+                <span class="min-w-0 flex-1 truncate rounded-md border border-line bg-surface px-2 py-0.5 text-xs text-ink-muted">
+                    {address}
+                </span>
+            </div>
+            <div class="flex flex-col gap-3 p-3">{children()}</div>
+        </section>
+    }
+}
+
+/// The grey place of a picture.
+#[component]
+pub fn SitePhoto(
+    #[prop(into)] title: Signal<String>,
+    #[prop(into)] hint: Signal<String>,
+) -> impl IntoView {
+    view! {
+        <span class="grid aspect-[16/9] min-w-0 place-content-center gap-2 overflow-hidden rounded-[10px] border border-line bg-ink/[0.07] text-center text-ink-muted">
+            <b class="text-xs font-black">{title}</b>
+            <small class="text-[11px]">{hint}</small>
+        </span>
+    }
+}
+
 /// The page inside the editor: a white page with its own padding.
 #[component]
 pub fn SiteFrame(children: Children) -> impl IntoView {

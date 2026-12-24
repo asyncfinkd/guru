@@ -27,12 +27,27 @@ pub fn field_value(fields: Fields, name: impl Into<String>) -> Memo<String> {
 pub fn SiteCaption(
     label: String,
     #[prop(optional_no_strip)] hint: Option<String>,
+    #[prop(optional)] large: bool,
+    /// On a brand-coloured band of the page.
+    #[prop(optional)]
+    inverse: bool,
 ) -> impl IntoView {
+    let tone = if inverse { "text-on-brand" } else { "text-ink" };
+    let muted = if inverse {
+        "text-on-brand/80"
+    } else {
+        "text-ink-muted"
+    };
+    let size = if large {
+        "text-[14.5px] leading-[1.4]"
+    } else {
+        "text-[11px] leading-snug"
+    };
     view! {
-        <span class="flex min-w-0 flex-wrap items-baseline gap-x-[7px] gap-y-0.5 font-semibold text-ink text-[11px] leading-snug">
+        <span class=format!("flex min-w-0 flex-wrap items-baseline gap-x-[7px] gap-y-0.5 font-semibold {tone} {size}")>
             <span>{label}</span>
             {hint.filter(|hint| !hint.is_empty())
-                .map(|hint| view! { <small class="text-[11px] font-normal text-ink-muted">{hint}</small> })}
+                .map(|hint| view! { <small class=format!("text-[11px] font-normal {muted}")>{hint}</small> })}
         </span>
     }
 }
@@ -116,10 +131,23 @@ pub fn Text(
     #[prop(optional)] multiline: bool,
     #[prop(default = 2)] rows: u32,
     #[prop(optional)] pick_cta: bool,
+    /// A field of a product page: larger caption, 15 px text.
+    #[prop(optional)]
+    site: bool,
     #[prop(into)] on_save: Callback<String>,
 ) -> impl IntoView {
     const CLASS: &str =
         "min-h-[42px] w-full rounded-lg border border-line bg-surface px-[11px] py-[9px]";
+    let class = match (site, multiline) {
+        (false, _) => CLASS.to_owned(),
+        (true, false) => {
+            format!("{CLASS} min-w-0 text-[15px] leading-normal placeholder:text-ink-muted")
+        }
+        (true, true) => format!(
+            "{CLASS} min-w-0 text-[15px] leading-normal placeholder:text-ink-muted min-h-[52px] resize-y"
+        ),
+    };
+    let rows = if site { 1 } else { rows };
     let open = RwSignal::new(false);
     let text = DraftText::new(value, on_save);
     let aria = label.clone();
@@ -140,7 +168,7 @@ pub fn Text(
         let node = NodeRef::new();
         text.follow_area(node);
         view! {
-            <textarea node_ref=node class=CLASS rows=rows aria-label=aria placeholder=placeholder aria-haspopup=popup
+            <textarea node_ref=node class=class rows=rows aria-label=aria placeholder=placeholder aria-haspopup=popup
                 on:input=move |_| text.edited() on:click=click on:blur=blur></textarea>
         }
         .into_any()
@@ -148,14 +176,14 @@ pub fn Text(
         let node = NodeRef::new();
         text.follow_input(node);
         view! {
-            <input node_ref=node class=CLASS aria-label=aria placeholder=placeholder aria-haspopup=popup
+            <input node_ref=node class=class aria-label=aria placeholder=placeholder aria-haspopup=popup
                 on:input=move |_| text.edited() on:click=click on:blur=blur />
         }
         .into_any()
     };
     view! {
-        <label class="flex flex-col gap-1" title=title>
-            <SiteCaption label hint />
+        <label class=if site { "flex min-w-0 flex-col gap-[5px]" } else { "flex flex-col gap-1" } title=title>
+            <SiteCaption label hint large=site />
             <span class=if pick_cta { "relative flex items-start gap-1" } else { "contents" }>
                 {field}
                 {pick_cta.then(|| view! { <CtaPicker open value on_pick=on_save /> })}
@@ -172,10 +200,11 @@ pub fn LocField(
     fields: Fields,
     set_field: SetField,
     #[prop(optional)] multiline: bool,
+    #[prop(optional)] site: bool,
 ) -> impl IntoView {
     let text = |key: &str| t(&format!("{base}.{name}.{key}"));
     view! {
-        <Text label=text("label") hint=Some(text("hint")) value=field_value(fields, name)
+        <Text site label=text("label") hint=Some(text("hint")) value=field_value(fields, name)
             placeholder=text("placeholder") multiline pick_cta=is_cta_key(name)
             on_save=move |value| set_field.run((name.to_owned(), value)) />
     }
@@ -222,15 +251,15 @@ impl SiteLook {
 /// Another saved value starts a new field, as React's `key`.
 #[component]
 pub fn SiteInput(
-    #[prop(into)] label: String,
+    #[prop(into)] label: Signal<String>,
     #[prop(into)] value: Signal<String>,
-    #[prop(into)] placeholder: String,
+    #[prop(into)] placeholder: Signal<String>,
     #[prop(optional)] multiline: bool,
     #[prop(into)] class: String,
     #[prop(into)] on_save: Callback<String>,
     #[prop(optional)] on_input: Option<Callback<String>>,
 ) -> impl IntoView {
-    let texts = StoredValue::new((label, placeholder, class));
+    let class = StoredValue::new(class);
     let field = move |own: String| {
         let initial = own.clone();
         let left = Callback::new(move |next: String| {
@@ -244,7 +273,7 @@ pub fn SiteInput(
                 on_input.run(event_target_value(&event));
             }
         };
-        let (label, placeholder, class) = texts.get_value();
+        let class = class.get_value();
         if multiline {
             view! {
                 <textarea rows="1" aria-label=label placeholder=placeholder prop:value=initial
@@ -308,11 +337,14 @@ pub fn SiteText(
 #[component]
 pub fn SiteCtaField(
     label: String,
-    caption: String,
-    title: String,
+    #[prop(optional, into)] caption: Option<String>,
+    #[prop(optional, into)] title: Option<String>,
     #[prop(into)] value: Signal<String>,
     #[prop(into)] placeholder: String,
     #[prop(optional)] secondary: bool,
+    /// On a brand-coloured band of the page.
+    #[prop(optional)]
+    inverse: bool,
     #[prop(into)] on_save: Callback<String>,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
@@ -320,7 +352,9 @@ pub fn SiteCtaField(
     let node = NodeRef::new();
     text.follow_input(node);
     let left = Callback::new(move |next| text.blur(next));
-    let look = if secondary {
+    let look = if inverse {
+        "border-on-brand bg-on-brand text-brand"
+    } else if secondary {
         "border-brand bg-surface text-brand"
     } else {
         "border-brand bg-brand text-on-brand"
@@ -328,7 +362,7 @@ pub fn SiteCtaField(
     view! {
         <span title=title
             class=format!("relative inline-flex min-h-[38px] max-w-full items-center gap-[7px] rounded-[7px] border px-[14px] py-[9px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink {look}")>
-            <span class="text-[11px] leading-snug font-[650] opacity-90">{caption}</span>
+            {caption.map(|caption| view! { <span class="text-[11px] leading-snug font-[650] opacity-90">{caption}</span> })}
             <input node_ref=node aria-label=label placeholder=placeholder aria-haspopup="dialog"
                 class="field-sizing-content max-w-[42ch] min-w-[6ch] border-0 bg-transparent p-0 text-[13px] font-semibold text-inherit outline-none placeholder:text-current placeholder:opacity-70"
                 on:input=move |_| text.edited()
@@ -403,13 +437,23 @@ impl PageTexts {
     }
 
     /// A page setting, not a page block. Every page has the same ones.
-    pub fn setting(self, name: &'static str) -> impl IntoView {
+    pub fn setting(self, name: &'static str) -> AnyView {
+        self.draw_setting(name, false)
+    }
+
+    /// The same on a product page.
+    pub fn site_setting(self, name: &'static str) -> AnyView {
+        self.draw_setting(name, true)
+    }
+
+    fn draw_setting(self, name: &'static str, site: bool) -> AnyView {
         let Self {
             fields, set_field, ..
         } = self;
         view! {
-            <LocField base="analytics.siteAudit.home.fields" name fields set_field multiline=name != "page_title" />
+            <LocField site base="analytics.siteAudit.home.fields" name fields set_field multiline=name != "page_title" />
         }
+        .into_any()
     }
 
     pub fn value(self, name: impl Into<String>) -> Memo<String> {

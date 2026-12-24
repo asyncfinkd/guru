@@ -14,6 +14,7 @@ use super::home::HomeCard;
 use super::hub::HubCard;
 use super::landing::LandingCard;
 use super::parts::AuditPill;
+use super::service::ServicePageBlock;
 use super::state::{Audit, Saver, ts, ts_args};
 use crate::features::gates::WorkflowGroup;
 use crate::features::starting_point::company::{LazyDetails, error_message};
@@ -26,6 +27,22 @@ pub fn CompanyAuditGroup(project: Uuid) -> impl IntoView {
     view! {
         <WorkflowGroup title=t("gates.workflow.audit") scope="company" label_id="gate1-workflow-company-audit">
             <AuditBlock project />
+        </WorkflowGroup>
+    }
+}
+
+/// Gate 1 «Продукт/Услуга», the same group.
+#[component]
+pub fn ProductAuditGroup(
+    project: Uuid,
+    product: Uuid,
+    /// The product's name in the catalog.
+    name: Signal<String>,
+) -> impl IntoView {
+    view! {
+        <WorkflowGroup title=t("gates.workflow.audit") scope="product" label_id="gate1-workflow-product-audit">
+            <ServicePageBlock project product name />
+            // G01Bg `ProductCardBlock`.
         </WorkflowGroup>
     }
 }
