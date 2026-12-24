@@ -108,7 +108,7 @@ pub fn WidgetEditor(
     #[prop(into)] verify: ViewFn,
     #[prop(into)] notes: ViewFn,
 ) -> impl IntoView {
-    let copied = RwSignal::new(String::new());
+    let copied = cookie.copied;
     let texts = cookie.texts;
     let own = move |key: &'static str, rows| {
         cookie.field(key, tw(&format!("fields.{key}")), rows, move |cookie| {

@@ -83,6 +83,8 @@ fn focus(id: &str) {
 pub struct Cookie {
     pub data: Memo<CookieAudit>,
     pub texts: PageTexts,
+    /// How the last copying went. It stays when the layout changes.
+    pub copied: RwSignal<String>,
 }
 
 impl Cookie {
@@ -209,6 +211,7 @@ pub fn CookieCard() -> impl IntoView {
                 audit.saver().set_field(CARD, key, value);
             }),
         },
+        copied: RwSignal::new(String::new()),
     };
     let state = audit.pick(|data| {
         let of = data.cards.iter().find(|state| state.card == CARD);
@@ -389,7 +392,7 @@ fn plain_copy(cookie: &CookieAudit) -> String {
 /// «Макет баннера» without the Tilda widget.
 #[component]
 fn PlainEditor(cookie: Cookie) -> impl IntoView {
-    let copied = RwSignal::new(String::new());
+    let copied = cookie.copied;
     let none = cookie.pick(|cookie| cookie.mode == CookieMode::None);
     let active = cookie.pick(|cookie| actions(cookie.mode).to_vec());
     let policy = cookie.pick(|cookie| cookie.mode != CookieMode::None && cookie.needs_policy_link);
