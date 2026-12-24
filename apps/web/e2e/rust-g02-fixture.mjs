@@ -143,7 +143,7 @@ const ISSUE = {
 };
 
 /** A site check as the API sends it; `failed` has issues and a broken chain. */
-export function siteCheck(failed, checked_at) {
+function siteCheck(failed, checked_at) {
   const url = 'https://atelier.example.com/';
   const hop = (url, code, location, error = null) => ({
     url,
