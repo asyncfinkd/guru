@@ -114,6 +114,7 @@ pub fn Text(
     #[prop(into)] value: Signal<String>,
     #[prop(into)] placeholder: String,
     #[prop(optional)] multiline: bool,
+    #[prop(default = 2)] rows: u32,
     #[prop(optional)] pick_cta: bool,
     #[prop(into)] on_save: Callback<String>,
 ) -> impl IntoView {
@@ -139,7 +140,7 @@ pub fn Text(
         let node = NodeRef::new();
         text.follow_area(node);
         view! {
-            <textarea node_ref=node class=CLASS rows="2" aria-label=aria placeholder=placeholder aria-haspopup=popup
+            <textarea node_ref=node class=CLASS rows=rows aria-label=aria placeholder=placeholder aria-haspopup=popup
                 on:input=move |_| text.edited() on:click=click on:blur=blur></textarea>
         }
         .into_any()

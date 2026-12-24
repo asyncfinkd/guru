@@ -40,12 +40,15 @@ pub fn flags() -> Choices {
 /// A select which changes with the answer to its write.
 #[component]
 pub fn SavedSelect(
-    label: String,
+    #[prop(optional, into)] id: Option<String>,
+    /// Without it the select is named by the label around it.
+    #[prop(optional, into)]
+    label: Option<String>,
     #[prop(optional_no_strip)] title: Option<String>,
     #[prop(into)] class: Signal<String>,
     #[prop(optional)] option_class: Option<&'static str>,
     #[prop(into)] value: Signal<String>,
-    options: Choices,
+    #[prop(into)] options: Signal<Choices>,
     #[prop(into)] on_change: Callback<String>,
 ) -> impl IntoView {
     let node = NodeRef::new();
@@ -56,8 +59,8 @@ pub fn SavedSelect(
         on_change.run(chosen);
     };
     view! {
-        <select node_ref=node aria-label=label title=title class=class on:change=change>
-            {options.into_iter().map(|(value, label)| view! { <option value=value class=option_class>{label}</option> }).collect_view()}
+        <select id=id node_ref=node aria-label=label title=title class=class on:change=change>
+            {move || options.get().into_iter().map(|(value, label)| view! { <option value=value class=option_class>{label}</option> }).collect_view()}
         </select>
     }
 }

@@ -5,8 +5,8 @@ use guru_ui::Disclosure;
 use leptos::prelude::*;
 
 use super::generic::{
-    COVER_HELP, LegalPage, LegalRules, NOTE, TEXT_HELP, joined, pill, section_keys, section_status,
-    tlg,
+    COVER_HELP, FOLDED, FOLDED_TITLE, LegalPage, LegalRules, NOTE, TEXT_HELP, joined, link, pill,
+    section_keys, section_status, tlg,
 };
 use super::parts::{
     AuditPill, CardDetails, Decisions, Group, PageAddress, SectionFrame, SettingSections,
@@ -19,8 +19,6 @@ use crate::features::gates::jump;
 use crate::i18n::{Options, exists, t, translate_value};
 
 const CARD: AuditCard = AuditCard::Delivery;
-const FOLDED: &str = "rounded-lg border border-line";
-const FOLDED_TITLE: &str = "cursor-pointer px-3 py-2 text-xs text-ink-muted";
 
 fn td(key: &str) -> String {
     ts(&format!("delivery.{key}"))
@@ -47,12 +45,6 @@ fn listed(key: &str) -> Vec<serde_json::Value> {
 
 fn text_of(item: &serde_json::Value, key: &str) -> String {
     item[key].as_str().unwrap_or_default().to_owned()
-}
-
-fn link(href: String, text: String) -> impl IntoView {
-    view! {
-        <a class="underline" href=href target="_blank" rel="noopener noreferrer">{text}" ↗"</a>
-    }
 }
 
 fn message(message: &Message) -> String {

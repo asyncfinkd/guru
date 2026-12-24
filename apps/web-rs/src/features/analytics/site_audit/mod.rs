@@ -11,11 +11,17 @@ mod categories;
 #[cfg(target_arch = "wasm32")]
 mod category_products;
 #[cfg(target_arch = "wasm32")]
+mod cookie;
+#[cfg(target_arch = "wasm32")]
+mod cookie_widget;
+#[cfg(target_arch = "wasm32")]
 mod cta;
 #[cfg(target_arch = "wasm32")]
 mod delivery;
 #[cfg(target_arch = "wasm32")]
 mod elements;
+#[cfg(target_arch = "wasm32")]
+mod footer;
 #[cfg(target_arch = "wasm32")]
 mod generic;
 #[cfg(target_arch = "wasm32")]
