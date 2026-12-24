@@ -65,6 +65,13 @@ impl QueryPolicy {
             ..Self::provider_read()
         }
     }
+    /// Metrika's Ecommerce visits of a closed period.
+    pub fn visits() -> Self {
+        Self {
+            stale_time: Duration::from_secs(300),
+            ..Self::provider_read()
+        }
+    }
     /// Shown from cache while it is read again on every mount.
     pub fn always_stale() -> Self {
         Self {
@@ -765,6 +772,8 @@ mod tests {
         assert_eq!(QueryPolicy::gates().stale_time, Duration::MAX);
         assert_eq!(QueryPolicy::goal_list().stale_time, Duration::from_secs(60));
         assert_eq!(QueryPolicy::goal_list().retries, 0);
+        assert_eq!(QueryPolicy::visits().stale_time, Duration::from_secs(300));
+        assert_eq!(QueryPolicy::visits().retries, 0);
         assert_eq!(QueryPolicy::provider_check().stale_time, Duration::ZERO);
         assert!(!QueryPolicy::provider_check().refetch_on_focus);
         assert_eq!(QueryPolicy::guide().gc_time, Duration::from_secs(300));
@@ -812,12 +821,8 @@ mod tests {
             .matches(QueryFamily::ProductGoal, &key)
         );
         assert!(
-            !Invalidation::ProductFamily(
-                project.project_id,
-                key.product_id,
-                QueryFamily::Evaluation
-            )
-            .matches(QueryFamily::ProductGoal, &key)
+            !Invalidation::ProductFamily(project.project_id, key.product_id, QueryFamily::Business)
+                .matches(QueryFamily::ProductGoal, &key)
         );
         assert!(
             !Invalidation::ProductFamily(

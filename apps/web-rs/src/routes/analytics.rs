@@ -1,8 +1,7 @@
 //! Gate 1 «Аналитика» (React `features/analytics/gate1-page.tsx`).
 //!
-//! The header, both section headings, the product picker and Unit Economics are
-//! in their final places. The demand groups and the company audit group have
-//! their first blocks; the product audit group goes into the marked place below.
+//! The blocks of the company, the product picker and the blocks of the selected
+//! product, in the order of the React page.
 
 use guru_contracts::{BlockStatus, GateDefinition, Uuid};
 use leptos::prelude::*;

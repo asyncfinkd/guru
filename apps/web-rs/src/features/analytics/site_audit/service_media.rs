@@ -374,7 +374,8 @@ fn PhotoEditor(
                     "imageMissing"
                 })
             };
-            view! { <SitePhoto title=label hint=Signal::derive(hint) /> }.into_any()
+            view! { <SitePhoto title=label hint=Signal::derive(hint) class="aspect-[16/9]!" /> }
+                .into_any()
         }
     };
     let link = move || {

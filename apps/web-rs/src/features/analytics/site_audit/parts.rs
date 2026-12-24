@@ -229,6 +229,9 @@ pub fn DecisionBoxes(
     title: String,
     #[prop(into)] decision: Signal<Option<Decision>>,
     #[prop(optional, into)] locked: Signal<bool>,
+    /// Under a block of a product page: bold labels, larger boxes.
+    #[prop(optional)]
+    site: bool,
     #[prop(into)] on_change: Callback<Option<Decision>>,
 ) -> impl IntoView {
     let choice = move |value: Decision, label: &str| {
@@ -249,7 +252,11 @@ pub fn DecisionBoxes(
     };
     view! {
         <div role="group" aria-label=ts_args("decisionGroup", &[("title", &title)])
-            class="flex flex-wrap gap-4 border-t border-line pt-3">
+            class=if site {
+                "flex flex-wrap gap-x-6 gap-y-3 border-t border-line px-0.5 pt-3.5 text-[13px] font-extrabold [&_input]:size-5 [&_input]:accent-status-ready"
+            } else {
+                "flex flex-wrap gap-4 border-t border-line pt-3"
+            }>
             {choice(Decision::Implemented, "implemented")}
             {choice(Decision::Excluded, "exclude")}
         </div>

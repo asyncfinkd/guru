@@ -123,17 +123,21 @@ impl DraftText {
 /// A setting of a page card: the caption over a boxed text.
 #[component]
 pub fn Text(
+    #[prop(optional, into)] id: Option<String>,
     label: String,
     #[prop(optional_no_strip)] hint: Option<String>,
     #[prop(optional_no_strip)] title: Option<String>,
     #[prop(into)] value: Signal<String>,
-    #[prop(into)] placeholder: String,
+    #[prop(into)] placeholder: Signal<String>,
     #[prop(optional)] multiline: bool,
     #[prop(default = 2)] rows: u32,
     #[prop(optional)] pick_cta: bool,
     /// A field of a product page: larger caption, 15 px text.
     #[prop(optional)]
     site: bool,
+    /// Extra classes of a `site` field, e.g. the size of a page heading.
+    #[prop(optional)]
+    input_class: &'static str,
     #[prop(into)] on_save: Callback<String>,
 ) -> impl IntoView {
     const CLASS: &str =
@@ -141,21 +145,27 @@ pub fn Text(
     let class = match (site, multiline) {
         (false, _) => CLASS.to_owned(),
         (true, false) => {
-            format!("{CLASS} min-w-0 text-[15px] leading-normal placeholder:text-ink-muted")
+            format!(
+                "{CLASS} min-w-0 text-[15px] leading-normal placeholder:text-ink-muted {input_class}"
+            )
         }
         (true, true) => format!(
-            "{CLASS} min-w-0 text-[15px] leading-normal placeholder:text-ink-muted min-h-[52px] resize-y"
+            "{CLASS} min-w-0 text-[15px] leading-normal placeholder:text-ink-muted {input_class} min-h-[52px] resize-y"
         ),
     };
     let rows = if site { 1 } else { rows };
     let open = RwSignal::new(false);
     let text = DraftText::new(value, on_save);
     let aria = label.clone();
-    let placeholder = if placeholder.is_empty() {
-        label.clone()
-    } else {
-        placeholder
-    };
+    let fallback = label.clone();
+    let placeholder = Signal::derive(move || {
+        let own = placeholder.get();
+        if own.is_empty() {
+            fallback.clone()
+        } else {
+            own
+        }
+    });
     let popup = pick_cta.then_some("dialog");
     let click = move |_| {
         if pick_cta {
@@ -182,7 +192,7 @@ pub fn Text(
         .into_any()
     };
     view! {
-        <label class=if site { "flex min-w-0 flex-col gap-[5px]" } else { "flex flex-col gap-1" } title=title>
+        <label id=id class=if site { "flex min-w-0 flex-col gap-[5px]" } else { "flex flex-col gap-1" } title=title>
             <SiteCaption label hint large=site />
             <span class=if pick_cta { "relative flex items-start gap-1" } else { "contents" }>
                 {field}
@@ -340,7 +350,7 @@ pub fn SiteCtaField(
     #[prop(optional, into)] caption: Option<String>,
     #[prop(optional, into)] title: Option<String>,
     #[prop(into)] value: Signal<String>,
-    #[prop(into)] placeholder: String,
+    #[prop(into)] placeholder: Signal<String>,
     #[prop(optional)] secondary: bool,
     /// On a brand-coloured band of the page.
     #[prop(optional)]

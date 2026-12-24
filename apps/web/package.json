@@ -34,6 +34,7 @@
     "test:rust-g01-site-pages-contract": "node e2e/rust-g01-site-pages-contract.mjs",
     "test:rust-g02-traffic-contract": "node e2e/rust-g02-traffic-contract.mjs",
     "test:rust-g03-content-contract": "node e2e/rust-g03-content-contract.mjs",
+    "test:rust-g04-evaluation-contract": "node e2e/rust-g04-evaluation-contract.mjs",
     "test:rust-g05-forecast-contract": "node e2e/rust-g05-forecast-contract.mjs",
     "test:rust-g03ab-message-journey": "node e2e/rust-g03ab-message-journey.mjs",
     "test:rust-g03ab-message-pair": "node e2e/rust-g03ab-message-pair.mjs",
@@ -106,6 +107,8 @@
     "test:rust-g01be-banner-journey": "node e2e/rust-g01be-banner-journey.mjs",
     "test:rust-g01bf-service-pair": "node e2e/rust-g01bf-service-pair.mjs",
     "test:rust-g01bf-service-journey": "node e2e/rust-g01bf-service-journey.mjs",
+    "test:rust-g01bg-card-pair": "node e2e/rust-g01bg-card-pair.mjs",
+    "test:rust-g01bg-card-journey": "node e2e/rust-g01bg-card-journey.mjs",
     "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs",
     "test:rust-gate-page-pair": "node e2e/rust-gate-page-pair.mjs"
   },
