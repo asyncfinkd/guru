@@ -5,11 +5,21 @@
 #[cfg(target_arch = "wasm32")]
 mod block;
 #[cfg(target_arch = "wasm32")]
+mod blog;
+#[cfg(target_arch = "wasm32")]
+mod categories;
+#[cfg(target_arch = "wasm32")]
+mod category_products;
+#[cfg(target_arch = "wasm32")]
 mod cta;
 #[cfg(target_arch = "wasm32")]
 mod home;
 #[cfg(target_arch = "wasm32")]
+mod hub;
+#[cfg(target_arch = "wasm32")]
 mod image;
+#[cfg(target_arch = "wasm32")]
+mod links;
 #[cfg(target_arch = "wasm32")]
 mod parts;
 #[cfg(target_arch = "wasm32")]

@@ -2,26 +2,20 @@
 //! `site-audit.tsx`.
 
 use guru_contracts::{
-    AuditCard, BlockStatus, Case, CaseField, Decision, HomeAudit, HomeSection, PageNeeded,
+    AuditCard, BlockStatus, Case, CaseField, HomeAudit, HomeSection, PageNeeded,
     SiteAuditCaseInput, Uuid,
 };
-use leptos::context::Provider;
 use leptos::prelude::*;
 
 use super::image::SiteImage;
-use super::parts::{AuditPill, Decisions, Group, PageTop, SectionFrame};
+use super::parts::{AuditCardFrame, Group, PageTop, SectionFrame};
 use super::semantics::PageSemantics;
-use super::site::{
-    CategoryCard, FactCard, PAGE_BUTTON, SITE_CARD, SITE_EMPTY, SiteFrame, SiteGrid,
-};
+use super::site::{CategoryGrid, FactCard, PAGE_BUTTON, SITE_CARD, SiteFrame, SiteGrid};
 use super::state::{Audit, ts, ts_args, use_audit};
-use super::text::{Fields, LocField, Place, SetField, SiteLocField, SiteLook, SiteText};
+use super::text::{PageTexts, Place, SiteLook, SiteText};
 use super::view::{facts, first_open, join_facts};
-use crate::features::analytics::keyed_rows::KeyedRows;
-use crate::features::starting_point::company::LazyDetails;
 
 const CARD: AuditCard = AuditCard::Home;
-const FIELDS: &str = "analytics.siteAudit.home.fields";
 /// The sections that visitors see, in page order.
 const PAGE: [HomeSection; 8] = [
     HomeSection::Hero,
@@ -38,24 +32,23 @@ fn th(key: &str) -> String {
     ts(&format!("home.{key}"))
 }
 
-/// The texts of the page and how to save one.
 #[derive(Clone, Copy)]
 struct Home {
     audit: Audit,
-    fields: Fields,
-    set_field: SetField,
+    texts: PageTexts,
 }
 
 impl Home {
     fn new() -> Self {
         let audit = use_audit();
-        Self {
-            audit,
+        let texts = PageTexts {
+            base: "analytics.siteAudit.home.fields",
             fields: audit.pick(|data| data.home.fields.clone()),
             set_field: Callback::new(move |(key, value): (String, String)| {
                 audit.saver().set_field(CARD, key, value);
             }),
-        }
+        };
+        Self { audit, texts }
     }
 
     fn pick<T: PartialEq + Send + Sync + 'static>(
@@ -66,56 +59,25 @@ impl Home {
     }
 
     fn wide(self, name: &'static str, place: Place, class_name: &'static str) -> impl IntoView {
-        let Self {
-            fields, set_field, ..
-        } = self;
-        view! { <SiteLocField base=FIELDS name fields set_field place class_name /> }
+        self.texts.wide(name, place, class_name)
     }
 
     fn at(self, name: &'static str, look: SiteLook) -> impl IntoView {
-        self.wide(name, Place::Look(look), "")
-    }
-
-    /// A page setting, not a page block.
-    fn setting(self, name: &'static str, multiline: bool) -> impl IntoView {
-        let Self {
-            fields, set_field, ..
-        } = self;
-        view! { <LocField base=FIELDS name fields set_field multiline /> }
+        self.texts.at(name, look)
     }
 }
 
 #[component]
-pub fn HomeCard(
-    #[prop(into)] status: Signal<BlockStatus>,
-    #[prop(into)] decision: Signal<Option<Decision>>,
-) -> impl IntoView {
-    let audit = use_audit();
-    let project = audit.project;
-    let summary = ViewFn::from(move || {
-        view! {
-            <summary class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
-                <span class="font-medium">{ts("cards.home")}</span>
-                <AuditPill status />
-            </summary>
-        }
-    });
+pub fn HomeCard() -> impl IntoView {
     let body = move || {
         let home = Home::new();
         let needed = home.pick(|home| home.page_needed == PageNeeded::Needed);
-        let page = move || needed.get().then(|| view! { <Page home /> });
         view! {
             <PageTop card=CARD value=home.pick(|home| home.page_needed) url=home.pick(|home| home.url.clone()) />
-            {page}
-            <Decisions card=CARD title=ts("cards.home") decision />
+            {move || needed.get().then(|| view! { <Page home /> })}
         }
     };
-    view! {
-        <LazyDetails id="site-audit-home" storage_key=format!("{project}:analytics:site-audit:home")
-            class_name="rounded-lg border border-line" body_class="flex flex-col gap-4 border-t border-line p-4" summary>
-            {body()}
-        </LazyDetails>
-    }
+    view! { <AuditCardFrame card=CARD attr:id="site-audit-home">{body()}</AuditCardFrame> }
 }
 
 #[component]
@@ -160,11 +122,11 @@ fn Page(home: Home) -> impl IntoView {
                 {PAGE[4..].iter().map(|of| section(*of, generic(home, *of))).collect_view()}
                 <PageSemantics page="home" name=ts("cards.home") />
                 {section(HomeSection::PageHeading, view! {
-                    {home.setting("page_title", false)}
-                    {home.setting("page_description", true)}
+                    {home.texts.setting("page_title")}
+                    {home.texts.setting("page_description")}
                 }.into_any())}
                 {section(HomeSection::Seo, view! {
-                    {["seo_title", "seo_description", "seo_keywords"].map(|name| home.setting(name, true))}
+                    {["seo_title", "seo_description", "seo_keywords"].map(|name| home.texts.setting(name))}
                 }.into_any())}
             </Group>
         </div>
@@ -204,50 +166,12 @@ fn hero(home: Home) -> AnyView {
 
 #[component]
 fn Segments(home: Home) -> impl IntoView {
-    let order = home.pick(|home| {
-        let ids = home.categories.iter().map(|c| c.id.to_string());
-        ids.collect::<Vec<_>>()
-    });
-    let empty = Memo::new(move |_| order.with(Vec::is_empty));
-    let keyed = KeyedRows::new(order);
-    let card = move |key: String| {
-        let row = StoredValue::new(key.clone());
-        let id: Uuid = key.parse().unwrap_or_default();
-        let category = Memo::new(move |previous: Option<&_>| {
-            home.audit
-                .data
-                .with(|data| data.home.categories.iter().find(|c| c.id == id).cloned())
-                .or_else(|| previous.cloned())
-                .expect("a listed category exists when it is mounted")
-        });
-        let ends = Memo::new(move |_| {
-            order.with(|order| {
-                row.with_value(|key| (order.first() == Some(key), order.last() == Some(key)))
-            })
-        });
-        view! {
-            <Provider value=keyed>
-                <CategoryCard category ends node=keyed.row(key) image_summary=ts("image.photo") cta_title=th("ctaTitle")
-                    on_image=move |saver, value| saver.set_field(CARD, format!("segment_image:{id}"), value) />
-            </Provider>
-        }
-    };
-    let list = move || {
-        if empty.get() {
-            view! { <p class=SITE_EMPTY>{th("noCategories")}</p> }.into_any()
-        } else {
-            view! {
-                <SiteGrid>
-                    <For each=move || keyed.mounted() key=|id| id.clone() children=card />
-                </SiteGrid>
-            }
-            .into_any()
-        }
-    };
     view! {
         {home.at("segment_title", SiteLook::H2)}
         {home.wide("segment_description", Place::Look(SiteLook::Text), "@2xl:max-w-[66%]")}
-        {list}
+        <CategoryGrid categories=home.pick(|home| home.categories.clone()) movable=true empty=th("noCategories")
+            image_summary=ts("image.photo") cta_title=th("ctaTitle")
+            on_image=|saver, id, value| saver.set_field(CARD, format!("segment_image:{id}"), value) />
     }
 }
 
@@ -267,8 +191,7 @@ fn about(home: Home) -> AnyView {
         let save = move |value: String| {
             let mut values = three.get_untracked().unwrap_or_default();
             values[i] = value;
-            home.set_field
-                .run(("about_facts".to_owned(), join_facts(&values)));
+            home.texts.set("about_facts", join_facts(&values));
         };
         view! {
             <FactCard label=ts_args("home.fact", &[("n", &n)]) hint=th("fields.about_facts.hint") value

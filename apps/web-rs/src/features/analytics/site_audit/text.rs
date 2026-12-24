@@ -16,8 +16,9 @@ pub type Fields = Memo<BTreeMap<String, String>>;
 /// A text by its key: saved by the card that shows it.
 pub type SetField = Callback<(String, String)>;
 
-fn field_value(fields: Fields, name: &'static str) -> Memo<String> {
-    Memo::new(move |_| fields.with(|fields| fields.get(name).cloned().unwrap_or_default()))
+pub fn field_value(fields: Fields, name: impl Into<String>) -> Memo<String> {
+    let name = name.into();
+    Memo::new(move |_| fields.with(|fields| fields.get(&name).cloned().unwrap_or_default()))
 }
 
 /// The caption of a page field: the label in bold, its hint muted.
@@ -376,5 +377,47 @@ pub fn SiteLocField(
             </span>
         }
         .into_any(),
+    }
+}
+
+/// The texts of one page and how to save one.
+#[derive(Clone, Copy)]
+pub struct PageTexts {
+    /// The labels of the page's own texts.
+    pub base: &'static str,
+    pub fields: Fields,
+    pub set_field: SetField,
+}
+
+impl PageTexts {
+    pub fn wide(self, name: &'static str, place: Place, class_name: &'static str) -> impl IntoView {
+        let Self {
+            base,
+            fields,
+            set_field,
+        } = self;
+        view! { <SiteLocField base name fields set_field place class_name /> }
+    }
+
+    pub fn at(self, name: &'static str, look: SiteLook) -> impl IntoView {
+        self.wide(name, Place::Look(look), "")
+    }
+
+    /// A page setting, not a page block. Every page has the same ones.
+    pub fn setting(self, name: &'static str) -> impl IntoView {
+        let Self {
+            fields, set_field, ..
+        } = self;
+        view! {
+            <LocField base="analytics.siteAudit.home.fields" name fields set_field multiline=name != "page_title" />
+        }
+    }
+
+    pub fn value(self, name: impl Into<String>) -> Memo<String> {
+        field_value(self.fields, name)
+    }
+
+    pub fn set(self, name: impl Into<String>, value: impl Into<String>) {
+        self.set_field.run((name.into(), value.into()));
     }
 }

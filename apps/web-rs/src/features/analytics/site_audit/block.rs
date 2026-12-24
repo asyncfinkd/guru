@@ -1,9 +1,12 @@
-use guru_contracts::{AuditCard, BlockStatus, SiteAudit, SiteAuditCard, Uuid};
+use guru_contracts::{AuditCard, BlockStatus, SiteAudit, Uuid};
 use guru_ui::{Alert, Skeleton};
 use leptos::context::Provider;
 use leptos::prelude::*;
 
+use super::blog::BlogCard;
+use super::categories::CategoriesCard;
 use super::home::HomeCard;
+use super::hub::HubCard;
 use super::parts::AuditPill;
 use super::state::{Audit, Saver, ts, ts_args};
 use crate::features::gates::WorkflowGroup;
@@ -120,27 +123,20 @@ fn to_top() {
 /// The page cards in live order.
 #[component]
 fn Cards(audit: Audit) -> impl IntoView {
-    let card = move |of: AuditCard| {
-        audit.pick(move |data| data.cards.iter().find(|card| card.card == of).cloned())
-    };
-    let home = card(AuditCard::Home);
-    let status = move |card: Memo<Option<SiteAuditCard>>| {
-        Signal::derive(move || {
-            card.with(|card| {
-                card.as_ref()
-                    .map_or(BlockStatus::NotStarted, |card| card.status)
-            })
-        })
-    };
-    let decision = move |card: Memo<Option<SiteAuditCard>>| {
-        Signal::derive(move || card.with(|card| card.as_ref()?.decision))
-    };
-    let has_home = Memo::new(move |_| home.with(Option::is_some));
-    // G01Bc hub, categories and blog; G01Bd pages, delivery, header and landing;
-    // G01Be cookie and footer.
-    move || {
-        has_home
-            .get()
-            .then(|| view! { <HomeCard status=status(home) decision=decision(home) /> })
+    let shown =
+        move |of: AuditCard| audit.pick(move |data| data.cards.iter().any(|card| card.card == of));
+    let [home, hub, categories, blog] = [
+        AuditCard::Home,
+        AuditCard::CatalogHub,
+        AuditCard::Categories,
+        AuditCard::Blog,
+    ]
+    .map(shown);
+    // G01Bd pages, delivery, header and landing; G01Be cookie and footer.
+    view! {
+        {move || home.get().then(|| view! { <HomeCard /> })}
+        {move || hub.get().then(|| view! { <HubCard /> })}
+        {move || categories.get().then(|| view! { <CategoriesCard /> })}
+        {move || blog.get().then(|| view! { <BlogCard /> })}
     }
 }

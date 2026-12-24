@@ -103,6 +103,9 @@ async fn upload(saver: &Saver, file: &web_sys::File) -> Result<String, String> {
 pub fn SiteImage(
     #[prop(into)] value: Signal<String>,
     summary: String,
+    /// Instead of «Изображение · прямая ссылка на файл».
+    #[prop(optional_no_strip)]
+    label: Option<String>,
     class_name: &'static str,
     on_save: impl Fn(&Saver, String) + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
@@ -171,6 +174,8 @@ pub fn SiteImage(
         .into_any()
     };
     let for_id = id.clone();
+    let hint = label.is_none().then(|| ts("image.hint"));
+    let label = label.unwrap_or_else(|| ts("image.label"));
     view! {
         <div class=format!("relative flex min-w-0 flex-col {class_name}")>
             <label for=for_id title=ts("image.upload")
@@ -186,7 +191,7 @@ pub fn SiteImage(
                     {summary}
                 </summary>
                 <div class="absolute right-0 bottom-full z-10 mb-1 w-72 max-w-[80vw] rounded-lg border border-line bg-surface p-2 shadow-lg">
-                    <Text label=ts("image.label") hint=Some(ts("image.hint")) value=link placeholder="https://..."
+                    <Text label hint value=link placeholder="https://..."
                         on_save=move |value| {
                             broken.set(false);
                             on_save(&audit.saver(), value);

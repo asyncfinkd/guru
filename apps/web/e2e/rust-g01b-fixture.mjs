@@ -5,8 +5,8 @@ const CARDS = '#site-audit > div > div >';
 /** The React blocks of the Gate 1 page that are not ported yet. */
 export const UNPORTED = [
   '#gate1-target-audience',
-  // The other page cards.
-  `${CARDS} :is(div[id^="site-audit-"], details:not(#site-audit-home))`,
+  // The other page cards; the blog has no id and follows the categories.
+  `${CARDS} :is(div[id^="site-audit-"]:not(#site-audit-catalog-hub, #site-audit-categories), details:not(#site-audit-home, #site-audit-categories + details))`,
 ].join(', ');
 
 export const PICTURE = 'https://images.example.com/photo.png';
@@ -196,3 +196,167 @@ export const semantics = (page) =>
       }),
     });
 export const openSemantics = (page) => show(semantics(page));
+
+/** Products of the first category and the addresses of «Платформа»: pages with
+ * and without an address, and one that is not an address. */
+export async function seedPlatform(call, { root, categories }, more = 0) {
+  const products = [];
+  for (const product of [
+    { name: 'Свадебное платье', description: 'Кружево и шёлк, две примерки' },
+    { name: 'Вечернее платье' },
+    { name: 'Платье на выпускной' },
+    ...Array.from({ length: more }, (_, i) => ({ name: `Платье ${i + 4}` })),
+  ]) {
+    const { id } = await call(root + '/products', 'POST', {
+      ...product,
+      primary_category_id: categories[0],
+      additional_category_ids: [],
+    });
+    products.push(id);
+  }
+  await call(
+    root + '/marketing-system',
+    'PUT',
+    {
+      platform: {
+        fixed: { catalog: '/katalog', about: '/o-nas', blog: '/blog' },
+        hub_name: 'Коллекции',
+        categories: {
+          [categories[0]]: '/platya',
+          [categories[1]]: '/kostyumy',
+        },
+        products: { [products[0]]: '/svadebnoe', [products[1]]: 'не адрес' },
+      },
+      infra: [],
+      channels: [],
+    },
+    0,
+  );
+  return products;
+}
+
+const HUB = {
+  breadcrumbs_path: 'Главная / Коллекции',
+  h1: 'Коллекции ателье «Нить»',
+  intro: 'Выберите вещь: дальше покажем ткани и цены',
+  lead_title: 'Не знаете, что выбрать?',
+  lead_body: 'Пришлите фото — подскажем фасон',
+  lead_button: 'Получить совет',
+  trust_has_reviews: 'yes',
+  trust_reference: 'Отзывы с Яндекс Карт',
+  final_cta: 'Записаться на примерку',
+  final_target: '/kontakty',
+  page_title: 'Коллекции',
+  page_description: 'Платья, костюмы и ремонт одежды.',
+  seo_title: 'Каталог ателье «Нить»',
+  seo_description: 'Платья и костюмы по вашим меркам.',
+  seo_keywords: 'ателье, платья на заказ',
+};
+export async function seedHub(call, { audit, categories }) {
+  const hub = `${audit}/cards/catalog-hub`;
+  for (const [key, value] of Object.entries(HUB))
+    await call(`${hub}/fields`, 'PATCH', { key, value });
+  await call(`${hub}/fields`, 'PATCH', {
+    key: `image:${categories[0]}`,
+    value: PICTURE,
+  });
+  await call(`${hub}/links`, 'PUT', {
+    links: [`categories:${categories[0]}`, `categories:${categories[2]}`],
+  });
+}
+
+const CATEGORY = {
+  breadcrumbs_path: 'Главная / Коллекции / Платья',
+  h1: 'Платья на заказ',
+  lead_title: 'Поможем с выбором',
+  lead_body: 'Три вопроса о фигуре и событии',
+  lead_button: 'Подобрать платье',
+  lead_call: 'Позвонить мастеру',
+  trust_title: 'Нам доверяют',
+  trust_has_reviews: 'yes',
+  review1_photo: PICTURE,
+  review1_name: 'Анна',
+  review1_caption: 'Свадебное платье',
+  review1_text: 'Село идеально',
+  related_heading: 'Смотрите также костюмы',
+  final_title: 'Сошьём ваше платье',
+  final_cta: 'Записаться на примерку',
+  final_target: '/kontakty',
+  page_title: 'Платья',
+  seo_title: 'Платья на заказ в Москве',
+};
+/** The page of the first category and a page added by hand. */
+export async function seedCategoryPages(call, seeded, products) {
+  const { audit, categories } = seeded;
+  const page = `${audit}/category-pages/${categories[0]}`;
+  await call(`${page}/page-needed`, 'PUT', { page_needed: 'needed' });
+  for (const [key, value] of Object.entries({
+    ...CATEGORY,
+    [`product:${products[0]}:image`]: PICTURE,
+    [`product:${products[0]}:price`]: 'от 45 000 ₽',
+    [`product:${products[1]}:order`]: 'Заказать пошив',
+  }))
+    await call(`${page}/fields`, 'PATCH', { key, value });
+  const { categories: saved } = await call(`${audit}/category-pages`, 'POST');
+  const own = saved.pages.at(-1).id;
+  await call(`${audit}/category-pages/${own}/name`, 'PUT', {
+    name: 'Аренда платьев',
+  });
+  await call(`${audit}/category-pages/${own}/page-needed`, 'PUT', {
+    page_needed: 'needed',
+  });
+  return own;
+}
+
+export async function seedBlog(call, { audit }) {
+  for (const [key, value] of Object.entries({
+    opt_cover: 'yes',
+    opt_breadcrumbs: 'yes',
+    opt_navigation: 'more',
+    breadcrumbs: 'Главная / Блог',
+    h1: 'Блог ателье',
+    summary: 'Как выбрать ткань и фасон',
+    feed_title: 'Новые статьи',
+    cover_url: PICTURE,
+    cover_alt: 'Мастер за работой',
+    cover_ratio: '16:7',
+    seo_title: 'Блог ателье «Нить»',
+  }))
+    await call(`${audit}/cards/blog/fields`, 'PATCH', { key, value });
+}
+
+export const hub = (page) => page.locator('#site-audit-catalog-hub > details');
+export const categoriesCard = (page) =>
+  page.locator('#site-audit-categories > details');
+export const blog = (page) => page.locator('#site-audit-categories + details');
+/** The page of the categories card by its place. */
+export const categoryPage = (page, index) =>
+  categoriesCard(page).locator(':scope > div > section').nth(index);
+
+export async function openCard(page, card) {
+  await show(block(page));
+  await card(page).waitFor();
+  await show(card(page));
+  await card(page).locator('[role=group]').last().waitFor();
+}
+export async function openCategoryPage(page, index) {
+  await openCard(page, categoriesCard);
+  const of = categoryPage(page, index);
+  const toggle = of.getByRole('button', { name: /^Показать или скрыть/ });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false')
+    await toggle.click();
+  return of;
+}
+/** Open the closed sections inside. */
+export async function openWithin(within) {
+  const closed = within.locator('details.rounded-lg:not([open]) > summary');
+  while (await closed.count())
+    await closed.first().locator(':scope > span').first().click();
+}
+/** The section inside whose title starts with `title`. */
+export const sectionIn = (within, title) =>
+  within.locator('details').filter({
+    has: within
+      .page()
+      .locator(':scope > summary > span:first-child', { hasText: title }),
+  });
