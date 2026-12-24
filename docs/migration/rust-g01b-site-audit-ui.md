@@ -39,3 +39,43 @@ The code is in `apps/web-rs/src/features/analytics/site_audit`.
   `anchor`, from G02c). The hash now comes from the router: for a link inside
   the application `window.location` changes only after its page is rendered.
 - `KeyedRows::row` now serves any element.
+
+### React behavior kept as it is
+
+- A text typed into a field whose saved value changes in another window is lost
+  in the texts typed in place; a page setting (`Text`) keeps it.
+
+### Verification of G01Ba
+
+2026-12-24, Chromium 160.0.8195.19, one disposable API and PostgreSQL, the
+production React build and the optimized Trunk build of `c3206e23`.
+
+- `GURU_G00_OUTPUT=<dir> pnpm --filter @guru/web test:rust-g01ba-home-pair`:
+  80/80 exact pairs (light/dark × 1440/390, 20 states) with equal texts, values,
+  opened blocks and disabled buttons. Decoded RGBA, no masks or tolerance.
+  Complete Gate 1 pages without a product are compared; the React blocks which
+  are not ported yet are hidden.
+- `pnpm --filter @guru/web test:rust-g01ba-home-journey`: identical observations
+  of the block, the Tilda dialog, the focus and the requests after 74 steps with
+  43 writes, in two runs.
+- The position after a scroll to `#site-audit` is compared only within 100 px:
+  the blocks above still load, and React itself stopped 84 px above to 14 px
+  below the top. The scroll calls are the same in both.
+- The navigator target of «Главная» was checked with its sidebar link, which
+  uses the same target. The navigator panel cannot show this step before the
+  earlier ones are ready.
+- Not verified: a link inside the application to `#site-audit-…`; its first
+  source is the forecast page (G05).
+
+## G01Bb: «Семантика страницы»
+
+`PageSemanticsSection` and `ImportDialog` of `site-audit-semantics.tsx` are in
+`semantics.rs`; every page card mounts it with its own page key. Picking the
+queries of a product comes with the first page that offers it (G01Bf).
+
+- A typed query is saved 0.8 seconds after the last key, or on blur. The editor
+  keeps the newest text while an older save is confirmed, and takes other saved
+  queries only when nothing is being typed.
+- The import uses the shared spreadsheet reader through `read_table`, which
+  G01Aa's company demand import now shares.
+- The new row gets the focus in the next animation frame, so checks wait for it.

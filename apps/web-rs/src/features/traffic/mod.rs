@@ -21,6 +21,10 @@ pub mod page_goals_view;
 #[cfg(target_arch = "wasm32")]
 mod page_traffic;
 #[cfg(target_arch = "wasm32")]
+mod product;
+#[cfg(target_arch = "wasm32")]
+mod product_outcome;
+#[cfg(target_arch = "wasm32")]
 mod published_content;
 #[cfg(target_arch = "wasm32")]
 mod recrawl;

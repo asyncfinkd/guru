@@ -186,3 +186,11 @@ export async function installClock(page) {
     };
   });
 }
+
+/** Run a step with the page's clock paused: what a timer removes soon, such as
+ * «Скопировано», is still there when a slow machine reads the page. */
+export async function withClockPaused(page, run) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await run();
+  await page.clock.resume();
+}

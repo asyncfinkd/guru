@@ -44,3 +44,21 @@ These look like defects of the reference and are reproduced on purpose:
   on arrival from Gate 0.
 
 ## Verification
+
+2026-12-24, Chromium 160.0.8195.19, one disposable API and PostgreSQL, the
+production React build and the optimized Trunk build. The scripts take
+`GURU_REFERENCE_ORIGIN` and `GURU_RUST_ORIGIN`.
+
+- `GURU_G00_OUTPUT=<dir> pnpm --filter @guru/web test:rust-g01ad-pair`: 56/56
+  exact pairs (light/dark × 1440/390, 14 states). Decoded RGBA, no masks or
+  tolerance.
+- `pnpm --filter @guru/web test:rust-g01ad-journey`: identical observations
+  after 53 steps with 21 writes.
+- On the build with G02e (#385): foundation smoke and the journeys of G01Ad,
+  G01Af, company demand, Gate 1 economics and Unit Economics. On the build
+  before it: the journeys of G01Ab, G01Ac, the site audit and the Gate 0 company
+  and marketing system.
+- Two journeys were not stable on a loaded machine. `quiet()` in
+  `rust-g00-gate0-page.mjs` now waits until the page has handled the last
+  answer, and `withClockPaused` keeps «Скопировано», which a timer removes after
+  1.6 s, until it has been read.

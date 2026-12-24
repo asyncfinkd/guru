@@ -59,6 +59,8 @@
     "test:rust-g01a-demand-pair": "node e2e/rust-g01a-demand-pair.mjs",
     "test:rust-g02d-webmaster-journey": "node e2e/rust-g02d-webmaster-journey.mjs",
     "test:rust-g02d-webmaster-pair": "node e2e/rust-g02d-webmaster-pair.mjs",
+    "test:rust-g02f-product-journey": "node e2e/rust-g02f-product-journey.mjs",
+    "test:rust-g02f-product-pair": "node e2e/rust-g02f-product-pair.mjs",
     "test:rust-g02e-metrika-journey": "node e2e/rust-g02e-metrika-journey.mjs",
     "test:rust-g02e-metrika-pair": "node e2e/rust-g02e-metrika-pair.mjs",
     "test:rust-g02c-site-journey": "node e2e/rust-g02c-site-journey.mjs",
@@ -79,6 +81,8 @@
     "test:rust-passport-pair": "node e2e/rust-passport-pair.mjs",
     "test:rust-g01ba-home-journey": "node e2e/rust-g01ba-home-journey.mjs",
     "test:rust-g01ba-home-pair": "node e2e/rust-g01ba-home-pair.mjs",
+    "test:rust-g01bb-semantics-journey": "node e2e/rust-g01bb-semantics-journey.mjs",
+    "test:rust-g01bb-semantics-pair": "node e2e/rust-g01bb-semantics-pair.mjs",
     "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs",
     "test:rust-gate-page-pair": "node e2e/rust-gate-page-pair.mjs"
   },

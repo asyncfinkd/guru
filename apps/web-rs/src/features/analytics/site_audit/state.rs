@@ -46,6 +46,11 @@ impl Saver {
         self.queries.api()
     }
 
+    /// The outcome of a request that is not a write of the block.
+    pub fn report(&self, error: Option<ApiError>) {
+        self.error.try_set(error);
+    }
+
     /// `done` gets the answer, or nothing when the write was refused; the error
     /// is shown above the cards.
     pub fn save_then<F: Future<Output = Result<SiteAudit, ApiError>>>(

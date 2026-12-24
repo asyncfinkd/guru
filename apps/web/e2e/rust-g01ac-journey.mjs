@@ -11,7 +11,12 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openGate0, origins, register } from './rust-g00-gate0-page.mjs';
+import {
+  openGate0,
+  origins,
+  register,
+  withClockPaused,
+} from './rust-g00-gate0-page.mjs';
 import {
   PHRASES,
   seedCompetitors,
@@ -121,6 +126,8 @@ async function journey(origin) {
       }))),
     };
   };
+  const stepPaused = (name, action) =>
+    withClockPaused(page, () => step(name, action));
   const holdNext = async (method) => {
     let release;
     let arrived;
@@ -229,11 +236,11 @@ async function journey(origin) {
     await rows.getByRole('combobox').first().selectOption('asc');
     await button(/^Обработано/).click();
   });
-  await step('copy', async () => {
+  await stepPaused('copy', async () => {
     await button(/^Обработано/).click();
     await button('Копировать').first().click();
   });
-  await step('copyFailed', async () => {
+  await stepPaused('copyFailed', async () => {
     await page.evaluate(() => (window.copyFails = true));
     await button(/^(Копировать|Скопировано)$/)
       .first()

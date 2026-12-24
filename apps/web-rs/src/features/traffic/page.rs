@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use guru_contracts::{BlockStatus, GateDefinition, ServiceStatus, TrafficReadiness, Uuid};
+use guru_contracts::{BlockStatus, GateDefinition, Product, ServiceStatus, TrafficReadiness, Uuid};
 use guru_ui::{Alert, Disclosure, Skeleton};
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
@@ -11,6 +11,7 @@ use leptos_router::hooks::use_location;
 use super::domain::DomainBlock;
 use super::legal::LegalBlock;
 use super::page_traffic::{self, CompanyPageTraffic};
+use super::product::ProductServices;
 use super::service::ServiceBlock;
 use super::step_editor::provide_active_form;
 use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
@@ -131,11 +132,25 @@ pub fn TrafficGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                     <ProductPicker project=key
                         readiness=Callback::new(|_| BlockStatus::NotStarted)
                         suffix=Callback::new(|_| String::new())
-                        // G02f, G02g: the services of the selected product.
-                        children=Callback::new(|_| ().into_any()) />
+                        children=Callback::new(move |(selected, _)| product_services(project, selected)) />
                 })}
             </section>
         </div>
+    }
+    .into_any()
+}
+
+fn product_services(project: Uuid, selected: Signal<Option<Product>>) -> AnyView {
+    let id =
+        Memo::new(move |_| selected.with(|product| product.as_ref().map(|product| product.id)));
+    let name = Memo::new(move |previous: Option<&String>| {
+        let name = selected.with(|product| product.as_ref().map(|product| product.name.clone()));
+        name.or_else(|| previous.cloned()).unwrap_or_default()
+    });
+    view! {
+        <For each=move || id.get() key=|id| *id let:product>
+            <div class="mt-2"><ProductServices project product name /></div>
+        </For>
     }
     .into_any()
 }

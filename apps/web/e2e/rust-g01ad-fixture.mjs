@@ -2,7 +2,7 @@
 // segments (with and without an offer), one with its own offer text, and an
 // approved second version of a company offer.
 
-export const OFFER = {
+const OFFER = {
   rational: 'Готово за две недели; без предоплаты',
   irrational: 'Спокойствие перед свадьбой',
   social: '',
