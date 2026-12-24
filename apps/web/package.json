@@ -36,6 +36,8 @@
     "test:rust-g03-content-contract": "node e2e/rust-g03-content-contract.mjs",
     "test:rust-g03ab-message-journey": "node e2e/rust-g03ab-message-journey.mjs",
     "test:rust-g03ab-message-pair": "node e2e/rust-g03ab-message-pair.mjs",
+    "test:rust-g03ac-plan-journey": "node e2e/rust-g03ac-plan-journey.mjs",
+    "test:rust-g03ac-plan-pair": "node e2e/rust-g03ac-plan-pair.mjs",
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-product-selection": "node e2e/rust-product-selection.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",

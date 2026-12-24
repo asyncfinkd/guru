@@ -131,6 +131,10 @@ mod browser {
         pub fn run(self, task: impl Future<Output = ()> + 'static) {
             self.0.get_value().run(task);
         }
+
+        pub fn queue(self) -> SerialQueue {
+            self.0.get_value()
+        }
     }
 
     impl SerialQueue {

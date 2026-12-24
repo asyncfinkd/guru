@@ -55,7 +55,7 @@ export async function openGate0(browser, origin, account, name) {
       headers: version === undefined ? {} : { 'If-Match': String(version) },
     });
     assert(response.ok(), `${method} ${path}: ${await response.text()}`);
-    return response.json();
+    return response.status() === 204 ? null : response.json();
   };
   const login = await context.request.post(origin + '/api/auth/login', {
     data: { email: account.email, password: account.password },

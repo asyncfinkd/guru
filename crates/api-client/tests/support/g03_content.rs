@@ -239,6 +239,7 @@ pub async fn exercise(origin: &str, email: String) -> Result<(), ApiError> {
     let company_activity = plan(company, company_creative, product_creative, today).await?;
     plan(goods, product_creative, company_creative, today).await?;
     docks(company, company_activity).await?;
+    tools(&api, id).await?;
     materials(company, company_creative, today).await?;
     materials(goods, product_creative, today).await?;
     let article = blog(&api, id, product, today).await?;
@@ -256,6 +257,9 @@ pub async fn exercise(origin: &str, email: String) -> Result<(), ApiError> {
         group: ImplementationToolGroup::Pr,
     };
     assert_status(api.set_plan_tool_dock(id, &dock).await, 404);
+    assert_status(api.get_company_tools(id).await, 404);
+    let input = service(ImplementationTool::Loyalty, "x");
+    assert_status(api.set_company_tool_service(id, &input).await, 404);
     let day = PlanArticleDateInput {
         scheduled_date: None,
     };
@@ -461,6 +465,45 @@ async fn docks(owner: Owner<'_>, activity: Uuid) -> Result<(), ApiError> {
     dock.activity = None;
     owner.api.set_plan_tool_dock(owner.id, &dock).await?;
     assert!(owner.plan(None).await?.docks.is_empty());
+    Ok(())
+}
+
+fn service(tool: ImplementationTool, name: &str) -> ToolServiceInput {
+    ToolServiceInput {
+        tool,
+        service: Some(name.into()),
+    }
+}
+
+/// The services of the company's tools: trimmed, cleared and refused.
+async fn tools(api: &ApiClient, id: Uuid) -> Result<(), ApiError> {
+    let chosen = |tools: CompanyTools| {
+        let mut groups = tools.groups.into_iter();
+        let group = groups.find(|view| view.group == ImplementationToolGroup::Pr);
+        let tool = group.unwrap().tools.remove(0);
+        assert_eq!(tool.tool, ImplementationTool::PrPublications);
+        assert_eq!(tool.stage, ToolStage::Aware);
+        assert_eq!(tool.status, ImplementationToolStatus::NoImplementation);
+        assert!(tool.choose_service);
+        tool.service
+    };
+    let read = api.get_company_tools(id).await?;
+    assert_eq!(read.groups.len(), 8);
+    assert_eq!(chosen(read), None);
+    let pr = ImplementationTool::PrPublications;
+    let input = service(pr, "  Pressfeed ");
+    let saved = api.set_company_tool_service(id, &input).await?;
+    assert_eq!(chosen(saved).as_deref(), Some("Pressfeed"));
+    let read = api.get_company_tools(id).await?;
+    assert_eq!(chosen(read).as_deref(), Some("Pressfeed"));
+    // A tool with its own service has nothing to choose.
+    let fixed = service(ImplementationTool::EmailCrm, "Mailchimp");
+    assert_status(api.set_company_tool_service(id, &fixed).await, 422);
+    let long = service(pr, &"я".repeat(201));
+    assert_status(api.set_company_tool_service(id, &long).await, 422);
+    let input = service(pr, " ");
+    let cleared = api.set_company_tool_service(id, &input).await?;
+    assert_eq!(chosen(cleared), None);
     Ok(())
 }
 
