@@ -571,7 +571,7 @@ export async function seedPhotos(call, { audit, product }) {
   }
 }
 
-export const PHRASES = {
+const PHRASES = {
   'платье на заказ': 'high',
   'пошив платья': 'high',
   'сшить платье': 'medium',
