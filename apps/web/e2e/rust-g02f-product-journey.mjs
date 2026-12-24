@@ -18,7 +18,6 @@ import {
   leadMetrika,
   seedProducts,
   setProductPages,
-  UNPORTED,
 } from './rust-g02-fixture.mjs';
 
 const account = {
@@ -57,8 +56,6 @@ async function journey(origin) {
     const path = new URL(request.url()).pathname.replace('/api' + root, '');
     if (request.method() !== 'GET')
       bodies.push([request.method(), path, body(request)]);
-    // The product Yandex group reads the goals; it is ported in G02g.
-    else if (path.endsWith('/metrika/goals')) return;
     else if (/readiness|sidebar/.test(path)) reads.push(path);
   });
   /** The GETs since the last call, in any order. */
@@ -107,17 +104,13 @@ async function journey(origin) {
       ]),
     );
   const opened = () =>
-    page.evaluate(
-      (unported) =>
-        [
-          ...document.querySelectorAll(
-            'main section:last-of-type details[open]',
-          ),
-        ]
-          .filter((node) => !node.closest(unported))
-          .map((node) => node.id || node.closest('li')?.id || node.innerText),
-      UNPORTED,
-    );
+    page
+      .locator('main section:last-of-type details[open]')
+      .evaluateAll((nodes) =>
+        nodes.map(
+          (node) => node.id || node.closest('li')?.id || node.innerText,
+        ),
+      );
   const visit = async (hash = '') => {
     await page.goto('about:blank');
     await page.goto(origin + root + '/gates/traffic-readiness' + hash);

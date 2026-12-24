@@ -15,7 +15,6 @@ import {
   leadMetrika,
   seedProducts,
   seedProject,
-  UNPORTED,
 } from './rust-g02-fixture.mjs';
 
 const SITE = '#g2-group-product-site';
@@ -197,7 +196,6 @@ const scenarios = [
 
 await runPairs({
   gate: 'traffic-readiness',
-  unported: UNPORTED,
   seed,
   ready: (page) => page.locator('#g2-group-company-site'),
   // The section after the company's; both have sections of their own inside.
