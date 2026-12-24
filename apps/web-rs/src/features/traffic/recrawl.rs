@@ -142,6 +142,7 @@ pub fn CompanyRecrawl(
                     }
                 });
             }
+            queries.cache.mutation_succeeded(key.session.epoch, &[]);
             queries.traffic_changed(key);
             queries.traffic_readiness.fetch(key).await;
             pending.try_set(false);

@@ -19,6 +19,8 @@ are in PLAN.MD.
 | `domain-block.tsx`, `domain-view.ts`                  | `domain.rs`, `domain_view.rs`           |
 | `legal-block.tsx`, `legal-view.ts`                    | `legal.rs`, `legal_view.rs`             |
 | `published-content.tsx`                               | `published_content.rs`                  |
+| `webmaster-block.tsx`, `webmaster-view.ts`            | `webmaster.rs`, `webmaster_view.rs`     |
+| `webmaster-company-recrawl.tsx`                       | `recrawl.rs`                            |
 
 ## Behavior (G02a)
 
@@ -74,11 +76,24 @@ are in PLAN.MD.
 - Its links open blocks of the Gate 1 site audit, which is not ported yet
   (G01B); until then they only open the gate.
 
+## Behavior (G02d)
+
+- «Проверить Вебмастер» and the «Проверить» buttons of the steps block each
+  other; the marks and «Проверить подключение» are independent.
+- «Проверить подключение» and the recrawl stay pending until the page has been
+  read again, as React's `onSettled`, also after a refused request.
+- The recrawl sends its batches one after another. A refused batch gives each of
+  its pages the error and the next one is still sent. While a run lasts, its own
+  answers win over the saved statuses, afterwards the saved ones do.
+- Another connected account or site starts the selection and the answers anew.
+- The details of all steps share one remembered state, as in React.
+- `metrikaAuditFact` of `webmaster-view.ts` belongs to a Metrika step (G02e).
+
 ## Not ported yet
 
 Comments in the code mark the places. Until then the page has no Metrika values,
-goals or page goals, no Webmaster block, no company pages for Direct and no
-product services under the product picker.
+goals or page goals, no company pages for Direct and no product services under
+the product picker.
 
 ## Verification (G02a)
 

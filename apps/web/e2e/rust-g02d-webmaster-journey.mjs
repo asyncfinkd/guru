@@ -44,9 +44,11 @@ async function journey(origin) {
   const observed = {};
   const bodies = [];
   let reads = 0;
+  let sidebar = 0;
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
     if (pathname === '/api' + root + '/traffic-readiness') reads += 1;
+    if (pathname === '/api' + root + '/sidebar') sidebar += 1;
     if (request.method() !== 'GET')
       bodies.push([
         request.method(),
@@ -214,6 +216,7 @@ async function journey(origin) {
   // «Проверить подключение»: the button waits for the page to be read again.
   const connection = '**/api' + root + '/yandex/webmaster/check';
   reads = 0;
+  sidebar = 0;
   await refuse(connection);
   await button(block, 'Проверить подключение').click();
   await block.getByRole('alert').waitFor();
@@ -221,6 +224,7 @@ async function journey(origin) {
   observed.connectionRefused = [
     await block.getByRole('alert').innerText(),
     reads,
+    sidebar,
   ];
   await page.route(connection, (route) =>
     route.fulfill({ json: webmasterConnection() }),
@@ -240,6 +244,7 @@ async function journey(origin) {
     await text(block.locator('section').first()),
     await button(block, 'Проверить подключение').isDisabled(),
     reads,
+    sidebar,
   ];
 
   // The recrawl.
@@ -292,6 +297,7 @@ async function journey(origin) {
       },
     });
   });
+  sidebar = 0;
   release = await answerNext(traffic, next);
   await button(list, 'Отправить на переобход').click();
   while (answered.length < 2) await page.waitForTimeout(50);
@@ -311,7 +317,7 @@ async function journey(origin) {
         .querySelector('#g2-company-webmaster-s34 section')
         .getAttribute('aria-busy') === 'false',
   );
-  observed.recrawled = [await text(list), await controls(list)];
+  observed.recrawled = [await text(list), await controls(list), sidebar];
   await button(list, 'Обновить статусы переобхода').click();
   await quiet();
   await page.waitForTimeout(300);

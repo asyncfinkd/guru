@@ -258,6 +258,9 @@ fn Connection(block: Block) -> impl IntoView {
             let api = queries.api();
             let answer = api.check_yandex_access(project, YandexSource::Webmaster);
             let answer = answer.await.map(|_| ());
+            if answer.is_ok() {
+                queries.cache.mutation_succeeded(key.session.epoch, &[]);
+            }
             queries.traffic_changed(key);
             queries.yandex_changed(key);
             queries.traffic_readiness.fetch(key).await;
