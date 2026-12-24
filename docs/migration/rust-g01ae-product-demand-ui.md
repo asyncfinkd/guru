@@ -45,3 +45,21 @@ These look like defects of the reference and are reproduced on purpose:
   gets a conflict.
 
 ## Verification
+
+2026-12-24, one disposable API and PostgreSQL, the production React build and
+the optimized Trunk build. The scripts take `GURU_REFERENCE_ORIGIN` and
+`GURU_RUST_ORIGIN`.
+
+- `GURU_G00_OUTPUT=<dir> pnpm --filter @guru/web test:rust-g01ae-pair`: 92/92
+  exact pairs (light/dark × 1440/390, 23 states). Decoded RGBA, no masks or
+  tolerance. The 8 pairs of the loading and failed states were captured in a
+  second run on the same build, after their anchor in the script was corrected.
+- `pnpm --filter @guru/web test:rust-g01ae-journey`: identical observations
+  after 94 steps with 48 writes.
+- `pnpm --filter @guru/web test:rust-dialog-focus-journey`: identical focus in
+  54 closings of the ported dialogs, panels and forms that open in place.
+- Foundation smoke, 139 unit tests, native and WASM Clippy (also with 1.101).
+
+React never returns the focus when a modal closes, also not to the button that
+opened it. The shared `Dialog` therefore no longer does so; it is used by the
+three keyword imports and, not modal, by the CTA picker of a product offer.

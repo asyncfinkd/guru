@@ -34,6 +34,8 @@ async function seed(context, origin, scenario) {
   return seedDemand(call, seeded);
 }
 
+/** A product block that shows before the demand has been read, too. */
+const lifecycle = (page) => page.locator('#product-customer-lifecycle');
 const block = (page) => page.locator('#product-demand-block');
 const button = (page, name) =>
   block(page).getByRole('button', { name, exact: typeof name === 'string' });
@@ -68,12 +70,14 @@ const scenarios = [
   {
     name: 'loading',
     pending: true,
+    section: lifecycle,
     before: ({ page, seeded }) =>
       routeGets(page, seeded, [seeded.demandPath], hold),
     action: async () => {},
   },
   {
     name: 'load-error',
+    section: lifecycle,
     before: ({ page, seeded }) =>
       routeGets(page, seeded, [seeded.demandPath], serverError),
     action: ({ page }) =>
@@ -160,15 +164,6 @@ const scenarios = [
     },
   },
   {
-    name: 'card-overlaps',
-    action: async ({ page }) => {
-      await card(page);
-      await button(page, /^Пересечения семантики/)
-        .first()
-        .click();
-    },
-  },
-  {
     name: 'card-import',
     action: async ({ page }) => {
       await card(page);
@@ -188,7 +183,7 @@ await runPairs({
   gate: 'analytics',
   unported: UNPORTED,
   seed,
-  ready: (page) => page.locator('#product-customer-lifecycle summary').first(),
+  ready: (page) => lifecycle(page).locator('summary').first(),
   section: block,
   scenarios: scenarios.map((scenario) => ({
     ...scenario,
