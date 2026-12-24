@@ -11,12 +11,7 @@ import {
   runPairs,
   serverError,
 } from './rust-g00-pair-runner.mjs';
-import {
-  openService,
-  seedMarks,
-  seedProject,
-  UNPORTED,
-} from './rust-g02-fixture.mjs';
+import { openService, seedMarks, seedProject } from './rust-g02-fixture.mjs';
 
 const PATH = '/traffic-readiness';
 
@@ -182,7 +177,6 @@ const scenarios = [
 
 await runPairs({
   gate: 'traffic-readiness',
-  unported: UNPORTED,
   seed,
   ready: (page) => page.locator('#g2-group-company-site'),
   section: (page) => page.locator('main section').first(),

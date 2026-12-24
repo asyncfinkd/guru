@@ -5,22 +5,26 @@ G02 ports Gate 2 «Готовность к трафику» from `apps/web/src/f
 in [rust-g02-traffic-contracts.md](rust-g02-traffic-contracts.md); the slices
 are in PLAN.MD.
 
-| React reference                                       | Rust module                             |
-| ----------------------------------------------------- | --------------------------------------- |
-| `gate2-page.tsx` page and groups                      | `page.rs`                               |
-| `gate2-page.tsx` `ServiceBlock` and its steps         | `service.rs`                            |
-| `traffic-view.ts`, `retired-cards-model.ts`           | `view.rs`                               |
-| `traffic-ui.tsx`, `related-settings`, `retired-cards` | `ui.rs`                                 |
-| `markdown.ts`, `markdown-guide.tsx`                   | `markdown.rs`, `guide.rs`               |
-| `direct-passport-evidence.tsx`                        | `guide.rs`                              |
-| `step-editor.tsx`, `step-editor-view.ts`              | `step_editor.rs`, `step_editor_view.rs` |
-| `vk-field.tsx`                                        | `vk_field.rs`                           |
-| `useMutation` of the checklist                        | `save.rs`                               |
-| `domain-block.tsx`, `domain-view.ts`                  | `domain.rs`, `domain_view.rs`           |
-| `legal-block.tsx`, `legal-view.ts`                    | `legal.rs`, `legal_view.rs`             |
-| `published-content.tsx`                               | `published_content.rs`                  |
-| `webmaster-block.tsx`, `webmaster-view.ts`            | `webmaster.rs`, `webmaster_view.rs`     |
-| `webmaster-company-recrawl.tsx`                       | `recrawl.rs`                            |
+| React reference                                                             | Rust module                             |
+| --------------------------------------------------------------------------- | --------------------------------------- |
+| `gate2-page.tsx` page and groups                                            | `page.rs`                               |
+| `gate2-page.tsx` `ServiceBlock` and its steps                               | `service.rs`                            |
+| `traffic-view.ts`, `retired-cards-model.ts`                                 | `view.rs`                               |
+| `traffic-ui.tsx`, `related-settings`, `retired-cards`                       | `ui.rs`                                 |
+| `markdown.ts`, `markdown-guide.tsx`                                         | `markdown.rs`, `guide.rs`               |
+| `direct-passport-evidence.tsx`                                              | `guide.rs`                              |
+| `step-editor.tsx`, `step-editor-view.ts`                                    | `step_editor.rs`, `step_editor_view.rs` |
+| `vk-field.tsx`                                                              | `vk_field.rs`                           |
+| `useMutation` of the checklist                                              | `save.rs`                               |
+| `domain-block.tsx`, `domain-view.ts`                                        | `domain.rs`, `domain_view.rs`           |
+| `legal-block.tsx`, `legal-view.ts`                                          | `legal.rs`, `legal_view.rs`             |
+| `published-content.tsx`                                                     | `published_content.rs`                  |
+| `webmaster-block.tsx`, `webmaster-view.ts`                                  | `webmaster.rs`, `webmaster_view.rs`     |
+| `webmaster-company-recrawl.tsx`                                             | `recrawl.rs`                            |
+| `metrika-field.tsx`, `metrika-control-view.tsx`, `metrika-primary-goal.tsx` | `metrika.rs`                            |
+| `metrika-page-goals.tsx`                                                    | `page_goals.rs`, `page_goals_view.rs`   |
+| `company-page-traffic.tsx` (`CompanyPageTraffic`)                           | `page_traffic.rs`                       |
+| `product-direct-tracking.tsx`, `product-utm.tsx`                            | `direct_tracking.rs`, `utm.rs`          |
 
 ## Behavior (G02a)
 
@@ -93,11 +97,28 @@ are in PLAN.MD.
 - The details of all steps share one remembered state, as in React.
 - `metrikaAuditFact` of `webmaster-view.ts` belongs to a Metrika step (G02e).
 
+## Behavior (G02e)
+
+- A step's value is saved on its own: the counter on blur, the others on choice.
+  Until the answer the field shows the saved value.
+- A new counter and any change of the primary goal read the company page checks
+  again; the primary goal also reads the passport metrics again.
+- The control view hides its result during every read and belongs to one
+  counter.
+- The goals of the counter are read on «Выбрать цель из Метрики», or at once
+  when a goal is saved: only the bound counter tells a goal of another one.
+- The page goals are checked and created one after another. Creating, testing
+  and their failures stay pending until the list has been read again.
+- `#g2-company-page-traffic/<page>` opens the company pages at that page. A
+  choice holds until the address changes.
+- The Direct settings are read by the button only, and again by each click.
+- A primary goal without a state is sent as `null`; React omits the field. The
+  API reads both alike.
+
 ## Not ported yet
 
-Comments in the code mark the places. Until then the page has no Metrika values,
-goals or page goals, no company pages for Direct and no product services under
-the product picker.
+The page has no product services under the product picker (G02f, G02g).
+`CompanyLaunchPageTraffic` belongs to Gate 3.
 
 ## Verification (G02a)
 
@@ -168,3 +189,19 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   keeps the selection and the answers of the recrawl. The G02a, G02b and G02c
   journeys are identical again and the foundation smoke passes.
 - WASM: 11,467,625 bytes, 3,687,047 with gzip.
+
+## Verification (G02e)
+
+`pnpm --filter @guru/web test:rust-g02e-metrika-journey` and
+`test:rust-g02e-metrika-pair`, optimized build `d819507cbc94-my175jwl-05029ac3`:
+
+- Pairs: 128/128 exact (32 states × light/dark × 1440/390) of «Яндекс Метрика ·
+  Компания» and the company pages. The answers of Metrika and Direct are
+  prepared.
+- The G02e journey is identical, also for a link to a company page inside the
+  remembered Yandex group and for the single read after the page goals are
+  created. The G02a to G02d journeys are identical again and the foundation
+  smoke passes.
+- The pairs of G02a (72), G02b (64), G02c (76), G02d (76) and the gate header
+  (36) are exact again.
+- WASM: 11,907,221 bytes, 3,814,343 with gzip.

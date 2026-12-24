@@ -258,6 +258,19 @@ pub fn connection_view(connection: &YandexSourceView) -> ConnectionView {
     }
 }
 
+/// The Metrika line under the manual check of the counter: a key under
+/// `traffic.yandex.audit` with its value. `ids` are the counters started in the
+/// published home page, `None` before a current crawl has read it.
+pub fn metrika_audit(counter: &str, ids: Option<&[String]>) -> (&'static str, String) {
+    match ids {
+        _ if counter.is_empty() => ("metrikaNoCounter", String::new()),
+        None => ("metrikaUnchecked", String::new()),
+        Some([]) => ("metrikaMissing", String::new()),
+        Some(ids) if ids.iter().any(|id| id == counter) => ("metrikaFound", counter.to_owned()),
+        Some(ids) => ("metrikaOther", ids.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,5 +460,17 @@ mod tests {
         assert!(setting_url("s22").ends_with("/sitemap/"));
         assert!(setting_url("s34").ends_with("/reindex/"));
         assert_eq!(setting_url("s11"), WEBMASTER_URL);
+    }
+
+    #[test]
+    fn compares_the_metrika_counter_with_the_home_page() {
+        let ids = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+        assert_eq!(metrika_audit("", Some(&ids(&["1"]))).0, "metrikaNoCounter");
+        let found = metrika_audit("5", Some(&ids(&["5"])));
+        assert_eq!(found, ("metrikaFound", "5".to_owned()));
+        let other = metrika_audit("5", Some(&ids(&["6", "7"])));
+        assert_eq!(other, ("metrikaOther", "6, 7".to_owned()));
+        assert_eq!(metrika_audit("5", Some(&[])).0, "metrikaMissing");
+        assert_eq!(metrika_audit("5", None).0, "metrikaUnchecked");
     }
 }
