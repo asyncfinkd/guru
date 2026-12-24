@@ -14,6 +14,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   comparePng,
+  focusedScreenshot,
   localVisualOrigin,
   openVisualPage,
   settleVisualPage,
@@ -371,7 +372,7 @@ async function capture(browser, origin, theme, viewport, scenario, rust) {
     await page.mouse.move(0, 0);
     await settle();
     await page.evaluate(() => window.scrollTo(0, 0));
-    const bytes = await page.screenshot({
+    const bytes = await focusedScreenshot(page, {
       fullPage: true,
       animations: 'disabled',
       caret: 'hide',

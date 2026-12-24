@@ -110,6 +110,13 @@ waiting for stable layout and fonts. The return value contains paired image
 bytes, captured state, loaded WASM resources and exact differences for the
 feature's evidence and assertions.
 
+For a full page Chromium can shrink the viewport to 1 × 1 for a moment. The
+narrow layout then hides the project sidebar, and a focused field in it is
+blurred: 11 of 300 captures of the open quick task in React and 14 of 300 in
+Rust lost the focus ring. `focusedScreenshot` takes such a picture again. With
+it, 300 captures of each side had identical bytes (15 and 22 were repeated). Use
+it instead of `page.screenshot` for full pages.
+
 `pnpm --filter @guru/web test:visual:checker` runs the browser utility
 regressions in the dedicated Rust web CI workflow. It verifies one-channel
 differences, dimension and capture state mismatches, missing captures, tampered

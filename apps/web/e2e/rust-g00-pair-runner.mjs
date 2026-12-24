@@ -9,6 +9,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   comparePng,
+  focusedScreenshot,
   localVisualOrigin,
   openVisualPage,
   settleVisualPage,
@@ -224,7 +225,7 @@ async function capture(
     const bytes =
       scenario.target && !scenario.floating
         ? await target.screenshot(options)
-        : await opened.page.screenshot({
+        : await focusedScreenshot(opened.page, {
             ...options,
             fullPage: !scenario.floating,
           });
