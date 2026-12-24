@@ -16,6 +16,9 @@ are in PLAN.MD.
 | `step-editor.tsx`, `step-editor-view.ts`              | `step_editor.rs`, `step_editor_view.rs` |
 | `vk-field.tsx`                                        | `vk_field.rs`                           |
 | `useMutation` of the checklist                        | `save.rs`                               |
+| `domain-block.tsx`, `domain-view.ts`                  | `domain.rs`, `domain_view.rs`           |
+| `legal-block.tsx`, `legal-view.ts`                    | `legal.rs`, `legal_view.rs`             |
+| `published-content.tsx`                               | `published_content.rs`                  |
 
 ## Behavior (G02a)
 
@@ -45,11 +48,29 @@ are in PLAN.MD.
 - The VK values show the saved value until the answer, then the new one, and are
   disabled meanwhile. A refused value is dropped with an error.
 
+## Behavior (G02c)
+
+- «Детали проверки» and the history print the check as `JSON.stringify` does.
+  React shows the keys in the order of the API answer; the generated types sort
+  them, so `domain_view.rs` writes them in the order of
+  `guru_domain::site_check::Observation`. A new field there has to be added too.
+- The chips of the scope follow the saved scope. A refused change stays shown
+  next to its error, as in React, until the saved scope changes.
+- All steps of the legal block share one remembered state for «Как сделать» and
+  one for «Подробности»: opening one opens them all. This is React's behavior.
+- «ИИ» stays disabled: the review does not exist yet.
+- «Сверка страницы» is read when it is opened and again on every return. It is
+  the first user of `LazyDetails` with `anchor`: the address hash opens the
+  block on mount. The Gate 1 site audit (G01B) needs the same. The component
+  takes a product too; the product page itself comes with G02f.
+- Its links open blocks of the Gate 1 site audit, which is not ported yet
+  (G01B); until then they only open the gate.
+
 ## Not ported yet
 
 Comments in the code mark the places. Until then the page has no Metrika values,
-goals or page goals, no domain, legal and Webmaster blocks, no company pages for
-Direct and no product services under the product picker.
+goals or page goals, no Webmaster block, no company pages for Direct and no
+product services under the product picker.
 
 ## Verification (G02a)
 
