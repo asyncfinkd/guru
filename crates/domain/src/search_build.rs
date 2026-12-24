@@ -982,7 +982,7 @@ pub fn summary(fixed: &[&Group], duplicate_count: u32) -> Summary {
     }
     s.budget = round_to(s.budget, 2);
     s.risk_budget = round_to(s.risk_budget, 2);
-    s.risk_share = (s.budget > 0.0).then(|| s.risk_budget / s.budget * 100.0);
+    s.risk_share = (s.budget > 0.0).then_some(s.risk_budget / s.budget * 100.0);
     s.has_complete_clicks = s.groups > 0 && s.clicks_known == s.groups;
     s.has_complete_risk = s.groups > 0 && s.risk_known == s.groups && s.budget_known == s.groups;
     if s.has_complete_risk && s.risk_share.is_some_and(|r| r > 30.0) {
@@ -1185,7 +1185,7 @@ pub struct Control {
 /// docs «План контроля после запуска» (`g4sbV421Checkpoint`, `g4sbV419ControlModel` without a fact).
 pub fn control(s: &Summary, t: Totals, p: Period) -> Control {
     let budget = (s.budget_known > 0).then_some(s.budget);
-    let base_30 = s.has_complete_clicks.then(|| s.weekly.base * 30.0 / 7.0);
+    let base_30 = s.has_complete_clicks.then_some(s.weekly.base * 30.0 / 7.0);
     let ctr = match (t.impressions, t.clicks) {
         (Some(i), Some(c)) if i > 0.0 => Some(c / i * 100.0),
         _ => None,
@@ -1217,7 +1217,7 @@ pub fn control(s: &Summary, t: Totals, p: Period) -> Control {
     };
     let period_leads = s
         .has_complete_clicks
-        .then(|| s.weekly.base * p.days as f64 / 7.0);
+        .then_some(s.weekly.base * p.days as f64 / 7.0);
     let period = Expected {
         impressions: t.impressions,
         clicks: t.clicks,
@@ -1291,20 +1291,20 @@ pub fn optimization(fixed: &[&Group], s: &Summary) -> Optimization {
     } else {
         overpay_rows
     };
-    o.campaign_cpc = (campaign_clicks > 0.0).then(|| campaign_budget / campaign_clicks);
+    o.campaign_cpc = (campaign_clicks > 0.0).then_some(campaign_budget / campaign_clicks);
     o.extra_clicks = o
         .campaign_cpc
         .filter(|c| *c > 0.0)
         .map(|c| o.overpay_budget / c - o.overpay_clicks);
     o.extra_leads = o.extra_clicks.map(|c| c * CAUTIOUS_RATE);
-    o.under_cpc = (o.under_clicks > 0.0).then(|| o.under_budget / o.under_clicks);
+    o.under_cpc = (o.under_clicks > 0.0).then_some(o.under_budget / o.under_clicks);
     o
 }
 
 /// «Бюджет - В неделю» (`g4sbV431WeeklyBudgetModel`): the current weekly budget plus the budget of the «Недобор»
 /// clicks still needed for 10 leads a week after optimising the overpaid phrases.
 pub fn weekly_budget(fixed: &[&Group], s: &Summary) -> Option<f64> {
-    let current = (s.budget_known > 0).then(|| s.budget / WEEKS_PER_MONTH)?;
+    let current = (s.budget_known > 0).then_some(s.budget / WEEKS_PER_MONTH)?;
     let o = optimization(fixed, s);
     let cautious = s.has_complete_clicks.then_some(s.weekly.cautious);
     let after = match (cautious, o.extra_leads) {
@@ -1478,7 +1478,7 @@ pub fn launch_priorities(groups: &[(bool, &Group)]) -> Vec<Option<u32>> {
                 f.clicks.unwrap_or(0.0),
                 f.budget.unwrap_or(0.0),
             );
-            (i != 0.0 && c != 0.0 && b != 0.0).then(|| Ranked {
+            (i != 0.0 && c != 0.0 && b != 0.0).then_some(Ranked {
                 index,
                 cpc: b / c,
                 clicks: c,
