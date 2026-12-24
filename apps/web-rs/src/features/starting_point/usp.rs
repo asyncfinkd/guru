@@ -63,7 +63,8 @@ pub fn UspBlock(project: Uuid) -> impl IntoView {
                     <small class="text-xs text-ink-muted">{tu("optional")}</small>
                     // A fresh form after «Удалить УТП»: the history grows by one.
                     {move || {
-                        history_length.track();
+                        // Read, not only tracked: a never read memo counts as changed once.
+                        history_length.with(|_| ());
                         let initial = data.with_untracked(|d| d.current.clone());
                         view! { <UspForm project initial queries=queries.get_value() /> }
                     }}
