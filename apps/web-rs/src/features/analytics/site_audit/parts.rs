@@ -46,6 +46,30 @@ pub fn PageTop(
             api.set_site_audit_page_needed(project, card, &body).await
         });
     };
+    view! { <PageHead value on_change=change url /> }
+}
+
+/// The same for any page: saved by `on_change`.
+#[component]
+pub fn PageHead(
+    #[prop(into)] value: Signal<PageNeeded>,
+    #[prop(into)] on_change: Callback<PageNeeded>,
+    #[prop(into)] url: Signal<String>,
+) -> impl IntoView {
+    view! {
+        <div class="grid gap-3 sm:grid-cols-2">
+            <label class="flex flex-col gap-1">
+                <span class="text-xs text-ink-muted">{ts("usage")}</span>
+                <NeededSelect value class_name="rounded-lg border border-line bg-surface px-2 py-1.5" on_change />
+            </label>
+            <PageAddress url />
+        </div>
+    }
+}
+
+/// The URL from «Платформа».
+#[component]
+pub fn PageAddress(#[prop(into)] url: Signal<String>) -> impl IntoView {
     let address = move || {
         let url = url.get();
         if url.is_empty() {
@@ -59,20 +83,14 @@ pub fn PageTop(
         }
     };
     view! {
-        <div class="grid gap-3 sm:grid-cols-2">
-            <label class="flex flex-col gap-1">
-                <span class="text-xs text-ink-muted">{ts("usage")}</span>
-                <NeededSelect value class_name="rounded-lg border border-line bg-surface px-2 py-1.5" on_change=change />
-            </label>
-            <div class="flex flex-col gap-1">
-                <span class="text-xs text-ink-muted">{ts("url")}</span>
-                <span class="flex flex-wrap items-baseline gap-2 py-1.5">
-                    {address}
-                    <button type="button" class="text-xs text-ink-muted hover:underline" on:click=move |_| jump("marketing-system")>
-                        {ts("fromPlatform")}
-                    </button>
-                </span>
-            </div>
+        <div class="flex flex-col gap-1">
+            <span class="text-xs text-ink-muted">{ts("url")}</span>
+            <span class="flex flex-wrap items-baseline gap-2 py-1.5">
+                {address}
+                <button type="button" class="text-xs text-ink-muted hover:underline" on:click=move |_| jump("marketing-system")>
+                    {ts("fromPlatform")}
+                </button>
+            </span>
         </div>
     }
 }
@@ -156,6 +174,9 @@ pub fn Decisions(
     card: AuditCard,
     title: String,
     #[prop(into)] decision: Signal<Option<Decision>>,
+    /// A required or unknown legal rule disables «Не учитывать».
+    #[prop(optional, into)]
+    locked: Signal<bool>,
 ) -> impl IntoView {
     let audit = use_audit();
     let choice = move |value: Decision, label: &str| {
@@ -171,7 +192,8 @@ pub fn Decisions(
         };
         view! {
             <label class="flex items-center gap-2">
-                <input type="checkbox" prop:checked=checked on:change=change />
+                <input type="checkbox" prop:checked=checked on:change=change
+                    disabled=move || value == Decision::Excluded && locked.get() && !checked.get() />
                 <span>{ts(label)}</span>
             </label>
         }
@@ -203,22 +225,39 @@ pub fn AuditCardFrame(
         state.with(|of| of.map_or(BlockStatus::NotStarted, |(status, _)| status))
     });
     let decision = Memo::new(move |_| state.with(|of| of.and_then(|(_, decision)| decision)));
-    let name = title.clone();
+    let pill = ViewFn::from(move || view! { <AuditPill status /> });
+    view! {
+        <CardDetails card body_class pill>
+            {children()}
+            <Decisions card title=title.clone() decision />
+        </CardDetails>
+    }
+}
+
+/// The frame of a card with its `pill`, without the decisions.
+#[component]
+pub fn CardDetails(
+    card: AuditCard,
+    #[prop(default = "flex flex-col gap-4 border-t border-line p-4")] body_class: &'static str,
+    /// The address hash which opens the card.
+    #[prop(optional)]
+    anchor: &'static str,
+    pill: ViewFn,
+    children: ChildrenFn,
+) -> impl IntoView {
+    let audit = use_audit();
     let summary = ViewFn::from(move || {
-        let title = name.clone();
+        let pill = pill.clone();
         view! {
             <summary class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
-                <span class="font-medium">{title}</span>
-                <AuditPill status />
+                <span class="font-medium">{ts(&format!("cards.{}", card.as_str()))}</span>
+                {move || pill.run()}
             </summary>
         }
     });
     view! {
         <LazyDetails storage_key=format!("{}:analytics:site-audit:{}", audit.project, card.as_str())
-            class_name="rounded-lg border border-line" body_class summary>
-            {children()}
-            <Decisions card title=title.clone() decision />
-        </LazyDetails>
+            anchor class_name="rounded-lg border border-line" body_class summary children />
     }
 }
 
@@ -231,6 +270,7 @@ pub fn SettingSections(
     id_prefix: Option<&'static str>,
     #[prop(into)] heading: Signal<BlockStatus>,
     #[prop(into)] seo: Signal<BlockStatus>,
+    #[prop(default = true)] seo_tilda: bool,
 ) -> impl IntoView {
     let th = |key: &str| ts(&format!("home.{key}"));
     let setting = move |name: &'static str| match id_prefix {
@@ -243,7 +283,7 @@ pub fn SettingSections(
         <SectionFrame title=th("sections.page_heading") tilda=th("tilda.page_heading") status=heading>
             {["page_title", "page_description"].map(setting)}
         </SectionFrame>
-        <SectionFrame title=th("sections.seo") tilda=th("tilda.seo") status=seo>
+        <SectionFrame title=th("sections.seo") tilda=if seo_tilda { th("tilda.seo") } else { String::new() } status=seo>
             {["seo_title", "seo_description", "seo_keywords"].map(setting)}
         </SectionFrame>
     }

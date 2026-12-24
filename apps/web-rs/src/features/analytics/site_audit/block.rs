@@ -5,8 +5,12 @@ use leptos::prelude::*;
 
 use super::blog::BlogCard;
 use super::categories::CategoriesCard;
+use super::delivery::DeliveryCard;
+use super::generic::GenericPageCard;
+use super::header::HeaderCard;
 use super::home::HomeCard;
 use super::hub::HubCard;
+use super::landing::LandingCard;
 use super::parts::AuditPill;
 use super::state::{Audit, Saver, ts, ts_args};
 use crate::features::gates::WorkflowGroup;
@@ -125,18 +129,47 @@ fn to_top() {
 fn Cards(audit: Audit) -> impl IntoView {
     let shown =
         move |of: AuditCard| audit.pick(move |data| data.cards.iter().any(|card| card.card == of));
-    let [home, hub, categories, blog] = [
+    let [home, hub, categories, blog, delivery, header, landing] = [
         AuditCard::Home,
         AuditCard::CatalogHub,
         AuditCard::Categories,
         AuditCard::Blog,
+        AuditCard::Delivery,
+        AuditCard::Header,
+        AuditCard::Landing,
     ]
     .map(shown);
-    // G01Bd pages, delivery, header and landing; G01Be cookie and footer.
+    let pages = audit.pick(|data| data.pages.iter().map(|page| page.card).collect::<Vec<_>>());
+    let page = move |card: AuditCard| {
+        view! {
+            {(card == AuditCard::Contacts).then(|| view! { {move || delivery.get().then(|| view! { <DeliveryCard /> })} })}
+            {page_anchor(card).map(|anchor| view! { <GenericPageCard card anchor /> })}
+            // G01Be: the cookie banner before the header and the footer after it.
+            {(card == AuditCard::DataConsent).then(|| view! { {move || header.get().then(|| view! { <HeaderCard /> })} })}
+        }
+    };
     view! {
         {move || home.get().then(|| view! { <HomeCard /> })}
         {move || hub.get().then(|| view! { <HubCard /> })}
         {move || categories.get().then(|| view! { <CategoriesCard /> })}
         {move || blog.get().then(|| view! { <BlogCard /> })}
+        <For each=move || pages.get() key=|card| *card children=page />
+        {move || landing.get().then(|| view! { <LandingCard /> })}
     }
+}
+
+/// The id of a card on the shared page model, which an address hash opens.
+const fn page_anchor(card: AuditCard) -> Option<&'static str> {
+    Some(match card {
+        AuditCard::About => "site-audit-about",
+        AuditCard::Contacts => "site-audit-contacts",
+        AuditCard::LegalOffer => "site-audit-legal-offer",
+        AuditCard::LegalUserAgreement => "site-audit-legal-user-agreement",
+        AuditCard::LegalReturns => "site-audit-legal-returns",
+        AuditCard::Privacy => "site-audit-privacy",
+        AuditCard::DataConsent => "site-audit-data-consent",
+        AuditCard::ThankYou => "site-audit-thank-you",
+        AuditCard::NotFound => "site-audit-not-found",
+        _ => return None,
+    })
 }

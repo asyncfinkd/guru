@@ -84,19 +84,21 @@ fn hash_opens(hash: &str, anchor: &str) -> Option<bool> {
 pub(crate) fn LazyDetails(
     #[prop(optional, into)] id: Option<String>,
     #[prop(into)] storage_key: String,
-    #[prop(optional)] anchor: Option<&'static str>,
+    #[prop(optional)] anchor: &'static str,
     class_name: &'static str,
     body_class: &'static str,
     summary: ViewFn,
     children: ChildrenFn,
 ) -> impl IntoView {
     let remembered = disclosure_preference::<bool>(Some(&storage_key)).get();
-    let target = anchor.and_then(|anchor| {
-        // The router's: a link inside the application changes `window.location`
-        // only after its page has been rendered.
-        let hash = use_location().hash.get_untracked();
-        hash_opens(&hash, anchor).map(|whole| (anchor, whole))
-    });
+    let target = Some(anchor)
+        .filter(|anchor| !anchor.is_empty())
+        .and_then(|anchor| {
+            // The router's: a link inside the application changes `window.location`
+            // only after its page has been rendered.
+            let hash = use_location().hash.get_untracked();
+            hash_opens(&hash, anchor).map(|whole| (anchor, whole))
+        });
     // Set only once: a remembered block also gets `toggle` and would build its
     // body anew.
     let opened = RwSignal::new(remembered == Some(true) || target.is_some());

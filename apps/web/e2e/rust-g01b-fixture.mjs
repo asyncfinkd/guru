@@ -1,11 +1,11 @@
 // Shared fixture of the G01B site audit checks. `call(path, method, data,
 // version)` is a signed-in API request.
+import { randomUUID } from 'node:crypto';
 
 const CARDS = '#site-audit > div > div >';
 /** The React blocks of the Gate 1 page that are not ported yet. */
 export const UNPORTED = [
-  // The other page cards; the blog has no id and follows the categories.
-  `${CARDS} :is(div[id^="site-audit-"]:not(#site-audit-catalog-hub, #site-audit-categories), details:not(#site-audit-home, #site-audit-categories + details))`,
+  `${CARDS} :is(#site-audit-cookie, #site-audit-footer)`,
 ].join(', ');
 
 export const PICTURE = 'https://images.example.com/photo.png';
@@ -351,7 +351,7 @@ export async function openCategoryPage(page, index) {
 export async function openWithin(within) {
   const closed = within.locator('details.rounded-lg:not([open]) > summary');
   while (await closed.count())
-    await closed.first().locator(':scope > span').first().click();
+    await closed.first().click({ position: { x: 14, y: 10 } });
 }
 /** The section inside whose title starts with `title`. */
 export const sectionIn = (within, title) =>
@@ -360,3 +360,98 @@ export const sectionIn = (within, title) =>
       .page()
       .locator(':scope > summary > span:first-child', { hasText: title }),
   });
+
+/** Addresses, landing pages and answers of «Условия проекта» in «Платформа». */
+export const LEGAL = {
+  processes_personal_data: true,
+  data_basis: 'consent',
+  tracking_consent: true,
+  audience: 'mixed',
+  sale_type: 'shipped_goods_services',
+  distance_goods: true,
+  contract: 'public',
+  site_functions: 'ugc',
+  site_rules_placement: 'page',
+};
+export const seedTerms = (call, { root }, legal = LEGAL, landings = []) =>
+  call(
+    root + '/marketing-system',
+    'PUT',
+    {
+      platform: {
+        fixed: {
+          about: 'https://example.com/o-nas',
+          contacts: 'https://example.com/kontakty',
+          delivery: 'https://example.com/dostavka',
+          offer: 'https://example.com/oferta',
+          privacy: 'https://example.com/privacy',
+          returns: 'https://example.com/vozvrat',
+        },
+        pages: landings.map((name) => ({
+          id: randomUUID(),
+          group: 'commercial',
+          category_id: null,
+          page_type: 'landing',
+          name,
+          url: 'https://example.com/lp',
+        })),
+        legal,
+      },
+      infra: [],
+      channels: [],
+    },
+    0,
+  );
+
+export const seedFields = async (call, { audit }, card, fields) => {
+  for (const [key, value] of Object.entries(fields))
+    await call(`${audit}/cards/${card}/fields`, 'PATCH', { key, value });
+};
+export const ABOUT = {
+  h1: 'Ателье «Нить»',
+  h1__flag: 'works',
+  about_hero_photo: 'Мастер у стола',
+  about_hero_photo__flag: 'needs_improvement',
+  about_hero_photo__flagNote: 'Снять при дневном свете',
+  about_factoids: '12 лет\n3 000 платьев',
+  about_founder: 'Анна Нить',
+  about_founder__flag: 'broken',
+  about_founder__flagNote: 'Фото не открывается',
+  about_team: 'Пять мастеров',
+  about_team__flag: 'not_needed',
+  about_backstage__flag: 'missing',
+  about_final_cta: 'Записаться на примерку',
+  page_title: 'О нас',
+  seo_title: 'Об ателье «Нить»',
+};
+export const CONTACTS = {
+  h1: 'Контакты ателье',
+  contacts_intro: 'Приезжайте на примерку',
+  contacts_phone: '+7 495 000-00-00',
+  contacts_messengers: 'WhatsApp, Telegram',
+  contacts_email: 'atelier@example.com',
+  contacts_address: 'Москва, Тверская, 1',
+  contacts_legal: 'ИП Нить, ИНН 000000000000',
+  contacts_communication__result: 'Проверено',
+  contacts_communication__proof: 'Скрин',
+  contacts_communication__proof__flag: 'needs_improvement',
+  final_cta: 'Позвонить мастеру',
+};
+export const DELIVERY = {
+  h1: 'Доставка и гарантии',
+  delivery_intro: 'Привозим по Москве',
+  delivery_geography: 'Москва и область',
+  delivery_payment: 'Карта, наличные',
+  delivery_guarantees: 'Год на швы',
+  seo_title: 'Доставка — ателье «Нить»',
+};
+
+/** The card with the id `site-audit-<name>`. */
+export const cardOf = (name) => (page) =>
+  page.locator(`#site-audit-${name} > details`);
+export async function openAll(page, name) {
+  const card = cardOf(name);
+  await openCard(page, card);
+  await openWithin(card(page));
+  return card(page);
+}
