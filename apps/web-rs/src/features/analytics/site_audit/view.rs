@@ -161,6 +161,18 @@ pub fn uploaded_name(value: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `page-semantics-<page title>.csv`.
+pub fn semantics_file_name(name: &str) -> String {
+    let lower = name.to_lowercase();
+    let words = lower.split(|c: char| !c.is_alphanumeric());
+    let slug = words
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let slug = if slug.is_empty() { "page" } else { &slug };
+    format!("page-semantics-{slug}.csv")
+}
+
 /// A page field that takes a CTA: its key names a CTA or a button.
 pub fn is_cta_key(key: &str) -> bool {
     const OTHER: [&str; 12] = [
@@ -294,6 +306,15 @@ mod tests {
         ] {
             assert_eq!(image_src(hidden, api), "", "{hidden}");
         }
+    }
+
+    #[test]
+    fn names_the_exported_file_after_the_page() {
+        assert_eq!(
+            semantics_file_name("Каталог (Хаб)"),
+            "page-semantics-каталог-хаб.csv"
+        );
+        assert_eq!(semantics_file_name("  "), "page-semantics-page.csv");
     }
 
     #[test]

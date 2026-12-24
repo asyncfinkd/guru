@@ -4,7 +4,7 @@
 
 use std::{collections::HashMap, future::Future};
 
-use guru_api_client::ApiError;
+use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{
     CompanyDemand, DemandImportInput, DemandKeywordInput, DemandMetricInput, DemandRemoveInput,
     DemandRow, Metric, Uuid, WordstatInput,
@@ -162,17 +162,7 @@ impl Block {
         let api = self.queries.get_value().api();
         let request = async move {
             let file_name = file.name();
-            let rows = if is_spreadsheet(&file_name) {
-                let bytes = JsFuture::from(file.array_buffer())
-                    .await
-                    .map_err(unreadable)?;
-                api.spreadsheet_rows(Uint8Array::new(&bytes).to_vec())
-                    .await?
-                    .rows
-            } else {
-                let text = JsFuture::from(file.text()).await.map_err(unreadable)?;
-                csv_rows(&text.as_string().unwrap_or_default())
-            };
+            let rows = read_table(&api, &file).await?;
             let body = DemandImportInput { file_name, rows };
             api.import_company_demand(self.project, &body).await
         };
@@ -188,6 +178,23 @@ impl Block {
                 td("copyFailed")
             });
         });
+    }
+}
+
+/// The rows of a CSV file, or of the first sheet of an XLS or XLSX file.
+pub(super) async fn read_table(
+    api: &ApiClient,
+    file: &web_sys::File,
+) -> Result<Vec<Vec<String>>, ApiError> {
+    if is_spreadsheet(&file.name()) {
+        let bytes = JsFuture::from(file.array_buffer())
+            .await
+            .map_err(unreadable)?;
+        let table = api.spreadsheet_rows(Uint8Array::new(&bytes).to_vec());
+        Ok(table.await?.rows)
+    } else {
+        let text = JsFuture::from(file.text()).await.map_err(unreadable)?;
+        Ok(csv_rows(&text.as_string().unwrap_or_default()))
     }
 }
 

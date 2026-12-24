@@ -7,8 +7,6 @@ export const UNPORTED = [
   '#gate1-target-audience',
   // The other page cards.
   `${CARDS} :is(div[id^="site-audit-"], details:not(#site-audit-home))`,
-  // «Семантика страницы» of «Главная»: the only section with a counter.
-  '#site-audit-home section > details:has(> summary > .ml-auto.rounded-full)',
 ].join(', ');
 
 export const PICTURE = 'https://images.example.com/photo.png';
@@ -175,3 +173,26 @@ export async function openSections(page) {
   ];
   for (const title of titles) await openSection(page, title);
 }
+
+/** Queries of «Главная» with the metrics of an imported file. */
+export const seedSemantics = (call, { audit }) =>
+  call(`${audit}/semantics/import`, 'POST', {
+    page: 'home',
+    mode: 'replace',
+    rows: [
+      ['phrase', 'vol', 'query_count', 'click_price'],
+      ['платье на заказ', '12 000', '3 400', '45,5'],
+      ['пошив платья москва', '', '900', ''],
+      ['ателье рядом', '', '', ''],
+    ],
+  });
+
+export const semantics = (page) =>
+  home(page)
+    .locator('details')
+    .filter({
+      has: page.locator(':scope > summary > span', {
+        hasText: 'Семантика страницы',
+      }),
+    });
+export const openSemantics = (page) => show(semantics(page));
