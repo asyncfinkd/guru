@@ -47,8 +47,8 @@ between blocks. `plan_model.rs` has the rules with unit tests.
   tool groups.
 - «Открыть исполнитель» marks the «Портфолио / кейсы» page in Gate 0, or shows
   the platform block when there is no such page.
-- «К плану и календарю ↓» and «Сформировать идею» lead to the visualization and
-  the materials, which are not ported yet; until then they do nothing.
+- «К плану и календарю ↓» leads to the visualization, which is not ported yet;
+  until then it does nothing.
 
 Checks of 2026-12-24: the journey is identical in React and Rust, and all 88
 pairs are exact (22 states × light/dark × 1440/390). The four pairs of
@@ -56,11 +56,34 @@ pairs are exact (22 states × light/dark × 1440/390). The four pairs of
 in the script was corrected. The journey of G03Ab is identical on this build
 too.
 
+## G03Ad: «Версии утверждённого креатива»
+
+`materials.rs` lists the versions prepared for the plan and `material_form.rs`
+has their form, for the company and a product. `material_model.rs` has the rules
+with unit tests.
+
+- A version needs an approved creative that is not stale and at least one
+  offered format. Without them a saved version shows its texts only.
+- Another format writes the texts anew until one of them, the stage or the
+  context was changed by hand. A stage that was set and taken back counts as a
+  change. A saved version and an event of the calendar keep their texts.
+- An event of the calendar brings its texts and its day, which is then locked.
+  Without a clear format it cannot be bound.
+- The stage is recommended once the goal, the segment and, for a product with
+  jobs, the job are known.
+- Another saved revision or another approved creative starts a new form.
+- A failed read shows only the error, also when an earlier answer is known.
+
+Checks of 2026-12-25: the journey is identical in React and Rust, and all 52
+pairs are exact (13 states × light/dark × 1440/390). They ran on one build that
+holds G03Ad to G03Ag, without LTO and with 16 codegen units; the scripts of a
+slice hide the blocks that follow it.
+
 ## Not ported yet
 
-The creative materials, the plan's visualization, the blog and the marketing
-calendar are the next slices of G03A. The paid tools at the end of the plan and
-the links `#g4-…-direct-search` and `#g4-…-direct-rsya` come with G03B.
+The plan's visualization, the blog and the marketing calendar are the next
+slices of G03A. The paid tools at the end of the plan and the links
+`#g4-…-direct-search` and `#g4-…-direct-rsya` come with G03B.
 
 As in every Rust save, the answer shows before the sidebar has been read again;
 see «Known difference» in [rust-g02-traffic-ui.md](rust-g02-traffic-ui.md).

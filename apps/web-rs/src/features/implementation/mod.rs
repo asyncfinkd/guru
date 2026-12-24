@@ -5,6 +5,11 @@ mod creative;
 #[cfg(target_arch = "wasm32")]
 mod later;
 #[cfg(target_arch = "wasm32")]
+mod material_form;
+pub mod material_model;
+#[cfg(target_arch = "wasm32")]
+mod materials;
+#[cfg(target_arch = "wasm32")]
 mod message;
 #[cfg(target_arch = "wasm32")]
 mod message_logic;
