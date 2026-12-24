@@ -261,8 +261,11 @@ impl ApiClient {
         })
     }
 
+    /// The text is read although nothing uses it: dropping an unread answer
+    /// cancels the browser's request.
     async fn send_status(&self, request: RequestBuilder, expected: u16) -> Result<(), ApiError> {
-        self.response(request, expected).await.map(drop)
+        let response = self.response(request, expected).await?;
+        response.bytes().await.map(drop).map_err(transport)
     }
 
     async fn send_empty(&self, request: RequestBuilder, expected: u16) -> Result<(), ApiError> {

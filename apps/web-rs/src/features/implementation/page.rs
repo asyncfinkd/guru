@@ -6,6 +6,7 @@ use leptos::prelude::*;
 
 use super::message::{MessageBlock, Scope};
 use super::plan::ContentPlanBlock;
+use super::visualization::VisualizationBlock;
 use crate::features::gates::{GateHeader, WorkflowGroup};
 use crate::features::product_picker::ui::ProductPicker;
 use crate::i18n::t;
@@ -41,7 +42,7 @@ pub fn ImplementationGate(gate: GateDefinition, project: Uuid) -> impl IntoView 
                     label_id="gate3-workflow-company">
                     <MessageBlock scope=company />
                     <ContentPlanBlock scope=company priority />
-                    // G03Ae the visualization of the plan.
+                    <VisualizationBlock scope=company priority />
                 </WorkflowGroup>
             </section>
             <section>
@@ -62,16 +63,19 @@ fn product_blocks(project: Uuid, selected: Signal<Option<Product>>) -> AnyView {
     let product = Memo::new(move |_| selected.with(|product| product.as_ref().map(|p| p.id)));
     // Another product starts new forms, as React's `key`.
     view! {
-        <For each=move || product.get() key=|product| *product let:product>
+        <For each=move || product.get() key=|product| *product let:product>{
+            let priority = RwSignal::new(PlanPriority::Base);
+            view! {
             <div class="mt-2 min-w-0">
                 <WorkflowGroup title=t("gates.workflow.contentLaunch") scope="product"
                     label_id="gate3-workflow-product">
                     <MessageBlock scope=Scope { project, product: Some(product) } />
-                    <ContentPlanBlock scope=Scope { project, product: Some(product) }
-                        priority=RwSignal::new(PlanPriority::Base) />
+                    <ContentPlanBlock scope=Scope { project, product: Some(product) } priority />
+                    <VisualizationBlock scope=Scope { project, product: Some(product) } priority />
                 </WorkflowGroup>
             </div>
-        </For>
+            }
+        }</For>
     }
     .into_any()
 }
