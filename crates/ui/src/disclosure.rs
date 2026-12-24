@@ -196,8 +196,13 @@ pub fn Disclosure(
     }
 }
 
+/// Whether a click on the summary will open or close the disclosure itself.
+/// Also for native details that keep their state elsewhere.
 #[cfg(target_arch = "wasm32")]
-fn manual_activation(event: &web_sys::MouseEvent, details: &web_sys::HtmlDetailsElement) -> bool {
+pub fn manual_activation(
+    event: &web_sys::MouseEvent,
+    details: &web_sys::HtmlDetailsElement,
+) -> bool {
     use wasm_bindgen::JsCast;
     if event.default_prevented() {
         return false;
@@ -219,7 +224,7 @@ fn manual_activation(event: &web_sys::MouseEvent, details: &web_sys::HtmlDetails
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn manual_activation(
+pub fn manual_activation(
     _event: &leptos::web_sys::MouseEvent,
     _details: &leptos::web_sys::HtmlDetailsElement,
 ) -> bool {
