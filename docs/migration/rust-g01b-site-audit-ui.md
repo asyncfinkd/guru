@@ -120,3 +120,16 @@ These look like defects of the reference and are reproduced on purpose:
   the hub and the blog works.
 - On a page 360 to 430 px wide the usage select covers the button «›», which
   opens a category page: it can only be pressed with the keyboard there.
+
+### Verification of G01Bc
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `3f9c5747`.
+
+- `test:rust-g01bc-pages-pair`: 60/60 exact pairs (light/dark × 1440/390, 15
+  states), without masks or tolerance.
+- `test:rust-g01bc-pages-journey`: identical observations after 79 steps with 52
+  writes.
+- Regressions: G01Ba 80/80 pairs and G01Bb 36/36 pairs, and both journeys.
+- The target audience (G01Ad) was merged after this build, so these pairs were
+  taken without it in both applications.
