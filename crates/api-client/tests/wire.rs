@@ -350,3 +350,55 @@ async fn campaign_forecast_scope_and_defaults_match_the_wire() {
         }
     );
 }
+
+#[tokio::test]
+async fn evaluation_queries_and_numeric_version_match_the_wire() {
+    let server = MockServer::start().await;
+    let id: Uuid = ID.parse().unwrap();
+    let query = format!(
+        "campaign_id={ID}&placement=yandex_search&page_key=fixed%3Acatalog&period_start=2026-11-01&period_end=2026-11-14"
+    );
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/api/projects/{ID}/evaluation/direct-report/{ID}"
+        )))
+        .and(move |request: &wiremock::Request| request.url.query() == Some(query.as_str()))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/api/projects/{ID}/evaluation/approved-comparisons"
+        )))
+        .and(|request: &wiremock::Request| {
+            request.url.query() == Some("placement=yandex_rsya&company_only=true")
+        })
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("/api/projects/{ID}/evaluation/business")))
+        .and(header("If-Match", "3"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let api = ApiClient::new(&server.uri()).unwrap();
+    let search = EvaluationTool::YandexSearch;
+    let day = |day| NaiveDate::from_ymd_opt(2026, 11, day).unwrap();
+    let exact =
+        api.get_exact_direct_report(id, id, id, None, search, "fixed:catalog", day(1), day(14));
+    assert_eq!(exact.await.unwrap_err().status(), Some(404));
+    let network = EvaluationTool::YandexRsya;
+    let rows = api.get_approved_comparisons(id, network, None, Some(true), None, None);
+    assert_eq!(rows.await.unwrap_err().status(), Some(404));
+    let input: BusinessInput = serde_json::from_value(json!({
+        "target": {"campaign_id": ID, "report_id": ID, "page_key": "fixed:catalog", "placement": "yandex_search"},
+        "lead": {"source": "crm", "lead_id": "L1", "date": "2026-11-03", "qualification": "qualified", "orders": []}
+    }))
+    .unwrap();
+    let saved = api.save_business(id, 3, None, &input).await;
+    assert_eq!(saved.unwrap_err().status(), Some(404));
+}
