@@ -1,10 +1,11 @@
 //! The Gate 3 page: the company section and the section of the selected
 //! product. Port of `gate3-page.tsx`.
 
-use guru_contracts::{BlockStatus, GateDefinition, Product, Uuid};
+use guru_contracts::{BlockStatus, GateDefinition, PlanPriority, Product, Uuid};
 use leptos::prelude::*;
 
 use super::message::{MessageBlock, Scope};
+use super::plan::ContentPlanBlock;
 use crate::features::gates::{GateHeader, WorkflowGroup};
 use crate::features::product_picker::ui::ProductPicker;
 use crate::i18n::t;
@@ -29,6 +30,8 @@ pub fn ImplementationGate(gate: GateDefinition, project: Uuid) -> impl IntoView 
         project,
         product: None,
     };
+    // «Приоритеты продвижения» of the plan and its visualization.
+    let priority = RwSignal::new(PlanPriority::Base);
     view! {
         <div class="flex flex-col gap-10">
             <GateHeader gate project />
@@ -37,7 +40,8 @@ pub fn ImplementationGate(gate: GateDefinition, project: Uuid) -> impl IntoView 
                 <WorkflowGroup title=t("gates.workflow.contentLaunch") scope="company"
                     label_id="gate3-workflow-company">
                     <MessageBlock scope=company />
-                    // G03Ac the content plan, G03Ae its visualization.
+                    <ContentPlanBlock scope=company priority />
+                    // G03Ae the visualization of the plan.
                 </WorkflowGroup>
             </section>
             <section>
@@ -63,6 +67,8 @@ fn product_blocks(project: Uuid, selected: Signal<Option<Product>>) -> AnyView {
                 <WorkflowGroup title=t("gates.workflow.contentLaunch") scope="product"
                     label_id="gate3-workflow-product">
                     <MessageBlock scope=Scope { project, product: Some(product) } />
+                    <ContentPlanBlock scope=Scope { project, product: Some(product) }
+                        priority=RwSignal::new(PlanPriority::Base) />
                 </WorkflowGroup>
             </div>
         </For>

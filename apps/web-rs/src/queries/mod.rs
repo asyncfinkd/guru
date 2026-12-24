@@ -81,6 +81,7 @@ pub struct ApiQueries {
     pub visualization: TypedQuery<VisualizationKey, PlanVisualization>,
     pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
     pub calendar: TypedQuery<CalendarKey, MarketingCalendar>,
+    pub company_tools: TypedQuery<ProjectKey, CompanyTools>,
 }
 
 /// What a Metrika save changed.
@@ -735,6 +736,13 @@ impl ApiQueries {
                 async move { api.get_company_blog(key.project_id).await }
             }
         });
+        let company_tools = TypedQuery::new(cache, QueryFamily::CompanyTools, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_company_tools(key.project_id).await }
+            }
+        });
         let calendar = TypedQuery::new(cache, QueryFamily::Calendar, default, None, {
             let api = api.clone();
             move |key: CalendarKey| {
@@ -843,6 +851,7 @@ impl ApiQueries {
             visualization,
             company_blog,
             calendar,
+            company_tools,
         })
     }
 

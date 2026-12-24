@@ -2,9 +2,12 @@
 
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
-  '#g4-company-plan',
+  '#g4-company-materials',
+  '#g4-product-materials',
+  '#g4-company-blog',
+  'section:has(> #g4-company-direct-search)',
+  '#g4-product-paid-tools',
   '#g4-company-visualization',
-  '#g4-product-plan',
   '#g4-product-visualization',
   // Its anchor is only the heading.
   'div:has(> [data-calendar-embedded])',
@@ -103,6 +106,52 @@ export function filledLogic(data) {
     data.review[i].verdict = verdict;
   });
 }
+
+/** A final message for every stage and an approved creative; `scope` is the
+ * root of the project or of one product. */
+export async function seedMessage(call, scope) {
+  const path = scope + '/implementation/message';
+  for (const [stage, text] of [
+    ['discover', 'Ателье «Нить» шьёт платья по меркам'],
+    ['consider', 'Две примерки включены в цену'],
+    ['return', 'Подгоним платье и через год'],
+  ]) {
+    await call(path + '/variant', 'PUT', { stage, variant: 0, text });
+    await call(path + '/choice', 'PUT', { stage, variant: 0 });
+  }
+  const { source_revision } = await call(path + '/creative');
+  await call(path + '/creative', 'PUT', {
+    content: creative(),
+    expected_version: null,
+    source_revision,
+  });
+}
+
+/** Planned activities of every kind, two of them with a day; returns their ids. */
+export async function seedActivities(call, scope, rows) {
+  const path = scope + '/implementation/plan/activities';
+  const ids = {};
+  for (const [row, topic, scheduled_date] of rows) {
+    const { id } = await call(path, 'POST', { row, topic });
+    ids[row] = id;
+    if (scheduled_date)
+      await call(`${path}/${id}`, 'PATCH', { scheduled_date });
+  }
+  return ids;
+}
+
+export const COMPANY_ACTIVITIES = [
+  ['paid_reach', 'video_banner'],
+  ['paid_search', 'search_ad', '2026-12-28'],
+  ['pr', 'newsbreak', '2026-12-30'],
+  ['cart', 'trigger_email'],
+  ['email', 'useful_message'],
+  ['loyalty', 'after_purchase_offer'],
+];
+export const PRODUCT_ACTIVITIES = [
+  ['paid_search', 'network_ad', '2026-12-29'],
+  ['paid_reach', 'video_banner'],
+];
 
 /** The control in the label that starts with `name`: the text of a label also
  * holds the options of its select. */

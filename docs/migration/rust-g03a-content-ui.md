@@ -29,11 +29,38 @@ Checks of 2026-12-24: the journey is identical in React and Rust, and all 80
 pairs are exact (20 states × light/dark × 1440/390). The pairs hide the React
 blocks that are listed below as not ported.
 
+## G03Ac: «Контент-план»
+
+`plan.rs`, `plan_direction.rs` and `plan_activity.rs` port the plan of the
+company and of a product, `tools.rs` the company's tools, `reveal.rs` the jumps
+between blocks. `plan_model.rs` has the rules with unit tests.
+
+- While another priority loads, the shown plan stays and the period is locked.
+- The period is saved 400 ms after the last change and a tool's service after
+  500 ms. `later.rs` saves a waiting change at once when its form leaves, also
+  to another gate or product. A count that is not a whole number is not saved.
+- The saves of the period, of the base plan and of the services run one after
+  another, each kind on its own, as with React's mutation `scope`.
+- A change of the plan stays pending until the plan has been read again, as in
+  React. A new activity opens and gets the focus then.
+- A tool group appears at the activity it was opened at. A product's plan has no
+  tool groups.
+- «Открыть исполнитель» marks the «Портфолио / кейсы» page in Gate 0, or shows
+  the platform block when there is no such page.
+- «К плану и календарю ↓» and «Сформировать идею» lead to the visualization and
+  the materials, which are not ported yet; until then they do nothing.
+
+Checks of 2026-12-24: the journey is identical in React and Rust, and all 88
+pairs are exact (22 states × light/dark × 1440/390). The four pairs of
+`tool-refused` come from a second run on the same build, after a wrong selector
+in the script was corrected. The journey of G03Ab is identical on this build
+too.
+
 ## Not ported yet
 
-The content plan, its materials and visualization, the blog and the marketing
-calendar are the next slices of G03A. The links `#g4-…-direct-search` and
-`#g4-…-direct-rsya` open cards of the paid tools and come with G03B.
+The creative materials, the plan's visualization, the blog and the marketing
+calendar are the next slices of G03A. The paid tools at the end of the plan and
+the links `#g4-…-direct-search` and `#g4-…-direct-rsya` come with G03B.
 
 As in every Rust save, the answer shows before the sidebar has been read again;
 see «Known difference» in [rust-g02-traffic-ui.md](rust-g02-traffic-ui.md).
