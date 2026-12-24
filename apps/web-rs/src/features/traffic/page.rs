@@ -10,6 +10,7 @@ use leptos_router::hooks::use_location;
 
 use super::domain::DomainBlock;
 use super::legal::LegalBlock;
+use super::page_traffic::{self, CompanyPageTraffic};
 use super::service::ServiceBlock;
 use super::step_editor::provide_active_form;
 use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
@@ -220,7 +221,7 @@ fn Yandex(
                     {move || service.get().then(|| view! {
                         <ServiceBlock project data id readiness_on_right=key != "search" />
                     })}
-                    // G02e: the company pages for Direct end the advertising group.
+                    {move || (key == "ads" && service.get()).then(|| view! { <DirectPages project /> })}
                 </section>
             })
         }
@@ -231,6 +232,24 @@ fn Yandex(
             {group("metrika", YANDEX[0])}
             {group("search", YANDEX[1])}
             {group("ads", YANDEX[2])}
+        </LazyDetails>
+    }
+}
+
+/// The check of the company pages that Direct advertises.
+#[component]
+fn DirectPages(project: Uuid) -> impl IntoView {
+    let summary = ViewFn::from(|| {
+        view! {
+            <summary class="cursor-pointer px-3 py-2 text-sm font-medium">
+                {t("traffic.companyPageTraffic.title")}
+            </summary>
+        }
+    });
+    view! {
+        <LazyDetails id=page_traffic::ANCHOR storage_key=page_traffic::ANCHOR
+            class_name="rounded-lg border border-line" body_class="border-t border-line px-3 py-3" summary>
+            <CompanyPageTraffic project />
         </LazyDetails>
     }
 }

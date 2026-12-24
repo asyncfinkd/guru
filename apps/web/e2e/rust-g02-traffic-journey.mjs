@@ -13,7 +13,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openGate0, origins, register } from './rust-g00-gate0-page.mjs';
-import { openService, UNPORTED } from './rust-g02-fixture.mjs';
+import { openService } from './rust-g02-fixture.mjs';
 
 const account = {
   email: `g02a-journey-${randomUUID()}@example.com`,
@@ -65,12 +65,10 @@ async function journey(origin) {
       ]),
     );
   const opened = () =>
-    page.evaluate(
-      (unported) =>
-        [...document.querySelectorAll('main details[open]')]
-          .filter((node) => !node.closest(unported))
-          .map((node) => node.id || node.closest('li')?.id || node.innerText),
-      UNPORTED,
+    page.evaluate(() =>
+      [...document.querySelectorAll('main details[open]')].map(
+        (node) => node.id || node.closest('li')?.id || node.innerText,
+      ),
     );
   /** Hold the next mark until `release`. */
   const holdMark = async () => {

@@ -1,12 +1,5 @@
 // Shared fixture of the Gate 2 checks.
 
-/** The React parts of the Gate 2 page that are not ported yet. */
-export const UNPORTED = [
-  '#g2-company-page-traffic',
-  // The values of the Metrika steps.
-  '#g2-company-yandex-metrika :is(input, select, textarea)',
-].join(', ');
-
 const SERVICES = '/traffic-readiness/services/';
 
 /** `call(path, method, data)` is a signed-in API request. No product: its
@@ -469,3 +462,186 @@ export function checkedWebmaster(webmaster) {
     s34: { state: 'problem', crawl: 'failed' },
   });
 }
+
+const AT = '2026-12-20T10:00:00Z';
+
+/** The saved Metrika values of the checklist. */
+export const metrikaFields = (change = {}) => ({
+  counter_id: '104200300',
+  automatic_goals: 'yes',
+  webvisor: 'no',
+  filter_mode: 'cookie',
+  counter_check: 'found',
+  primary_goal: null,
+  ...change,
+});
+
+export const primaryGoal = (state = null, change = {}) => ({
+  counter: '104200300',
+  id: '3001',
+  name: 'Заявка',
+  state,
+  ...change,
+});
+
+export const metrikaGoals = () => ({
+  counter: '104200300',
+  goals: [
+    { id: '3001', name: 'Заявка', kind: 'action', criteria: {} },
+    { id: '3002', name: '', kind: 'url', criteria: { b: [1.5], a: 'x' } },
+    { id: '3003', name: 'Оплата', kind: 'payment', criteria: {} },
+  ],
+});
+
+/** A control view in `status`; before the first link it has no test. */
+export const controlView = (status, change = {}) => {
+  const test = ['waiting', 'missing', 'unavailable', 'confirmed', 'expired'];
+  const known = test.includes(status);
+  return {
+    status,
+    counter_id: status === 'counter_missing' ? null : '104200300',
+    test_id: known ? '00000000-0000-4000-8000-0000000000c1' : null,
+    test_url: known ? 'https://atelier.example.com/?guru_test=c1' : null,
+    hit_at: status === 'confirmed' ? '2026-12-20T13:05:00' : null,
+    checked_at: known ? AT : null,
+    ...change,
+  };
+};
+
+const pageGoalTest = (positive, change = {}) => ({
+  id: `00000000-0000-4000-8000-0000000000d${positive ? 1 : 2}`,
+  positive,
+  url: `https://atelier.example.com/${positive ? 'catalog' : 'about'}?guru_test=d`,
+  started_at: AT,
+  checked_at: null,
+  first_seen_at: null,
+  hit_at: null,
+  reaches: null,
+  error: null,
+  ...change,
+});
+
+export const pageGoal = (path, change = {}) => ({
+  counter: '104200300',
+  target: 'https://atelier.example.com/',
+  grant_id: '00000000-0000-4000-8000-0000000000e1',
+  draft: { name: 'Каталог', path },
+  expression: 'https://atelier.example.com' + path,
+  condition_type: null,
+  condition_url: null,
+  goal_id: null,
+  goal_name: null,
+  pending_goal_id: null,
+  status: 'preview',
+  error: null,
+  checked_at: AT,
+  positive: null,
+  negative: null,
+  ...change,
+});
+
+/** The goals of the counter; `evidence` are those of this project. */
+export const pageGoals = (evidence = [], change = {}) => ({
+  counter: '104200300',
+  target: 'https://atelier.example.com/',
+  read: true,
+  write_scope: true,
+  write_permission: true,
+  visit_timeout_seconds: 1830,
+  goals: metrikaGoals().goals,
+  evidence,
+  ...change,
+});
+
+/** Goals of the project in every state of their tests. */
+export const testedPageGoals = () => [
+  pageGoal('/catalog', {
+    status: 'waiting',
+    goal_id: '3002',
+    goal_name: 'Каталог сайта',
+    condition_type: 'exact',
+    condition_url: 'https://atelier.example.com/catalog',
+    positive: pageGoalTest(true, {
+      checked_at: AT,
+      first_seen_at: AT,
+      hit_at: '2026-12-20T13:05:00',
+      reaches: 1,
+    }),
+    negative: pageGoalTest(false, { first_seen_at: AT, error: 'expired' }),
+  }),
+  pageGoal('/cart', {
+    draft: { name: 'Корзина', path: '/cart' },
+    status: 'error',
+    error: 'goal_conflict',
+  }),
+];
+
+/** Two company pages: a checked one and one nothing is known about. */
+export const companyPages = (change = {}) => [
+  {
+    page: {
+      key: 'home',
+      name: 'Главная',
+      url: 'https://atelier.example.com/',
+    },
+    counter_id: '104200300',
+    goal: primaryGoal('works'),
+    counter_evidence: { checked_at: AT, source: 'control_view' },
+    action_evidence: { checked_at: AT, source: 'manual' },
+    url_check: {
+      product_url: 'https://atelier.example.com/',
+      checked_at: AT,
+      result: 'passed',
+      final_url: 'https://atelier.example.com/?utm_source=guru',
+      http_status: 200,
+      utm_preserved: true,
+      issues: [],
+      error: null,
+    },
+    ...change,
+  },
+  {
+    page: {
+      key: 'каталог/1',
+      name: 'Каталог',
+      url: 'https://atelier.example.com/catalog',
+    },
+    counter_id: null,
+    goal: null,
+    counter_evidence: null,
+    action_evidence: null,
+    url_check: null,
+  },
+];
+
+export const failedUrl = () => ({
+  ...companyPages()[0].url_check,
+  result: 'failed',
+  final_url: null,
+  http_status: null,
+  utm_preserved: null,
+  issues: ['http_status', 'utm_changed'],
+  error: 'redirect_target',
+});
+
+export const directTracking = () => ({
+  state: 'checked',
+  skipped: 0,
+  campaigns: [
+    {
+      campaign_id: '7301',
+      counter: { expected: '104200300', actual: ['104200300'], state: 'match' },
+      goal: { expected: '3001', actual: ['3002', '3003'], state: 'mismatch' },
+    },
+    {
+      campaign_id: '7302',
+      counter: { expected: null, actual: [], state: 'manual' },
+      goal: { expected: null, actual: null, state: 'manual' },
+    },
+  ],
+  omissions: [
+    { campaign_id: '7303', reason: 'missing_from_passport' },
+    { campaign_id: '7303', reason: 'missing_from_passport' },
+    { campaign_id: '7304', reason: 'different_account' },
+  ],
+});
