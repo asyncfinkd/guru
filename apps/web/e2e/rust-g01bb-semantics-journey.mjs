@@ -51,7 +51,7 @@ async function journey(origin) {
     bodies.push([
       request.method(),
       new URL(request.url()).pathname.split('/site-audit')[1],
-      request.postData(),
+      request.postDataJSON(),
     ]);
   });
   const steps = {};

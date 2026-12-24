@@ -36,6 +36,10 @@ const writes = (page, seeded, handler) =>
   );
 const type = async (page, text) => {
   await button(semantics(page), 'Добавить запрос').click();
+  // A late focus of the new row must not follow the blur below.
+  await page.waitForFunction(
+    () => document.activeElement?.placeholder === 'Поисковый запрос',
+  );
   await semantics(page).getByPlaceholder('Поисковый запрос').last().fill(text);
   await blur(page);
 };
@@ -47,7 +51,14 @@ const scenarios = [
   {
     name: 'semantics-new-row',
     filled: true,
-    action: ({ page }) => button(semantics(page), 'Добавить запрос').click(),
+    // The new row takes the focus in the next frame and keeps it.
+    focused: true,
+    action: async ({ page }) => {
+      await button(semantics(page), 'Добавить запрос').click();
+      await page.waitForFunction(
+        () => document.activeElement?.ariaLabel === 'Поисковый запрос 4',
+      );
+    },
   },
   {
     name: 'semantics-failed',
@@ -107,7 +118,7 @@ await runPairs({
       if (!scenario.closed) await openSemantics(opened.page);
       await scenario.action?.(opened);
       if (scenario.dialog) await opened.page.locator(DIALOG).waitFor();
-      await blur(opened.page);
+      if (!scenario.focused) await blur(opened.page);
     },
   })),
 });
