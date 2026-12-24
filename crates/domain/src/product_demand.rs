@@ -433,7 +433,7 @@ pub fn benchmarks(rows: &[Values], price: f64) -> Vec<Benchmark> {
         .iter()
         .filter(|r| parse_unit_number(&r[Metric::Vol.index()]) >= 50.0)
         .count();
-    let ctr = (vol > 0.0).then(|| clicks / vol * 100.0);
+    let ctr = (vol > 0.0).then_some(clicks / vol * 100.0);
     let (level, message) = match ctr {
         None => (Level::Insufficient, "Недостаточно данных для CTR"),
         Some(c) if c >= 10.0 => (

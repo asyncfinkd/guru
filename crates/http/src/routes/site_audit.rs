@@ -1252,7 +1252,7 @@ impl Loaded {
                             message: delivery_message.clone(),
                         }],
                         ("legal:cookie_settings", _) => vec![footer::Reason::CookieSettings],
-                        _ => footer::row_reasons(&i, i.card.is_some_and(&unknown), &open_questions),
+                        _ => footer::row_reasons(&i, i.card.is_some_and(unknown), &open_questions),
                     }
                 } else {
                     vec![]
