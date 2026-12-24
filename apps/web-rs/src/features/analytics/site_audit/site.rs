@@ -4,12 +4,14 @@
 use guru_contracts::{
     AuditCard, CategoryDescriptionInput, CategoryMoveInput, HomeCategory, MoveDirection, Uuid,
 };
+use guru_ui::use_controlled_select;
 use leptos::{html, prelude::*};
 
 use super::image::SiteImage;
 use super::state::{Saver, ts, ts_args, use_audit};
-use super::text::{SiteCtaField, SiteInput, SiteLook};
+use super::text::{PageTexts, SiteCtaField, SiteInput, SiteLook};
 use super::view::char_count;
+use crate::features::analytics::keyed_rows::KeyedRows;
 
 /// A boxed group of the page.
 pub const SITE_CARD: &str =
@@ -18,6 +20,10 @@ pub const SITE_CARD: &str =
 pub const PAGE_BUTTON: &str = "inline-flex min-h-8 items-center justify-center gap-1 self-start rounded-lg border border-line bg-surface px-3 py-1 text-xs font-bold text-ink hover:bg-canvas disabled:cursor-default disabled:opacity-40";
 /// An empty state inside the page («Категории не добавлены»…).
 pub const SITE_EMPTY: &str = "self-start rounded-md border border-line px-2 py-1 text-[11px] leading-snug font-semibold text-ink-muted";
+
+/// A small muted line over a page block («Помощь с выбором», «Отзывы и кейсы»).
+pub const SITE_KICKER: &str =
+    "text-[11px] leading-snug font-extrabold tracking-[0.04em] text-ink-muted uppercase";
 
 /// The page inside the editor: a white page with its own padding.
 #[component]
@@ -43,13 +49,13 @@ pub fn SiteGrid(#[prop(optional)] two: bool, children: Children) -> impl IntoVie
 /// A category card: the photo area, the name with ↑ / ↓ of the registry, the
 /// registry description with its meter, the CTA shared with «Каталог (хаб)».
 #[component]
-pub fn CategoryCard(
+fn CategoryCard(
     category: Memo<HomeCategory>,
-    /// Whether the card is the first and the last one.
-    #[prop(into)]
-    ends: Signal<(bool, bool)>,
+    /// Whether the card is the first and the last one, when it can be moved.
+    ends: Option<Memo<(bool, bool)>>,
     node: NodeRef<html::Article>,
     image_summary: String,
+    image_label: Option<String>,
     cta_title: String,
     on_image: impl Fn(&Saver, String) + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
@@ -62,7 +68,7 @@ pub fn CategoryCard(
     let name = text(|c| &c.name);
     let description = text(|c| &c.description);
     let count = RwSignal::new(description.with_untracked(|text| char_count(text)));
-    let arrow = move |direction: MoveDirection| {
+    let arrow = move |ends: Memo<(bool, bool)>, direction: MoveDirection| {
         let up = direction == MoveDirection::Up;
         let (title, label, sign) = if up {
             ("home.up", "home.moveUp", "↑")
@@ -90,11 +96,13 @@ pub fn CategoryCard(
     view! {
         <article node_ref=node class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-line bg-surface">
             <SiteImage class_name="[&>label]:aspect-[4/3] [&>label]:rounded-none" value=text(|c| &c.image)
-                summary=image_summary on_save=on_image />
+                summary=image_summary label=image_label on_save=on_image />
             <div class="flex min-w-0 flex-col gap-3 p-3.5">
                 <div class="flex items-start justify-between gap-2">
                     <h3 class="text-lg leading-snug font-bold" title=ts("home.categoryName")>{name}</h3>
-                    <span class="flex gap-0.5">{arrow(MoveDirection::Up)}{arrow(MoveDirection::Down)}</span>
+                    {ends.map(|ends| view! {
+                        <span class="flex gap-0.5">{arrow(ends, MoveDirection::Up)}{arrow(ends, MoveDirection::Down)}</span>
+                    })}
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
                     <span class="flex flex-wrap justify-between gap-x-2 text-[11px] leading-snug">
@@ -117,6 +125,61 @@ pub fn CategoryCard(
     }
 }
 
+/// The registry's categories in order, or `empty`.
+#[component]
+pub fn CategoryGrid(
+    categories: Memo<Vec<HomeCategory>>,
+    /// «↑ / ↓» of the registry.
+    #[prop(optional)]
+    movable: bool,
+    empty: String,
+    image_summary: String,
+    #[prop(optional, into)] image_label: Option<String>,
+    cta_title: String,
+    on_image: impl Fn(&Saver, Uuid, String) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let order = Memo::new(move |_| {
+        categories.with(|all| all.iter().map(|c| c.id.to_string()).collect::<Vec<_>>())
+    });
+    let none = Memo::new(move |_| order.with(Vec::is_empty));
+    let keyed = KeyedRows::new(order);
+    let texts = StoredValue::new((image_summary, image_label, cta_title));
+    let card = move |key: String| {
+        let row = StoredValue::new(key.clone());
+        let id: Uuid = key.parse().unwrap_or_default();
+        let category = Memo::new(move |previous: Option<&HomeCategory>| {
+            categories
+                .with(|all| all.iter().find(|c| c.id == id).cloned())
+                .or_else(|| previous.cloned())
+                .expect("a listed category exists when it is mounted")
+        });
+        let ends = movable.then(|| {
+            Memo::new(move |_| {
+                order.with(|order| {
+                    row.with_value(|key| (order.first() == Some(key), order.last() == Some(key)))
+                })
+            })
+        });
+        let (image_summary, image_label, cta_title) = texts.get_value();
+        view! {
+            <CategoryCard category ends node=keyed.row(key) image_summary image_label cta_title
+                on_image=move |saver, value| on_image(saver, id, value) />
+        }
+    };
+    move || {
+        if none.get() {
+            view! { <p class=SITE_EMPTY>{empty.clone()}</p> }.into_any()
+        } else {
+            view! {
+                <SiteGrid>
+                    <For each=move || keyed.mounted() key=|id| id.clone() children=card />
+                </SiteGrid>
+            }
+            .into_any()
+        }
+    }
+}
+
 /// «3 фактоида» of «Главная»: each fact typed in its own card.
 #[component]
 pub fn FactCard(
@@ -135,5 +198,53 @@ pub fn FactCard(
             </span>
             <SiteInput label value placeholder class=SiteLook::Text.class() on_save />
         </div>
+    }
+}
+
+/// The section's own settings under the page: «Есть отзывы/кейсы», «Обложка»…
+#[component]
+pub fn SiteSettings(children: Children) -> impl IntoView {
+    view! { <div class="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-3">{children()}</div> }
+}
+
+/// One setting of `SiteSettings`: its label on the left, the choice on the right.
+#[component]
+pub fn SiteSetting(
+    label: String,
+    #[prop(into)] value: Signal<String>,
+    /// Values with their labels.
+    #[prop(into)]
+    options: Signal<Vec<(&'static str, String)>>,
+    #[prop(into)] on_change: Callback<String>,
+) -> impl IntoView {
+    let node = NodeRef::new();
+    use_controlled_select(node, value.into());
+    let change = move |event| {
+        let chosen = event_target_value(&event);
+        // Controlled: the choice changes with the answer.
+        event_target::<web_sys::HtmlSelectElement>(&event).set_value(&value.get_untracked());
+        on_change.run(chosen);
+    };
+    view! {
+        <label class="flex items-center gap-3 text-[11px] leading-snug font-bold">
+            <span class="max-w-28">{label}</span>
+            <select node_ref=node on:change=change
+                class="min-h-[42px] min-w-40 rounded-[10px] border border-line bg-surface px-2 text-sm font-semibold">
+                {move || options.get().into_iter().map(|(value, label)| view! { <option value=value>{label}</option> }).collect_view()}
+            </select>
+        </label>
+    }
+}
+
+/// «Есть отзывы/кейсы» of the hub and the category pages.
+#[component]
+pub fn ReviewsSetting(texts: PageTexts) -> impl IntoView {
+    const KEY: &str = "trust_has_reviews";
+    let options = ["", "yes", "no"].map(|v| (v, ts(&format!("hub.reviews.{v}"))));
+    view! {
+        <SiteSettings>
+            <SiteSetting label=ts("hub.hasReviews") value=texts.value(KEY) options=options.to_vec()
+                on_change=move |value: String| texts.set(KEY, value) />
+        </SiteSettings>
     }
 }

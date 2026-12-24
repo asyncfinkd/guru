@@ -47,6 +47,45 @@ pub fn first_open(statuses: impl IntoIterator<Item = BlockStatus>) -> Option<usi
         .position(|status| status != BlockStatus::Ready)
 }
 
+/// What «Товары A-B из N» shows: a page, or with «Показать ещё» the first ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub page: u32,
+    pub shown: u32,
+    pub more: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pagination {
+    pub pages: u32,
+    pub size: u32,
+    pub page: u32,
+    pub shown: u32,
+    pub start: u32,
+    pub end: u32,
+}
+
+/// Pages of at most twelve products, of nearly the same size.
+pub fn pagination(total: u32, current: Shown) -> Pagination {
+    let pages = total.div_ceil(12).max(1);
+    let size = total.div_ceil(pages);
+    let page = current.page.max(1).min(pages);
+    let shown = current.shown.max(size).min(total);
+    let (start, end) = match (total, current.more) {
+        (0, _) => (0, 0),
+        (_, true) => (1, shown),
+        _ => ((page - 1) * size + 1, (page * size).min(total)),
+    };
+    Pagination {
+        pages,
+        size,
+        page,
+        shown,
+        start,
+        end,
+    }
+}
+
 /// The codes of a template label such as «Tilda: BF504 + T183/T188» or
 /// «ST340 / ST340A / ST340B»; a bare number takes the previous code's letters.
 pub fn tilda_codes(label: &str) -> Vec<String> {
@@ -233,6 +272,21 @@ impl Draft {
 mod tests {
     use super::*;
     use BlockStatus::*;
+
+    #[test]
+    fn products_are_split_into_pages_of_nearly_the_same_size() {
+        let of = |total, page, shown, more| {
+            let of = pagination(total, Shown { page, shown, more });
+            (of.pages, of.size, of.start, of.end)
+        };
+        assert_eq!(of(30, 1, 0, false), (3, 10, 1, 10));
+        assert_eq!(of(30, 3, 0, false), (3, 10, 21, 30));
+        assert_eq!(of(30, 1, 20, true), (3, 10, 1, 20));
+        assert_eq!(of(13, 9, 0, false), (2, 7, 8, 13));
+        assert_eq!(of(13, 1, 14, true), (2, 7, 1, 13));
+        assert_eq!(of(5, 1, 0, false), (1, 5, 1, 5));
+        assert_eq!(of(0, 1, 0, false), (1, 0, 0, 0));
+    }
 
     #[test]
     fn three_lines_are_three_facts() {

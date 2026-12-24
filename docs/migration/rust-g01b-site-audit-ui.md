@@ -31,7 +31,7 @@ The code is in `apps/web-rs/src/features/analytics/site_audit`.
   upload or the 0.8 second pause of the Tilda dialog may end then.
 - Fields use the shared `on_leave` (`forms/blur.rs`), so text in a field that is
   replaced or removed is not saved, as in React. A category card that
-  `KeyedRows` moves stays connected; `use_leave` also ignores that blur.
+  `KeyedRows` moves stays connected; the shared guard also ignores that blur.
 - `SiteInput` starts again when its saved value changes, as React's `key`;
   `DraftText` keeps the newer text while an older save is confirmed, as
   `useSiteAuditText`.
@@ -79,3 +79,57 @@ queries of a product comes with the first page that offers it (G01Bf).
 - The import uses the shared spreadsheet reader through `read_table`, which
   G01Aa's company demand import now shares.
 - The new row gets the focus in the next animation frame, so checks wait for it.
+
+### Verification of G01Bb
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `fe51846b`.
+
+- `test:rust-g01bb-semantics-pair`: 36/36 exact pairs (light/dark × 1440/390, 9
+  states), without masks or tolerance.
+- `test:rust-g01bb-semantics-journey`: identical observations after 29 steps
+  with 17 writes.
+- Regressions: G01Ba 80/80 pairs and its journey, company demand (shares
+  `read_table`) 60/60 pairs and its journey, gate page 36/36 pairs, foundation
+  smoke.
+
+## G01Bc: «Каталог (хаб)», «Категории» and «Страница блога»
+
+| React reference                                           | Rust                                    |
+| --------------------------------------------------------- | --------------------------------------- |
+| `site-audit-hub.tsx`                                      | `hub.rs`                                |
+| `site-audit-categories.tsx`                               | `categories.rs`, `category_products.rs` |
+| `site-audit-blog.tsx`                                     | `blog.rs`                               |
+| `LinkItem`, `PagePicker`, `PaginationPreview`             | `links.rs`                              |
+| `pagination`                                              | `view.rs`                               |
+| `SiteSettings`, `SiteSetting` of `site-audit-company.tsx` | `site.rs`                               |
+
+- `AuditCardFrame` is the frame of every page card (status, content, decisions)
+  and `PageTexts` its texts by key; «Главная» uses them too. `CategoryGrid` is
+  shared by «Главная», where a category can be moved, and the hub.
+- Every text of the hub has the id `catalog-hub-field-<key>`: the navigator
+  targets of G01Bg open them.
+- The settings of all product cards share one remembered preference, as in
+  React.
+
+These look like defects of the reference and are reproduced on purpose:
+
+- «Использование страницы в проекте» of a category page cannot be changed. React
+  reads the choice inside the queued save, after the controlled select has got
+  its saved value back, and so sends the saved value again. The same select of
+  the hub and the blog works.
+- On a page 360 to 430 px wide the usage select covers the button «›», which
+  opens a category page: it can only be pressed with the keyboard there.
+
+### Verification of G01Bc
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `3f9c5747`.
+
+- `test:rust-g01bc-pages-pair`: 60/60 exact pairs (light/dark × 1440/390, 15
+  states), without masks or tolerance.
+- `test:rust-g01bc-pages-journey`: identical observations after 79 steps with 52
+  writes.
+- Regressions: G01Ba 80/80 pairs and G01Bb 36/36 pairs, and both journeys.
+- The target audience (G01Ad) was merged after this build, so these pairs were
+  taken without it in both applications.
