@@ -835,17 +835,13 @@ impl ApiQueries {
     }
 
     /// A passport fetch replaces the metrics; one of Webmaster also moves the
-    /// evaluation and every product's index evidence.
+    /// evaluation and every product's index evidence. In React this is not a
+    /// mutation, so the sidebar is not refreshed.
     pub fn passport_fetched(&self, key: ProjectKey, saved: PassportMetrics, source: YandexSource) {
         self.passport_metrics.set_saved(key, saved);
-        let effects = [QueryFamily::ProductTraffic, QueryFamily::Evaluation]
-            .map(|family| Invalidation::ProjectFamily(key.project_id, family));
-        let effects = if source == YandexSource::Webmaster {
-            &effects[..]
-        } else {
-            &[]
-        };
-        self.cache.mutation_succeeded(key.session.epoch, effects);
+        if source == YandexSource::Webmaster {
+            self.invalidate_families(key, &[QueryFamily::ProductTraffic, QueryFamily::Evaluation]);
+        }
     }
 
     fn invalidate_families(&self, key: ProjectKey, families: &[QueryFamily]) {

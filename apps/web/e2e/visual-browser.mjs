@@ -76,7 +76,10 @@ export function trackApi(page, seen) {
       if (open.delete(request)) last = Date.now();
     });
   return async () => {
-    const until = Date.now() + 60000;
+    // Counted from this call: the request of the action before it may not have
+    // been reported yet.
+    last = Date.now();
+    const until = last + 60000;
     while (open.size || Date.now() - last < 400) {
       assert(
         Date.now() < until,
