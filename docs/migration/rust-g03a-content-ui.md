@@ -47,8 +47,6 @@ between blocks. `plan_model.rs` has the rules with unit tests.
   tool groups.
 - «Открыть исполнитель» marks the «Портфолио / кейсы» page in Gate 0, or shows
   the platform block when there is no such page.
-- «К плану и календарю ↓» leads to the visualization, which is not ported yet;
-  until then it does nothing.
 
 Checks of 2026-12-24: the journey is identical in React and Rust, and all 88
 pairs are exact (22 states × light/dark × 1440/390). The four pairs of
@@ -79,11 +77,34 @@ pairs are exact (13 states × light/dark × 1440/390). They ran on one build tha
 holds G03Ad to G03Ag, without LTO and with 16 codegen units; the scripts of a
 slice hide the blocks that follow it.
 
+## G03Ae: «Визуализация идей контент-плана»
+
+`visualization.rs` ports the summary, `visualization_paid.rs` the Direct
+placements of a product and `visualization_week.rs` the week with its bank. The
+labels, filters and moves are in `plan_model.rs` with unit tests.
+
+- The plan and its visualization share one priority per company or product. The
+  shown week and the filter of kinds are not remembered.
+- While another week or priority loads, the shown one stays; a failed read of a
+  view that is not known shows only the error.
+- An activity is dated with its list, «В банк» or by dragging. It can be dropped
+  only in the calendar of its own plan, and its own day changes nothing. A
+  refused date is not reported, as in React.
+- «Открыть» switches the plan to «Все форматы» when its priority hides the
+  activity, then opens and focuses it.
+- Both lists of unused formats and topics share one remembered choice, as do the
+  rules of all rows.
+
+Checks of 2026-12-25: the journey is identical in React and Rust, and all 68
+pairs are exact (17 states × light/dark × 1440/390). They ran on one build that
+holds G03Ad to G03Ag, without LTO and with 16 codegen units; the scripts of a
+slice hide the blocks that follow it.
+
 ## Not ported yet
 
-The plan's visualization, the blog and the marketing calendar are the next
-slices of G03A. The paid tools at the end of the plan and the links
-`#g4-…-direct-search` and `#g4-…-direct-rsya` come with G03B.
+The blog and the marketing calendar are the next slices of G03A. The paid tools
+at the end of the plan and the links `#g4-…-direct-search` and
+`#g4-…-direct-rsya` come with G03B.
 
 As in every Rust save, the answer shows before the sidebar has been read again;
 see «Known difference» in [rust-g02-traffic-ui.md](rust-g02-traffic-ui.md).
