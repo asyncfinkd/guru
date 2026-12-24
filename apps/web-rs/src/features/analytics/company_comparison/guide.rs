@@ -30,7 +30,7 @@ pub(super) fn Guide(
     let result = move || {
         if finished.get() {
             view! {
-                <RelevanceSelect editor phrase />
+                <PhraseRelevance editor phrase />
                 <Button variant=ButtonVariant::Secondary
                     attr:aria-pressed=move || selected.get().to_string()
                     on:click=move |_| editor.set_phrase(key(), None, Some(!selected.get_untracked()))>

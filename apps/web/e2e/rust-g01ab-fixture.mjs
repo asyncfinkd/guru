@@ -5,7 +5,6 @@
 export const UNPORTED = [
   '#gate1-target-audience',
   '#product-demand-block',
-  '#product-comparison-block',
   // The audit groups follow the demand groups.
   'main section > div > section[aria-labelledby] + section[aria-labelledby]',
 ].join(', ');

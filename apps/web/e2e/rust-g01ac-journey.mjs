@@ -412,6 +412,8 @@ async function journey(origin) {
   await step('failed', async () => {
     await button('+ Конкурент').click();
     await domain.fill('nabrano.ru');
+    // The failed read removes the field with the focus: its text is not saved.
+    await answers.getByLabel('Слабые стороны').first().fill('Не сохранено');
     await refocus();
     await block.getByText('Чтение закрыто').waitFor({ timeout: 30000 });
   });

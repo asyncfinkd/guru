@@ -1,15 +1,14 @@
-//! What the parts of the site audit share: the block, its serialized writes and
-//! the blur of a field. Port of `useSiteAudit` and
+//! What the parts of the site audit share: the block and its serialized writes.
+//! Port of `useSiteAudit` and
 //! `SiteAuditContext` in `site-audit.tsx`.
 
 use std::future::Future;
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{AuditCard, SiteAudit, SiteAuditFieldInput, Uuid};
-use leptos::{ev::FocusEvent, prelude::*};
+use leptos::prelude::*;
 
-use crate::features::analytics::keyed_rows::KeyedRows;
-use crate::forms::{blur::on_leave, serial_save::SerialQueue};
+use crate::forms::serial_save::SerialQueue;
 use crate::i18n::t;
 use crate::queries::{ApiQueries, ProjectKey};
 
@@ -125,15 +124,4 @@ impl Audit {
 
 pub fn use_audit() -> Audit {
     expect_context()
-}
-
-/// `on_leave` for the fields of the page: a card that `KeyedRows` moves (put
-/// into the context by its list) also gets a blur which is not the user's.
-pub fn use_leave() -> impl Fn(&FocusEvent, Callback<String>) + Copy {
-    let rows = use_context::<KeyedRows>();
-    move |event, leave| {
-        if !rows.is_some_and(KeyedRows::is_moving) {
-            on_leave(event, move |text| leave.run(text));
-        }
-    }
 }
