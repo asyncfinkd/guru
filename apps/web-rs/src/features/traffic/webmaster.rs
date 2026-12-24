@@ -471,7 +471,7 @@ fn Step(block: Block, section: Memo<WebmasterSection>, id: String) -> impl IntoV
             (account, resource)
         })
     });
-    let recrawl = item.is("s34").then(|| {
+    let recrawl = item.is("s34").then_some({
         move || {
             account.track();
             needed.get().then(|| view! {

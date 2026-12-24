@@ -2,7 +2,6 @@
 
 /** The React parts of the Gate 2 page that are not ported yet. */
 export const UNPORTED = [
-  '#g2-company-webmaster',
   '#g2-company-page-traffic',
   // The values of the Metrika steps.
   '#g2-company-yandex-metrika :is(input, select, textarea)',
@@ -96,6 +95,7 @@ export async function seedLayouts(call, { root }) {
 export async function openService(page, id, { guides = false } = {}) {
   const service = page.locator(`#g2-${id}`);
   const parent = {
+    'company-webmaster': '#g2-group-yandex',
     'company-yandex-metrika': '#g2-group-yandex',
     'company-yandex-business': '#g2-group-yandex',
     'company-yandex-direct': '#g2-group-yandex',
@@ -295,4 +295,177 @@ export function comparison(checked) {
         }
       : null,
   };
+}
+
+const SITE = 'https://atelier.example.com/';
+const TASK = '00000000-0000-4000-8000-0000000000';
+
+/** A Webmaster connection of the passport. */
+export const webmasterConnection = (change = {}) => ({
+  source: 'webmaster',
+  state: 'connected',
+  account: { id: '77', login: 'atelier', representative: '', role: '' },
+  resource: {
+    id: 'https:atelier.example.com:443',
+    name: '',
+    owner: '77',
+    site: SITE,
+    client_login: '',
+    campaigns: [],
+  },
+  access: 'available',
+  checked_at: '2026-12-22T09:30:00Z',
+  error: null,
+  note: 'confirmed',
+  advertiser: '',
+  ...change,
+});
+
+/** The crawl: a passed page, failed pages, pages without a result and pages
+ * that were not started; `historic` lost the reason of the last ones. */
+export function crawl(historic = false) {
+  const page = (path, code, result, issues = [], not_started = null) => ({
+    input: SITE + path,
+    url: SITE + path,
+    name: path || 'Главная',
+    code,
+    available: code === 200,
+    canonical: '',
+    rule: issues.includes('robots_blocked') ? 'Disallow: /cart' : '',
+    issues,
+    result,
+    not_started,
+  });
+  const map = (name, entries, error) => ({
+    input: SITE + name,
+    url: SITE + name,
+    kind: 'xml',
+    code: 200,
+    entries,
+    error,
+    result: error ? 'failed' : 'passed',
+  });
+  return {
+    policy: 'g2-webmaster-v1',
+    settings: '',
+    target: SITE,
+    checked_at: '2026-12-22T09:30:00Z',
+    robots_readable: true,
+    metrika_ids: null,
+    coverage: {
+      total: 11,
+      checked: 6,
+      available: 3,
+      problems: 3,
+      unknown: 5,
+      complete: false,
+    },
+    pages: [
+      page('', 200, 'passed'),
+      page('catalog', 404, 'failed', ['http_error']),
+      page('cart', 200, 'failed', ['robots_blocked', 'noindex']),
+      page('about', null, 'failed', ['tls_invalid']),
+      page('blog', null, 'unknown', ['timeout', 'new_reason']),
+      page('news', null, 'unknown'),
+      page('delivery', null, 'unknown', [], 'timeout'),
+      page('contacts', null, 'unknown', [], 'network'),
+    ],
+    pending: {
+      known_not_started: !historic,
+      urls: [SITE + 'sale', SITE + 'offer'],
+    },
+    sitemap: {
+      result: 'failed',
+      partial: false,
+      total_locations: 12,
+      files: [
+        map('sitemap.xml', 12, ''),
+        map('sitemap-2.xml', 0, 'xml_format'),
+        map('sitemap-3.xml', 0, 'new_error'),
+      ],
+      issues: [
+        // Already told by its file.
+        { code: 'xml_format', url: SITE + 'sitemap-2.xml', result: 'failed' },
+        { code: 'url_missing', url: SITE + 'about', result: 'failed' },
+        { code: 'maps_unchecked', url: '', result: 'unknown' },
+      ],
+    },
+  };
+}
+
+/** The Webmaster API read with its diagnostics and Sitemap files. */
+export const webmasterApi = (error = '') => ({
+  status: error ? 'unavailable' : 'data',
+  error,
+  target: SITE,
+  checked_at: '2026-12-22T09:31:00Z',
+  reports: error
+    ? null
+    : {
+        diagnostics: {
+          status: 'data',
+          error: '',
+          incomplete: true,
+          issues: [
+            { code: 'NO_SITEMAPS', severity: 'POSSIBLE_PROBLEM' },
+            { code: 'NEW_ALERT', severity: '' },
+          ],
+        },
+        sitemaps: {
+          status: 'data',
+          error: '',
+          incomplete: true,
+          files: [
+            {
+              url: SITE + 'sitemap.xml',
+              checked_at: '2026-12-21T08:00:00Z',
+              errors: 2,
+            },
+            { url: SITE + 'old.xml', checked_at: null, errors: null },
+          ],
+        },
+      },
+});
+
+/** The company pages of the recrawl list with every task status. */
+export const recrawlPages = () =>
+  [
+    ['', 'Главная', 'queued'],
+    ['catalog', 'Каталог', 'done'],
+    ['about', '', 'failed'],
+    ['blog', 'Блог', 'expired'],
+    ['contacts', 'Контакты', null],
+  ].map(([path, name, status], i) => ({
+    url: SITE + path,
+    name,
+    task: status && { status, task_id: TASK + '1' + i },
+  }));
+
+/** Changes the fields of the steps by id. */
+export function setSteps(webmaster, changes) {
+  for (const section of webmaster.sections)
+    for (const step of section.steps)
+      Object.assign(step, changes[step.id] ?? {});
+}
+
+/** «Яндекс Вебмастер» after a full check with every kind of problem. */
+export function checkedWebmaster(webmaster) {
+  Object.assign(webmaster, {
+    status: 'problem',
+    done: 1,
+    https_confirmed: true,
+    connection: webmasterConnection(),
+    api: webmasterApi(),
+    api_sitemap: 'errors',
+    pages: crawl(),
+    pages_current: true,
+    recrawl: { pages: recrawlPages(), unchecked: 2, batch_size: 3 },
+  });
+  setSteps(webmaster, {
+    s11: { state: 'ready', api: 'ready' },
+    s12: { state: 'needs_check', api: 'needs_check', result: 'review' },
+    s21: { state: 'problem', crawl: 'failed' },
+    s22: { state: 'problem', crawl: 'failed' },
+    s34: { state: 'problem', crawl: 'failed' },
+  });
 }
