@@ -1455,7 +1455,7 @@ pub(crate) fn search_panel(
                                 .filter(|r| group.as_ref().is_none_or(|g| &r.group_id == g))
                                 .collect();
                             let prev_total = if group.is_none() {
-                                previous.and_then(&total_of)
+                                previous.and_then(total_of)
                             } else {
                                 None
                             };

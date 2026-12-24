@@ -1597,7 +1597,7 @@ pub fn knowledge(cycles: &[ClosedCycle<'_>]) -> Vec<KnowledgeRow> {
         .into_iter()
         .map(|g| {
             let [imp, clicks, leads, sales] = g.sums;
-            let ratio = |a: f64, b: f64| (b > 0.0).then(|| a / b);
+            let ratio = |a: f64, b: f64| (b > 0.0).then_some(a / b);
             KnowledgeRow {
                 calibration: math::calibration_factor(g.row.hits, g.row.total),
                 weights: math::source_weights(g.closer.hypothesis, g.closer.aladdin),
