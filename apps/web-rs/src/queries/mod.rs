@@ -804,6 +804,18 @@ impl ApiQueries {
         }
     }
 
+    /// Every write of the target audience answers with the whole block; Gate 0
+    /// offers and the statuses are read again.
+    pub fn target_audience_saved(&self, key: ProjectKey, saved: TargetAudience) {
+        self.target_audience.set_saved(key, saved);
+        if self.cache.is_current(key.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProjectExcept(
+                key.project_id,
+                &[QueryFamily::TargetAudience],
+            )]);
+        }
+    }
+
     /// Every Yandex source action, including a refused one, refreshes the cards,
     /// the Direct import and the Webmaster summary: React's `yandex` key prefix.
     pub fn yandex_changed(&self, key: ProjectKey) {

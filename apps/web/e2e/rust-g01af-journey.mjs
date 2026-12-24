@@ -17,6 +17,7 @@ import {
   openGate0,
   origins,
   register,
+  withClockPaused,
 } from './rust-g00-gate0-page.mjs';
 import {
   PHRASES,
@@ -167,6 +168,8 @@ async function journey(origin) {
     await quiet();
     steps[name] = await look();
   };
+  const stepPaused = (name, action) =>
+    withClockPaused(page, () => step(name, action));
   /** Hold the next write; `reached` tells when it has been sent. */
   const holdNext = async (method) => {
     let release;
@@ -235,9 +238,9 @@ async function journey(origin) {
     button('Завершить поиск по выбранному запросу').click(),
   );
   await step('next', () => button('Следующий поисковый запрос').click());
-  await step('copy', () => button('Копировать').click());
+  await stepPaused('copy', () => button('Копировать').click());
   await step('copyOver', () => page.clock.fastForward(1700));
-  await step('copyFailed', async () => {
+  await stepPaused('copyFailed', async () => {
     await page.evaluate(() => (window.copyFails = true));
     await button('Копировать').click();
   });

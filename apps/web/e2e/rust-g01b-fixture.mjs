@@ -4,7 +4,6 @@
 const CARDS = '#site-audit > div > div >';
 /** The React blocks of the Gate 1 page that are not ported yet. */
 export const UNPORTED = [
-  '#gate1-target-audience',
   // The other page cards; the blog has no id and follows the categories.
   `${CARDS} :is(div[id^="site-audit-"]:not(#site-audit-catalog-hub, #site-audit-categories), details:not(#site-audit-home, #site-audit-categories + details))`,
 ].join(', ');

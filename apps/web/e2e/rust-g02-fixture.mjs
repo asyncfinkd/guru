@@ -2,8 +2,7 @@
 
 const SERVICES = '/traffic-readiness/services/';
 
-/** `call(path, method, data)` is a signed-in API request. No product: its
- * services are not ported yet. */
+/** `call(path, method, data)` is a signed-in API request. */
 export async function seedProject(call, name) {
   const project = await call('/projects', 'POST', { name });
   return { root: `/projects/${project.id}` };
@@ -464,6 +463,7 @@ export function checkedWebmaster(webmaster) {
 }
 
 const AT = '2026-12-20T10:00:00Z';
+const PRODUCT_URL = 'https://atelier.example.com/wedding';
 
 /** The saved Metrika values of the checklist. */
 export const metrikaFields = (change = {}) => ({
@@ -645,3 +645,280 @@ export const directTracking = () => ({
     { campaign_id: '7304', reason: 'different_account' },
   ],
 });
+
+/** A selected product among two, both in one category. */
+export async function seedProducts(call, root) {
+  const category = await call(root + '/categories', 'POST', { name: 'Платья' });
+  const product = (name) =>
+    call(root + '/products', 'POST', {
+      name,
+      primary_category_id: category.id,
+    });
+  const first = await product('Свадебное платье');
+  const second = await product('Вечернее платье');
+  await call(root + '/product-selection', 'PUT', {
+    category_id: category.id,
+    product_id: first.id,
+    uncategorized: false,
+  });
+  return { first: first.id, second: second.id };
+}
+
+/** What Metrika must show of the lead test. */
+export const leadMetrika = (change = {}) => ({
+  binding: 'b1',
+  goal_reached: false,
+  pageview: false,
+  ...change,
+});
+
+const productService = (data, id) =>
+  data.services.find((service) => service.id === id);
+
+/** Every value and state that the product services can show. */
+export function filledProduct(data) {
+  Object.assign(data, {
+    url: 'https://atelier.example.com/wedding',
+    pixel_id: '3301',
+    vk_event: 'purchase',
+    vk_account: 'Кабинет ателье',
+    site: 'https://atelier.example.com/',
+    crm: 'Битрикс24',
+    ready: 1,
+  });
+  Object.assign(data.yandex, {
+    counter_id: '104200300',
+    main_action: 'Заявка на примерку',
+    goal: { counter: '104200300', id: '3001', name: 'Заявка' },
+    lead_metrika: leadMetrika(),
+  });
+  const landing = productService(data, 'product-landing');
+  const steps = landing.sections.flatMap((section) => section.steps);
+  Object.assign(steps[0], { marked: true, ready: true });
+  Object.assign(steps[1], { marked: true, stale: true });
+  Object.assign(steps[2], { marked: true, source_url: 'https://example.com/' });
+  steps.find((step) => step.id === 'action').ready = true;
+  Object.assign(landing, { status: 'in_progress', done: 2 });
+  for (const id of ['product-lead', 'product-vk']) {
+    const service = productService(data, id);
+    for (const step of service.sections.flatMap((section) => section.steps))
+      Object.assign(step, { marked: true, ready: true });
+    const at = '2026-12-20T10:00:00Z';
+    Object.assign(service, {
+      status: 'ready',
+      complete: true,
+      done: service.total,
+      outcome: { outcome: 'passed', current: true, at },
+    });
+  }
+}
+
+/** Gate 0 «Платформа» with these product pages, and the receiving system. */
+export async function setProductPages(call, root, products) {
+  const system = await call(root + '/marketing-system');
+  await call(
+    root + '/marketing-system',
+    'PUT',
+    {
+      platform: { hub_name: null, products },
+      infra: system.infra.map(({ key }) => ({
+        key,
+        name: null,
+        status: null,
+        comment: key === 'crm' ? 'Битрикс24' : null,
+      })),
+      channels: system.channels.map(({ key }) => ({ key, status: null })),
+    },
+    system.version,
+  );
+}
+
+/** Goals of the counter whose conditions have every kind of value. */
+export const productGoals = () => ({
+  counter: '104200300',
+  goals: [
+    {
+      id: '3001',
+      name: 'Заявка',
+      kind: 'step',
+      criteria: {
+        steps: [
+          {
+            name: 'Каталог',
+            type: 'url',
+            conditions: [{ operator: 'contain', url: '/catalog' }],
+          },
+          { name: 'Форма', type: 'custom', conditions: [] },
+        ],
+        depth: 3,
+        duration: 1.5,
+        answered: true,
+        platform: null,
+        value: '',
+        other: {},
+      },
+    },
+    { id: '3002', name: '', kind: 'payment', criteria: {} },
+    { id: '3003', name: 'Оплата', kind: '', criteria: { depth: 2 } },
+  ],
+});
+
+/** A saved item with its source, an older one and one of another domain. */
+export const ecommerceItems = (change = {}) => ({
+  counter_id: '104200300',
+  item_id: null,
+  confirmed_at: null,
+  items: [
+    ecommerceItem('dress-1', { observed_names: ['Платье', 'Платье белое'] }),
+    ecommerceItem('dress-2', { source_start: null, source_end: null }),
+    ecommerceItem('dress-3', { current: false }),
+  ],
+  ...change,
+});
+
+export const ecommerceItem = (item_id, change = {}) => ({
+  item_id,
+  observed_names: [],
+  source_host: 'atelier.example.com',
+  source_start: '2026-09-01',
+  source_end: '2026-11-30',
+  current: true,
+  confirmed_at: AT,
+  ...change,
+});
+
+export const ecommerceFound = (change = {}) => ({
+  counter_id: '104200300',
+  host: 'atelier.example.com',
+  start: '2026-09-01',
+  end: '2026-11-30',
+  candidates: [
+    { item_id: 'dress-4', names: ['Платье', 'Платье «Нить»'], observed: true },
+    { item_id: 'dress-5', names: [], observed: true },
+    { item_id: 'dress-6', names: [], observed: false },
+  ],
+  ...change,
+});
+
+export const productPage = (result, issues = []) => ({
+  input: PRODUCT_URL,
+  url: PRODUCT_URL,
+  name: '',
+  code: issues.length ? 404 : 200,
+  available: !issues.length,
+  canonical: '',
+  rule: issues.length ? 'Disallow: /wedding' : '',
+  issues,
+  result,
+  not_started: null,
+});
+
+export const productUtm = (change = {}) => ({
+  ...companyPages()[0].url_check,
+  product_url: PRODUCT_URL,
+  final_url: PRODUCT_URL + '?utm_source=guru',
+  ...change,
+});
+
+export const recrawlTask = (status) => ({
+  status,
+  task_id: '00000000-0000-4000-8000-0000000000f1',
+  url: PRODUCT_URL,
+});
+
+const yandexSteps = (data) =>
+  data.yandex.services.flatMap((service) => service.steps);
+export const yandexService = (data, id) =>
+  data.yandex.services.find((service) => service.id === 'product-yandex-' + id);
+
+/** «Яндекс · Продукт/Услуга» with everything confirmed. */
+export function confirmedYandex(data) {
+  data.url = PRODUCT_URL;
+  Object.assign(data.yandex, {
+    ready: 3,
+    counter_id: '104200300',
+    main_action: 'Заявка на примерку',
+    goal: { counter: '104200300', id: '3001', name: 'Заявка' },
+    lead_passed: true,
+    lead_metrika: leadMetrika({ goal_reached: true }),
+    direct_account: 'ready',
+    checked_note: '20 декабря, проверка страницы',
+    webmaster_technical: productPage('passed'),
+    webmaster_recrawl: recrawlTask('done'),
+    webmaster_index: {
+      state: 'confirmed',
+      evidence: {
+        indexed: 'yes',
+        source: 'search_list',
+        checked_at: AT,
+        exclusion_reason: null,
+      },
+    },
+    direct_utm_check: productUtm(),
+  });
+  for (const service of data.yandex.services)
+    Object.assign(service, { status: 'ready', done: service.total });
+  for (const step of yandexSteps(data))
+    Object.assign(step, {
+      status: 'ready',
+      can_confirm: true,
+      missing: [],
+      review: {
+        result: 'passed',
+        current: true,
+        checked_at: AT,
+        from_lead_test: step.id === 'conversion',
+      },
+    });
+}
+
+/** The same with a problem or an outdated proof everywhere. */
+export function brokenYandex(data) {
+  confirmedYandex(data);
+  Object.assign(data.yandex, {
+    ready: 0,
+    goal: { counter: '104200300', id: '3999', name: '' },
+    lead_metrika: null,
+    direct_account: 'unknown',
+    webmaster_technical: productPage('failed', [
+      'http_error',
+      'robots_blocked',
+      'different_product_url',
+      'other',
+    ]),
+    webmaster_recrawl: recrawlTask('failed'),
+    webmaster_index: {
+      state: 'unconfirmed',
+      evidence: {
+        indexed: 'no',
+        source: 'important_pages',
+        checked_at: AT,
+        exclusion_reason: 'NEW_REASON',
+      },
+    },
+    direct_utm_check: productUtm({
+      result: 'failed',
+      final_url: null,
+      http_status: null,
+      utm_preserved: null,
+      issues: ['http_status', 'landing_changed', 'utm_changed'],
+      error: 'redirect_target',
+    }),
+  });
+  for (const service of data.yandex.services)
+    Object.assign(service, { status: 'recheck', done: 0 });
+  for (const [i, step] of yandexSteps(data).entries())
+    Object.assign(step, {
+      status: i % 2 ? 'problem' : 'recheck',
+      can_confirm: false,
+      missing: i
+        ? ['url', 'counter_check', 'main_action', 'goal_counter', 'lead_check']
+        : [],
+      review: {
+        result: i % 2 ? 'failed' : 'passed',
+        current: i % 2 === 1,
+        checked_at: AT,
+        from_lead_test: null,
+      },
+    });
+}

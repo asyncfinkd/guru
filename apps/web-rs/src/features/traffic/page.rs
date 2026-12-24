@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use guru_contracts::{BlockStatus, GateDefinition, ServiceStatus, TrafficReadiness, Uuid};
+use guru_contracts::{BlockStatus, GateDefinition, Product, ServiceStatus, TrafficReadiness, Uuid};
 use guru_ui::{Alert, Disclosure, Skeleton};
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
@@ -11,6 +11,8 @@ use leptos_router::hooks::use_location;
 use super::domain::DomainBlock;
 use super::legal::LegalBlock;
 use super::page_traffic::{self, CompanyPageTraffic};
+use super::product::ProductServices;
+use super::rsya_goal::{self, reveal_rsya_goal_step};
 use super::service::ServiceBlock;
 use super::step_editor::provide_active_form;
 use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
@@ -80,9 +82,13 @@ fn statuses(data: &TrafficReadiness, ids: &[&str]) -> Vec<ServiceStatus> {
 #[component]
 pub fn TrafficGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     let hash = use_location().hash;
+    let page = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
-        // G02g: `g2-rsya-product-goal` waits for the product's goal picker.
-        if let Some(anchor) = hash.with(|hash| hash_anchor(hash.trim_start_matches('#'))) {
+        if hash.with(|hash| hash.trim_start_matches('#') == rsya_goal::HASH) {
+            if let Some(page) = page.get() {
+                reveal_rsya_goal_step(page.into());
+            }
+        } else if let Some(anchor) = hash.with(|hash| hash_anchor(hash.trim_start_matches('#'))) {
             reveal(anchor, Duration::from_secs(5));
         }
     });
@@ -111,7 +117,7 @@ pub fn TrafficGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         Some(view! { <CompanyServices project data /> }.into_any())
     };
     view! {
-        <div class="flex flex-col gap-10">
+        <div node_ref=page class="flex flex-col gap-10">
             <GateHeader gate project />
             <section>
                 <div class="mb-4">
@@ -131,11 +137,25 @@ pub fn TrafficGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                     <ProductPicker project=key
                         readiness=Callback::new(|_| BlockStatus::NotStarted)
                         suffix=Callback::new(|_| String::new())
-                        // G02f, G02g: the services of the selected product.
-                        children=Callback::new(|_| ().into_any()) />
+                        children=Callback::new(move |(selected, _)| product_services(project, selected)) />
                 })}
             </section>
         </div>
+    }
+    .into_any()
+}
+
+fn product_services(project: Uuid, selected: Signal<Option<Product>>) -> AnyView {
+    let id =
+        Memo::new(move |_| selected.with(|product| product.as_ref().map(|product| product.id)));
+    let name = Memo::new(move |previous: Option<&String>| {
+        let name = selected.with(|product| product.as_ref().map(|product| product.name.clone()));
+        name.or_else(|| previous.cloned()).unwrap_or_default()
+    });
+    view! {
+        <For each=move || id.get() key=|id| *id let:product>
+            <div class="mt-2"><ProductServices project product name /></div>
+        </For>
     }
     .into_any()
 }
