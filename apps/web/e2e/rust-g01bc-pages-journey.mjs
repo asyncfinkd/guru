@@ -360,6 +360,7 @@ async function journey(origin) {
   );
   const needed = (within) =>
     within.getByLabel('Использование страницы в проекте');
+  // The reference repeats the saved value instead of sending the choice.
   await step('categoryUndecided', () =>
     needed(dress()).selectOption('undecided'),
   );
@@ -373,7 +374,7 @@ async function journey(origin) {
     within.getByLabel('Название страницы', { exact: true });
   await step('pageNamed', () => type(name(last()), 'Подарочные карты'));
   await step('pageNameSame', () => type(name(last()), ' Подарочные карты '));
-  await step('pageNeeded', () => needed(last()).selectOption('needed'));
+  await step('pageNeeded', () => needed(last()).selectOption('not_needed'));
   await step('pageOpened', async () =>
     openWithin(await openCategoryPage(page, 4)),
   );
@@ -411,7 +412,7 @@ async function journey(origin) {
   );
   await step('blogFeed', () => option('Способ вывода').selectOption('fd'));
   await step('blogList', () => option('Способ вывода').selectOption('ix'));
-  await step('blogDates', () => option('Даты публикаций').selectOption('no'));
+  await step('blogDates', () => option('Даты публикаций').selectOption('yes'));
   await step('blogTitle', () =>
     type(text(blog(page), 'Главный заголовок блога').first(), 'Статьи'),
   );

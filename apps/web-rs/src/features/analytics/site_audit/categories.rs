@@ -211,7 +211,11 @@ fn Header(
                 .into_any()
         }
     };
-    let set_needed = move |page_needed: PageNeeded| {
+    let needed = page.pick(|page| page.page_needed);
+    // As in React, which reads the choice only after the controlled select has
+    // got its saved value back: the request always repeats that value.
+    let set_needed = move |_: PageNeeded| {
+        let page_needed = needed.get_untracked();
         audit.saver().save(async move |api, project| {
             let body = SiteAuditNeededInput { page_needed };
             api.set_category_page_needed(project, id, &body).await
@@ -235,7 +239,7 @@ fn Header(
                 </button>
             </div>
             <StatusPill status=page.pick(|page| page.page_status) />
-            <NeededSelect value=page.pick(|page| page.page_needed) label=Some(tc("usageLabel"))
+            <NeededSelect value=needed label=Some(tc("usageLabel"))
                 class_name="rounded-lg border border-line bg-surface px-2 py-1" on_change=set_needed />
             {move || (!is_category.get()).then(|| view! {
                 <button type="button" class="rounded border border-line px-1.5 text-ink-muted hover:text-ink"

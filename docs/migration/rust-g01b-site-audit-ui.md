@@ -98,3 +98,10 @@ queries of a product comes with the first page that offers it (G01Bf).
   targets of G01Bg open them.
 - The settings of all product cards share one remembered preference, as in
   React.
+
+This looks like a defect of the reference and is reproduced on purpose:
+
+- «Использование страницы в проекте» of a category page cannot be changed. React
+  reads the choice inside the queued save, after the controlled select has got
+  its saved value back, and so sends the saved value again. The same select of
+  the hub and the blog works.
