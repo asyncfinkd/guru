@@ -79,6 +79,7 @@
     "test:rust-g01ac-pair": "node e2e/rust-g01ac-pair.mjs",
     "test:rust-g01ad-journey": "node e2e/rust-g01ad-journey.mjs",
     "test:rust-g01ad-pair": "node e2e/rust-g01ad-pair.mjs",
+    "test:rust-dialog-focus-journey": "node e2e/rust-dialog-focus-journey.mjs",
     "test:rust-g01ae-journey": "node e2e/rust-g01ae-journey.mjs",
     "test:rust-g01ae-pair": "node e2e/rust-g01ae-pair.mjs",
     "test:rust-g01af-journey": "node e2e/rust-g01af-journey.mjs",
