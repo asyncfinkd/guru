@@ -122,6 +122,22 @@ SELECTED = {
     "add_evaluation_iteration", "update_evaluation_iteration", "delete_evaluation_iteration",
     "set_evaluation_plan_link", "get_campaign_landings", "confirm_campaign_landing",
     "save_business", "close_business", "get_visits",
+    "get_company_launch", "save_company_launch", "company_direct_status",
+    "get_company_plan", "approve_company_plan", "get_company_rsya",
+    "create_company_rsya_group", "update_company_rsya_group", "get_company_search",
+    "create_company_search_group", "update_company_search_group", "get_links",
+    "save_link", "product_direct_status", "set_master_field", "set_master_segment",
+    "get_product_paid_tools", "set_rsya_check", "set_rsya_field", "add_rsya_group",
+    "edit_rsya_group", "delete_rsya_group", "duplicate_rsya_group",
+    "set_rsya_group_fixed", "add_rsya_placement", "edit_rsya_placement",
+    "delete_rsya_placement", "approve_rsya_plan", "get_rsya_plan_version",
+    "set_search_check", "set_search_exclusion", "set_search_field", "add_search_group",
+    "edit_search_group", "delete_search_group", "duplicate_search_group",
+    "set_search_group_fixed", "set_search_group_phrase", "set_search_plan_period",
+    "approve_search_plan", "get_search_plan_version", "set_search_segment",
+    "get_vk_ads", "add_vk_creative", "edit_vk_creative", "delete_vk_creative",
+    "set_vk_field", "set_vk_launch", "set_vk_plan", "set_vk_stage_status",
+    "set_vk_target_field", "set_vk_target_segment",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -228,8 +244,28 @@ DEFAULT_FIELDS = {
     ("EvaluationDataView", "metrika_landings"),
     ("EvaluationDataView", "webmaster_landings"),
     ("WebmasterLandingImport", "queries"),
+    ("CompanyPlanApproval", "comparison_confirmed"),
+    ("RsyaPlanApprovalInput", "comparison_confirmed"),
+    ("CompanySearchCreate", "moves"),
+    ("CompanySearchUpdate", "moves"),
+    # Omitted by the server when empty.
+    ("DirectAdLinkView", "search_groups"),
+    # Ads and audiences saved before these fields existed.
+    ("RsyaAd", "callouts"),
+    ("RsyaAd", "cta"),
+    ("RsyaAd", "preview_image"),
+    ("RsyaAd", "sitelinks"),
+    ("RsyaAudience", "domains"),
+    ("RsyaAudience", "exclude"),
+    ("RsyaAudience", "include"),
+    ("RsyaAudience", "segment"),
+    ("RsyaImage", "height"),
+    ("RsyaImage", "link"),
+    ("RsyaImage", "mime"),
+    ("RsyaImage", "size"),
+    ("RsyaImage", "width"),
 }
-DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "EvalImportMode": "skip", "PageType": "landing", "ProductGoalMode": "range"}
+DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "EvalImportMode": "skip", "PageType": "landing", "ProductGoalMode": "range", "RsyaCta": "none"}
 # Wire values that are not Rust identifiers on their own.
 VARIANT_NAMES = {
     ("PassportPeriodLength", "7"): "Days7",
@@ -250,16 +286,20 @@ SKIP_NONE_FIELDS = {
 # value, null clears it. The outer `None` is "absent".
 PRESENCE_FIELDS = {("ProductYandexValuesInput", "indexed")}
 # Path segments with server-defined text keys: checklist services, steps and
-# fields, and a page-content page. Unknown keys are answered with 404.
-TEXT_PATHS = {"service_id", "step_id", "field_id", "page"}
+# fields, a page-content page and a row of the РСЯ placements. Unknown keys are answered with 404.
+TEXT_PATHS = {"service_id", "step_id", "field_id", "page", "placement"}
 # Schemas composed with `#[serde(flatten)]`: the name of the flattened field.
-FLATTENED = {"BusinessPeriodView": "period", "SiteCheckUrlCertificate": "certificate"}
+FLATTENED = {
+    "BusinessPeriodView": "period", "SiteCheckUrlCertificate": "certificate",
+    "CompanyPlanSnapshot": "source", "RsyaPlanSnapshot": "source",
+    "CompanyRsyaUpdate": "draft", "DirectAdCandidate": "selection",
+}
 # Objects whose values the backend passes through from a provider or database.
 OPEN_MAPS = {"EvalHistoryItem.error", "ExportTable.rows[]", "MetrikaGoalOption.criteria"}
 # Answers that the server leaves out while they are empty.
 DEFAULT_STRUCTS = {"WebmasterQueryEvidence"}
 # Discriminators of internally tagged unions.
-UNION_TAGS = ("kind", "action", "op")
+UNION_TAGS = ("kind", "action", "op", "status", "at")
 # Optional view settings of a read, left out of the address when not set.
 VIEW_QUERIES = {
     "get_content_plan": {"priority"},
@@ -501,7 +541,7 @@ def operation(path, method, op):
             elif key == "product_id" and ty in ("Uuid", "Option<Uuid>") and not param["required"]:
                 args.append("product_id: Option<Uuid>")
                 queries.append('if let Some(product_id) = product_id { url.query_pairs_mut().append_pair("product_id", &product_id.to_string()); }')
-            elif key in ("variants", "metrika_write") and ty in ("bool", "Option<bool>") and not param["required"]:
+            elif key in ("variants", "metrika_write", "from_direct") and ty in ("bool", "Option<bool>") and not param["required"]:
                 args.append(f"{key}: Option<bool>")
                 queries.append(f'if let Some({key}) = {key} {{ url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }}); }}')
             elif key in ("page", "page_key") and ty == "String" and param["required"]:
