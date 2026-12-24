@@ -109,6 +109,7 @@ SELECTED = {
     "get_product_plan_visualization", "get_company_blog", "add_blog_article",
     "edit_blog_article", "get_calendar", "add_calendar_event", "edit_calendar_event",
     "act_on_calendar_event", "set_calendar_note", "set_calendar_plan",
+    "get_company_tools", "set_company_tool_service",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not

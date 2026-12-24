@@ -103,11 +103,13 @@ try {
       `/projects/${project}/gates/${slug}`,
       // G01C: Analytics renders the migrated Unit Economics view; G00a:
       // Starting Point renders the migrated company section; G02a: Traffic
-      // readiness renders the migrated company services.
+      // readiness renders the migrated company services; G03Ab: Implementation
+      // renders the migrated message blocks.
       {
         analytics: 'gate-unit-economics',
         'starting-point': 'gate-starting-point-company',
         'traffic-readiness': 'gate-traffic-readiness',
+        implementation: 'gate-implementation',
       }[slug] ?? 'gate',
       slug,
     ]),
@@ -149,6 +151,15 @@ try {
         .waitFor();
       assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }
+    if (route === 'gate-implementation') {
+      await page
+        .locator('#g4-product-message')
+        .getByText('Что мы доносим до клиента · Продукт/Услуга', {
+          exact: true,
+        })
+        .waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
+    }
     if (route === 'gate-starting-point-company') {
       await page
         .getByRole('heading', { name: 'Компания', exact: true })
@@ -174,7 +185,7 @@ try {
     await page.goto(new URL('/login', base).href);
     await page.locator('[data-route="login"]').waitFor();
   }
-  const themeRoute = proxy ? 'gate' : 'login';
+  const themeRoute = proxy ? 'gate-implementation' : 'login';
 
   // First paint and computed tokens are the same as the current React theme.
   const canvas = () =>

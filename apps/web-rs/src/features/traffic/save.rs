@@ -5,6 +5,7 @@ use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{TrafficReadiness, Uuid};
 use leptos::prelude::*;
 
+use crate::forms::serial_save::{Serial, SerialQueue};
 use crate::queries::{ApiQueries, ProjectKey, use_api_queries};
 
 #[derive(Clone, Copy)]
@@ -13,6 +14,7 @@ pub struct Save {
     pub pending: RwSignal<bool>,
     pub error: RwSignal<Option<ApiError>>,
     call: StoredValue<u32>,
+    queue: Option<Serial>,
 }
 
 impl Save {
@@ -22,6 +24,15 @@ impl Save {
             pending: RwSignal::new(false),
             error: RwSignal::new(None),
             call: StoredValue::new(0),
+            queue: None,
+        }
+    }
+
+    /// Saves that wait for each other, as React's mutations of one `scope`.
+    pub fn queued(project: Uuid, queue: Serial) -> Self {
+        Self {
+            queue: Some(queue),
+            ..Self::new(project)
         }
     }
 
@@ -46,36 +57,90 @@ impl Save {
         apply: impl FnOnce(&ApiQueries, ProjectKey, T) + 'static,
         saved: impl FnOnce() + 'static,
     ) {
-        let Ok(queries) = use_api_queries() else {
-            return;
-        };
-        let Some(key) = queries.cache.project_key(Some(self.project)) else {
-            return;
-        };
-        let call = self.call.get_value() + 1;
-        self.call.set_value(call);
-        self.pending.set(true);
-        self.error.set(None);
-        leptos::task::spawn_local(async move {
-            let answer = request(queries.api()).await;
-            let latest = self.call.try_get_value() == Some(call);
-            let failure = match answer {
+        if let Some(ready) = self.prepare() {
+            ready.send(request, apply, saved);
+        }
+    }
+
+    /// What a save needs, for one that may start after its component has gone.
+    pub fn prepare(self) -> Option<Prepared> {
+        let queries = use_api_queries().ok()?;
+        let key = queries.cache.project_key(Some(self.project))?;
+        Some(Prepared {
+            save: self,
+            queries,
+            key,
+            queue: self.queue.map(Serial::queue),
+        })
+    }
+}
+
+pub struct Prepared {
+    save: Save,
+    queries: ApiQueries,
+    key: ProjectKey,
+    queue: Option<SerialQueue>,
+}
+
+impl Prepared {
+    /// See [`Save::run`] and [`Save::send`].
+    pub fn send<T: 'static>(
+        self,
+        request: impl AsyncFnOnce(ApiClient) -> Result<T, ApiError> + 'static,
+        apply: impl FnOnce(&ApiQueries, ProjectKey, T) + 'static,
+        saved: impl FnOnce() + 'static,
+    ) {
+        self.send_then(
+            request,
+            async move |queries: ApiQueries, key: ProjectKey, next| {
+                apply(&queries, key, next);
+                // Any saved change may move a block status in the sidebar.
+                queries.cache.mutation_succeeded(key.session.epoch, &[]);
+            },
+            saved,
+        );
+    }
+
+    /// `apply` also refreshes what the change moves, the sidebar included; the
+    /// save stays pending until it has ended.
+    pub fn send_then<T: 'static>(
+        self,
+        request: impl AsyncFnOnce(ApiClient) -> Result<T, ApiError> + 'static,
+        apply: impl AsyncFnOnce(ApiQueries, ProjectKey, T) + 'static,
+        saved: impl FnOnce() + 'static,
+    ) {
+        let Self {
+            save,
+            queries,
+            key,
+            queue,
+        } = self;
+        let call = save.call.try_get_value().map(|call| call + 1);
+        if let Some(call) = call {
+            save.call.set_value(call);
+            save.pending.try_set(true);
+            save.error.try_set(None);
+        }
+        let task = async move {
+            let failure = match request(queries.api()).await {
                 Ok(next) => {
-                    apply(&queries, key, next);
-                    // Any saved change may move a block status in the sidebar.
-                    queries.cache.mutation_succeeded(key.session.epoch, &[]);
+                    apply(queries, key, next).await;
                     None
                 }
                 Err(error) => Some(error),
             };
-            if !latest {
+            if call.is_none() || save.call.try_get_value() != call {
                 return;
             }
-            self.pending.try_set(false);
+            save.pending.try_set(false);
             if failure.is_none() {
                 saved();
             }
-            self.error.try_set(failure);
-        });
+            save.error.try_set(failure);
+        };
+        match queue {
+            Some(queue) => queue.run(task),
+            None => leptos::task::spawn_local(task),
+        }
     }
 }

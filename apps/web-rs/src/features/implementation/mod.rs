@@ -1,0 +1,24 @@
+//! Gate 3 «Реализация» (React `features/implementation`).
+
+#[cfg(target_arch = "wasm32")]
+mod creative;
+#[cfg(target_arch = "wasm32")]
+mod later;
+#[cfg(target_arch = "wasm32")]
+mod message;
+#[cfg(target_arch = "wasm32")]
+mod message_logic;
+pub mod model;
+#[cfg(target_arch = "wasm32")]
+pub mod page;
+#[cfg(target_arch = "wasm32")]
+mod plan;
+#[cfg(target_arch = "wasm32")]
+mod plan_activity;
+#[cfg(target_arch = "wasm32")]
+mod plan_direction;
+pub mod plan_model;
+#[cfg(target_arch = "wasm32")]
+mod reveal;
+#[cfg(target_arch = "wasm32")]
+mod tools;

@@ -20,6 +20,7 @@ use wasm_bindgen_futures::JsFuture;
 use super::demand_sort::use_demand_sort;
 use super::demand_view::{DemandSort, demand_csv, demand_file_name, sort_rows};
 use super::keyed_rows::KeyedRows;
+use super::product_demand_view::METRICS;
 use super::unit_economics_view::download;
 use super::wordstat_frequency::{FrequencyReadout, WordstatEditor, WordstatSave};
 use crate::features::starting_point::company::{error_message, ta};
@@ -28,15 +29,6 @@ use crate::forms::blur::on_leave;
 use crate::forms::serial_save::{Serial, js_trim};
 use crate::i18n::t;
 use crate::queries::{ApiQueries, use_api_queries};
-
-const METRICS: [Metric; 6] = [
-    Metric::Vol,
-    Metric::QueryCount,
-    Metric::ForecastClicks,
-    Metric::ClickPrice,
-    Metric::Bid,
-    Metric::ForecastBudget,
-];
 
 const GRID: &str =
     "grid grid-cols-[minmax(12rem,2fr)_repeat(6,minmax(7rem,1fr))_2rem] gap-2 items-start";
@@ -277,7 +269,9 @@ fn Demand(block: Block, name: Signal<String>, data: Memo<CompanyDemand>) -> impl
         last.with(|last| last.as_ref().is_some_and(|last| !last.unmatched.is_empty()))
     });
     let export = move |_| {
-        let csv = headers.with_value(|h| data.with_untracked(|d| demand_csv(h, &d.rows)));
+        let csv = headers.with_value(|h| {
+            data.with_untracked(|d| demand_csv(h, d.rows.iter().map(|r| (&r.phrase, &r.values))))
+        });
         let file = demand_file_name(&name.get_untracked(), &project.to_string());
         let _ = download(&file, &format!("\u{feff}{csv}"), "text/csv;charset=utf-8");
     };
