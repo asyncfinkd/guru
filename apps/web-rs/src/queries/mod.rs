@@ -72,6 +72,15 @@ pub struct ApiQueries {
     pub direct_tracking: TypedQuery<DirectTrackingKey, ProductDirectTracking>,
     pub ecommerce_item: TypedQuery<ProductKey, EcommerceItemStatus>,
     pub published_content: TypedQuery<PublishedContentKey, ContentComparison>,
+    pub message: TypedQuery<CompanyProductKey, ImplementationMessage>,
+    pub message_logic: TypedQuery<CompanyProductKey, MessageLogic>,
+    pub creative: TypedQuery<CompanyProductKey, CreativeView>,
+    pub creative_materials: TypedQuery<CompanyProductKey, MaterialPlan>,
+    /// React keeps the shown plan while another priority is being read.
+    pub content_plan: TypedQuery<ContentPlanKey, ContentPlan>,
+    pub visualization: TypedQuery<VisualizationKey, PlanVisualization>,
+    pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
+    pub calendar: TypedQuery<CalendarKey, MarketingCalendar>,
 }
 
 /// What a Metrika save changed.
@@ -632,6 +641,123 @@ impl ApiQueries {
                 async move { api.get_item(key.project.project_id, key.product_id).await }
             }
         });
+        let message = TypedQuery::new(cache, QueryFamily::Message, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.project.project_id;
+                    match key.product_id {
+                        Some(product) => api.get_product_message(project, product).await,
+                        None => api.get_company_message(project).await,
+                    }
+                }
+            }
+        });
+        let message_logic = TypedQuery::new(cache, QueryFamily::MessageLogic, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.project.project_id;
+                    match key.product_id {
+                        Some(product) => api.get_product_message_logic(project, product).await,
+                        None => api.get_company_message_logic(project).await,
+                    }
+                }
+            }
+        });
+        let creative = TypedQuery::new(cache, QueryFamily::Creative, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.project.project_id;
+                    match key.product_id {
+                        Some(product) => api.get_product_creative(project, product).await,
+                        None => api.get_company_creative(project).await,
+                    }
+                }
+            }
+        });
+        let creative_materials =
+            TypedQuery::new(cache, QueryFamily::CreativeMaterials, default, None, {
+                let api = api.clone();
+                move |key: CompanyProductKey| {
+                    let api = api.clone();
+                    async move {
+                        let project = key.project.project_id;
+                        match key.product_id {
+                            Some(product) => api.get_product_materials(project, product).await,
+                            None => api.get_company_materials(project).await,
+                        }
+                    }
+                }
+            });
+        let content_plan = TypedQuery::new(cache, QueryFamily::ContentPlan, default, None, {
+            let api = api.clone();
+            move |key: ContentPlanKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.scope.project.project_id;
+                    let priority = Some(key.params);
+                    match key.scope.product_id {
+                        Some(product) => {
+                            api.get_product_content_plan(project, product, priority)
+                                .await
+                        }
+                        None => api.get_content_plan(project, priority).await,
+                    }
+                }
+            }
+        });
+        let visualization = TypedQuery::new(cache, QueryFamily::Visualization, default, None, {
+            let api = api.clone();
+            move |key: VisualizationKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.scope.project.project_id;
+                    let (priority, week) = (Some(key.params.0), key.params.1);
+                    match key.scope.product_id {
+                        Some(product) => {
+                            api.get_product_plan_visualization(project, product, priority, week)
+                                .await
+                        }
+                        None => api.get_plan_visualization(project, priority, week).await,
+                    }
+                }
+            }
+        });
+        let company_blog = TypedQuery::new(cache, QueryFamily::CompanyBlog, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_company_blog(key.project_id).await }
+            }
+        });
+        let calendar = TypedQuery::new(cache, QueryFamily::Calendar, default, None, {
+            let api = api.clone();
+            move |key: CalendarKey| {
+                let api = api.clone();
+                async move {
+                    let view = key.params;
+                    let product = view
+                        .product
+                        .filter(|_| view.scope == CalendarScope::Product);
+                    let tool = view.tool.as_deref().filter(|tool| !tool.is_empty());
+                    let (scope, range) = (Some(view.scope), Some(view.range));
+                    api.get_calendar(
+                        key.scope.project_id,
+                        scope,
+                        product,
+                        view.date.as_deref(),
+                        range,
+                        tool,
+                    )
+                    .await
+                }
+            }
+        });
         let published_content = TypedQuery::new(
             cache,
             QueryFamily::PublishedContent,
@@ -709,6 +835,14 @@ impl ApiQueries {
             direct_tracking,
             ecommerce_item,
             published_content,
+            message,
+            message_logic,
+            creative,
+            creative_materials,
+            content_plan,
+            visualization,
+            company_blog,
+            calendar,
         })
     }
 
@@ -916,10 +1050,88 @@ impl ApiQueries {
         self.forecast_source_saved(key, |queries, key| queries.market.set_saved(key, saved));
     }
 
-    /// A lifecycle research save. React also refreshes the message logic of
-    /// Gate 3, which has no Rust query until G03A.
+    /// A lifecycle research save: the forecasts and the message logic of every
+    /// scope use it.
     pub fn lifecycle_saved(&self, key: LifecycleKey, saved: LifecycleView) {
-        self.forecast_source_saved(key, |queries, key| queries.lifecycle.set_saved(key, saved));
+        let project = key.project;
+        self.lifecycle.set_saved(key, saved);
+        self.families_changed(project, &[QueryFamily::Forecast, QueryFamily::MessageLogic]);
+    }
+
+    /// «Применить вариант» and «Выбрать»: the plan of the same scope shows the
+    /// chosen message.
+    pub fn message_saved(&self, key: CompanyProductKey, saved: ImplementationMessage) {
+        self.message.set_saved(key, saved);
+        self.scope_changed(key, &QueryFamily::PLAN, &[]);
+    }
+
+    /// An approved creative also moves the message block with its logic.
+    pub fn creative_saved(&self, key: CompanyProductKey, saved: CreativeView) {
+        self.creative.set_saved(key, saved);
+        let message = [QueryFamily::Message, QueryFamily::MessageLogic];
+        self.scope_changed(key, &[&message[..], &QueryFamily::PLAN].concat(), &[]);
+    }
+
+    pub fn material_saved(&self, key: CompanyProductKey, saved: MaterialPlan) {
+        self.creative_materials.set_saved(key, saved);
+        self.plan_changed(key);
+    }
+
+    /// Every change of a plan answers 204: it is read again at all priorities,
+    /// with its visualization, materials and the calendar.
+    pub fn plan_changed(&self, key: CompanyProductKey) {
+        self.scope_changed(key, &QueryFamily::PLAN, &[QueryFamily::Calendar]);
+    }
+
+    /// The company's plan counts and places the articles.
+    pub fn blog_saved(&self, key: ProjectKey, saved: CompanyBlog) {
+        self.company_blog.set_saved(key, saved);
+        self.article_dated(key);
+    }
+
+    /// «День активности» of a blog article. As in React, the calendar is not read.
+    pub fn article_dated(&self, project: ProjectKey) {
+        let company = CompanyProductKey {
+            project,
+            product_id: None,
+        };
+        self.scope_changed(company, &QueryFamily::PLAN, &[]);
+    }
+
+    /// Every change of the calendar, whose events appear in the plans of all scopes.
+    pub fn calendar_changed(&self, project: ProjectKey) {
+        self.families_changed(
+            project,
+            &[
+                QueryFamily::Calendar,
+                QueryFamily::Visualization,
+                QueryFamily::CreativeMaterials,
+                QueryFamily::Forecast,
+                QueryFamily::Journal,
+            ],
+        );
+    }
+
+    fn families_changed(&self, key: ProjectKey, families: &[QueryFamily]) {
+        let effects: Vec<_> = families
+            .iter()
+            .map(|family| Invalidation::ProjectFamily(key.project_id, *family))
+            .collect();
+        self.cache.mutation_succeeded(key.session.epoch, &effects);
+    }
+
+    /// `own` of this scope only, `shared` of the whole project.
+    fn scope_changed(&self, key: CompanyProductKey, own: &[QueryFamily], shared: &[QueryFamily]) {
+        let project = key.project.project_id;
+        let own = own
+            .iter()
+            .map(|family| Invalidation::ScopeFamily(project, key.product_id, *family));
+        let shared = shared
+            .iter()
+            .map(|family| Invalidation::ProjectFamily(project, *family));
+        let effects: Vec<_> = own.chain(shared).collect();
+        self.cache
+            .mutation_succeeded(key.project.session.epoch, &effects);
     }
 
     fn forecast_source_saved(
