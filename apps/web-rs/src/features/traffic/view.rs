@@ -1,7 +1,9 @@
 //! Pure rules of the company services. Port of `traffic-view.ts` and
 //! `retired-cards-model.ts`.
 
-use guru_contracts::{Review, ServiceStatus, ServiceStep, StepResult, StepState, TrafficService};
+use guru_contracts::{
+    ProductService, Review, ServiceStatus, ServiceStep, StepResult, StepState, TrafficService,
+};
 
 /// The DOM id of a step, for «Открыть шаг …» links.
 pub fn step_anchor(service: &str, step: &str) -> String {
@@ -162,6 +164,24 @@ pub const RETIRED_CARDS: [&str; 10] = [
     "legal",
 ];
 
+/// The number of a product step, counted from 1 across the sections.
+pub fn product_number(service: &ProductService, step: &str) -> usize {
+    let mut steps = service.sections.iter().flat_map(|section| &section.steps);
+    steps.position(|s| s.id == step).map_or(0, |at| at + 1)
+}
+
+/// The first step that does not count yet, numbered section.step: id, number and
+/// what to do.
+pub fn product_hint(service: &ProductService) -> Option<(&str, String, &str)> {
+    let mut sections = service.sections.iter().enumerate();
+    sections.find_map(|(section, of)| {
+        let at = of.steps.iter().position(|step| !step.ready)?;
+        let step = &of.steps[at];
+        let number = format!("{}.{}", section + 1, at + 1);
+        Some((step.id.as_str(), number, step.what.as_str()))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +309,32 @@ mod tests {
             let key = format!("traffic.retired.{key}");
             assert_ne!(t(&key), key);
         }
+    }
+
+    #[test]
+    fn numbers_product_steps_and_hints_the_first_missing_one() {
+        let step = |id: &str, ready: bool| {
+            json!({
+                "id": id, "title": "", "what": format!("Шаг {id}"), "where_": "", "how": "",
+                "source_url": "", "extra": "none", "can_mark": true, "marked": ready,
+                "ready": ready, "stale": false, "technical": null,
+            })
+        };
+        let service = |last: bool| -> ProductService {
+            serde_json::from_value(json!({
+                "id": "product-lead", "title": "", "status": "in_progress", "route": "website",
+                "complete": last, "done": 2, "total": 3, "has_outcome": true, "outcome": null,
+                "sections": [
+                    { "title": "A", "steps": [step("a", true)] },
+                    { "title": "B", "steps": [step("b", true), step("c", last)] },
+                ],
+            }))
+            .unwrap()
+        };
+        assert_eq!(product_number(&service(false), "a"), 1);
+        assert_eq!(product_number(&service(false), "c"), 3);
+        let hint = Some(("c", "2.2".to_owned(), "Шаг c"));
+        assert_eq!(product_hint(&service(false)), hint);
+        assert_eq!(product_hint(&service(true)), None);
     }
 }

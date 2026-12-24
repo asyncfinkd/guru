@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto';
 const CARDS = '#site-audit > div > div >';
 /** The React blocks of the Gate 1 page that are not ported yet. */
 export const UNPORTED = [
-  '#gate1-target-audience',
   `${CARDS} :is(#site-audit-cookie, #site-audit-footer)`,
 ].join(', ');
 
@@ -343,8 +342,9 @@ export async function openCategoryPage(page, index) {
   await openCard(page, categoriesCard);
   const of = categoryPage(page, index);
   const toggle = of.getByRole('button', { name: /^Показать или скрыть/ });
+  // By key: on a phone the select beside it covers the button, as in React.
   if ((await toggle.getAttribute('aria-expanded')) === 'false')
-    await toggle.click();
+    await toggle.press('Enter');
   return of;
 }
 /** Open the closed sections inside. */

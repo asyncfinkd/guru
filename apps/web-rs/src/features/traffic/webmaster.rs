@@ -50,7 +50,7 @@ fn audit(key: &str) -> String {
     t(&format!("traffic.yandex.audit.{key}"))
 }
 
-fn fact_text(fact: &Fact) -> String {
+pub(super) fn fact_text(fact: &Fact) -> String {
     let args: Vec<_> = fact.args.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let options = Options {
         count: fact.count.map(|count| count as f64),

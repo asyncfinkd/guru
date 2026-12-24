@@ -266,11 +266,8 @@ async function journey(origin) {
 
   // «Категории».
   await step('categories', () => openCard(page, categoriesCard));
-  const dresses = () =>
-    categoriesCard(page)
-      .locator(':scope > div > section')
-      .filter({ has: page.locator('input[readonly][value]') })
-      .nth(1);
+  // The order of the registry was changed above: «Платья» are second.
+  const dresses = () => categoryPage(page, 1);
   await step('copied', async () => {
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await button(dresses(), 'Копировать').click();
@@ -286,7 +283,6 @@ async function journey(origin) {
     await page.clock.resume();
   });
   steps.copied.text = await page.evaluate(() => window.copied);
-  // The order of the registry was changed above: «Платья» are second.
   await step('category', () => openCategoryPage(page, 1));
   await step('categorySections', () => openWithin(categoryPage(page, 1)));
   const dress = () => categoryPage(page, 1);

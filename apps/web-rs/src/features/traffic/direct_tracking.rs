@@ -43,6 +43,8 @@ pub fn DirectTracking(
     let query = queries.direct_tracking.watch(move || key.get());
     let queries = StoredValue::new_local(queries);
     let fetching = query.fetching;
+    let company =
+        Memo::new(move |_| key.with(|k| k.as_ref().is_some_and(|k| k.scope.product_id.is_none())));
     let failure = Memo::new(move |_| query.failure());
     let result = Memo::new(move |_| {
         query
@@ -63,16 +65,18 @@ pub fn DirectTracking(
                 {move || tt(if fetching.get() { "checking" } else { "check" })}
             </button>
             {move || failure.get().map(|error| view! { <Alert>{failure_text(&error)}</Alert> })}
-            {move || result.with(|result| result.as_ref().map(|result| results(project, result)))}
+            {move || result.with(|result| result.as_ref().map(|result| results(project, company.get(), result)))}
         </div>
     }
     .into_any()
 }
 
-fn results(project: Uuid, result: &ProductDirectTracking) -> AnyView {
+fn results(project: Uuid, company: bool, result: &ProductDirectTracking) -> AnyView {
     let state = match result.state {
         ProductDirectTrackingState::Checked => None,
-        ProductDirectTrackingState::NoCampaign => Some(t("traffic.companyPageTraffic.noCampaign")),
+        ProductDirectTrackingState::NoCampaign if company => {
+            Some(t("traffic.companyPageTraffic.noCampaign"))
+        }
         state => Some(tt(state.as_str())),
     };
     let campaigns = result.campaigns.iter().map(|item| {

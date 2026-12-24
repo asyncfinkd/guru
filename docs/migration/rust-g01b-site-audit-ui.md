@@ -112,9 +112,11 @@ build and the optimized Trunk build of `fe51846b`.
 - The settings of all product cards share one remembered preference, as in
   React.
 
-This looks like a defect of the reference and is reproduced on purpose:
+These look like defects of the reference and are reproduced on purpose:
 
 - «Использование страницы в проекте» of a category page cannot be changed. React
   reads the choice inside the queued save, after the controlled select has got
   its saved value back, and so sends the saved value again. The same select of
   the hub and the blog works.
+- On a page 360 to 430 px wide the usage select covers the button «›», which
+  opens a category page: it can only be pressed with the keyboard there.

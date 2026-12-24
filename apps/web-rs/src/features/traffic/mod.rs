@@ -6,6 +6,8 @@ mod direct_tracking;
 mod domain;
 pub mod domain_view;
 #[cfg(target_arch = "wasm32")]
+mod ecommerce;
+#[cfg(target_arch = "wasm32")]
 mod guide;
 #[cfg(target_arch = "wasm32")]
 mod legal;
@@ -21,9 +23,21 @@ pub mod page_goals_view;
 #[cfg(target_arch = "wasm32")]
 mod page_traffic;
 #[cfg(target_arch = "wasm32")]
+mod product;
+#[cfg(target_arch = "wasm32")]
+mod product_goal;
+#[cfg(target_arch = "wasm32")]
+mod product_outcome;
+#[cfg(target_arch = "wasm32")]
+mod product_yandex;
+#[cfg(target_arch = "wasm32")]
+mod product_yandex_sources;
+#[cfg(target_arch = "wasm32")]
 mod published_content;
 #[cfg(target_arch = "wasm32")]
 mod recrawl;
+#[cfg(target_arch = "wasm32")]
+mod rsya_goal;
 #[cfg(target_arch = "wasm32")]
 mod save;
 #[cfg(target_arch = "wasm32")]

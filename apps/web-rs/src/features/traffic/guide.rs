@@ -207,6 +207,12 @@ pub(super) fn local_time(time: &chrono::DateTime<chrono::Utc>) -> String {
         .into()
 }
 
+pub(super) fn local_date(time: &chrono::DateTime<chrono::Utc>) -> String {
+    js_sys::Date::new(&wasm_bindgen::JsValue::from_str(&time.to_rfc3339()))
+        .to_locale_date_string("ru", &wasm_bindgen::JsValue::UNDEFINED)
+        .into()
+}
+
 /// The passport's proof under steps 1.1 and 1.2 of Direct.
 pub fn direct_passport_evidence(
     project: Uuid,
