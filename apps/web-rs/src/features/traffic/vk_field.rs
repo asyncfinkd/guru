@@ -5,6 +5,7 @@ use leptos::prelude::*;
 
 use super::save::Save;
 use crate::features::starting_point::company::error_message;
+use crate::forms::blur::on_leave;
 use crate::forms::serial_save::js_trim;
 use crate::i18n::t;
 
@@ -55,14 +56,14 @@ fn TextValue(
                 view! {
                     <textarea rows="3" class=CLASS prop:value=shown placeholder=placeholder disabled=disabled
                         on:input=move |event| draft.set(Some(event_target_value(&event)))
-                        on:blur=move |event| blur(event_target_value(&event))></textarea>
+                        on:blur=move |event| on_leave(&event, blur)></textarea>
                 }
                 .into_any()
             } else {
                 view! {
                     <input type="text" class=CLASS prop:value=shown placeholder=placeholder disabled=disabled
                         on:input=move |event| draft.set(Some(event_target_value(&event)))
-                        on:blur=move |event| blur(event_target_value(&event)) />
+                        on:blur=move |event| on_leave(&event, blur) />
                 }
                 .into_any()
             }}

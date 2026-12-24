@@ -43,6 +43,9 @@ are in PLAN.MD.
   «Готово» of the service hides it and «Изменить» shows it again with the saved
   texts. A save that ends after the editor is closed does not close the form.
 - «+ Добавить шаг» pressed again in the same group keeps the typed text.
+- A field that is removed while it has the focus also gets `blur`.
+  `forms/blur.rs::on_leave` drops that text, as React does; `on:blur` of a field
+  which saves uses it.
 - A step's own fields are saved on blur when changed. As in React, a refused
   value stays in the field without an error.
 - The VK values show the saved value until the answer, then the new one, and are

@@ -18,6 +18,7 @@ use super::step_editor_view::{
     Draft, edit_groups, field_names, form_of, has_data, remove_step, save_step,
 };
 use crate::features::starting_point::company::{error_message, ta};
+use crate::forms::blur::on_leave;
 use crate::forms::{serial_save::js_trim, uncontrolled::DefaultInput};
 use crate::i18n::t;
 
@@ -532,8 +533,7 @@ pub fn StepFieldInputs(
         });
         let value = Signal::derive(move || field.with(|f| f.value.clone()));
         let digits = kind == TrafficFieldKind::Digits;
-        let blur = move |event: web_sys::FocusEvent| {
-            let value = event_target_value(&event);
+        let leave = move |value: String| {
             if field.with_untracked(|f| f.value == value) {
                 return;
             }
@@ -556,7 +556,7 @@ pub fn StepFieldInputs(
                 <span>{move || field.with(|f| f.label.clone())}</span>
                 <DefaultInput name="" input_type=if kind == TrafficFieldKind::Url { "url" } else { "text" }
                     value class=INPUT attr:inputmode=digits.then_some("numeric")
-                    attr:pattern=digits.then_some("[0-9]*") on:blur=blur />
+                    attr:pattern=digits.then_some("[0-9]*") on:blur=move |event| on_leave(&event, leave) />
             </label>
         }
     };
