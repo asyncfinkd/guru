@@ -34,6 +34,7 @@
     "test:rust-g01-site-pages-contract": "node e2e/rust-g01-site-pages-contract.mjs",
     "test:rust-g02-traffic-contract": "node e2e/rust-g02-traffic-contract.mjs",
     "test:rust-g03-content-contract": "node e2e/rust-g03-content-contract.mjs",
+    "test:rust-g05-forecast-contract": "node e2e/rust-g05-forecast-contract.mjs",
     "test:rust-g03ab-message-journey": "node e2e/rust-g03ab-message-journey.mjs",
     "test:rust-g03ab-message-pair": "node e2e/rust-g03ab-message-pair.mjs",
     "test:rust-g03ac-plan-journey": "node e2e/rust-g03ac-plan-journey.mjs",

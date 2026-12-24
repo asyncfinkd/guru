@@ -319,3 +319,34 @@ async fn blog_edit_and_calendar_view_match_the_wire() {
     let read = api.get_calendar(id, scope, None, Some("2026-12-24"), None, Some("Почта"));
     assert_eq!(read.await.unwrap_err().status(), Some(404));
 }
+
+#[tokio::test]
+async fn campaign_forecast_scope_and_defaults_match_the_wire() {
+    let server = MockServer::start().await;
+    let id: Uuid = ID.parse().unwrap();
+    // The company's read without a picked campaign has no query at all.
+    for query in [None, Some(format!("product_id={ID}&campaign_id={ID}"))] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/projects/{ID}/forecast/campaign-locks")))
+            .and(move |request: &wiremock::Request| request.url.query() == query.as_deref())
+            .respond_with(ResponseTemplate::new(404).set_body_json(json!({})))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let api = ApiClient::new(&server.uri()).unwrap();
+    for picked in [None, Some(id)] {
+        let read = api.get_campaign_forecasts(id, picked, picked).await;
+        assert_eq!(read.unwrap_err().status(), Some(404));
+    }
+    // The server fills in what a request leaves out.
+    let journal: LearningJournalInput = serde_json::from_value(json!({"note": "ещё"})).unwrap();
+    assert_eq!((journal.note.as_str(), journal.leads.as_str()), ("ещё", ""));
+    let kind = json!({"kind": "foundation", "field": "segments"});
+    assert_eq!(
+        serde_json::from_value::<AladdinRecommendationKind>(kind).unwrap(),
+        AladdinRecommendationKind::Foundation {
+            field: AladdinFoundationField::Segments
+        }
+    );
+}
