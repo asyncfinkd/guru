@@ -37,7 +37,8 @@ pub fn confirm(_message: &str) -> bool {
 
 /// Native dialog, as used for keyword imports and site editors. Specific
 /// feature dialogs supply the same class and accessible label as their React
-/// counterpart; modal browser focus trapping and inertness remain native.
+/// counterpart; modal browser focus trapping and inertness remain native. As in
+/// React the open dialog is only removed, so the focus does not return.
 #[component]
 pub fn Dialog(
     #[prop(default = true)] modal: bool,
@@ -66,30 +67,12 @@ pub fn Dialog(
 
 #[cfg(target_arch = "wasm32")]
 fn manage_dialog(node: NodeRef<html::Dialog>, modal: bool) {
-    use wasm_bindgen::JsCast;
     if !modal {
         return;
     }
-    let focus = StoredValue::new_local(None::<web_sys::HtmlElement>);
-    node.on_load(move |dialog| {
-        focus.set_value(
-            web_sys::window()
-                .and_then(|window| window.document())
-                .and_then(|doc| doc.active_element())
-                .and_then(|element| element.dyn_into().ok()),
-        );
+    node.on_load(|dialog| {
         if !dialog.open() {
             let _ = dialog.show_modal();
-        }
-    });
-    on_cleanup(move || {
-        if let Some(dialog) = node.get_untracked()
-            && dialog.open()
-        {
-            dialog.close();
-        }
-        if let Some(element) = focus.get_value() {
-            let _ = element.focus();
         }
     });
 }

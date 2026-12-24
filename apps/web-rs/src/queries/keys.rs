@@ -226,6 +226,7 @@ pub enum QueryFamily {
     MessageLogic,
     Creative,
     CompanyBlog,
+    CompanyTools,
 }
 
 impl QueryFamily {

@@ -8,12 +8,14 @@ mod foundation;
 #[cfg(target_arch = "wasm32")]
 pub mod gate;
 #[cfg(target_arch = "wasm32")]
-mod goals;
+pub(crate) mod goals;
 #[cfg(target_arch = "wasm32")]
 mod intent;
 pub mod keyword_csv;
 #[cfg(target_arch = "wasm32")]
-mod keywords;
+pub(crate) mod keyword_draft;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod keywords;
 #[cfg(target_arch = "wasm32")]
 mod marketing;
 pub mod marketing_model;

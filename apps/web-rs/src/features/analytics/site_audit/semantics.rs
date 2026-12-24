@@ -381,7 +381,10 @@ pub fn PageSemantics(
             };
             all.iter().map(row).collect()
         });
-        let text = format!("\u{feff}{}", demand_csv(&headers, &rows));
+        let text = format!(
+            "\u{feff}{}",
+            demand_csv(&headers, rows.iter().map(|row| (&row.phrase, &row.values)))
+        );
         let file = name.with_value(|name| semantics_file_name(name));
         let _ = download(&file, &text, "text/csv;charset=utf-8");
     };
