@@ -6,7 +6,8 @@ export const UNPORTED = [
   '#g4-company-visualization',
   '#g4-product-plan',
   '#g4-product-visualization',
-  '#marketing-calendar',
+  // Its anchor is only the heading.
+  'div:has(> [data-calendar-embedded])',
 ].join(', ');
 
 const MEDIA = 'https://media.example.com/';
