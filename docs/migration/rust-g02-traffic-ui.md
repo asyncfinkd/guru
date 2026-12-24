@@ -35,6 +35,10 @@ are in PLAN.MD.
 - A service that Gate 0 marks as «Не требуется» is not shown.
 - A route fragment opens its block. Only the Yandex group is opened for it, as
   in React; a block of another closed group stays closed.
+- A block remembered as open builds its body once. The shared `LazyDetails` and the
+  guide used to build it again on the first `toggle`, and a link to a block inside
+  a remembered group then neither opened it nor scrolled to it. The G02a journey
+  checks both; on the build without the fix it fails.
 
 ## Behavior (G02b)
 

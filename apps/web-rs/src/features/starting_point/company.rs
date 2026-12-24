@@ -95,6 +95,8 @@ pub(crate) fn LazyDetails(
         let hash = window().location().hash().unwrap_or_default();
         hash_opens(&hash, anchor).map(|whole| (anchor, whole))
     });
+    // Set only once: a remembered block also gets `toggle` and would build its
+    // body anew.
     let opened = RwSignal::new(remembered == Some(true) || target.is_some());
     let body = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
@@ -114,7 +116,7 @@ pub(crate) fn LazyDetails(
     });
     view! {
         <Disclosure attr:id=id preference=storage_key class_name=class_name open=target.is_some()
-            on_toggle=Callback::new(move |open: bool| if open { opened.set(true) })>
+            on_toggle=Callback::new(move |open: bool| if open && !opened.get_untracked() { opened.set(true) })>
             {summary.run()}
             <div node_ref=body class=body_class>{move || opened.get().then(|| children())}</div>
         </Disclosure>
