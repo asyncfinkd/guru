@@ -24,8 +24,8 @@ use crate::i18n::{Options, exists, t, translate_value};
 pub const COVER_HELP: &str = "https://help-ru.tilda.cc/cover";
 pub const TEXT_HELP: &str = "https://tilda.cc/ru/answers/a/grid-on/";
 pub const NOTE: &str = "flex flex-col gap-2 rounded-lg border border-line bg-canvas p-3 text-xs";
-const FOLDED: &str = "rounded-lg border border-line";
-const FOLDED_TITLE: &str = "cursor-pointer px-3 py-2 text-xs text-ink-muted";
+pub const FOLDED: &str = "rounded-lg border border-line";
+pub const FOLDED_TITLE: &str = "cursor-pointer px-3 py-2 text-xs text-ink-muted";
 
 pub fn tg(key: &str) -> String {
     ts(&format!("generic.{key}"))
@@ -54,6 +54,13 @@ pub fn pill(text: String) -> AnyView {
         <span class="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">{text}</span>
     }
     .into_any()
+}
+
+/// A page of another site.
+pub fn link(href: String, text: String) -> impl IntoView {
+    view! {
+        <a class="underline" href=href target="_blank" rel="noopener noreferrer">{text}" ↗"</a>
+    }
 }
 
 /// The legal rules of a card and the way to «Условия проекта».

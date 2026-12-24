@@ -5,7 +5,9 @@ use leptos::prelude::*;
 
 use super::blog::BlogCard;
 use super::categories::CategoriesCard;
+use super::cookie::CookieCard;
 use super::delivery::DeliveryCard;
+use super::footer::FooterCard;
 use super::generic::GenericPageCard;
 use super::header::HeaderCard;
 use super::home::HomeCard;
@@ -129,13 +131,25 @@ fn to_top() {
 fn Cards(audit: Audit) -> impl IntoView {
     let shown =
         move |of: AuditCard| audit.pick(move |data| data.cards.iter().any(|card| card.card == of));
-    let [home, hub, categories, blog, delivery, header, landing] = [
+    let [
+        home,
+        hub,
+        categories,
+        blog,
+        delivery,
+        cookie,
+        header,
+        footer,
+        landing,
+    ] = [
         AuditCard::Home,
         AuditCard::CatalogHub,
         AuditCard::Categories,
         AuditCard::Blog,
         AuditCard::Delivery,
+        AuditCard::Cookie,
         AuditCard::Header,
+        AuditCard::Footer,
         AuditCard::Landing,
     ]
     .map(shown);
@@ -144,8 +158,11 @@ fn Cards(audit: Audit) -> impl IntoView {
         view! {
             {(card == AuditCard::Contacts).then(|| view! { {move || delivery.get().then(|| view! { <DeliveryCard /> })} })}
             {page_anchor(card).map(|anchor| view! { <GenericPageCard card anchor /> })}
-            // G01Be: the cookie banner before the header and the footer after it.
-            {(card == AuditCard::DataConsent).then(|| view! { {move || header.get().then(|| view! { <HeaderCard /> })} })}
+            {(card == AuditCard::DataConsent).then(|| view! {
+                {move || cookie.get().then(|| view! { <CookieCard /> })}
+                {move || header.get().then(|| view! { <HeaderCard /> })}
+                {move || footer.get().then(|| view! { <FooterCard /> })}
+            })}
         }
     };
     view! {
