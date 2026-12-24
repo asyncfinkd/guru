@@ -13879,9 +13879,11 @@ async fn marketing_calendar_lifecycle(pool: PgPool) {
     let r = add(json!({"title": "Годовщина", "date": day(7), "type": "internal", "yearly": true}))
         .await;
     let y = r.body["id"].as_str().unwrap().to_owned();
-    let next = (today + chrono::Duration::days(7))
-        .with_year(today.year() + 1)
-        .unwrap_or(today + chrono::Duration::days(372))
+    // From 25 December on, the first day itself is already in the next year.
+    let first = today + chrono::Duration::days(7);
+    let next = first
+        .with_year(first.year() + 1)
+        .unwrap_or(first + chrono::Duration::days(365))
         .format("%Y-%m-%d")
         .to_string();
     let yx = card(&day(7), &y).await;

@@ -50,17 +50,81 @@ fn focus_without_scroll(element: &HtmlElement) {
 }
 
 /// Open a planned activity and bring it into view.
-pub fn reveal_activity(id: &str) {
+pub fn reveal_activity(id: &str) -> bool {
     let Some(card) = find(&format!("[data-plan-activity=\"{id}\"] > details")) else {
-        return;
+        return false;
     };
-    open_ancestors(&card);
-    set_open(&card);
-    scroll(&card, ScrollLogicalPosition::Nearest, ScrollBehavior::Auto);
+    open_card(&card, ScrollLogicalPosition::Nearest);
+    true
+}
+
+fn open_card(card: &Element, block: ScrollLogicalPosition) {
+    open_ancestors(card);
+    set_open(card);
+    scroll(card, block, ScrollBehavior::Auto);
     let summary = card.query_selector("summary").ok().flatten();
     if let Some(summary) = summary.and_then(|summary| summary.dyn_into().ok()) {
         focus_without_scroll(&summary);
     }
+}
+
+/// Whether the plan's priority hides the activity, its row or its direction.
+fn hidden_by_priority(id: &str) -> bool {
+    find(&format!("[data-plan-activity=\"{id}\"]"))
+        .is_some_and(|card| card.closest("[hidden]").ok().flatten().is_some())
+}
+
+/// Open a planned activity; `show_all` switches the plan to «Все форматы» when
+/// its priority hides the activity.
+pub fn reveal_activity_in_plan(id: String, show_all: impl FnOnce()) {
+    if !hidden_by_priority(&id) {
+        reveal_activity(&id);
+        return;
+    }
+    show_all();
+    // The plan may still be reading that priority.
+    fn attempt(id: String, frames: u32) {
+        if (!hidden_by_priority(&id) && reveal_activity(&id)) || frames == 0 {
+            return;
+        }
+        request_animation_frame(move || attempt(id, frames - 1));
+    }
+    attempt(id, 60);
+}
+
+/// Bring an article of the blog into view.
+pub fn reveal_article(id: &str) {
+    if let Some(article) = find(&format!("[data-blog-article=\"{id}\"]")) {
+        open_ancestors(&article);
+        scroll(
+            &article,
+            ScrollLogicalPosition::Nearest,
+            ScrollBehavior::Auto,
+        );
+    }
+}
+
+/// Open a prepared material of the plan.
+pub fn reveal_material(id: &str) {
+    let card = document().get_element_by_id(&format!("creative-material-{id}"));
+    if let Some(card) = card.filter(|card| card.is_instance_of::<HtmlDetailsElement>()) {
+        open_card(&card, ScrollLogicalPosition::Center);
+    }
+}
+
+/// Bring a row of the plan's tables into view and mark it for a moment.
+pub fn focus_plan_row(anchor: &str, row: &str) {
+    let Some(row) = find(&format!("#{anchor}-plan [data-plan-row=\"{row}\"]")) else {
+        return;
+    };
+    open_ancestors(&row);
+    scroll(&row, ScrollLogicalPosition::Center, ScrollBehavior::Smooth);
+    let classes = row.class_list();
+    let _ = classes.add_1("bg-brand-soft");
+    let unmark = move || {
+        let _ = classes.remove_1("bg-brand-soft");
+    };
+    set_timeout(unmark, Duration::from_millis(1400));
 }
 
 /// «К плану и календарю ↓»: open the visualization of the plan at its summary.
