@@ -404,7 +404,7 @@ fn LegalSection(page: Page, key: String, fields: Vec<String>, hero: bool) -> imp
         <SectionFrame title tilda=String::new() status=Signal::derive(move || state.get().0)
             label=Signal::derive(move || state.get().1.then(|| ts("notNeededSection"))) block=format!("{card}:{key}")>
             <CopyAll texts fields />
-            <LegalPage title=heading fields=labelled texts>{()}</LegalPage>
+            <LegalPage title=heading fields=labelled texts />
             <Purpose texts card key hero />
         </SectionFrame>
     }
@@ -505,7 +505,7 @@ pub fn LegalPage(
     /// Text keys with their labels.
     fields: Vec<(String, String)>,
     texts: PageTexts,
-    children: Children,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let text = move |key: String, label: String, look: SiteLook| {
         let class_name = if look == SiteLook::Area {
@@ -538,7 +538,7 @@ pub fn LegalPage(
         }
         .into_any(),
     };
-    view! { <SiteFrame>{body}{children()}</SiteFrame> }
+    view! { <SiteFrame>{body}{children.map(|children| children())}</SiteFrame> }
 }
 
 /// «Проверка согласия в формах» of «Согласие»: data only, no status.
