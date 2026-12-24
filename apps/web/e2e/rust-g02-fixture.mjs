@@ -395,7 +395,7 @@ export function crawl(historic = false) {
 
 /** The Webmaster API read with its diagnostics and Sitemap files. */
 export const webmasterApi = (error = '') => ({
-  status: error ? 'unavailable' : 'data',
+  status: error ? 'unavailable' : 'connected',
   error,
   target: SITE,
   checked_at: '2026-12-22T09:31:00Z',
