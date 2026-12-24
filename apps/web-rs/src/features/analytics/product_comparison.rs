@@ -97,7 +97,7 @@ fn local_number(value: f64) -> String {
     js_sys::Number::from(value).to_locale_string("ru-RU").into()
 }
 
-fn scroll(element: &web_sys::Element, block: web_sys::ScrollLogicalPosition) {
+pub(super) fn scroll(element: &web_sys::Element, block: web_sys::ScrollLogicalPosition) {
     let options = web_sys::ScrollIntoViewOptions::new();
     options.set_behavior(web_sys::ScrollBehavior::Smooth);
     options.set_block(block);
@@ -105,7 +105,7 @@ fn scroll(element: &web_sys::Element, block: web_sys::ScrollLogicalPosition) {
 }
 
 /// Open a card of this page and scroll to it (`openPage`).
-fn open_page(id: &str) {
+pub(super) fn open_page(id: &str) {
     let Some(element) = document().get_element_by_id(id) else {
         return;
     };

@@ -22,14 +22,14 @@ fn tg(key: &str) -> String {
     t(&format!("startingPoint.goal.{key}"))
 }
 
-pub(super) fn invalidate(queries: &ApiQueries, project: Uuid) {
+pub(crate) fn invalidate(queries: &ApiQueries, project: Uuid) {
     if let Some(key) = queries.cache.project_key(Some(project)) {
         queries.invalidate_project(key);
     }
 }
 
 /// `act`: run a list action, show its error, then refresh the project.
-pub(super) fn act<F>(
+pub(crate) fn act<F>(
     queries: ApiQueries,
     project: Uuid,
     error: RwSignal<Option<ApiError>>,
@@ -48,7 +48,7 @@ pub(super) fn act<F>(
 
 /// React sends `primary` and `archive` without `unwrap`: an error response is
 /// not shown, only the refresh follows; a failed transport still is an error.
-pub(super) fn response_ignored(result: Result<(), ApiError>) -> Result<(), ApiError> {
+pub(crate) fn response_ignored(result: Result<(), ApiError>) -> Result<(), ApiError> {
     result.or_else(|error| match error.status() {
         Some(_) => Ok(()),
         None => Err(error),
