@@ -8,9 +8,9 @@ listed in PLAN.MD.
 ## G03Ab: the page and «Что мы доносим до клиента»
 
 `features/implementation/page.rs` has the header with the exports, the company
-section and the section of the selected product. `message.rs`, `message_logic.rs`
-and `creative.rs` port the message block for both; `model.rs` has their rules
-with unit tests.
+section and the section of the selected product. `message.rs`,
+`message_logic.rs` and `creative.rs` port the message block for both; `model.rs`
+has their rules with unit tests.
 
 - The logic is read on its first open. React gives that block no name, so it is
   not remembered; the disclosures inside it are.
