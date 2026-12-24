@@ -10,6 +10,7 @@ use leptos::prelude::*;
 
 use super::image::SiteImage;
 use super::parts::{AuditPill, Decisions, Group, PageTop, SectionFrame};
+use super::semantics::PageSemantics;
 use super::site::{
     CategoryCard, FactCard, PAGE_BUTTON, SITE_CARD, SITE_EMPTY, SiteFrame, SiteGrid,
 };
@@ -157,7 +158,7 @@ fn Page(home: Home) -> impl IntoView {
                 {section(HomeSection::About, about(home))}
                 {section(HomeSection::Cases, view! { <Cases home /> }.into_any())}
                 {PAGE[4..].iter().map(|of| section(*of, generic(home, *of))).collect_view()}
-                // G01Bb «Семантика страницы».
+                <PageSemantics page="home" name=ts("cards.home") />
                 {section(HomeSection::PageHeading, view! {
                     {home.setting("page_title", false)}
                     {home.setting("page_description", true)}

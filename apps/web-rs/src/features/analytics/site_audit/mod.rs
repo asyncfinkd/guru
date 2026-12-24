@@ -13,6 +13,8 @@ mod image;
 #[cfg(target_arch = "wasm32")]
 mod parts;
 #[cfg(target_arch = "wasm32")]
+mod semantics;
+#[cfg(target_arch = "wasm32")]
 mod site;
 #[cfg(target_arch = "wasm32")]
 mod state;
