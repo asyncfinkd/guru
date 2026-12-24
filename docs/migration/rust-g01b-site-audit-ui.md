@@ -133,3 +133,20 @@ build and the optimized Trunk build of `3f9c5747`.
 - Regressions: G01Ba 80/80 pairs and G01Bb 36/36 pairs, and both journeys.
 - The target audience (G01Ad) was merged after this build, so these pairs were
   taken without it in both applications.
+
+## G01Bd: document pages, delivery, header and landing
+
+| React reference                                        | Rust          |
+| ------------------------------------------------------ | ------------- |
+| `site-audit-generic.tsx`                               | `generic.rs`  |
+| `Flagged`, `FlagSelect`, `ElementGrid`, `ElementField` | `elements.rs` |
+| `site-audit-delivery.tsx`                              | `delivery.rs` |
+| `site-audit-header.tsx`                                | `header.rs`   |
+| `site-audit-landing.tsx`                               | `landing.rs`  |
+
+- `GenericPageCard` draws «О нас», «Контакты», the four legal cards, «Согласие»,
+  «Thank you page» and «404» from the page the API returns, in its order.
+- `CardDetails` is the fold of a card without the decisions; `AuditCardFrame`
+  adds them. `LazyDetails` takes an empty anchor for a card without one.
+- The link to the decisions inside «Доставка / гарантии» is the browser's own
+  jump within the page: the router does not handle it.
