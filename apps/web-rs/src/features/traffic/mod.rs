@@ -39,14 +39,14 @@ mod recrawl;
 #[cfg(target_arch = "wasm32")]
 mod rsya_goal;
 #[cfg(target_arch = "wasm32")]
-mod save;
+pub(crate) mod save;
 #[cfg(target_arch = "wasm32")]
 mod service;
 #[cfg(target_arch = "wasm32")]
 mod step_editor;
 pub mod step_editor_view;
 #[cfg(target_arch = "wasm32")]
-mod ui;
+pub(crate) mod ui;
 #[cfg(target_arch = "wasm32")]
 mod utm;
 pub mod view;

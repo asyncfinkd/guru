@@ -155,7 +155,7 @@ build and the optimized Trunk build of `3f9c5747`.
 
 2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
 build and the optimized Trunk build of `d846c15b`. The branch differs from that
-build only by the typed Gate 3 operations of #393.
+build only by the typed Gate 3 operations of #393 and the Clippy fixes of #396.
 
 - `test:rust-g01bd-cards-pair`: 84/84 exact pairs (light/dark × 1440/390, 21
   states), without masks or tolerance. The target audience (G01Ad) is on these
@@ -165,4 +165,56 @@ build only by the typed Gate 3 operations of #393.
   writes.
 - Regressions: G01Ba 80/80, G01Bb 36/36 and G01Bc 60/60 pairs, and the three
   journeys. The G01Bc pairs now have the target audience on the page.
+- WASM and native Clippy and the unit tests pass on the same commit.
+
+## G01Be: cookie banner and footer
+
+| React reference                             | Rust               |
+| ------------------------------------------- | ------------------ |
+| `site-audit-cookie.tsx`                     | `cookie.rs`        |
+| `T972Editor` and `Preview` of the same file | `cookie_widget.rs` |
+| `site-audit-footer.tsx`                     | `footer.rs`        |
+
+- With these two every company card of the audit is in Leptos.
+- The preview of the banner changes nothing: its choices are not saved.
+- How the last copying went is a state of the whole banner card, as in React:
+  the notice stays when the card changes from the widget to the plain layout.
+
+### Verification of G01Be
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `982b36e7`. That is the branch of G01Bf,
+which contains G01Be; #392, #394 and #397 were merged after this build.
+
+- `test:rust-g01be-banner-pair`: 52/52 exact pairs (light/dark × 1440/390, 13
+  states), without masks or tolerance.
+- `test:rust-g01be-banner-journey`: identical observations after 43 steps with
+  20 writes. On the build before, it found that the copy notice was lost.
+- WASM and native Clippy and the unit tests pass on the same commit.
+
+## G01Bf: «Страница услуги» and the queries of a product
+
+| React reference                                          | Rust               |
+| -------------------------------------------------------- | ------------------ |
+| `site-audit-service.tsx`                                 | `service.rs`       |
+| `site-audit-service-site.tsx`                            | `service_site.rs`  |
+| `site-audit-service-media.tsx`                           | `service_media.rs` |
+| `LinkNote`, `SourcePicker` of `site-audit-semantics.tsx` | `sources.rs`       |
+
+- A photo change that was refused stays on the screen with «Повторить
+  сохранение»; the API refuses a change made from an older state.
+- Cards with photos keep their text and photos together when the list text
+  changes elsewhere.
+
+### Verification of G01Bf
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `982b36e7`; #392, #394 and #397 were
+merged after this build.
+
+- `test:rust-g01bf-service-pair`: 48/48 exact pairs (light/dark × 1440/390, 12
+  states), without masks or tolerance. The product demand (G01Ae) and the
+  product card (G01Bg) are hidden in both applications.
+- `test:rust-g01bf-service-journey`: identical observations after 61 steps with
+  40 writes.
 - WASM and native Clippy and the unit tests pass on the same commit.

@@ -13,22 +13,10 @@ pub(super) fn Choice(
     change: Callback<String>,
 ) -> impl IntoView {
     let node = NodeRef::<html::Div>::new();
-    // The browser has already moved the mark; React moves it back.
     let restore = move || {
-        let value = value.get_untracked();
-        let Some(inputs) = node
-            .get_untracked()
-            .and_then(|node| node.query_selector_all("input").ok())
-        else {
-            return;
-        };
-        for index in 0..inputs.length() {
-            if let Some(input) = inputs
-                .item(index)
-                .and_then(|input| input.dyn_into::<web_sys::HtmlInputElement>().ok())
-            {
-                input.set_checked(input.value() == value);
-            }
+        if let Some(node) = node.get_untracked() {
+            let value = value.get_untracked();
+            restore_radios(&node, |_, input| input.value() == value);
         }
     };
     let option = move |(key, label): (&'static str, String)| {

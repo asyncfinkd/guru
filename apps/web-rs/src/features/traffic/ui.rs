@@ -13,7 +13,7 @@ use super::view::{
 use crate::features::starting_point::company::{LazyDetails, ta};
 use crate::i18n::t;
 
-pub(super) const LINK: &str = "text-xs font-medium underline underline-offset-2";
+pub(crate) const LINK: &str = "text-xs font-medium underline underline-offset-2";
 
 pub fn gate_path(project: Uuid, gate: GateSlug) -> String {
     format!("/projects/{project}/gates/{}", gate.as_str())

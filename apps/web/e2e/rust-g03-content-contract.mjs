@@ -72,6 +72,8 @@ try {
     ...scoped,
     ...scoped.map((operation) => operation.replace(' ', ' products/{id}/')),
     'PUT implementation/plan/tools',
+    'GET implementation/tools',
+    'PUT implementation/tools/service',
     'PUT implementation/plan/articles/{id}',
     'GET implementation/blog',
     'POST implementation/blog/articles',
@@ -91,14 +93,14 @@ try {
   assert.deepEqual(statuses.sort(), [
     401,
     // Every operation for a stranger, two removed activities, an unknown article.
-    ...Array(46).fill(404),
+    ...Array(48).fill(404),
     ...Array(6).fill(409),
-    ...Array(22).fill(422),
+    ...Array(24).fill(422),
   ]);
   assert.deepEqual(failures, []);
   assert.deepEqual(exceptions, []);
   console.log(
-    `PASS Chromium ${browser.version()}: ${requests.length} real API requests, all 43 typed G03A message, creative, plan, material, blog and calendar operations, expected validation, conflict and not-found responses and no failed transport or page exceptions.`,
+    `PASS Chromium ${browser.version()}: ${requests.length} real API requests, all 45 typed G03A message, creative, plan, tool, material, blog and calendar operations, expected validation, conflict and not-found responses and no failed transport or page exceptions.`,
   );
 } finally {
   await browser.close();

@@ -72,17 +72,20 @@ pub fn sort_rows(rows: &[DemandRow], sort: DemandSort) -> Vec<&DemandRow> {
     sorted.into_iter().map(|(row, _)| row).collect()
 }
 
-/// «Ключевое слово» + the six metric headers, one line per word; CRLF.
-pub fn demand_csv(headers: &[String], rows: &[DemandRow]) -> String {
+/// The headers and one line per word with its values; CRLF.
+pub fn demand_csv<'a>(
+    headers: &[String],
+    rows: impl IntoIterator<Item = (&'a String, &'a Vec<String>)>,
+) -> String {
     let line = |cells: Vec<&str>| cells.into_iter().map(cell).collect::<Vec<_>>().join(",");
     let mut lines = vec![line(headers.iter().map(String::as_str).collect())];
     lines.extend(
-        rows.iter()
-            .filter(|row| !js_trim(&row.phrase).is_empty())
-            .map(|row| {
+        rows.into_iter()
+            .filter(|(phrase, _)| !js_trim(phrase).is_empty())
+            .map(|(phrase, values)| {
                 line(
-                    std::iter::once(&row.phrase)
-                        .chain(&row.values)
+                    std::iter::once(phrase)
+                        .chain(values)
                         .map(|value| js_trim(value))
                         .collect(),
                 )
@@ -162,8 +165,9 @@ mod tests {
     #[test]
     fn company_demand_exports_csv() {
         let headers = ["Ключевое слово".to_owned(), "Цена клика, руб.".to_owned()];
+        let rows = [row(" пицца", &["12 "]), row(" ", &["1"])];
         assert_eq!(
-            demand_csv(&headers, &[row(" пицца", &["12 "]), row(" ", &["1"])]),
+            demand_csv(&headers, rows.iter().map(|row| (&row.phrase, &row.values))),
             "Ключевое слово,\"Цена клика, руб.\"\r\nпицца,12"
         );
         assert_eq!(

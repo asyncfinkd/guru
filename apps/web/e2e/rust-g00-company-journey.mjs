@@ -88,11 +88,21 @@ async function journey(origin) {
   await block('project-goal').locator(':scope > summary').click();
   await settle();
   const goal = block('project-goal');
+  // The first save turns the empty entry into a new one with an id: «Сохранено»
+  // is gone as soon as the goals are read again, in React after some 30 ms.
+  await goal.evaluate((node) => {
+    window.g00Statuses = [];
+    new MutationObserver(() => {
+      for (const { innerText } of node.querySelectorAll('[role=status]'))
+        if (innerText && innerText !== window.g00Statuses.at(-1))
+          window.g00Statuses.push(innerText);
+    }).observe(node, { subtree: true, childList: true, characterData: true });
+  });
   await goal
     .getByLabel('Какой результат нужно получить')
     .fill('Заявки с контактом');
   await blur();
-  await goal.getByRole('status').getByText('Сохранено').waitFor();
+  await page.waitForFunction(() => window.g00Statuses.includes('Сохранено'));
   await page.waitForFunction(() =>
     [...document.querySelectorAll('#gate0-block-project-goal button')].some(
       (b) => b.textContent === '+ Добавить цель',

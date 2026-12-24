@@ -82,6 +82,7 @@ pub struct ApiQueries {
     pub visualization: TypedQuery<VisualizationKey, PlanVisualization>,
     pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
     pub calendar: TypedQuery<CalendarKey, MarketingCalendar>,
+    pub company_tools: TypedQuery<ProjectKey, CompanyTools>,
 }
 
 /// What a Metrika save changed.
@@ -747,6 +748,13 @@ impl ApiQueries {
                 async move { api.get_company_blog(key.project_id).await }
             }
         });
+        let company_tools = TypedQuery::new(cache, QueryFamily::CompanyTools, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_company_tools(key.project_id).await }
+            }
+        });
         let calendar = TypedQuery::new(cache, QueryFamily::Calendar, default, None, {
             let api = api.clone();
             move |key: CalendarKey| {
@@ -856,6 +864,7 @@ impl ApiQueries {
             visualization,
             company_blog,
             calendar,
+            company_tools,
         })
     }
 
@@ -935,6 +944,20 @@ impl ApiQueries {
             self.cache.invalidate(&[Invalidation::ProjectExcept(
                 key.project_id,
                 &[QueryFamily::SiteAudit],
+            )]);
+        }
+    }
+
+    /// The answer of every product demand write is the whole block; the other
+    /// blocks of the project (Gate 0 keywords and JTBD, company demand) are read
+    /// again.
+    pub fn product_demand_saved(&self, key: ProductKey, saved: ProductDemand) {
+        let project = key.project;
+        self.product_demand.set_saved(key, saved);
+        if self.cache.is_current(project.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProjectExcept(
+                project.project_id,
+                &[QueryFamily::ProductDemand],
             )]);
         }
     }

@@ -3,7 +3,6 @@
 
 /** The React blocks of the Gate 1 page that are not ported yet. */
 export const UNPORTED = [
-  '#product-demand-block',
   // The audit groups follow the demand groups.
   'main section > div > section[aria-labelledby] + section[aria-labelledby]',
 ].join(', ');
