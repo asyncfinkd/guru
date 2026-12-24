@@ -571,7 +571,7 @@ export async function seedPhotos(call, { audit, product }) {
   }
 }
 
-export const PHRASES = {
+const PHRASES = {
   'платье на заказ': 'high',
   'пошив платья': 'high',
   'сшить платье': 'medium',
@@ -721,7 +721,7 @@ const COLOURS = [
   [90, 150, 90],
   [150, 90, 150],
 ];
-export const uploadPicture = async (call, { root }, i) =>
+const uploadPicture = async (call, { root }, i) =>
   (
     await call(
       `${root}/site-images?name=photo-${i}.png`,
