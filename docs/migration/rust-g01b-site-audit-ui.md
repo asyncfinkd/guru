@@ -31,7 +31,7 @@ The code is in `apps/web-rs/src/features/analytics/site_audit`.
   upload or the 0.8 second pause of the Tilda dialog may end then.
 - Fields use the shared `on_leave` (`forms/blur.rs`), so text in a field that is
   replaced or removed is not saved, as in React. A category card that
-  `KeyedRows` moves stays connected; `use_leave` also ignores that blur.
+  `KeyedRows` moves stays connected; the shared guard also ignores that blur.
 - `SiteInput` starts again when its saved value changes, as React's `key`;
   `DraftText` keeps the newer text while an older save is confirmed, as
   `useSiteAuditText`.
@@ -79,3 +79,16 @@ queries of a product comes with the first page that offers it (G01Bf).
 - The import uses the shared spreadsheet reader through `read_table`, which
   G01Aa's company demand import now shares.
 - The new row gets the focus in the next animation frame, so checks wait for it.
+
+### Verification of G01Bb
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `fe51846b`.
+
+- `test:rust-g01bb-semantics-pair`: 36/36 exact pairs (light/dark × 1440/390, 9
+  states), without masks or tolerance.
+- `test:rust-g01bb-semantics-journey`: identical observations after 29 steps
+  with 17 writes.
+- Regressions: G01Ba 80/80 pairs and its journey, company demand (shares
+  `read_table`) 60/60 pairs and its journey, gate page 36/36 pairs, foundation
+  smoke.
