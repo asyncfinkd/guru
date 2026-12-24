@@ -1,4 +1,4 @@
-use guru_contracts::{AuditCard, BlockStatus, SiteAudit, Uuid};
+use guru_contracts::{AuditCard, BlockStatus, ProductCardKind, SiteAudit, Uuid};
 use guru_ui::{Alert, Skeleton};
 use leptos::context::Provider;
 use leptos::prelude::*;
@@ -14,7 +14,7 @@ use super::home::HomeCard;
 use super::hub::HubCard;
 use super::landing::LandingCard;
 use super::parts::AuditPill;
-use super::service::ServicePageBlock;
+use super::product_card::ProductPageCard;
 use super::state::{Audit, Saver, ts, ts_args};
 use crate::features::gates::WorkflowGroup;
 use crate::features::starting_point::company::{LazyDetails, error_message};
@@ -41,8 +41,8 @@ pub fn ProductAuditGroup(
 ) -> impl IntoView {
     view! {
         <WorkflowGroup title=t("gates.workflow.audit") scope="product" label_id="gate1-workflow-product-audit">
-            <ServicePageBlock project product name />
-            // G01Bg `ProductCardBlock`.
+            <ProductPageCard kind=ProductCardKind::ServicePage project product name />
+            <ProductPageCard kind=ProductCardKind::ProductCard project product name />
         </WorkflowGroup>
     }
 }

@@ -1,10 +1,10 @@
 // Shared fixture of the G01B site audit checks. `call(path, method, data,
 // version)` is a signed-in API request.
 import { randomUUID } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 
-/** The React blocks of the Gate 1 page that are not ported yet; both belong to a
- * chosen product. */
-export const UNPORTED = '#product-demand-block, #product-card-block';
+/** The React blocks of the Gate 1 page that are not ported yet: none. */
+export const UNPORTED = ':not(*)';
 
 export const PICTURE = 'https://images.example.com/photo.png';
 /** 6 × 4 px, orange. */
@@ -580,7 +580,7 @@ const PHRASES = {
 };
 /** Phrases of «Семантика и спрос» with their relevance; `picked` of
  * them and two other queries are on the page. */
-export async function seedPhrases(call, seeded, picked = 1) {
+export async function seedPhrases(call, seeded, picked = 1, kind = 'service') {
   const { root, audit, product } = seeded;
   const demand = `${root}/products/${product}/demand`;
   for (const [key, relevance] of Object.entries(PHRASES)) {
@@ -588,7 +588,7 @@ export async function seedPhrases(call, seeded, picked = 1) {
     if (relevance) await call(`${demand}/relevance`, 'PUT', { key, relevance });
   }
   if (!picked) return;
-  const page = `service:${product}`;
+  const page = `${kind}:${product}`;
   await call(`${audit}/semantics`, 'PUT', {
     page,
     keywords: ['сшить платье', 'ателье рядом'],
@@ -626,6 +626,177 @@ export async function openServiceSection(page, title) {
 /** Every block and setting of the service, but not its queries. */
 export async function openService(page) {
   const closed = service(page).locator(
+    'details[class*="rounded-[11px]"]:not([open]) > summary',
+  );
+  while (await closed.count())
+    await closed.first().click({ position: { x: 14, y: 10 } });
+}
+
+/** A one-colour PNG. */
+export function png(width, height, rgb) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const sizes = Buffer.alloc(8);
+    sizes.writeUInt32BE(data.length, 0);
+    sizes.writeUInt32BE(crc32(body), 4);
+    return Buffer.concat([sizes.subarray(0, 4), body, sizes.subarray(4)]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.from([0, ...Array(width).fill(rgb).flat()]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array(height).fill(row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** «Карточка товара» of the chosen product. */
+export const card = (page) => page.locator('#product-card-block');
+export const CARD = {
+  h1: 'Льняное платье «Нить»',
+  price: '18 000 ₽, раньше 21 000 ₽',
+  button_primary: 'Купить платье',
+  button_secondary: 'Написать мастеру',
+  short_description: 'Лён из Костромы\nДве примерки\nГотово за неделю',
+  delivery_title: 'Привезём и поменяем',
+  delivery_description: 'Курьер по Москве.\nОплата после примерки.',
+  meaning_title: 'Платье, в котором не жарко',
+  meaning_text: 'Лён держит форму и дышит.',
+  meaning_button: 'Подобрать размер',
+  creation: 'Замер\nРаскрой\nПошив\nПримерка',
+  reviews_title: 'Что говорят покупатели',
+  reviews_has_cases: 'yes',
+  review_1_name: 'Анна',
+  review_1_caption: 'Платье на выпускной',
+  review_1_text: 'Село идеально.\nСпасибо!',
+  review_2_name: 'Ольга',
+  final_heading: 'Обсудим ваше платье',
+  final_cta_description: 'Ответим за час и подскажем размер.',
+  final_cta_name: 'Как вас зовут',
+  final_cta_phone: 'Телефон для связи',
+  final_cta_topic: 'Что вы ищете',
+  final_cta_consent: 'Согласен на обработку данных',
+  final_cta_consent_link: 'Политика',
+  final_cta_button: 'Жду звонка',
+  final_cta_destination: 'Форма в окне',
+  page_title: 'Льняное платье',
+  page_description: 'Льняное платье за неделю.',
+  seo_title: 'Купить льняное платье',
+  seo_description: 'Льняное платье с двумя примерками.',
+  seo_keywords: 'льняное платье',
+};
+
+/** Goods, which have only «Карточка товара»; the chosen one and its page. */
+export async function seedCard(call, seeded, fields, { page = true } = {}) {
+  const { root, audit, categories } = seeded;
+  const { id } = await call(root + '/products', 'POST', {
+    name: 'Льняное платье',
+    description: 'Лён, две примерки',
+    continuum: 'pure_product',
+    primary_category_id: categories[0],
+    additional_category_ids: [],
+  });
+  seeded.product = id;
+  await call(root + '/product-selection', 'PUT', {
+    category_id: categories[0],
+    product_id: id,
+    uncategorized: false,
+  });
+  if (!page) return;
+  seeded.card = `${audit}/product-pages/${id}`;
+  await call(seeded.card, 'POST');
+  await setCard(call, seeded, fields ?? {});
+}
+export const setCard = async (call, { card: path }, fields) => {
+  for (const [key, value] of Object.entries(fields))
+    await call(`${path}/fields`, 'PATCH', { key, value });
+};
+const COLOURS = [
+  [214, 120, 60],
+  [70, 130, 180],
+  [90, 150, 90],
+  [150, 90, 150],
+];
+const uploadPicture = async (call, { root }, i) =>
+  (
+    await call(
+      `${root}/site-images?name=photo-${i}.png`,
+      'POST',
+      png(40 + 20 * i, 60, COLOURS[i]),
+    )
+  ).value;
+/** `count` photos, the second of which is the main one. */
+export async function seedGallery(call, seeded, count) {
+  const values = [];
+  for (let i = 0; i < count; i++)
+    values.push(await uploadPicture(call, seeded, i));
+  const saved = await call(`${seeded.card}/photos`, 'POST', { values });
+  const { photos } = saved.products.find(
+    (of) => of.product_id === seeded.product,
+  );
+  if (count > 1)
+    await call(`${seeded.card}/photos/main`, 'PUT', { value: photos[1] });
+}
+export async function seedCardPhotos(call, seeded) {
+  await setCard(call, seeded, {
+    meaning_photo: await uploadPicture(call, seeded, 2),
+    review_1_photo: await uploadPicture(call, seeded, 0),
+  });
+}
+/** Another product whose delivery and meaning can be copied. */
+export async function seedSource(call, seeded) {
+  const { root, audit, categories } = seeded;
+  const { id } = await call(root + '/products', 'POST', {
+    name: 'Шерстяное пальто',
+    continuum: 'product_with_service',
+    primary_category_id: categories[1],
+    additional_category_ids: [],
+  });
+  const path = `${audit}/product-pages/${id}`;
+  await call(path, 'POST');
+  await setCard(
+    call,
+    { card: path },
+    {
+      delivery_title: 'Доставка пальто',
+      delivery_description: 'Почтой по России',
+      meaning_title: 'Пальто на десять лет',
+      meaning_text: 'Шерсть не выцветает.',
+    },
+  );
+}
+export async function seedProductCtas(call, { root, product }) {
+  const { id, version } = await call(
+    `${root}/products/${product}/offers`,
+    'POST',
+  );
+  await call(
+    `${root}/product-offers/${id}`,
+    'PATCH',
+    { cta_primary: 'Заказать лён', cta_secondary: 'Спросить о ткани' },
+    version,
+  );
+}
+
+const cardDetails = (page, title) =>
+  card(page)
+    .locator('details')
+    .filter({
+      has: page.locator(':scope > summary > span', { hasText: title }),
+    });
+export async function openCardSection(page, title) {
+  const of = cardDetails(page, title).last();
+  await show(of);
+  return of;
+}
+export const cardSemantics = (page) => cardDetails(page, 'Семантика страницы');
+/** Every block and setting of the card, but not its queries. */
+export async function openCardPage(page) {
+  const closed = card(page).locator(
     'details[class*="rounded-[11px]"]:not([open]) > summary',
   );
   while (await closed.count())

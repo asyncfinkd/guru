@@ -218,3 +218,30 @@ merged after this build.
 - `test:rust-g01bf-service-journey`: identical observations after 61 steps with
   40 writes.
 - WASM and native Clippy and the unit tests pass on the same commit.
+
+## G01Bg: «Карточка товара» and the links to the places of the audit
+
+| React reference                                     | Rust               |
+| --------------------------------------------------- | ------------------ |
+| `ProductCardBlock`, the frame of `ServicePageBlock` | `product_card.rs`  |
+| `site-audit-product.tsx`                            | `product.rs`       |
+| `site-audit-product-parts.tsx`                      | `product_parts.rs` |
+
+- `ProductPageCard` is the frame of both product cards; a product without a type
+  has both.
+- Every text of the card has the id `product-card-field-<key>` and every block
+  `product-card-section-<name>`. Links such as `#product-card-price` open the
+  card, also before it has a page; a closed block inside stays closed, as in
+  React.
+
+### Verification of G01Bg
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `10733847`. No app code changed after it.
+
+- `test:rust-g01bg-card-pair`: 48/48 exact pairs (light/dark × 1440/390, 12
+  states), without masks or tolerance. Nothing on the page is hidden any more.
+- `test:rust-g01bg-card-journey`: identical observations after 71 steps with 44
+  writes. It also follows 15 links to places of the audit and compares the
+  opened blocks and the scroll position.
+- WASM and native Clippy 1.101 and the unit tests pass on the same commit.
