@@ -14,6 +14,8 @@ pub mod page;
 #[cfg(target_arch = "wasm32")]
 mod published_content;
 #[cfg(target_arch = "wasm32")]
+mod recrawl;
+#[cfg(target_arch = "wasm32")]
 mod save;
 #[cfg(target_arch = "wasm32")]
 mod service;
@@ -25,3 +27,6 @@ mod ui;
 pub mod view;
 #[cfg(target_arch = "wasm32")]
 mod vk_field;
+#[cfg(target_arch = "wasm32")]
+mod webmaster;
+pub mod webmaster_view;
