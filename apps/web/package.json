@@ -70,6 +70,8 @@
     "test:rust-navigator-pair": "node e2e/rust-navigator-pair.mjs",
     "test:rust-g01ac-journey": "node e2e/rust-g01ac-journey.mjs",
     "test:rust-g01ac-pair": "node e2e/rust-g01ac-pair.mjs",
+    "test:rust-g01af-journey": "node e2e/rust-g01af-journey.mjs",
+    "test:rust-g01af-pair": "node e2e/rust-g01af-pair.mjs",
     "test:rust-passport-pair": "node e2e/rust-passport-pair.mjs",
     "test:rust-g01ba-home-journey": "node e2e/rust-g01ba-home-journey.mjs",
     "test:rust-g01ba-home-pair": "node e2e/rust-g01ba-home-pair.mjs",

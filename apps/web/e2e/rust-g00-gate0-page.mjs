@@ -150,3 +150,24 @@ export async function withoutFrames(page, step) {
     await page.evaluate(() => window.g00ReleaseFrames());
   }
 }
+
+/** The ids of Playwright's clock do not fit into the 32 bits in which the WASM
+ * bindings keep a timer id, so Rust could not clear a timer. Give small ids, as
+ * browsers do. */
+export async function installClock(page) {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const { setTimeout: start, clearTimeout: stop } = window;
+    const ids = new Map();
+    let last = 0;
+    window.setTimeout = (...args) => {
+      last += 1;
+      ids.set(last, start.apply(window, args));
+      return last;
+    };
+    window.clearTimeout = (id) => {
+      stop.call(window, ids.get(id));
+      ids.delete(id);
+    };
+  });
+}

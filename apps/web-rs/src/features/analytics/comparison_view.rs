@@ -13,7 +13,7 @@ use crate::forms::serial_save::js_trim;
 pub const KINDS: [Kind; 3] = [Kind::Close, Kind::Far, Kind::Neighbor];
 
 /// `localeCompare(…, 'ru')`.
-fn ru(a: &str, b: &str) -> Ordering {
+pub(super) fn ru(a: &str, b: &str) -> Ordering {
     #[cfg(target_arch = "wasm32")]
     {
         js_sys::JsString::from(a)
@@ -24,11 +24,11 @@ fn ru(a: &str, b: &str) -> Ordering {
     a.cmp(b)
 }
 
-fn by_number(a: f64, b: f64) -> Ordering {
+pub(super) fn by_number(a: f64, b: f64) -> Ordering {
     a.partial_cmp(&b).unwrap_or(Ordering::Equal)
 }
 
-fn directed(order: Ordering, ascending: bool) -> Ordering {
+pub(super) fn directed(order: Ordering, ascending: bool) -> Ordering {
     if ascending { order } else { order.reverse() }
 }
 
