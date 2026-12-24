@@ -66,3 +66,16 @@ production React build and the optimized Trunk build of `c3206e23`.
   earlier ones are ready.
 - Not verified: a link inside the application to `#site-audit-…`; its first
   source is the forecast page (G05).
+
+## G01Bb: «Семантика страницы»
+
+`PageSemanticsSection` and `ImportDialog` of `site-audit-semantics.tsx` are in
+`semantics.rs`; every page card mounts it with its own page key. Picking the
+queries of a product comes with the first page that offers it (G01Bf).
+
+- A typed query is saved 0.8 seconds after the last key, or on blur. The editor
+  keeps the newest text while an older save is confirmed, and takes other saved
+  queries only when nothing is being typed.
+- The import uses the shared spreadsheet reader through `read_table`, which
+  G01Aa's company demand import now shares.
+- The new row gets the focus in the next animation frame, so checks wait for it.
