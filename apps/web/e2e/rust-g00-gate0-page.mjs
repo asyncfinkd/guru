@@ -83,8 +83,23 @@ export async function openGate0(browser, origin, account, name) {
   const quiet = async () => {
     // A request caused by the last input may not have been reported yet.
     lastChange = Date.now();
-    while (inFlight > 0 || Date.now() - lastChange < 500)
+    const busy = () => inFlight > 0 || Date.now() - lastChange < 500;
+    while (busy()) {
       await page.waitForTimeout(50);
+      // On a loaded machine the page may still be handling the last answer and
+      // send its refresh later. This comes after its waiting timers and a frame,
+      // which do not run while a test has paused the clock.
+      if (!busy())
+        await Promise.race([
+          page.evaluate(
+            () =>
+              new Promise((done) =>
+                setTimeout(() => requestAnimationFrame(() => setTimeout(done))),
+              ),
+          ),
+          page.waitForTimeout(3000),
+        ]);
+    }
   };
   return {
     context,

@@ -18,6 +18,8 @@ mod keywords;
 mod marketing;
 pub mod marketing_model;
 #[cfg(target_arch = "wasm32")]
+pub(crate) mod offer_history;
+#[cfg(target_arch = "wasm32")]
 mod offers;
 #[cfg(target_arch = "wasm32")]
 mod platform;
