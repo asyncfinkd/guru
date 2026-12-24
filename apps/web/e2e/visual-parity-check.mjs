@@ -12,6 +12,7 @@ import {
   capturePair,
   captureVisualPage,
   comparePng,
+  focusedScreenshot,
   openVisualPage,
 } from './visual-browser.mjs';
 import {
@@ -191,6 +192,55 @@ test('WASM response evidence survives fixed timing and SPA navigation, and reset
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('a full-page capture that blurs the focused field is taken again', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<input id="field" /><div style="height: 2000px">');
+    await page.locator('#field').focus();
+    const screenshot = page.screenshot.bind(page);
+    const expected = await focusedScreenshot(page, { fullPage: true });
+    let captures = 0;
+    // Chromium does this in about one of thirty full-page captures.
+    page.screenshot = async (options) => {
+      captures += 1;
+      if (captures < 3)
+        await page.evaluate(() => document.activeElement.blur());
+      return screenshot(options);
+    };
+    const bytes = await focusedScreenshot(page, { fullPage: true });
+    assert.equal(captures, 3);
+    assert.equal((await comparePng(page, expected, bytes)).differingPixels, 0);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'field');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a page without a focused field is captured once, with the same pixels', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(
+      '<h1>Page</h1><input /><div style="height: 2000px; background: linear-gradient(red, blue)">',
+    );
+    const screenshot = page.screenshot.bind(page);
+    let captures = 0;
+    page.screenshot = (options) => {
+      captures += 1;
+      return screenshot(options);
+    };
+    for (const fullPage of [true, false]) {
+      captures = 0;
+      const bytes = await focusedScreenshot(page, { fullPage });
+      assert.equal(captures, 1);
+      assert.deepEqual(bytes, await screenshot({ fullPage }));
+    }
+  } finally {
+    await browser.close();
   }
 });
 
