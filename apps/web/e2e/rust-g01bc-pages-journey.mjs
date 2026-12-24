@@ -131,6 +131,9 @@ async function journey(origin) {
     await page.goto('about:blank');
     await page.goto(`${origin}${root}/gates/analytics`);
     await block(page).waitFor({ timeout: 60000 });
+    await page.addStyleTag({
+      content: `${UNPORTED} { display: none; }`,
+    });
     await quiet();
   };
   const leave = () => page.evaluate(() => document.activeElement?.blur());
@@ -184,7 +187,6 @@ async function journey(origin) {
     };
   });
   await visit();
-  await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
 
   // «Каталог (хаб)».
   const own = () => hub(page);
