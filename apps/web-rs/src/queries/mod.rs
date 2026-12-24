@@ -926,6 +926,20 @@ impl ApiQueries {
         }
     }
 
+    /// The answer of every product demand write is the whole block; the other
+    /// blocks of the project (Gate 0 keywords and JTBD, company demand) are read
+    /// again.
+    pub fn product_demand_saved(&self, key: ProductKey, saved: ProductDemand) {
+        let project = key.project;
+        self.product_demand.set_saved(key, saved);
+        if self.cache.is_current(project.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProjectExcept(
+                project.project_id,
+                &[QueryFamily::ProductDemand],
+            )]);
+        }
+    }
+
     /// Every write of the company comparison answers with the whole block. The
     /// demand block does not depend on it.
     pub fn company_comparison_saved(&self, key: ProjectKey, saved: CompanyComparison) {

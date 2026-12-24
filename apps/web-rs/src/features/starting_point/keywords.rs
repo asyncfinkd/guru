@@ -1,5 +1,5 @@
 //! Gate 0 «Фундамент ключевых слов · Компания» and «· Продукт/Услуга». Port of
-//! `keywords.tsx` and `use-keyword-draft.ts`: phrases with serial saves,
+//! `keywords.tsx`: phrases with serial saves,
 //! confirmation, generation and CSV export/import; a product's list also shows
 //! overlaps with other products and pins a phrase to one of them. The API reads
 //! XLS/XLSX files.
@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use guru_api_client::ApiError;
 use guru_contracts::{
     ImportMode, ImportRequest, Keyword, KeywordFoundation, KeywordOverlap, KeywordOwnerRequest,
-    KeywordRequest, Uuid,
+    Uuid,
 };
 use guru_ui::{
     Alert, Button, ButtonVariant, Dialog, Popover, PopoverAlign, confirm, use_auto_grow,
@@ -18,15 +18,15 @@ use leptos::{html, prelude::*};
 use wasm_bindgen_futures::JsFuture;
 
 use super::company::{error_message, ta};
-use super::goals::{act, invalidate, response_ignored};
+use super::goals::{act, response_ignored};
 use super::keyword_csv::{
     ParsedKeywords, is_keyword_file, is_spreadsheet, keywords_csv, keywords_file_name,
     parse_keyword_csv, parse_keyword_tables, product_keywords_file_name,
 };
+use super::keyword_draft::{KeywordErrors, KeywordStatus, is_draft, use_keyword_draft};
 use super::product_model::overlap_owners;
 use super::segments::SegmentationSkeleton;
 use crate::features::analytics::unit_economics_view::download;
-use crate::forms::serial_save::{Serial, conflict_current, field_error, is_conflict};
 use crate::i18n::t;
 use crate::queries::{ApiQueries, use_api_queries};
 
@@ -52,7 +52,7 @@ fn tpka(key: &str, args: &[(&str, &str)]) -> String {
 /// The product of a product list: its id and current name.
 pub type ProductRef = (Uuid, Signal<String>);
 
-fn alert(message: &str) {
+pub fn alert(message: &str) {
     if let Some(window) = web_sys::window() {
         let _ = window.alert_with_message(message);
     }
@@ -293,6 +293,7 @@ fn Keywords(
             }}
             {move || pending.get().map(|chosen| view! {
                 <ImportDialog
+                    eyebrow=tk("import")
                     title={
                         let count = chosen.parsed.entries.len().to_string();
                         let scope = if product.is_some() { "product.keywords" } else { "keywords" };
@@ -311,7 +312,8 @@ fn Keywords(
 
 /// «… · как применить N фраз?»: «Добавить к существующим» / «Заменить полностью».
 #[component]
-fn ImportDialog(
+pub fn ImportDialog(
+    eyebrow: String,
     title: String,
     guru_format: bool,
     note: String,
@@ -331,7 +333,7 @@ fn ImportDialog(
     view! {
         <Dialog on_cancel attr:aria-labelledby="keyword-import-title"
             class_name="m-auto max-w-lg rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-black/30">
-            <p class="text-xs font-medium text-ink-muted">{tk("import")}</p>
+            <p class="text-xs font-medium text-ink-muted">{eyebrow}</p>
             <h2 id="keyword-import-title" class="mt-1 text-base font-semibold">{title}</h2>
             <p class="mt-3 text-sm">{if guru_format { tk("formatGuru") } else { tk("formatExternal") }}</p>
             <p class="mt-1 text-xs text-ink-muted">{note}</p>
@@ -368,86 +370,17 @@ fn KeywordRow(
         Memo::new(move |_| keyword.with(|k| k.as_ref().map(read).unwrap_or_default()))
     };
     let source = with(|k| k.source.clone());
-    let status = with(|k| k.status.clone());
-    let draft = Memo::new(move |_| status.with(|s| s != "confirmed"));
+    let draft = Memo::new(move |_| is_draft(keyword));
     let stale = Memo::new(move |_| keyword.with(|k| k.as_ref().is_some_and(|k| k.stale)));
 
-    // The other product this phrase is pinned to.
-    let elsewhere = Memo::new(move |_| {
-        let (product, _) = product?;
-        keyword.with(|k| {
-            let k = k.as_ref()?;
-            let owner = k.owner_product_id.filter(|owner| *owner != product)?;
-            let name = k.overlaps.iter().find(|o| o.product_id == owner);
-            Some(name.map_or_else(|| owner.to_string(), |o| o.product_name.clone()))
-        })
-    });
     let overlaps = Memo::new(move |_| {
         keyword.with(|k| k.as_ref().map(|k| k.overlaps.clone()).unwrap_or_default())
     });
     let owner = Memo::new(move |_| keyword.with(|k| k.as_ref().and_then(|k| k.owner_product_id)));
     let overlapping = Memo::new(move |_| product.is_some() && overlaps.with(|o| !o.is_empty()));
 
-    // `useKeywordDraft`: saves against the newest version and restores the
-    // server value on a conflict.
-    let initial = keyword.get_untracked();
-    let value = RwSignal::new(
-        initial
-            .as_ref()
-            .map(|k| k.value.clone())
-            .unwrap_or_default(),
-    );
-    let saved = RwSignal::new(value.get_untracked());
-    let latest = RwSignal::new(initial);
-    let error = RwSignal::new(None::<ApiError>);
-    let serial = Serial::new();
-    Effect::new(move |_| {
-        if let Some(keyword) = keyword.get() {
-            let newer =
-                latest.with_untracked(|l| l.as_ref().is_none_or(|l| keyword.version > l.version));
-            if newer {
-                latest.set(Some(keyword));
-            }
-        }
-    });
-    let save = move |_| {
-        let Some(next) = value.try_get_untracked() else {
-            return; // blurred by its own removal
-        };
-        if saved.with_untracked(|saved| *saved == next) {
-            return;
-        }
-        let queries = queries.get_value();
-        let (saved, latest) = (ArcRwSignal::from(saved), ArcRwSignal::from(latest));
-        serial.run(async move {
-            error.try_set(None);
-            let Some(current) = latest.get_untracked() else {
-                return;
-            };
-            let body = KeywordRequest {
-                value: next.clone(),
-            };
-            match queries
-                .api()
-                .update_keyword(project, current.id, current.version, &body)
-                .await
-            {
-                Ok(keyword) => {
-                    latest.set(Some(keyword));
-                    saved.set(next);
-                }
-                Err(failure) => {
-                    if let Some(current) = conflict_current::<Keyword>(&failure) {
-                        saved.set(current.value.clone());
-                        value.try_set(current.value.clone());
-                        latest.set(Some(current));
-                    }
-                    error.try_set(Some(failure));
-                }
-            }
-            invalidate(&queries, project);
-        });
-    };
+    let edit = use_keyword_draft(project, keyword, queries);
+    let value = edit.value;
     let confirm_row = move |_| {
         let api = queries.get_value().api();
         act(queries.get_value(), project, action_error, async move {
@@ -468,7 +401,6 @@ fn KeywordRow(
             let _ = element.focus();
         });
     }
-    let value_error = move || error.with(|e| field_error(e.as_ref(), "value"));
     view! {
         <li class=move || format!("flex flex-col gap-1 rounded-lg border px-3 py-2 {}",
             if draft.get() { "border-dashed border-line" } else { "border-line" })>
@@ -476,32 +408,20 @@ fn KeywordRow(
                 <textarea node_ref=phrase rows="1" aria-label=tk("phrase") placeholder=tk("placeholder")
                     prop:value=move || value.get()
                     on:input=move |event| value.set(event_target_value(&event))
-                    on:blur=save
+                    on:blur=move |event| edit.save.run(event)
                     class="min-w-48 flex-1 resize-none overflow-hidden rounded-md border border-line bg-surface px-2 py-1 text-sm" />
                 {move || product.filter(|_| overlapping.get()).map(|product| view! {
                     <KeywordOverlaps project product id overlaps owner phrase=value action_error queries=queries.get_value() />
                 })}
                 <span class="text-xs text-ink-muted">{move || tk(&format!("sources.{}", source.get()))}</span>
-                {move || match elsewhere.get() {
-                    Some(name) => view! {
-                        <span class="text-xs text-ink-muted" title=tpka("ownedElsewhereTitle", &[("name", &name)])>{tpk("ownedElsewhere")}</span>
-                    }.into_any(),
-                    None => view! {
-                        <span class=move || format!("text-xs {}", if draft.get() { "text-status-work" } else { "text-status-ready" })>
-                            {move || if draft.get() { tk("draft") } else { tk("confirmedStatus") }}
-                        </span>
-                    }.into_any(),
-                }}
+                <KeywordStatus keyword product=product.map(|(product, _)| product) class="text-xs" />
                 {move || draft.get().then(|| view! {
                     <Button variant=ButtonVariant::Secondary class_name="!h-7 !px-2 text-xs" on:click=confirm_row>{tk("confirm")}</Button>
                 })}
                 <Button variant=ButtonVariant::Ghost class_name="!h-7 !px-2" attr:aria-label=tk("remove") on:click=remove>"×"</Button>
             </div>
             {move || stale.get().then(|| view! { <small class="text-xs text-status-problem">{tk("stale")}</small> })}
-            {move || value_error().filter(|e| !e.is_empty()).map(|e| view! { <small class="text-xs text-status-problem">{e}</small> })}
-            {move || error.with(|e| e.as_ref().is_some_and(is_conflict)).then(|| view! {
-                <small class="text-xs text-status-problem">{tk("conflict")}</small>
-            })}
+            <KeywordErrors draft=edit />
         </li>
     }
 }
@@ -509,7 +429,7 @@ fn KeywordRow(
 /// «Точно N · Похоже M»: other products with the same or a similar phrase;
 /// «Закрепить» picks the product it belongs to.
 #[component]
-fn KeywordOverlaps(
+pub fn KeywordOverlaps(
     project: Uuid,
     product: ProductRef,
     id: Uuid,

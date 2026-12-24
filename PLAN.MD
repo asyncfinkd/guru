@@ -233,8 +233,8 @@ this document provides the technical requirements and acceptance criteria.
           ([evidence](docs/migration/rust-g01ac-company-comparison-ui.md)).
     - [x] G01Ad Target audience · Company, with the Gate 0 «Портрет ЦА» link
           ([evidence](docs/migration/rust-g01ad-target-audience-ui.md)).
-    - [ ] G01Ae Product demand: table, JTBD/company assignment, card candidates,
-          `WordstatFilters` and import.
+    - [ ] G01Ae Product demand: table, JTBD/company assignment, card candidates
+          and import. `WordstatFilters` belongs to the implementation gate.
     - [x] G01Af Product comparison «Сравнение проектов · Продукт/Услуга»
           ([evidence](docs/migration/rust-g01af-product-comparison-ui.md)).
   - [ ] G01B Analytics / Gate 1 site audit, semantic checks and confirmation.
