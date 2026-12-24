@@ -121,3 +121,17 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   refused and held saves, «Отменить» and the end of its 6 seconds, and the focus
   of a form and of the delete question without an animation frame.
 - WASM: 9,741,302 bytes, 3,134,802 with gzip.
+
+## Verification (G02c)
+
+`pnpm --filter @guru/web test:rust-g02c-site-journey` and
+`test:rust-g02c-site-pair`, optimized build `1b5aa20b9651-my0txmpw-4ee54e76`:
+
+- Pairs: 76/76 exact (19 states × light/dark × 1440/390) of «Домен и HTTPS»,
+  «Юридическая защита» and the published content of the company. The answers of
+  the network checks are prepared, the marks are real.
+- The 72 G02a and the 64 G02b pairs and the 36 header pairs are exact again.
+- The three journeys are identical. The G02c journey counts the reads of the
+  published content and of the sidebar; the G02b journey now also removes a
+  field with half-typed text.
+- WASM: 11,189,980 bytes, 3,594,144 with gzip.
