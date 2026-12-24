@@ -213,6 +213,19 @@ async function journey(origin) {
   await visit();
   observed.remembered = await opened(block);
 
+  // The first read of the page after its load keeps the selection and answers.
+  await summary(block, '3. ').click();
+  const pageList = step('s34').locator('section');
+  await pageList.getByLabel('Каталог', { exact: true }).click();
+  await refuse(traffic + '/webmaster/recrawl');
+  await button(pageList, 'Отправить на переобход').click();
+  await pageList.locator('li').getByRole('status').first().waitFor();
+  await quiet();
+  await page.waitForTimeout(300);
+  observed.keptAfterRead = [await text(pageList), await controls(pageList)];
+  await visit();
+  await summary(block, '3. ').click();
+
   // «Проверить подключение»: the button waits for the page to be read again.
   const connection = '**/api' + root + '/yandex/webmaster/check';
   reads = 0;

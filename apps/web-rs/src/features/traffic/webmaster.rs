@@ -476,7 +476,9 @@ fn Step(block: Block, section: Memo<WebmasterSection>, id: String) -> impl IntoV
     });
     let recrawl = item.is("s34").then_some({
         move || {
-            account.track();
+            // Read, not only tracked: a memo that was never read counts as changed
+            // at its first check and would drop the selection.
+            account.with(|_| ());
             needed.get().then(|| view! {
                 <CompanyRecrawl project=block.project service busy=Signal::derive(move || block.running()) />
             })
