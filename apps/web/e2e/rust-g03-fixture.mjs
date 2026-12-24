@@ -5,8 +5,6 @@ export const UNPORTED = [
   '#g4-company-blog',
   'section:has(> #g4-company-direct-search)',
   '#g4-product-paid-tools',
-  '#g4-company-visualization',
-  '#g4-product-visualization',
   // Its anchor is only the heading.
   'div:has(> [data-calendar-embedded])',
 ].join(', ');
@@ -221,3 +219,98 @@ export const control = (scope, name) =>
     .filter({ hasText: new RegExp('^' + name) })
     .locator('input, select, textarea')
     .first();
+
+/** The dates of the current week in the plan's calendar. */
+const currentWeek = async (call, scope) =>
+  (await call(scope + '/implementation/plan/visualization')).days.map(
+    (day) => day.date,
+  );
+
+/** Everything the week of the plan can show: activities of every kind in the
+ * bank and on days, events of the calendar and an article. */
+export async function seedWeek(call, root, products) {
+  const product = `${root}/products/${products.first}`;
+  await seedMessage(call, root);
+  await seedMessage(call, product);
+  const days = await currentWeek(call, root);
+  await seedActivities(call, root, [
+    ['paid_reach', 'video_banner', days[0]],
+    ['pr', 'newsbreak', days[3]],
+    ['cart', 'trigger_email'],
+    ['email', 'useful_message', days[3]],
+  ]);
+  await seedActivities(call, product, [
+    ['paid_search', 'network_ad', days[2]],
+    ['paid_reach', 'video_banner'],
+  ]);
+  for (const [title, format, day] of [
+    ['Показ коллекции', 'Карусель / подборка · ВКонтакте', 1],
+    ['Старая запись', '', 1],
+  ])
+    await call(root + '/calendar/events', 'POST', {
+      title,
+      format,
+      details: '',
+      date: days[day],
+      type: 'content',
+    });
+  return days;
+}
+
+/** Both Direct placements of a product with every kind of a line. */
+export function filledPaid(viz) {
+  const { start, end } = viz.week;
+  viz.product_paid = {
+    connection: 'connected',
+    connection_error: null,
+    placements: [
+      {
+        tool: 'yandex_search',
+        approved: {
+          amount: '125000.5',
+          currency: 'RUB',
+          vat_mode: 'с НДС',
+          period: { start: '2026-12-01', end: '2027-01-31' },
+          overlap: { start, end },
+        },
+        disabled: false,
+        has_fact: true,
+        launch_ready: false,
+        launch_checks: [
+          { kind: 'landing' },
+          { kind: 'fixed_groups' },
+          { kind: 'search_campaign', step: 1 },
+          { kind: 'search_campaign', step: 99 },
+          { kind: 'search_duplicates' },
+          { kind: 'search_content' },
+          { kind: 'search_group', number: 2 },
+          { kind: 'search_group', number: 2 },
+        ],
+        rsya_campaign_issues: [],
+      },
+      {
+        tool: 'yandex_rsya',
+        approved: {
+          amount: '300',
+          currency: 'USD',
+          vat_mode: null,
+          period: { start: '2026-11-05', end: '2026-11-05' },
+          overlap: null,
+        },
+        disabled: false,
+        has_fact: false,
+        launch_ready: true,
+        launch_checks: [
+          { kind: 'rsya_group', number: 1 },
+          { kind: 'rsya_goal_check' },
+          { kind: 'rsya_balance_check' },
+        ],
+        rsya_campaign_issues: [
+          { kind: 'geography' },
+          { kind: 'budget' },
+          { kind: 'placement', index: 3 },
+        ],
+      },
+    ],
+  };
+}
