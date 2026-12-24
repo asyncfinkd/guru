@@ -28,6 +28,8 @@ pub struct ApiQueries {
     pub lifecycle: TypedQuery<LifecycleKey, LifecycleView>,
     pub business: TypedQuery<BusinessKey, Vec<BusinessPeriodView>>,
     pub journal: TypedQuery<ProjectKey, Journal>,
+    pub report_baseline: TypedQuery<CompanyProductKey, ReportBaseline>,
+    pub report_sections: TypedQuery<CompanyProductKey, ProjectReport>,
     pub company_foundation: TypedQuery<ProjectKey, CompanyFoundation>,
     pub starting_point_status: TypedQuery<ProjectKey, StartingPointStatus>,
     pub goals: TypedQuery<ProjectKey, CompanyGoals>,
@@ -242,6 +244,26 @@ impl ApiQueries {
                         key.params.then_some(true),
                     )
                     .await
+                }
+            }
+        });
+        let report_baseline = TypedQuery::new(cache, QueryFamily::ReportBaseline, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_report_baseline(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let report_sections = TypedQuery::new(cache, QueryFamily::ReportSections, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_project_report(key.project.project_id, key.product_id)
+                        .await
                 }
             }
         });
@@ -1015,6 +1037,8 @@ impl ApiQueries {
             lifecycle,
             business,
             journal,
+            report_baseline,
+            report_sections,
             company_foundation,
             starting_point_status,
             goals,
@@ -1266,10 +1290,28 @@ impl ApiQueries {
         }
     }
 
-    /// The quick-task mutation replaces the journal and refreshes the report
-    /// sections and sidebar, as in the React journal mutation handler.
+    /// A quick or added task: the journal with it, and the reports that read it.
     pub fn journal_created(&self, key: ProjectKey, created: JournalCreated) {
-        self.journal.set_saved(key, created.journal);
+        self.journal_saved(key, created.journal);
+    }
+
+    /// Every journal write answers with the whole journal; the company's and the
+    /// products' report sections read it.
+    pub fn journal_saved(&self, key: ProjectKey, saved: Journal) {
+        self.journal.set_saved(key, saved);
+        self.report_changed(key);
+    }
+
+    /// A captured checkpoint, also when nothing had changed; the history of the
+    /// reports lists it.
+    pub fn report_captured(&self, key: CompanyProductKey, captured: ReportCapture) {
+        self.report_baseline.set_saved(key, captured.baseline);
+        self.report_changed(key.project);
+    }
+
+    /// A write that only the report sections of every scope show, such as a
+    /// change linked to a campaign forecast.
+    pub fn report_changed(&self, key: ProjectKey) {
         self.cache.mutation_succeeded(
             key.session.epoch,
             &[Invalidation::ProjectFamily(
@@ -1292,6 +1334,7 @@ impl ApiQueries {
         let mut effects = vec![
             Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
             Invalidation::ProductFamily(project, product, QueryFamily::ProductUnitEconomics),
+            Invalidation::ProductFamily(project, product, QueryFamily::ReportBaseline),
             Invalidation::ProductFamily(project, product, QueryFamily::ReportSections),
         ];
         effects.extend(

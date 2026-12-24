@@ -97,6 +97,13 @@ pub struct JsonAttachment<T> {
     pub data: T,
 }
 
+/// A file the server answers as it is: a CSV download or a stored image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileResponse {
+    pub bytes: Vec<u8>,
+    pub content_type: Option<String>,
+}
+
 /// One API origin and session transport. Clone for use by query functions; the
 /// native cookie jar and browser's cookie store are shared across clones.
 #[derive(Clone)]
@@ -234,6 +241,28 @@ impl ApiClient {
             content_disposition,
             data,
         })
+    }
+
+    async fn send_file(
+        &self,
+        request: RequestBuilder,
+        expected: u16,
+    ) -> Result<FileResponse, ApiError> {
+        let response = self.response(request, expected).await?;
+        let content_type = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let bytes = response.bytes().await.map_err(transport)?.to_vec();
+        Ok(FileResponse {
+            bytes,
+            content_type,
+        })
+    }
+
+    async fn send_status(&self, request: RequestBuilder, expected: u16) -> Result<(), ApiError> {
+        self.response(request, expected).await.map(drop)
     }
 
     async fn send_empty(&self, request: RequestBuilder, expected: u16) -> Result<(), ApiError> {

@@ -402,3 +402,39 @@ async fn evaluation_queries_and_numeric_version_match_the_wire() {
     let saved = api.save_business(id, 3, None, &input).await;
     assert_eq!(saved.unwrap_err().status(), Some(404));
 }
+
+#[tokio::test]
+async fn files_and_probes_keep_what_the_server_answers() {
+    let server = MockServer::start().await;
+    let id: Uuid = ID.parse().unwrap();
+    let csv = "\u{feff}Раздел,Показатель".as_bytes();
+    // The company's report has no query; a product's names the product.
+    for query in [None, Some(format!("product={ID}"))] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/projects/{ID}/report/export.csv")))
+            .and(move |request: &wiremock::Request| request.url.query() == query.as_deref())
+            .respond_with(ResponseTemplate::new(200).set_body_raw(csv, "text/csv; charset=utf-8"))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    for (route, status) in [("/healthz", 200), ("/readyz", 503)] {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(status).set_body_string("text"))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let api = ApiClient::new(&server.uri()).unwrap();
+    for product in [None, Some(id)] {
+        let file = api.export_report_csv(id, product).await.unwrap();
+        assert_eq!(file.bytes, csv);
+        assert_eq!(
+            file.content_type.as_deref(),
+            Some("text/csv; charset=utf-8")
+        );
+    }
+    api.healthz().await.unwrap();
+    assert_eq!(api.readyz().await.unwrap_err().status(), Some(503));
+}
