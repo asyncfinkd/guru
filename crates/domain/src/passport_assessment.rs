@@ -657,7 +657,7 @@ pub fn compare(
     let change = Change {
         n,
         change: d,
-        relative: (left.value > 0.0).then(|| d / left.value * 100.0),
+        relative: (left.value > 0.0).then_some(d / left.value * 100.0),
         headline,
         trend: if d > 0.0 {
             Trend::Rise
