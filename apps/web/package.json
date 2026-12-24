@@ -102,6 +102,8 @@
     "test:rust-g01be-banner-journey": "node e2e/rust-g01be-banner-journey.mjs",
     "test:rust-g01bf-service-pair": "node e2e/rust-g01bf-service-pair.mjs",
     "test:rust-g01bf-service-journey": "node e2e/rust-g01bf-service-journey.mjs",
+    "test:rust-g01bg-card-pair": "node e2e/rust-g01bg-card-pair.mjs",
+    "test:rust-g01bg-card-journey": "node e2e/rust-g01bg-card-journey.mjs",
     "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs",
     "test:rust-gate-page-pair": "node e2e/rust-gate-page-pair.mjs"
   },

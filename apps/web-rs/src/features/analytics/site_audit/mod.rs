@@ -39,6 +39,12 @@ mod links;
 #[cfg(target_arch = "wasm32")]
 mod parts;
 #[cfg(target_arch = "wasm32")]
+mod product;
+#[cfg(target_arch = "wasm32")]
+mod product_card;
+#[cfg(target_arch = "wasm32")]
+mod product_parts;
+#[cfg(target_arch = "wasm32")]
 mod semantics;
 #[cfg(target_arch = "wasm32")]
 mod service;
