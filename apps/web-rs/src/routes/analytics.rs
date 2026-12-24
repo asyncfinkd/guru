@@ -1,8 +1,8 @@
 //! Gate 1 «Аналитика» (React `features/analytics/gate1-page.tsx`).
 //!
 //! The header, both section headings, the product picker and Unit Economics are
-//! in their final places. The demand groups have their first blocks; the audit
-//! groups (G01B) go into the marked places below.
+//! in their final places. The demand groups and the company audit group have
+//! their first blocks; the product audit group goes into the marked place below.
 
 use guru_contracts::{BlockStatus, GateDefinition, Uuid};
 use leptos::prelude::*;
@@ -12,6 +12,7 @@ use std::time::Duration;
 use super::sidebar_anchors::{StepAnchor, reveal};
 use crate::features::analytics::company::CompanyDemandGroup;
 use crate::features::analytics::product::ProductDemandGroup;
+use crate::features::analytics::site_audit::CompanyAuditGroup;
 use crate::features::analytics::unit_economics::UnitEconomicsBlock;
 use crate::features::gates::{GateHeader, use_gate0_jump_fallback};
 use crate::features::product_picker::ui::ProductPicker;
@@ -66,7 +67,7 @@ pub fn AnalyticsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                 <SectionHeading title="analytics.gate.company" lead="analytics.gate.companyLead" />
                 <div class="flex min-w-0 flex-col gap-4">
                     <CompanyDemandGroup project />
-                    // G01B `gates.workflow.audit`.
+                    <CompanyAuditGroup project />
                 </div>
             </section>
             <section>
@@ -92,7 +93,7 @@ fn product_blocks(project: Uuid, selected: Signal<Option<guru_contracts::Product
         <For each=move || product.get() key=|product| *product let:product>
             <div class="mt-2 flex min-w-0 flex-col gap-4">
                 <ProductDemandGroup project product />
-                // G01B `gates.workflow.audit`.
+                // G01Bf, G01Bg `gates.workflow.audit`.
                 <UnitEconomicsBlock project product />
             </div>
         </For>

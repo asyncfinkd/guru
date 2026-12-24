@@ -1,0 +1,26 @@
+//! Gate 1 «Структура сайта — аудит · Компания» (docs/domain/01-gates-0-2.md).
+//! Port of `SiteAuditBlock` in `site-audit.tsx` and `AuditBlock` in
+//! `gate1-page.tsx`.
+
+#[cfg(target_arch = "wasm32")]
+mod block;
+#[cfg(target_arch = "wasm32")]
+mod cta;
+#[cfg(target_arch = "wasm32")]
+mod home;
+#[cfg(target_arch = "wasm32")]
+mod image;
+#[cfg(target_arch = "wasm32")]
+mod parts;
+#[cfg(target_arch = "wasm32")]
+mod site;
+#[cfg(target_arch = "wasm32")]
+mod state;
+#[cfg(target_arch = "wasm32")]
+mod text;
+#[cfg(target_arch = "wasm32")]
+mod tilda;
+pub mod view;
+
+#[cfg(target_arch = "wasm32")]
+pub use block::CompanyAuditGroup;

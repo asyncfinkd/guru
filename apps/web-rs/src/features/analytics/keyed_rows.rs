@@ -12,7 +12,7 @@ use leptos::{html, prelude::*, wasm_bindgen::JsCast};
 
 use super::demand_view::slots;
 
-type Elements = HashMap<String, web_sys::HtmlDivElement>;
+type Elements = HashMap<String, web_sys::Element>;
 
 #[derive(Clone, Copy)]
 pub struct KeyedRows {
@@ -55,6 +55,11 @@ impl KeyedRows {
         self.mounted.get()
     }
 
+    /// Whether rows are being moved: the blur that this causes is not the user's.
+    pub fn is_moving(self) -> bool {
+        self.moving.try_get_value() == Some(true)
+    }
+
     /// Whether a blur of this row is the user's, not that of a move or removal.
     pub fn editable(self, key: &str) -> bool {
         self.moving.try_get_value() == Some(false)
@@ -65,12 +70,16 @@ impl KeyedRows {
     }
 
     /// The node reference of the row's element.
-    pub fn row(self, key: String) -> NodeRef<html::Div> {
-        let node = NodeRef::<html::Div>::new();
+    pub fn row<E>(self, key: String) -> NodeRef<E>
+    where
+        E: html::ElementType + 'static,
+        E::Output: JsCast + Clone + 'static,
+    {
+        let node = NodeRef::<E>::new();
         let id = key.clone();
         node.on_load(move |element| {
             self.elements.update(|elements| {
-                elements.insert(id, element);
+                elements.insert(id, element.unchecked_into());
             });
         });
         on_cleanup(move || {
@@ -82,7 +91,7 @@ impl KeyedRows {
 }
 
 /// Put sibling rows into `order`, moving the rows that React would move.
-fn place(order: &[web_sys::HtmlDivElement]) {
+fn place(order: &[web_sys::Element]) {
     let Some(parent) = order.first().and_then(|row| row.parent_node()) else {
         return;
     };
