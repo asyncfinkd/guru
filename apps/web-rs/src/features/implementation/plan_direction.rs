@@ -231,7 +231,8 @@ fn RowAction(
             return;
         };
         if let Some(id) = existing.get_untracked() {
-            return reveal_activity(&id.to_string());
+            reveal_activity(&id.to_string());
+            return;
         }
         let body = PlanActivityInput {
             row: row.with_untracked(|row| row.row),
@@ -247,7 +248,9 @@ fn RowAction(
                 None => api.add_plan_activity(scope.project, &body).await,
             },
             |created| {
-                request_animation_frame(move || reveal_activity(&created.id.to_string()));
+                request_animation_frame(move || {
+                    reveal_activity(&created.id.to_string());
+                });
             },
         );
     };

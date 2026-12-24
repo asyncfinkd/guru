@@ -27,3 +27,9 @@ pub mod plan_model;
 mod reveal;
 #[cfg(target_arch = "wasm32")]
 mod tools;
+#[cfg(target_arch = "wasm32")]
+mod visualization;
+#[cfg(target_arch = "wasm32")]
+mod visualization_paid;
+#[cfg(target_arch = "wasm32")]
+mod visualization_week;
