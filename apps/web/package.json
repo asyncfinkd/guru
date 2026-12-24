@@ -68,6 +68,7 @@
     "test:rust-navigator-pair": "node e2e/rust-navigator-pair.mjs",
     "test:rust-g01ac-journey": "node e2e/rust-g01ac-journey.mjs",
     "test:rust-g01ac-pair": "node e2e/rust-g01ac-pair.mjs",
+    "test:rust-passport-pair": "node e2e/rust-passport-pair.mjs",
     "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs",
     "test:rust-gate-page-pair": "node e2e/rust-gate-page-pair.mjs"
   },

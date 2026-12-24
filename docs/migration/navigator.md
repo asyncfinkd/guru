@@ -37,11 +37,12 @@ users now share `features/lead_economic_limits.rs`.
 
 ## Not verified yet
 
-Targets on pages that are not ported: the other Gate 1 blocks, Gates 2–6 and the
-passport (X01b). The journey opens one product step in each of Gates 2–5 and
-compares the route, the stored state and the sidebar; whether the block opens
-and takes the focus has to be checked with each page. Gate 6 and passport
-addresses are covered by native tests only.
+Targets on pages that are not ported: the other Gate 1 blocks and Gates 2–6. The
+journey opens one product step in each of Gates 2–5 and compares the route, the
+stored state and the sidebar; whether the block opens and takes the focus has to
+be checked with each page. Gate 6 addresses are covered by native tests only.
+The two passport steps are checked on the real page by the X01b journey
+([passport.md](passport.md)).
 
 Gate 2 company services: the G02a journey opens three of them and one missing
 step of each on the real page, with the focus inside
