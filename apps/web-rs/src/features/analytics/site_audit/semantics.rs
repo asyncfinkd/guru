@@ -5,14 +5,16 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use guru_contracts::{
-    DemandRow, SemanticKeyword, SemanticMetrics, SemanticPickInput, SemanticsFile, SemanticsImport,
-    SemanticsImportMode, SemanticsInput, SemanticsPageInput, SemanticsPreview, SiteAudit, Uuid,
+    BlockStatus, DemandRow, SemanticKeyword, SemanticMetrics, SemanticPickInput, SemanticsFile,
+    SemanticsImport, SemanticsImportMode, SemanticsInput, SemanticsPageInput, SemanticsPreview,
+    SiteAudit, Uuid,
 };
 use guru_ui::{Alert, Disclosure};
 use leptos::leptos_dom::helpers::{TimeoutHandle, set_timeout_with_handle};
 use leptos::portal::Portal;
 use leptos::{ev, html, prelude::*};
 
+use super::parts::AuditPill;
 use super::sources::{SourcePicker, link_note, tk};
 use super::state::{Saver, ts, ts_args, use_audit};
 use super::view::semantics_file_name;
@@ -273,6 +275,10 @@ pub fn PageSemantics(
     /// A product's page: queries can be picked from its «Семантика и спрос».
     #[prop(optional)]
     product: Option<Uuid>,
+    /// «Карточка товара»: the status after the count, and what is under it all.
+    #[prop(optional)]
+    status: Option<Memo<BlockStatus>>,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let audit = use_audit();
     let sources = product.and_then(|product_id| {
@@ -544,6 +550,7 @@ pub fn PageSemantics(
                 <span class="ml-auto rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
                     {move || values.with(Vec::len)}
                 </span>
+                {status.map(|status| view! { <AuditPill status /> })}
             </summary>
             <div class="flex flex-col gap-3 border-t border-line p-3">
                 {move || failed.get().then(|| view! {
@@ -579,6 +586,7 @@ pub fn PageSemantics(
                 </div>
                 {move || empty.get().then(|| view! { <p class="text-xs text-ink-muted">{tm("empty")}</p> })}
                 <span role="status" aria-live="polite" class="text-xs text-ink-muted">{notice}</span>
+                {children.map(|children| children())}
             </div>
         </Disclosure>
         {move || pending.with(|pending| pending.as_ref().map(|(_, preview)| preview.clone())).map(|preview| view! {
