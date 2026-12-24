@@ -95,6 +95,20 @@ SELECTED = {
     "set_step_field", "run_site_check", "set_vk_fields", "run_webmaster_audit",
     "run_webmaster_pages", "act_on_company_webmaster_recrawl", "set_webmaster_step",
     "get_step_guide",
+    "get_company_message", "set_company_message_variant", "set_company_message_choice",
+    "get_company_message_logic", "get_company_creative", "approve_company_creative",
+    "get_product_message", "set_product_message_variant", "set_product_message_choice",
+    "get_product_message_logic", "get_product_creative", "approve_product_creative",
+    "get_content_plan", "set_plan_base", "set_plan_period", "set_plan_tool_dock",
+    "add_plan_activity", "set_plan_activity_date", "delete_plan_activity",
+    "bind_company_activity_creative", "set_plan_article_date", "get_company_materials",
+    "save_company_material", "get_plan_visualization", "get_product_content_plan",
+    "set_product_plan_base", "set_product_plan_period", "add_product_plan_activity",
+    "set_product_plan_activity_date", "delete_product_plan_activity",
+    "bind_product_activity_creative", "get_product_materials", "save_product_material",
+    "get_product_plan_visualization", "get_company_blog", "add_blog_article",
+    "edit_blog_article", "get_calendar", "add_calendar_event", "edit_calendar_event",
+    "act_on_calendar_event", "set_calendar_note", "set_calendar_plan",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -147,6 +161,25 @@ DEFAULT_FIELDS = {
     ("PlatformInput", "legal"),
     ("PlatformInput", "pages"),
     ("PlatformInput", "products"),
+    ("CalendarEventInput", "checked"),
+    ("CalendarEventInput", "details"),
+    ("CalendarEventInput", "format"),
+    ("CalendarEventInput", "geography"),
+    ("CalendarEventInput", "preparation"),
+    ("CalendarEventInput", "product_ids"),
+    ("CalendarEventInput", "source"),
+    ("CalendarEventInput", "tool"),
+    ("CalendarEventInput", "yearly"),
+    ("CalendarPlanInput", "campaign"),
+    ("CalendarPlanInput", "preparation"),
+    ("MaterialInput", "bind_existing"),
+    # Omitted by the server when empty or false.
+    ("MarketingCalendar", "creative_material_ids"),
+    ("MarketingCalendar", "plan_activity_ids"),
+    ("PlanActivityView", "creative_stale"),
+    ("PlanCalendarDay", "prepared_ads"),
+    ("PlanCalendarDay", "publications"),
+    ("PlanCalendarPublication", "creative_material"),
 }
 DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "PageType": "landing", "ProductGoalMode": "range"}
 # Wire values that are not Rust identifiers on their own.
@@ -176,7 +209,15 @@ FLATTENED = {"BusinessPeriodView": "period", "SiteCheckUrlCertificate": "certifi
 # Objects whose values the backend passes through from a provider or database.
 OPEN_MAPS = {"ExportTable.rows[]", "MetrikaGoalOption.criteria"}
 # Discriminators of internally tagged unions.
-UNION_TAGS = ("kind", "action")
+UNION_TAGS = ("kind", "action", "op")
+# Optional view settings of a read, left out of the address when not set.
+VIEW_QUERIES = {
+    "get_content_plan": {"priority"},
+    "get_product_content_plan": {"priority"},
+    "get_plan_visualization": {"priority", "week"},
+    "get_product_plan_visualization": {"priority", "week"},
+    "get_calendar": {"scope", "product", "date", "range", "tool"},
+}
 # Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
 BINARY_BODIES = {"upload_site_image", "spreadsheet_rows"}
 JSON_ATTACHMENTS = {"export_gate", "export_project"}
@@ -414,6 +455,17 @@ def operation(path, method, op):
                 # The uploaded file's name; the React UI always sends it.
                 args.append("name: &str")
                 queries.append('url.query_pairs_mut().append_pair("name", name);')
+            elif key in VIEW_QUERIES.get(op["operationId"], ()) and ty.startswith("Option<") and not param["required"]:
+                inner = ty.removeprefix("Option<").removesuffix(">")
+                if inner == "String":
+                    ty, value = "Option<&str>", key
+                elif inner in ("Uuid", "NaiveDate"):
+                    value = f"&{key}.to_string()"
+                else:
+                    require(is_string_enum(SCHEMAS.get(inner, {})), f"unsupported view query {param}")
+                    value = f"{key}.as_str()"
+                args.append(f"{key}: {ty}")
+                queries.append(f'if let Some({key}) = {key} {{ url.query_pairs_mut().append_pair("{key}", {value}); }}')
             else:
                 raise ValueError(f"unsupported query {param}")
         elif param["in"] == "header":
