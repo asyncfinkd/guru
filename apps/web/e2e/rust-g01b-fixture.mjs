@@ -721,7 +721,7 @@ const COLOURS = [
   [90, 150, 90],
   [150, 90, 150],
 ];
-export const uploadPicture = async (call, { root }, i) =>
+const uploadPicture = async (call, { root }, i) =>
   (
     await call(
       `${root}/site-images?name=photo-${i}.png`,
