@@ -77,6 +77,11 @@ pub struct ApiQueries {
     pub creative: TypedQuery<CompanyProductKey, CreativeView>,
     pub creative_materials: TypedQuery<CompanyProductKey, MaterialPlan>,
     /// React keeps the shown plan while another priority is being read.
+    pub forecast: TypedQuery<CompanyProductKey, CompanyForecast>,
+    pub forecast_funnel: TypedQuery<CompanyProductKey, CompanyFunnel>,
+    pub forecast_aladdin: TypedQuery<CompanyProductKey, CompanyAladdin>,
+    pub forecast_learning: TypedQuery<ProductKey, ProductLearning>,
+    pub campaign_forecasts: TypedQuery<CampaignForecastKey, CampaignForecasts>,
     pub content_plan: TypedQuery<ContentPlanKey, ContentPlan>,
     pub visualization: TypedQuery<VisualizationKey, PlanVisualization>,
     pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
@@ -695,6 +700,73 @@ impl ApiQueries {
                     }
                 }
             });
+        let forecast = TypedQuery::new(cache, QueryFamily::Forecast, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.project.project_id;
+                    match key.product_id {
+                        Some(product) => api.get_product_forecast(project, product).await,
+                        None => api.get_company_forecast(project).await,
+                    }
+                }
+            }
+        });
+        let forecast_funnel = TypedQuery::new(cache, QueryFamily::ForecastFunnel, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    let project = key.project.project_id;
+                    match key.product_id {
+                        Some(product) => api.get_product_funnel(project, product).await,
+                        None => api.get_company_funnel(project).await,
+                    }
+                }
+            }
+        });
+        let forecast_aladdin =
+            TypedQuery::new(cache, QueryFamily::ForecastAladdin, default, None, {
+                let api = api.clone();
+                move |key: CompanyProductKey| {
+                    let api = api.clone();
+                    async move {
+                        let project = key.project.project_id;
+                        match key.product_id {
+                            Some(product) => api.get_product_aladdin(project, product).await,
+                            None => api.get_company_aladdin(project).await,
+                        }
+                    }
+                }
+            });
+        let forecast_learning =
+            TypedQuery::new(cache, QueryFamily::ForecastLearning, default, None, {
+                let api = api.clone();
+                move |key: ProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_product_learning(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            });
+        let campaign_forecasts =
+            TypedQuery::new(cache, QueryFamily::CampaignForecasts, default, None, {
+                let api = api.clone();
+                move |key: CampaignForecastKey| {
+                    let api = api.clone();
+                    async move {
+                        let scope = key.scope;
+                        api.get_campaign_forecasts(
+                            scope.project.project_id,
+                            scope.product_id,
+                            key.params,
+                        )
+                        .await
+                    }
+                }
+            });
         let content_plan = TypedQuery::new(cache, QueryFamily::ContentPlan, default, None, {
             let api = api.clone();
             move |key: ContentPlanKey| {
@@ -847,6 +919,11 @@ impl ApiQueries {
             message_logic,
             creative,
             creative_materials,
+            forecast,
+            forecast_funnel,
+            forecast_aladdin,
+            forecast_learning,
+            campaign_forecasts,
             content_plan,
             visualization,
             company_blog,
@@ -1060,12 +1137,16 @@ impl ApiQueries {
             return;
         }
         let (project, product) = (key.project.project_id, key.product_id);
-        self.cache.invalidate(&[
-            Invalidation::CompanyAndProductFamily(project, product, QueryFamily::Forecast),
+        let mut effects = vec![
             Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
             Invalidation::ProductFamily(project, product, QueryFamily::ProductUnitEconomics),
             Invalidation::ProductFamily(project, product, QueryFamily::ReportSections),
-        ]);
+        ];
+        effects.extend(
+            QueryFamily::FORECAST
+                .map(|family| Invalidation::CompanyAndProductFamily(project, product, family)),
+        );
+        self.cache.invalidate(&effects);
     }
 
     /// A market assessment save: the forecasts are limited by it.
@@ -1078,7 +1159,10 @@ impl ApiQueries {
     pub fn lifecycle_saved(&self, key: LifecycleKey, saved: LifecycleView) {
         let project = key.project;
         self.lifecycle.set_saved(key, saved);
-        self.families_changed(project, &[QueryFamily::Forecast, QueryFamily::MessageLogic]);
+        self.families_changed(
+            project,
+            &[&QueryFamily::FORECAST[..], &[QueryFamily::MessageLogic]].concat(),
+        );
     }
 
     /// «Применить вариант» and «Выбрать»: the plan of the same scope shows the
@@ -1126,12 +1210,15 @@ impl ApiQueries {
         self.families_changed(
             project,
             &[
-                QueryFamily::Calendar,
-                QueryFamily::Visualization,
-                QueryFamily::CreativeMaterials,
-                QueryFamily::Forecast,
-                QueryFamily::Journal,
-            ],
+                &QueryFamily::FORECAST[..],
+                &[
+                    QueryFamily::Calendar,
+                    QueryFamily::Visualization,
+                    QueryFamily::CreativeMaterials,
+                    QueryFamily::Journal,
+                ],
+            ]
+            .concat(),
         );
     }
 
@@ -1164,13 +1251,7 @@ impl ApiQueries {
     ) {
         let project = key.project;
         save(self, key);
-        self.cache.mutation_succeeded(
-            project.session.epoch,
-            &[Invalidation::ProjectFamily(
-                project.project_id,
-                QueryFamily::Forecast,
-            )],
-        );
+        self.families_changed(project, &QueryFamily::FORECAST);
     }
 
     /// The Unit Economics save's exact cache update and dependent invalidation
@@ -1178,16 +1259,60 @@ impl ApiQueries {
     pub fn unit_economics_saved(&self, key: ProductKey, saved: ProductUnitEconomics) {
         self.product_unit_economics.set_saved(key, saved);
         let project = key.project.project_id;
-        self.cache.mutation_succeeded(
-            key.project.session.epoch,
-            &[
-                Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
-                Invalidation::ProductFamily(project, key.product_id, QueryFamily::ProductGoal),
-                Invalidation::ProjectFamily(project, QueryFamily::Evaluation),
-                Invalidation::ProjectFamily(project, QueryFamily::Forecast),
-                Invalidation::ProductFamily(project, key.product_id, QueryFamily::PaidTools),
-            ],
+        let mut effects = vec![
+            Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
+            Invalidation::ProductFamily(project, key.product_id, QueryFamily::ProductGoal),
+            Invalidation::ProjectFamily(project, QueryFamily::Evaluation),
+            Invalidation::ProductFamily(project, key.product_id, QueryFamily::PaidTools),
+        ];
+        effects.extend(
+            QueryFamily::FORECAST.map(|family| Invalidation::ProjectFamily(project, family)),
         );
+        self.cache
+            .mutation_succeeded(key.project.session.epoch, &effects);
+    }
+
+    /// A forecast period: the recommendations, their confirmations, the campaign
+    /// locks and the learning loop follow it. The company's budget sums the
+    /// products', so a product's period refreshes all of the company's reads; the
+    /// funnel of the same scope is not read again, as in React.
+    pub fn forecast_period_saved(&self, key: CompanyProductKey, saved: CompanyForecast) {
+        self.forecast.set_saved(key, saved);
+        let project = key.project.project_id;
+        let mut effects = vec![
+            Invalidation::ScopeFamily(project, key.product_id, QueryFamily::ForecastAladdin),
+            Invalidation::ScopeFamily(project, key.product_id, QueryFamily::CampaignForecasts),
+        ];
+        if let Some(product) = key.product_id {
+            effects.push(Invalidation::ProductFamily(
+                project,
+                product,
+                QueryFamily::ForecastLearning,
+            ));
+            effects.extend(
+                QueryFamily::FORECAST
+                    .map(|family| Invalidation::ScopeFamily(project, None, family)),
+            );
+        }
+        self.cache
+            .mutation_succeeded(key.project.session.epoch, &effects);
+    }
+
+    /// «Подтвердить» and «Сброс подтверждений» answer with the whole block.
+    pub fn forecast_aladdin_saved(&self, key: CompanyProductKey, saved: CompanyAladdin) {
+        self.forecast_aladdin.set_saved(key, saved);
+        self.scope_changed(key, &[], &[]);
+    }
+
+    /// Every step of the learning loop answers with the whole loop.
+    pub fn forecast_learning_saved(&self, key: ProductKey, saved: ProductLearning) {
+        self.forecast_learning.set_saved(key, saved);
+        self.families_changed(key.project, &[]);
+    }
+
+    /// A locked campaign forecast: the locks of this scope at every picked campaign.
+    pub fn campaign_forecast_locked(&self, key: CompanyProductKey) {
+        self.scope_changed(key, &[QueryFamily::CampaignForecasts], &[]);
     }
 }
 

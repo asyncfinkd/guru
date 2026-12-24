@@ -110,6 +110,12 @@ SELECTED = {
     "edit_blog_article", "get_calendar", "add_calendar_event", "edit_calendar_event",
     "act_on_calendar_event", "set_calendar_note", "set_calendar_plan",
     "get_company_tools", "set_company_tool_service",
+    "get_company_forecast", "set_company_forecast_period", "get_company_funnel",
+    "get_company_aladdin", "confirm_company_recommendation", "reset_company_confirmations",
+    "get_product_forecast", "set_product_forecast_period", "get_product_funnel",
+    "get_product_aladdin", "confirm_product_recommendation", "reset_product_confirmations",
+    "get_campaign_forecasts", "lock_campaign_forecast", "get_product_learning",
+    "lock_product_forecast", "close_learning_cycle", "add_learning_journal",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -181,6 +187,24 @@ DEFAULT_FIELDS = {
     ("PlanCalendarDay", "prepared_ads"),
     ("PlanCalendarDay", "publications"),
     ("PlanCalendarPublication", "creative_material"),
+    ("ForecastPeriodInput", "value"),
+    ("LearningCloseInput", "changed"),
+    ("LearningLockInput", "decision_plan"),
+    ("LearningJournalInput", "bounce"),
+    ("LearningJournalInput", "clicks"),
+    ("LearningJournalInput", "date"),
+    ("LearningJournalInput", "external"),
+    ("LearningJournalInput", "goal_ok"),
+    ("LearningJournalInput", "impressions"),
+    ("LearningJournalInput", "launch_date"),
+    ("LearningJournalInput", "leads"),
+    ("LearningJournalInput", "moderation"),
+    ("LearningJournalInput", "note"),
+    ("LearningJournalInput", "publications"),
+    ("LearningJournalInput", "revenue"),
+    ("LearningJournalInput", "sales"),
+    ("LearningJournalInput", "spend"),
+    ("LearningJournalInput", "test_lead_ok"),
 }
 DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "PageType": "landing", "ProductGoalMode": "range"}
 # Wire values that are not Rust identifiers on their own.
@@ -218,6 +242,8 @@ VIEW_QUERIES = {
     "get_plan_visualization": {"priority", "week"},
     "get_product_plan_visualization": {"priority", "week"},
     "get_calendar": {"scope", "product", "date", "range", "tool"},
+    "get_campaign_forecasts": {"campaign_id"},
+    "lock_campaign_forecast": {"campaign_id"},
 }
 # Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
 BINARY_BODIES = {"upload_site_image", "spreadsheet_rows"}

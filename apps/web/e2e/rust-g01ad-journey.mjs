@@ -378,13 +378,16 @@ async function journey(origin) {
     await button('+ Добавить сегмент').waitFor();
   });
   const opened = [];
-  for (const name of [
-    'Открыть связанный сегмент в Gate 0',
-    /^Открыть источник поля «Рациональное»/,
+  for (const [name, key] of [
+    ['Открыть связанный сегмент в Gate 0', 'segmentation'],
+    [/^Открыть источник поля «Рациональное»/, 'offer'],
   ]) {
     await button('Сегмент 1').click();
     await button(name).click();
     await page.waitForURL('**/gates/starting-point*');
+    // Both apps open the block 400 ms after it appears, on a loaded machine
+    // possibly later than the last request.
+    await page.locator(`#gate0-block-${key}[open]`).waitFor();
     await quiet();
     opened.push(
       await page.evaluate(() => [
