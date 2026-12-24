@@ -191,3 +191,30 @@ which contains G01Be; #392, #394 and #397 were merged after this build.
 - `test:rust-g01be-banner-journey`: identical observations after 43 steps with
   20 writes. On the build before, it found that the copy notice was lost.
 - WASM and native Clippy and the unit tests pass on the same commit.
+
+## G01Bf: «Страница услуги» and the queries of a product
+
+| React reference                                          | Rust               |
+| -------------------------------------------------------- | ------------------ |
+| `site-audit-service.tsx`                                 | `service.rs`       |
+| `site-audit-service-site.tsx`                            | `service_site.rs`  |
+| `site-audit-service-media.tsx`                           | `service_media.rs` |
+| `LinkNote`, `SourcePicker` of `site-audit-semantics.tsx` | `sources.rs`       |
+
+- A photo change that was refused stays on the screen with «Повторить
+  сохранение»; the API refuses a change made from an older state.
+- Cards with photos keep their text and photos together when the list text
+  changes elsewhere.
+
+### Verification of G01Bf
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `982b36e7`; #392, #394 and #397 were
+merged after this build.
+
+- `test:rust-g01bf-service-pair`: 48/48 exact pairs (light/dark × 1440/390, 12
+  states), without masks or tolerance. The product demand (G01Ae) and the
+  product card (G01Bg) are hidden in both applications.
+- `test:rust-g01bf-service-journey`: identical observations after 61 steps with
+  40 writes.
+- WASM and native Clippy and the unit tests pass on the same commit.
