@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::later::Later;
+use super::materials::CreativeMaterials;
 use super::message::{Scope, kept};
 use super::plan_direction::{PRESSED, PlanDirection};
 use super::plan_model::{period_parts, whole_number};
@@ -210,7 +211,7 @@ fn Body(
         <Period plan data previous />
         <Priorities plan data priority />
         <Progress data />
-        // G03Ad: the creative materials.
+        <CreativeMaterials scope=plan.scope />
         {move || plan.error().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
         <For each=move || directions.get() key=|stage| *stage let:stage>
             <PlanDirection plan tools data direction=kept(move || {
