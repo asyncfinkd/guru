@@ -25,6 +25,10 @@ has their rules with unit tests.
   scope again.
 - Another product starts new forms.
 
+Checks of 2026-12-24: the journey is identical in React and Rust, and all 80
+pairs are exact (20 states × light/dark × 1440/390). The pairs hide the React
+blocks that are listed below as not ported.
+
 ## Not ported yet
 
 The content plan, its materials and visualization, the blog and the marketing
