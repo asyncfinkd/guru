@@ -334,8 +334,7 @@ async function journey(origin) {
   await quiet();
   observed.product = [await text(product), await controls(product), read()];
   await page
-    .locator('main select')
-    .filter({ hasText: 'Вечернее платье' })
+    .getByLabel('Для какого продукта фиксируем данные?')
     .selectOption({ label: 'Вечернее платье' });
   await quiet();
   await product.locator('form').first().waitFor();
