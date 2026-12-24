@@ -772,6 +772,18 @@ impl ApiQueries {
         }
     }
 
+    /// The answer of every site audit write is the whole block; the Gate 0 catalog
+    /// (category order and descriptions) and the statuses are read again.
+    pub fn site_audit_saved(&self, key: ProjectKey, saved: SiteAudit) {
+        self.site_audit.set_saved(key, saved);
+        if self.cache.is_current(key.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProjectExcept(
+                key.project_id,
+                &[QueryFamily::SiteAudit],
+            )]);
+        }
+    }
+
     /// Every write of the company comparison answers with the whole block. The
     /// demand block does not depend on it.
     pub fn company_comparison_saved(&self, key: ProjectKey, saved: CompanyComparison) {

@@ -7,7 +7,7 @@ use guru_api_client::ApiError;
 use guru_contracts::{BlockStatus, StartingPointStatus, Uuid};
 use guru_ui::{Alert, Disclosure, Skeleton, disclosure_preference};
 use leptos::prelude::*;
-use leptos_router::components::A;
+use leptos_router::{components::A, hooks::use_location};
 
 pub(crate) use super::foundation::{CompanyFoundationPanel, ProductFoundationPanel};
 use super::goals::ProjectGoalBlock;
@@ -92,7 +92,9 @@ pub(crate) fn LazyDetails(
 ) -> impl IntoView {
     let remembered = disclosure_preference::<bool>(Some(&storage_key)).get();
     let target = anchor.and_then(|anchor| {
-        let hash = window().location().hash().unwrap_or_default();
+        // The router's: a link inside the application changes `window.location`
+        // only after its page has been rendered.
+        let hash = use_location().hash.get_untracked();
         hash_opens(&hash, anchor).map(|whole| (anchor, whole))
     });
     let opened = RwSignal::new(remembered == Some(true) || target.is_some());

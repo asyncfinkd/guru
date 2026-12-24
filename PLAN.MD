@@ -238,6 +238,16 @@ this document provides the technical requirements and acceptance criteria.
   - [ ] G01B Analytics / Gate 1 site audit, semantic checks and confirmation.
         Includes blocks opened by the address hash (`hashOpens` in
         `starting-point/lazy-details-model.ts`), which G02 also uses.
+    - [ ] G01Ba Audit group and block «Структура сайта — аудит · Компания»,
+          `hashOpens`, the save queue, shared parts with the Tilda dialog,
+          pictures and the CTA picker, and the card «Главная» without its
+          semantics ([evidence](docs/migration/rust-g01b-site-audit-ui.md)).
+    - [ ] G01Bb «Семантика страницы» with its import and sources, in «Главная».
+    - [ ] G01Bc «Каталог (хаб)», categories and blog.
+    - [ ] G01Bd Generic pages, delivery, header and landing.
+    - [ ] G01Be Cookie banner and footer.
+    - [ ] G01Bf Service page with its media.
+    - [ ] G01Bg Product card, and the navigator targets of the whole audit.
   - [ ] G02 Traffic readiness / Gate 2, source integration and checks.
     - [x] G02a Page and groups, company services with steps, marks, guides and
           the Direct passport proof, related settings, archive; journey and

@@ -18,6 +18,7 @@ mod lifecycle_research;
 mod market_assessment;
 #[cfg(target_arch = "wasm32")]
 pub mod product;
+pub mod site_audit;
 #[cfg(target_arch = "wasm32")]
 pub mod unit_economics;
 pub mod unit_economics_fields;

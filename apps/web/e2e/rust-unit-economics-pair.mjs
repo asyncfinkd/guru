@@ -361,7 +361,8 @@ async function capture(browser, origin, theme, viewport, scenario, rust) {
         .waitFor({ timeout: 60000 });
     const hidden = await page.locator(UNPORTED).count();
     const groups = scenario.unselected ? 1 : 2;
-    assert.equal(hidden, rust ? groups : 2 * groups);
+    // G01Bf and G01Bg: the product audit group.
+    assert.equal(hidden, rust ? groups + 1 : 2 * groups);
     await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
     await settle();
     const extra =

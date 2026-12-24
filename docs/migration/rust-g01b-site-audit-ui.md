@@ -1,0 +1,41 @@
+# Gate 1 site audit in Leptos (G01B)
+
+The React site audit has about 11,000 lines, so G01B is split into G01Ba–G01Bg
+(see `PLAN.MD`). All its operations are typed by F02.2f
+([audit contracts](rust-g01-site-audit-contracts.md),
+[page contracts](rust-g01-site-pages-contracts.md)); G01Bb also needs the shared
+spreadsheet reader.
+
+## G01Ba: the block, the shared parts and «Главная»
+
+The code is in `apps/web-rs/src/features/analytics/site_audit`.
+
+| React reference                                              | Rust       |
+| ------------------------------------------------------------ | ---------- |
+| `site-audit-view.ts`, `isCtaKey`, `site-audit-text.ts` rules | `view.rs`  |
+| `AuditBlock` of `gate1-page.tsx`, `SiteAuditBlock`           | `block.rs` |
+| `useSiteAudit`, `SiteAuditContext`                           | `state.rs` |
+| `PageTop`, `SectionFrame`, `Decisions`, `Group`, `AuditPill` | `parts.rs` |
+| `TildaDialog`                                                | `tilda.rs` |
+| `Image`, `uploadSiteImage`                                   | `image.rs` |
+| `CtaPicker`                                                  | `cta.rs`   |
+| `Text`, `LocField`, `SiteInput`, `SiteText`, `SiteCtaField`  | `text.rs`  |
+| `site-audit-company.tsx`, `SiteFrame`                        | `site.rs`  |
+| `HomeCard` and its sections                                  | `home.rs`  |
+
+### Behavior
+
+- Every write goes through one queue and answers with the whole block.
+  `ApiQueries::site_audit_saved` stores it and refreshes the rest of the
+  project. The queue (`SerialQueue`) also takes work after the page has gone: an
+  upload or the 0.8 second pause of the Tilda dialog may end then.
+- Fields use the shared `on_leave` (`forms/blur.rs`), so text in a field that is
+  replaced or removed is not saved, as in React. A category card that
+  `KeyedRows` moves stays connected; `use_leave` also ignores that blur.
+- `SiteInput` starts again when its saved value changes, as React's `key`;
+  `DraftText` keeps the newer text while an older save is confirmed, as
+  `useSiteAuditText`.
+- `#site-audit` and hashes inside it open the block (`LazyDetails` with
+  `anchor`, from G02c). The hash now comes from the router: for a link inside
+  the application `window.location` changes only after its page is rendered.
+- `KeyedRows::row` now serves any element.

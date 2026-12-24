@@ -90,7 +90,7 @@ pub fn error_message(error: &ApiError, generic: impl FnOnce() -> String) -> Stri
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use browser::Serial;
+pub use browser::{Serial, SerialQueue};
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
@@ -111,7 +111,11 @@ mod browser {
     /// by the blur that navigates away is still sent. Tasks therefore must hold
     /// what they need (`ArcRwSignal`), not handles owned by the form.
     #[derive(Clone, Copy)]
-    pub struct Serial(StoredValue<Rc<RefCell<Queue>>, LocalStorage>);
+    pub struct Serial(StoredValue<SerialQueue, LocalStorage>);
+
+    /// The queue itself, for work that starts a save after its form has gone.
+    #[derive(Clone, Default)]
+    pub struct SerialQueue(Rc<RefCell<Queue>>);
 
     impl Default for Serial {
         fn default() -> Self {
@@ -121,11 +125,17 @@ mod browser {
 
     impl Serial {
         pub fn new() -> Self {
-            Self(StoredValue::new_local(Rc::default()))
+            Self(StoredValue::new_local(SerialQueue::default()))
         }
 
         pub fn run(self, task: impl Future<Output = ()> + 'static) {
-            let queue = self.0.get_value();
+            self.0.get_value().run(task);
+        }
+    }
+
+    impl SerialQueue {
+        pub fn run(&self, task: impl Future<Output = ()> + 'static) {
+            let queue = self.0.clone();
             queue.borrow_mut().tasks.push_back(Box::pin(task));
             if std::mem::replace(&mut queue.borrow_mut().running, true) {
                 return;
