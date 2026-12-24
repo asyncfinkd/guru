@@ -1,6 +1,6 @@
 //! Gate 1 «Компания», the group «Спрос и аудитория». Port of the company part
 //! of `gate1-page.tsx`: the company foundation, «Спрос · Компания», market
-//! assessment, the comparison and lifecycle research. The audience follows.
+//! assessment, the comparison, the audience and lifecycle research.
 
 use guru_contracts::Uuid;
 use leptos::prelude::*;
@@ -9,6 +9,7 @@ use super::company_comparison::CompanyComparisonBlock;
 use super::company_demand::CompanyDemandBlock;
 use super::lifecycle_research::LifecycleResearchBlock;
 use super::market_assessment::MarketAssessmentBlock;
+use super::target_audience::AudienceCard;
 use crate::features::gates::WorkflowGroup;
 use crate::features::starting_point::company::{CompanyFoundationPanel, LazyDetails, StatusPill};
 use crate::i18n::t;
@@ -24,7 +25,7 @@ pub fn CompanyDemandGroup(project: Uuid) -> impl IntoView {
             <DemandBlock project on_unrated=Callback::new(move |()| unrated.update(|request| *request += 1)) />
             <MarketAssessmentBlock project product=None />
             <CompanyComparisonBlock project unrated />
-            // G01Ad target audience.
+            <AudienceCard project />
             <LifecycleResearchBlock project product=None />
         </WorkflowGroup>
     }

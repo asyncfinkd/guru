@@ -1,3 +1,4 @@
+pub mod audience_view;
 #[cfg(target_arch = "wasm32")]
 pub mod company;
 #[cfg(target_arch = "wasm32")]
@@ -24,6 +25,8 @@ pub mod product;
 mod product_comparison;
 pub mod product_comparison_view;
 pub mod site_audit;
+#[cfg(target_arch = "wasm32")]
+mod target_audience;
 #[cfg(target_arch = "wasm32")]
 pub mod unit_economics;
 pub mod unit_economics_fields;

@@ -37,7 +37,7 @@ impl SaveState {
 }
 
 /// JavaScript `String.prototype.trim` and regular expression `\s` whitespace.
-fn js_space(c: char) -> bool {
+pub fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
