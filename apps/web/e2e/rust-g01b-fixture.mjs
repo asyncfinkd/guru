@@ -337,10 +337,7 @@ export async function openCard(page, card) {
   await card(page).waitFor();
   await show(card(page));
   // The decisions; the cookie banner has none, but a status.
-  await card(page)
-    .locator('[role=group], aside[role=status]')
-    .last()
-    .waitFor();
+  await card(page).locator('[role=group], aside[role=status]').last().waitFor();
 }
 export async function openCategoryPage(page, index) {
   await openCard(page, categoriesCard);
