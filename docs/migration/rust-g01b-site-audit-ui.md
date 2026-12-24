@@ -133,3 +133,36 @@ build and the optimized Trunk build of `3f9c5747`.
 - Regressions: G01Ba 80/80 pairs and G01Bb 36/36 pairs, and both journeys.
 - The target audience (G01Ad) was merged after this build, so these pairs were
   taken without it in both applications.
+
+## G01Bd: document pages, delivery, header and landing
+
+| React reference                                        | Rust          |
+| ------------------------------------------------------ | ------------- |
+| `site-audit-generic.tsx`                               | `generic.rs`  |
+| `Flagged`, `FlagSelect`, `ElementGrid`, `ElementField` | `elements.rs` |
+| `site-audit-delivery.tsx`                              | `delivery.rs` |
+| `site-audit-header.tsx`                                | `header.rs`   |
+| `site-audit-landing.tsx`                               | `landing.rs`  |
+
+- `GenericPageCard` draws «О нас», «Контакты», the four legal cards, «Согласие»,
+  «Thank you page» and «404» from the page the API returns, in its order.
+- `CardDetails` is the fold of a card without the decisions; `AuditCardFrame`
+  adds them. `LazyDetails` takes an empty anchor for a card without one.
+- The link to the decisions inside «Доставка / гарантии» is the browser's own
+  jump within the page: the router does not handle it.
+
+### Verification of G01Bd
+
+2026-12-24, Chromium, one disposable API and PostgreSQL, the production React
+build and the optimized Trunk build of `d846c15b`. The branch differs from that
+build only by the typed Gate 3 operations of #393.
+
+- `test:rust-g01bd-cards-pair`: 84/84 exact pairs (light/dark × 1440/390, 21
+  states), without masks or tolerance. The target audience (G01Ad) is on these
+  pages, closed; the cookie banner and the footer (G01Be) are hidden in both
+  applications.
+- `test:rust-g01bd-cards-journey`: identical observations after 62 steps with 40
+  writes.
+- Regressions: G01Ba 80/80, G01Bb 36/36 and G01Bc 60/60 pairs, and the three
+  journeys. The G01Bc pairs now have the target audience on the page.
+- WASM and native Clippy and the unit tests pass on the same commit.

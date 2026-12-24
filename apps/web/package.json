@@ -88,6 +88,8 @@
     "test:rust-g01bb-semantics-pair": "node e2e/rust-g01bb-semantics-pair.mjs",
     "test:rust-g01bc-pages-journey": "node e2e/rust-g01bc-pages-journey.mjs",
     "test:rust-g01bc-pages-pair": "node e2e/rust-g01bc-pages-pair.mjs",
+    "test:rust-g01bd-cards-pair": "node e2e/rust-g01bd-cards-pair.mjs",
+    "test:rust-g01bd-cards-journey": "node e2e/rust-g01bd-cards-journey.mjs",
     "test:rust-project-shell-pair": "node e2e/rust-project-shell-pair.mjs",
     "test:rust-gate-page-pair": "node e2e/rust-gate-page-pair.mjs"
   },
