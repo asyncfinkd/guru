@@ -64,6 +64,8 @@ pub struct DirectTrackingParams {
 pub type ContentPlanKey = FeatureKey<CompanyProductKey, PlanPriority>;
 /// The plan's visualization, also at one week (`None`: the current one).
 pub type VisualizationKey = FeatureKey<CompanyProductKey, (PlanPriority, Option<NaiveDate>)>;
+/// The campaign locks of a scope, with the candidate of the campaign the user picked.
+pub type CampaignForecastKey = FeatureKey<CompanyProductKey, Option<Uuid>>;
 /// The marketing calendar as the page shows it.
 pub type CalendarKey = FeatureKey<ProjectKey, CalendarParams>;
 
@@ -215,6 +217,10 @@ pub enum QueryFamily {
     PublishedContent,
     Evaluation,
     Forecast,
+    ForecastFunnel,
+    ForecastAladdin,
+    ForecastLearning,
+    CampaignForecasts,
     PaidTools,
     Calendar,
     Journal,
@@ -243,6 +249,14 @@ impl QueryFamily {
         Self::ContentPlan,
         Self::Visualization,
         Self::CreativeMaterials,
+    ];
+    /// The reads under React's `['project', id, 'forecast', …]` prefix.
+    pub const FORECAST: [Self; 5] = [
+        Self::Forecast,
+        Self::ForecastFunnel,
+        Self::ForecastAladdin,
+        Self::ForecastLearning,
+        Self::CampaignForecasts,
     ];
 }
 

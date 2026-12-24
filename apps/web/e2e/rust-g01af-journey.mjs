@@ -245,6 +245,8 @@ async function journey(origin) {
     await button('Копировать').click();
   });
   await page.evaluate(() => (window.copyFails = false));
+  // The label leaves after 1.6 s, otherwise during any of the next steps.
+  await step('copyFailedOver', () => page.clock.fastForward(1700));
 
   // The form.
   await step('formOpen', () => button('+ Конкурент').click());
