@@ -410,7 +410,7 @@ fn Step(block: Service, section: Memo<ServiceSection>, at: usize, id: String) ->
                     {move || description.get().map(|text| view! { <p class="text-sm text-ink-muted">{text}</p> })}
                     {move || direct.then(|| passport.with(|proof| direct_passport_evidence(project, proof, personal)))}
                     <Disclosure preference=preference open=open class_name="text-sm"
-                        on_toggle=Callback::new(move |open: bool| if open { shown.set(true) })>
+                        on_toggle=Callback::new(move |open: bool| if open && !shown.get_untracked() { shown.set(true) })>
                         <summary class="cursor-pointer text-xs font-medium text-ink-muted">{t("traffic.how")}</summary>
                         <Guide block step id personal shown=Signal::derive(move || shown.get() || open.get()) />
                     </Disclosure>
