@@ -14,7 +14,8 @@ thread_local! {
     static PREFERENCES: RefCell<HashMap<String, ArcRwSignal<Option<String>>>> = RefCell::new(HashMap::new());
 }
 
-fn encode_component(value: &str) -> String {
+/// JavaScript `encodeURIComponent`.
+pub fn encode_component(value: &str) -> String {
     const HEX: &[u8] = b"0123456789ABCDEF";
     let mut encoded = String::new();
     for &byte in value.as_bytes() {
