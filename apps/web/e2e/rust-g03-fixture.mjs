@@ -2,8 +2,6 @@
 
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
-  '#g4-company-materials',
-  '#g4-product-materials',
   '#g4-company-blog',
   'section:has(> #g4-company-direct-search)',
   '#g4-product-paid-tools',
@@ -152,6 +150,68 @@ export const PRODUCT_ACTIVITIES = [
   ['paid_search', 'network_ad', '2026-12-29'],
   ['paid_reach', 'video_banner'],
 ];
+
+const SEGMENT = '0198f000-0000-7000-8000-0000000000a1';
+const JOB = '0198f000-0000-7000-8000-0000000000b1';
+
+/** A goal, segments and jobs that a stage can be recommended for. */
+export function knownContext(data) {
+  Object.assign(data.context_options, {
+    goal: { metric: 'orders', target: '12' },
+    segments: [
+      { id: SEGMENT, name: 'Невесты' },
+      { id: SEGMENT.replace('a1', 'a2'), name: 'Мамы невест' },
+    ],
+    jobs: [{ id: JOB, name: 'Найти платье к дате' }],
+  });
+}
+
+/** Prepared versions of every kind; the creative must be approved. */
+export function filledMaterials(data) {
+  knownContext(data);
+  const { id, content } = data.creative;
+  const version = (n, change = {}, view = {}) => ({
+    id: `0198f000-0000-7000-8000-00000000000${n}`,
+    creative_id: id,
+    date: `2026-12-2${n}`,
+    status: 'planned',
+    revision: '2026-12-20T10:00:00.123456Z',
+    stale: false,
+    content: { ...content, row: 'carousel', platform: 'vk', ...change },
+    ...view,
+  });
+  data.materials = [
+    version(1),
+    version(
+      2,
+      {
+        row: 'short_video',
+        platform: 'vk_clips',
+        media_kind: 'video',
+        context: {
+          segment_id: SEGMENT,
+          jtbd_id: JOB,
+          audience: 'new_audience',
+          objective: 'learn',
+        },
+      },
+      { status: 'done', recommended_stage: 'discover' },
+    ),
+    version(
+      3,
+      {
+        row: 'paid_search',
+        platform: 'yandex_search',
+        stage: 'return',
+        context: { segment_id: SEGMENT.replace('a1', 'ff') },
+      },
+      { stale: true, status: 'cancelled' },
+    ),
+    // A format that is no longer offered, and one of the calendar's tools.
+    version(4, { row: 'pr', platform: 'unknown_place' }),
+    version(5, { row: 'cart', platform: 'abandoned_cart' }),
+  ];
+}
 
 /** The control in the label that starts with `name`: the text of a label also
  * holds the options of its select. */
