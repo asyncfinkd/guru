@@ -31,6 +31,9 @@ mod g02_traffic;
 #[path = "../tests/support/g03_content.rs"]
 mod g03_content;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g04_evaluation.rs"]
+mod g04_evaluation;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/g05_forecast.rs"]
 mod g05_forecast;
 #[cfg(target_arch = "wasm32")]
@@ -112,6 +115,14 @@ pub async fn verify_g01_site_pages(origin: String, email: String) -> Result<(), 
 #[wasm_bindgen]
 pub async fn verify_g03_content(origin: String, email: String) -> Result<(), JsValue> {
     g03_content::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g04_evaluation(origin: String, email: String) -> Result<(), JsValue> {
+    g04_evaluation::exercise(&origin, email)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }

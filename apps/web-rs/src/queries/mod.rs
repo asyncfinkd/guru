@@ -77,12 +77,19 @@ pub struct ApiQueries {
     pub message_logic: TypedQuery<CompanyProductKey, MessageLogic>,
     pub creative: TypedQuery<CompanyProductKey, CreativeView>,
     pub creative_materials: TypedQuery<CompanyProductKey, MaterialPlan>,
-    /// React keeps the shown plan while another priority is being read.
+    pub evaluation_tools: TypedQuery<CompanyProductKey, EvaluationTools>,
+    pub evaluation_data: TypedQuery<CompanyProductKey, EvaluationDataView>,
+    pub approved_comparisons: TypedQuery<ApprovedComparisonsKey, Vec<EvalApprovedComparison>>,
+    pub campaign_landings: TypedQuery<CampaignLandingsKey, EvalCampaignLandings>,
+    pub search_report: TypedQuery<SearchReportKey, EvalSearchCurrent>,
+    pub exact_direct_report: TypedQuery<ExactDirectReportKey, EvalExactDirectReport>,
+    pub ecommerce_visits: TypedQuery<EcommerceVisitsKey, EcommerceVisitTotals>,
     pub forecast: TypedQuery<CompanyProductKey, CompanyForecast>,
     pub forecast_funnel: TypedQuery<CompanyProductKey, CompanyFunnel>,
     pub forecast_aladdin: TypedQuery<CompanyProductKey, CompanyAladdin>,
     pub forecast_learning: TypedQuery<ProductKey, ProductLearning>,
     pub campaign_forecasts: TypedQuery<CampaignForecastKey, CampaignForecasts>,
+    /// React keeps the shown plan while another priority is being read.
     pub content_plan: TypedQuery<ContentPlanKey, ContentPlan>,
     pub visualization: TypedQuery<VisualizationKey, PlanVisualization>,
     pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
@@ -224,7 +231,7 @@ impl ApiQueries {
                 }
             }
         });
-        let business = TypedQuery::new(cache, QueryFamily::Evaluation, default, None, {
+        let business = TypedQuery::new(cache, QueryFamily::Business, default, None, {
             let api = api.clone();
             move |key: BusinessKey| {
                 let api = api.clone();
@@ -712,6 +719,128 @@ impl ApiQueries {
                     }
                 }
             });
+        let evaluation_tools =
+            TypedQuery::new(cache, QueryFamily::EvaluationTools, default, None, {
+                let api = api.clone();
+                move |key: CompanyProductKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_evaluation_tools(key.project.project_id, key.product_id)
+                            .await
+                    }
+                }
+            });
+        let evaluation_data = TypedQuery::new(cache, QueryFamily::EvaluationData, default, None, {
+            let api = api.clone();
+            move |key: CompanyProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_evaluation_data(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let approved_comparisons =
+            TypedQuery::new(cache, QueryFamily::ApprovedComparisons, default, None, {
+                let api = api.clone();
+                move |key: ApprovedComparisonsKey| {
+                    let api = api.clone();
+                    async move {
+                        let (scope, params) = (key.scope, key.params);
+                        api.get_approved_comparisons(
+                            scope.project.project_id,
+                            params.placement,
+                            scope.product_id,
+                            params.company_only.then_some(true),
+                            params.version,
+                            params.report,
+                        )
+                        .await
+                    }
+                }
+            });
+        let campaign_landings =
+            TypedQuery::new(cache, QueryFamily::CampaignLandings, default, None, {
+                let api = api.clone();
+                move |key: CampaignLandingsKey| {
+                    let api = api.clone();
+                    async move {
+                        let params = key.params;
+                        api.get_campaign_landings(
+                            key.scope.project_id,
+                            params.campaign,
+                            params.placement,
+                            params.from_direct.then_some(true),
+                        )
+                        .await
+                    }
+                }
+            });
+        let search_report = TypedQuery::new(cache, QueryFamily::SearchReport, default, None, {
+            let api = api.clone();
+            move |key: SearchReportKey| {
+                let api = api.clone();
+                async move {
+                    let (import, campaign) = key.params;
+                    api.get_evaluation_search_report(
+                        key.scope.project.project_id,
+                        import,
+                        key.scope.product_id,
+                        campaign,
+                    )
+                    .await
+                }
+            }
+        });
+        let exact_direct_report = TypedQuery::new(
+            cache,
+            QueryFamily::ExactDirectReport,
+            QueryPolicy::provider_check(),
+            None,
+            {
+                let api = api.clone();
+                move |key: ExactDirectReportKey| {
+                    let api = api.clone();
+                    async move {
+                        let (scope, target) = (key.scope, key.params);
+                        api.get_exact_direct_report(
+                            scope.project.project_id,
+                            target.report,
+                            target.campaign,
+                            scope.product_id,
+                            target.placement,
+                            &target.page_key,
+                            target.start,
+                            target.end,
+                        )
+                        .await
+                    }
+                }
+            },
+        );
+        let ecommerce_visits = TypedQuery::new(
+            cache,
+            QueryFamily::EcommerceVisits,
+            QueryPolicy::visits(),
+            None,
+            {
+                let api = api.clone();
+                move |key: EcommerceVisitsKey| {
+                    let api = api.clone();
+                    async move {
+                        let (scope, shown) = (key.scope, key.params);
+                        api.get_visits(
+                            scope.project.project_id,
+                            scope.product_id,
+                            shown.start,
+                            shown.end,
+                            Some(shown.traffic),
+                        )
+                        .await
+                    }
+                }
+            },
+        );
         let forecast = TypedQuery::new(cache, QueryFamily::Forecast, default, None, {
             let api = api.clone();
             move |key: CompanyProductKey| {
@@ -932,6 +1061,13 @@ impl ApiQueries {
             message_logic,
             creative,
             creative_materials,
+            evaluation_tools,
+            evaluation_data,
+            approved_comparisons,
+            campaign_landings,
+            search_report,
+            exact_direct_report,
+            ecommerce_visits,
             forecast,
             forecast_funnel,
             forecast_aladdin,
@@ -1113,7 +1249,10 @@ impl ApiQueries {
     pub fn passport_fetched(&self, key: ProjectKey, saved: PassportMetrics, source: YandexSource) {
         self.passport_metrics.set_saved(key, saved);
         if source == YandexSource::Webmaster {
-            self.invalidate_families(key, &[QueryFamily::ProductTraffic, QueryFamily::Evaluation]);
+            self.invalidate_families(
+                key,
+                &[&QueryFamily::EVALUATION[..], &[QueryFamily::ProductTraffic]].concat(),
+            );
         }
     }
 
@@ -1275,14 +1414,82 @@ impl ApiQueries {
         let mut effects = vec![
             Invalidation::ProjectFamily(project, QueryFamily::UnitEconomics),
             Invalidation::ProductFamily(project, key.product_id, QueryFamily::ProductGoal),
-            Invalidation::ProjectFamily(project, QueryFamily::Evaluation),
             Invalidation::ProductFamily(project, key.product_id, QueryFamily::PaidTools),
         ];
         effects.extend(
-            QueryFamily::FORECAST.map(|family| Invalidation::ProjectFamily(project, family)),
+            [&QueryFamily::EVALUATION[..], &QueryFamily::FORECAST]
+                .concat()
+                .into_iter()
+                .map(|family| Invalidation::ProjectFamily(project, family)),
         );
         self.cache
             .mutation_succeeded(key.project.session.epoch, &effects);
+    }
+
+    /// An import: a refused file is only listed in the history. As in React this
+    /// is not a mutation, so the sidebar is named here.
+    pub fn evaluation_imported(&self, key: ProjectKey, result: &EvalImportResult) {
+        let mut families = QueryFamily::EVALUATION.to_vec();
+        if result.import_id.is_some() && result.failure.is_none() {
+            families.extend(QueryFamily::FORECAST);
+            families.extend([QueryFamily::Sidebar, QueryFamily::Navigator]);
+        }
+        self.invalidate_families(key, &families);
+    }
+
+    /// A removed import, a journal entry or a campaign's plan link; not mutations
+    /// in React either.
+    pub fn evaluation_changed(&self, key: ProjectKey) {
+        self.invalidate_families(key, &QueryFamily::EVALUATION);
+    }
+
+    /// «Подтвердить» of an approved plan, a mutation in React.
+    pub fn approved_plan_linked(&self, key: ProjectKey) {
+        self.families_changed(key, &QueryFamily::EVALUATION);
+    }
+
+    /// A confirmed landing decides which leads belong to a page.
+    pub fn campaign_landing_saved(&self, key: CampaignLandingsKey, saved: EvalCampaignLandings) {
+        let project = key.scope;
+        self.campaign_landings.set_saved(key, saved);
+        self.families_changed(project, &[QueryFamily::Business]);
+    }
+
+    /// A saved lead with its orders: the evaluation, the forecasts and the
+    /// lifecycle facts, which the message logic shows.
+    pub fn business_saved(&self, key: ProjectKey) {
+        self.families_changed(
+            key,
+            &[
+                &QueryFamily::EVALUATION[..],
+                &QueryFamily::FORECAST,
+                &[QueryFamily::Lifecycle, QueryFamily::MessageLogic],
+            ]
+            .concat(),
+        );
+    }
+
+    /// The period's profit is confirmed.
+    pub fn business_closed(&self, key: ProjectKey) {
+        self.families_changed(key, &[QueryFamily::Business]);
+    }
+
+    /// A refused lead or profit: someone else may have changed the records.
+    pub fn business_refused(&self, key: ProjectKey) {
+        self.invalidate_families(key, &[QueryFamily::Business]);
+    }
+
+    /// The product's items on its counter; the visits are counted by them.
+    /// `Save` refreshes the sidebar.
+    pub fn ecommerce_item_saved(&self, key: ProductKey, saved: EcommerceItemStatus) {
+        self.ecommerce_item.set_saved(key, saved);
+        if self.cache.is_current(key.project.session.epoch) {
+            self.cache.invalidate(&[Invalidation::ProductFamily(
+                key.project.project_id,
+                key.product_id,
+                QueryFamily::EcommerceVisits,
+            )]);
+        }
     }
 
     /// A forecast period: the recommendations, their confirmations, the campaign

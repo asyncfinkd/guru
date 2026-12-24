@@ -116,6 +116,12 @@ SELECTED = {
     "get_product_aladdin", "confirm_product_recommendation", "reset_product_confirmations",
     "get_campaign_forecasts", "lock_campaign_forecast", "get_product_learning",
     "lock_product_forecast", "close_learning_cycle", "add_learning_journal",
+    "get_evaluation_tools", "get_evaluation_data", "get_approved_comparisons",
+    "get_exact_direct_report", "get_evaluation_search_report",
+    "preview_evaluation_import", "commit_evaluation_import", "delete_evaluation_import",
+    "add_evaluation_iteration", "update_evaluation_iteration", "delete_evaluation_iteration",
+    "set_evaluation_plan_link", "get_campaign_landings", "confirm_campaign_landing",
+    "save_business", "close_business", "get_visits",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -205,8 +211,25 @@ DEFAULT_FIELDS = {
     ("LearningJournalInput", "sales"),
     ("LearningJournalInput", "spend"),
     ("LearningJournalInput", "test_lead_ok"),
+    ("EvalHistoryItem", "direct_goals"),
+    ("EvalImportEvidence", "direct_gallery"),
+    ("EvalImportEvidence", "direct_goals"),
+    ("EvalImportEvidence", "webmaster_query_file"),
+    ("EvalImportFailure", "placement_not_confirmed"),
+    ("EvalImportFailure", "structure_wrong_tool"),
+    ("EvalImportFailure", "too_many_rows"),
+    ("EvalImportInput", "mode"),
+    ("EvalImportInput", "placement_confirmed"),
+    ("EvalImportInput", "revision_confirmed"),
+    ("EvalIterationInput", "before"),
+    ("EvalIterationInput", "hypothesis"),
+    ("EvalIterationInput", "outcome"),
+    ("EvalIterationInput", "reason"),
+    ("EvaluationDataView", "metrika_landings"),
+    ("EvaluationDataView", "webmaster_landings"),
+    ("WebmasterLandingImport", "queries"),
 }
-DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "PageType": "landing", "ProductGoalMode": "range"}
+DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "EvalImportMode": "skip", "PageType": "landing", "ProductGoalMode": "range"}
 # Wire values that are not Rust identifiers on their own.
 VARIANT_NAMES = {
     ("PassportPeriodLength", "7"): "Days7",
@@ -232,7 +255,9 @@ TEXT_PATHS = {"service_id", "step_id", "field_id", "page"}
 # Schemas composed with `#[serde(flatten)]`: the name of the flattened field.
 FLATTENED = {"BusinessPeriodView": "period", "SiteCheckUrlCertificate": "certificate"}
 # Objects whose values the backend passes through from a provider or database.
-OPEN_MAPS = {"ExportTable.rows[]", "MetrikaGoalOption.criteria"}
+OPEN_MAPS = {"EvalHistoryItem.error", "ExportTable.rows[]", "MetrikaGoalOption.criteria"}
+# Answers that the server leaves out while they are empty.
+DEFAULT_STRUCTS = {"WebmasterQueryEvidence"}
 # Discriminators of internally tagged unions.
 UNION_TAGS = ("kind", "action", "op")
 # Optional view settings of a read, left out of the address when not set.
@@ -244,6 +269,11 @@ VIEW_QUERIES = {
     "get_calendar": {"scope", "product", "date", "range", "tool"},
     "get_campaign_forecasts": {"campaign_id"},
     "lock_campaign_forecast": {"campaign_id"},
+    "get_approved_comparisons": {"company_only", "version_id", "report_id"},
+    "get_campaign_landings": {"from_direct"},
+    "confirm_campaign_landing": {"from_direct"},
+    "get_evaluation_search_report": {"campaign_id"},
+    "get_visits": {"traffic"},
 }
 # Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
 BINARY_BODIES = {"upload_site_image", "spreadsheet_rows"}
@@ -415,7 +445,7 @@ def structure(name, schema):
     derives = ["Clone", "PartialEq", "Serialize", "Deserialize"]
     if name not in PASSWORD_TYPES:
         derives.insert(0, "Debug")
-    if not required:
+    if name in DEFAULT_STRUCTS or (not required):
         derives.append("Default")
     lines += [f"#[derive({', '.join(derives)})]", f"pub struct {name} {{"]
     for key, info in sorted(schema["properties"].items()):
@@ -482,21 +512,29 @@ def operation(path, method, op):
                 # The uploaded file's name; the React UI always sends it.
                 args.append("name: &str")
                 queries.append('url.query_pairs_mut().append_pair("name", name);')
-            elif key in VIEW_QUERIES.get(op["operationId"], ()) and ty.startswith("Option<") and not param["required"]:
+            elif key in VIEW_QUERIES.get(op["operationId"], ()) and not param["required"]:
+                # OpenAPI marks a plain enum optional only through `required`.
+                ty = ty if ty.startswith("Option<") else f"Option<{ty}>"
                 inner = ty.removeprefix("Option<").removesuffix(">")
                 if inner == "String":
                     ty, value = "Option<&str>", key
                 elif inner in ("Uuid", "NaiveDate"):
                     value = f"&{key}.to_string()"
+                elif inner == "bool":
+                    value = f'if {key} {{ "true" }} else {{ "false" }}'
                 else:
                     require(is_string_enum(SCHEMAS.get(inner, {})), f"unsupported view query {param}")
                     value = f"{key}.as_str()"
                 args.append(f"{key}: {ty}")
                 queries.append(f'if let Some({key}) = {key} {{ url.query_pairs_mut().append_pair("{key}", {value}); }}')
+            elif param["required"] and (ty in ("Uuid", "NaiveDate") or is_string_enum(SCHEMAS.get(ty, {}))):
+                args.append(f"{key}: {ty}")
+                value = f"&{key}.to_string()" if ty in ("Uuid", "NaiveDate") else f"{key}.as_str()"
+                queries.append(f'url.query_pairs_mut().append_pair("{key}", {value});')
             else:
                 raise ValueError(f"unsupported query {param}")
         elif param["in"] == "header":
-            require(key == "If-Match" and ty == "String" and param["required"], f"unsupported header {param}")
+            require(key == "If-Match" and ty in ("String", "i64") and param["required"], f"unsupported header {param}")
             args.append("version: i64")
             headers.append('.header("If-Match", version.to_string())')
         else:
@@ -535,6 +573,9 @@ def operation(path, method, op):
             output = f"JsonAttachment<{output}>"
             send = "send_attachment"
     lines = doc(op.get("summary"), "    ")
+    # Clippy's limit of seven, with `&self`.
+    if len(args) > 7:
+        lines.append("    #[allow(clippy::too_many_arguments)]")
     lines += [f"    pub async fn {op['operationId']}({', '.join(args)}) -> Result<{output}, ApiError> {{", f"        let {'mut ' if queries else ''}url = self.url(&[{', '.join(path_parts)}])?;"]
     lines += ["        " + query for query in queries]
     lines += [f"        let request = self.request(Method::{method.upper()}, url){''.join(headers)};"]
