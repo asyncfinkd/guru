@@ -2,8 +2,6 @@
 
 /** The React parts of the Gate 2 page that are not ported yet. */
 export const UNPORTED = [
-  '#g2-company-domain',
-  '#g2-company-safety',
   '#g2-company-webmaster',
   '#g2-company-page-traffic',
   // The values of the Metrika steps.
@@ -120,4 +118,181 @@ export async function openService(page, id, { guides = false } = {}) {
         details.open = true;
     });
   return service;
+}
+
+const CERTIFICATE = {
+  valid: true,
+  match: true,
+  trust: true,
+  valid_from: '2026-10-02T00:00:00Z',
+  // Far enough for «N дн.» not to change between two captures.
+  valid_to: '2027-12-31T20:59:59Z',
+  days: 372,
+  fingerprint: 'AB:CD:EF:01:23:45:67:89',
+  issuer: "Let's Encrypt",
+  subject: 'atelier.example.com',
+  san: 'DNS:atelier.example.com, DNS:www.atelier.example.com',
+  authorized: true,
+  error: '',
+  protocol: 'TLSv1.3',
+};
+const ISSUE = {
+  code: 'redirect_wrong',
+  message: 'HTTP-версия сайта не переадресует на HTTPS.',
+  url: 'http://atelier.example.com/',
+};
+
+/** A site check as the API sends it; `failed` has issues and a broken chain. */
+function siteCheck(failed, checked_at) {
+  const url = 'https://atelier.example.com/';
+  const hop = (url, code, location, error = null) => ({
+    url,
+    code,
+    location,
+    certificate: url.startsWith('https') ? CERTIFICATE : null,
+    ip: '93.184.216.34',
+    error,
+  });
+  return {
+    version: 1,
+    policy: 'g2-site-v1',
+    target: url,
+    checked_at,
+    completed_at: checked_at,
+    result: failed ? 'failed' : 'passed',
+    https: 'passed',
+    redirects: failed ? 'failed' : 'passed',
+    certificate: failed
+      ? { ...CERTIFICATE, trust: null, valid_to: null }
+      : CERTIFICATE,
+    certificates: [{ url, ...CERTIFICATE }],
+    http_code: failed ? null : 200,
+    chains: [
+      {
+        start: 'http://atelier.example.com/',
+        hops: failed
+          ? [hop('http://atelier.example.com/', null, '', 'timeout')]
+          : [hop('http://atelier.example.com/', 301, url), hop(url, 200, '')],
+        result: failed ? 'failed' : 'passed',
+        final_url: failed ? null : url,
+        code: failed ? null : 200,
+        error: failed ? ISSUE : null,
+      },
+      {
+        start: url,
+        hops: [hop(url, 200, '')],
+        result: 'passed',
+        final_url: url,
+        code: 200,
+        error: null,
+      },
+    ],
+    issues: failed ? [ISSUE, { ...ISSUE, url }] : [],
+    requests: 3,
+    duration_ms: 842,
+    limits: { total_ms: 20000, max_requests: 20, max_hops: 5 },
+    note: 'Проверка выполнена с сервера GURU.',
+  };
+}
+
+/** The domain block with the last check and one before it. */
+export function checkedDomain(failed, current = true) {
+  const latest = siteCheck(failed, '2026-12-22T09:30:00.125Z');
+  const id = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+  return {
+    status: failed ? 'problem' : 'ready',
+    address: 'https://atelier.example.com/',
+    latest,
+    current,
+    history_count: 2,
+    history: [
+      { id: id(1), observation: latest },
+      { id: id(2), observation: siteCheck(!failed, '2026-12-20T18:05:00Z') },
+    ],
+  };
+}
+
+/** Every state of a legal document, one per page step. */
+export function checkedPages(legal) {
+  const check = (available, code) => ({
+    checked_at: '2026-12-22T09:30:00Z',
+    available,
+    code,
+  });
+  const states = [
+    { state: 'ready', check: check(true, 200), all: true },
+    { state: 'incomplete', check: check(true, 200) },
+    { state: 'unavailable', check: check(false, 404) },
+    { state: 'no_answer', check: check(false, null) },
+    { state: 'ready', manual: true, service_contract: true, all: true },
+    { state: 'manual_review', check: check(true, 200), can_confirm: true },
+    { state: 'other_host', can_confirm: true, same_host: false },
+  ];
+  let i = 0;
+  for (const section of legal.sections)
+    for (const step of section.steps) {
+      if (step.kind !== 'page') continue;
+      const { all, ...state } = states[i++];
+      const { markers } = step.page;
+      const found = all ? markers : markers.slice(0, 1);
+      Object.assign(step.page, {
+        url: `https://atelier.example.com/${step.page.page}`,
+        same_host: true,
+        found,
+        missing: markers.filter((m) => !found.includes(m)),
+        ...state,
+      });
+      step.state = state.state === 'ready' ? 'ready' : 'problem';
+    }
+  Object.assign(legal, {
+    can_check: true,
+    site_https: true,
+    checked_at: '2026-12-22T09:30:00Z',
+    privacy_url: 'https://atelier.example.com/privacy',
+    policy_missing: false,
+    hidden: ['Доставка', 'Возврат'],
+  });
+}
+
+/** «Сверка страницы» of the catalog with every verdict. */
+export function comparison(checked) {
+  const row = (section, key, verdict, critical, expected, observed) => ({
+    section,
+    key,
+    verdict: checked || !expected ? verdict : 'not_checked',
+    critical,
+    expected,
+    observed: checked ? observed : null,
+    confirmed_at: expected ? '2026-12-21T10:00:00Z' : null,
+    reason: null,
+  });
+  return {
+    url: 'https://atelier.example.com/catalog',
+    fields: [
+      row('seo', 'title', 'match', true, 'Каталог', 'Каталог'),
+      row(
+        'seo',
+        'description',
+        'different',
+        true,
+        'Платья на заказ',
+        'Каталог',
+      ),
+      row('seo', 'h1', 'different', false, 'Каталог ателье', 'Каталог'),
+      row('seo', 'unknown_field', 'unverifiable', false, 'Текст', null),
+      row('hero', 'text', 'not_confirmed', false, null, null),
+      row('hero', 'image', 'stale', false, 'Фото', 'Фото'),
+    ],
+    latest: checked
+      ? {
+          requested_url: 'https://atelier.example.com/catalog',
+          final_url: 'https://atelier.example.com/catalog/',
+          canonical: ['https://atelier.example.com/catalog/'],
+          http_status: 200,
+          checked_at: '2026-12-22T09:30:00Z',
+          error: 'html_truncated',
+          fields: [],
+        }
+      : null,
+  };
 }

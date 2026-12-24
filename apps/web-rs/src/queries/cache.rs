@@ -72,6 +72,11 @@ impl QueryPolicy {
             ..Self::default()
         }
     }
+    /// Read again on every mount and focus, but not after its own answer or a save.
+    /// leptos-fetch would do the latter, so `observe` invalidates such a query itself.
+    fn reads_on_mount(&self) -> bool {
+        self.stale_time.is_zero()
+    }
     /// Text that only changes with a deploy.
     pub fn guide() -> Self {
         Self {
@@ -88,7 +93,11 @@ impl QueryPolicy {
     }
     fn options(self) -> QueryOptions {
         QueryOptions::new()
-            .with_stale_time(self.stale_time)
+            .with_stale_time(if self.reads_on_mount() {
+                self.gc_time
+            } else {
+                self.stale_time
+            })
             .with_gc_time(self.gc_time)
     }
     fn retry_delay(attempt: u8) -> Duration {
@@ -547,14 +556,15 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
     /// A failed read is never fresh: React reads it again when an observer
     /// mounts or the window gets the focus. leptos-fetch would keep the error
     /// for the whole stale time. A read which is already running is kept.
-    fn refresh_failed(&self, key: &K, fetching: Signal<bool>) -> bool {
-        let failed = self
+    fn refresh_stale(&self, key: &K, fetching: Signal<bool>) -> bool {
+        let always = self.policy.reads_on_mount();
+        let stale = self
             .cached(key)
-            .is_some_and(|record| record.error.is_some());
-        if failed && !fetching.get_untracked() {
+            .is_some_and(|record| always || record.error.is_some());
+        if stale && !fetching.get_untracked() {
             self.invalidate_exact(key);
         }
-        failed
+        stale
     }
     /// React `refetchInterval`: while `active` holds for the shown data, reads it
     /// again `every` interval after the last answer, but not in a hidden tab.
@@ -612,7 +622,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             if let Some(key) = key.as_ref()
                 && previous.as_ref().and_then(Option::as_ref) != Some(key)
             {
-                untrack(|| mounted.refresh_failed(key, fetching));
+                untrack(|| mounted.refresh_stale(key, fetching));
             }
             key
         });
@@ -620,7 +630,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             let focused = self.clone();
             cache.observe_focus(Rc::new(move || {
                 if let Some(key) = untrack(|| keyer()) {
-                    if untrack(|| focused.refresh_failed(&key, fetching)) {
+                    if untrack(|| focused.refresh_stale(&key, fetching)) {
                         return;
                     }
                     let scope = scope.clone();

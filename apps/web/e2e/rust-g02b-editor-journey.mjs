@@ -302,6 +302,32 @@ async function journey(origin) {
   await quiet();
   observed.undecided = [await state(use), await text(vk)];
 
+  // A field that is removed with its page loses the focus too: the text which
+  // was being typed is dropped. The link is followed without moving the focus.
+  const leave = async () => {
+    const path = root + '/gates/starting-point';
+    await page.evaluate(
+      (href) => document.querySelector(`a[href="${href}"]`).click(),
+      path,
+    );
+    await page.waitForURL('**' + path);
+    await quiet();
+    await page.goBack();
+    await page.locator('#g2-group-company-site').waitFor();
+    await quiet();
+  };
+  await cabinet.fill('Не дописано');
+  await leave();
+  await openService(page, 'company-vk-ads');
+  observed.left = [await state(cabinet), await text(ads)];
+  const own = (await openService(page, 'company-telegram-ads')).getByLabel(
+    'Номер',
+  );
+  await own.fill('77');
+  await leave();
+  await openService(page, 'company-telegram-ads');
+  observed.left.push(await state(own));
+
   observed.bodies = bodies;
   observed.writes = writes;
   observed.errors = errors;

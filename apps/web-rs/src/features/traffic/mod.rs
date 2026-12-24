@@ -1,10 +1,18 @@
 //! Gate 2 «Готовность к трафику» (React `features/traffic`).
 
 #[cfg(target_arch = "wasm32")]
+mod domain;
+pub mod domain_view;
+#[cfg(target_arch = "wasm32")]
 mod guide;
+#[cfg(target_arch = "wasm32")]
+mod legal;
+pub mod legal_view;
 pub mod markdown;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
+#[cfg(target_arch = "wasm32")]
+mod published_content;
 #[cfg(target_arch = "wasm32")]
 mod save;
 #[cfg(target_arch = "wasm32")]

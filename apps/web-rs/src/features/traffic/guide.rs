@@ -201,7 +201,7 @@ fn role_name(role: &str) -> String {
     if name == key { role.to_owned() } else { name }
 }
 
-fn local_time(time: &chrono::DateTime<chrono::Utc>) -> String {
+pub(super) fn local_time(time: &chrono::DateTime<chrono::Utc>) -> String {
     js_sys::Date::new(&wasm_bindgen::JsValue::from_str(&time.to_rfc3339()))
         .to_locale_string("ru", &wasm_bindgen::JsValue::UNDEFINED)
         .into()

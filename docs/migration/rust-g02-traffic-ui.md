@@ -16,6 +16,9 @@ are in PLAN.MD.
 | `step-editor.tsx`, `step-editor-view.ts`              | `step_editor.rs`, `step_editor_view.rs` |
 | `vk-field.tsx`                                        | `vk_field.rs`                           |
 | `useMutation` of the checklist                        | `save.rs`                               |
+| `domain-block.tsx`, `domain-view.ts`                  | `domain.rs`, `domain_view.rs`           |
+| `legal-block.tsx`, `legal-view.ts`                    | `legal.rs`, `legal_view.rs`             |
+| `published-content.tsx`                               | `published_content.rs`                  |
 
 ## Behavior (G02a)
 
@@ -40,16 +43,42 @@ are in PLAN.MD.
   «Готово» of the service hides it and «Изменить» shows it again with the saved
   texts. A save that ends after the editor is closed does not close the form.
 - «+ Добавить шаг» pressed again in the same group keeps the typed text.
+- Every saved change reads the sidebar progress again (`save.rs`), as React's
+  `MutationCache` does. G02a and G02b did not do it before G02c.
+- A field that is removed while it has the focus also gets `blur`.
+  `forms/blur.rs::on_leave` drops that text, as React does; `on:blur` of a field
+  which saves uses it.
 - A step's own fields are saved on blur when changed. As in React, a refused
   value stays in the field without an error.
 - The VK values show the saved value until the answer, then the new one, and are
   disabled meanwhile. A refused value is dropped with an error.
 
+## Behavior (G02c)
+
+- «Детали проверки» and the history print the check as `JSON.stringify` does.
+  React shows the keys in the order of the API answer; the generated types sort
+  them, so `domain_view.rs` writes them in the order of
+  `guru_domain::site_check::Observation`. A new field there has to be added too.
+- The chips of the scope follow the saved scope. A refused change stays shown
+  next to its error, as in React, until the saved scope changes.
+- All steps of the legal block share one remembered state for «Как сделать» and
+  one for «Подробности»: opening one opens them all. This is React's behavior.
+- «ИИ» stays disabled: the review does not exist yet.
+- «Сверка страницы» is read when it is opened and again on every return. It is
+  the first user of `LazyDetails` with `anchor`: the address hash opens the
+  block on mount. The Gate 1 site audit (G01B) needs the same. The component
+  takes a product too; the product page itself comes with G02f.
+- A query with a zero stale time is read on every mount and focus, but not after
+  its own answer or a save. leptos-fetch refetches in both cases, so
+  `queries/cache.rs` invalidates such a query itself.
+- Its links open blocks of the Gate 1 site audit, which is not ported yet
+  (G01B); until then they only open the gate.
+
 ## Not ported yet
 
 Comments in the code mark the places. Until then the page has no Metrika values,
-goals or page goals, no domain, legal and Webmaster blocks, no company pages for
-Direct and no product services under the product picker.
+goals or page goals, no Webmaster block, no company pages for Direct and no
+product services under the product picker.
 
 ## Verification (G02a)
 
@@ -92,3 +121,17 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   refused and held saves, «Отменить» and the end of its 6 seconds, and the focus
   of a form and of the delete question without an animation frame.
 - WASM: 9,741,302 bytes, 3,134,802 with gzip.
+
+## Verification (G02c)
+
+`pnpm --filter @guru/web test:rust-g02c-site-journey` and
+`test:rust-g02c-site-pair`, optimized build `1b5aa20b9651-my0txmpw-4ee54e76`:
+
+- Pairs: 76/76 exact (19 states × light/dark × 1440/390) of «Домен и HTTPS»,
+  «Юридическая защита» and the published content of the company. The answers of
+  the network checks are prepared, the marks are real.
+- The 72 G02a and the 64 G02b pairs and the 36 header pairs are exact again.
+- The three journeys are identical. The G02c journey counts the reads of the
+  published content and of the sidebar; the G02b journey now also removes a
+  field with half-typed text.
+- WASM: 11,189,980 bytes, 3,594,144 with gzip.

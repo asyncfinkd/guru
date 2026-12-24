@@ -68,24 +68,55 @@ pub(super) fn SaveLine(#[prop(into)] state: Signal<SaveState>) -> impl IntoView 
     }
 }
 
+/// Whether the address hash points at `anchor` itself (`Some(true)`) or into it.
+fn hash_opens(hash: &str, anchor: &str) -> Option<bool> {
+    match hash.strip_prefix('#')?.strip_prefix(anchor)? {
+        "" => Some(true),
+        rest => rest.starts_with('-').then_some(false),
+    }
+}
+
 /// `LazyDetails` inside a project disclosure scope: the remembered preference
-/// opens it, and the body mounts on the first open and stays mounted.
+/// opens it, and the body mounts on the first open and stays mounted. With
+/// `anchor`, an address hash `#anchor` (or `#anchor-…` inside it) opens it on
+/// mount; `#anchor` also scrolls to the element with that id.
 #[component]
 pub(crate) fn LazyDetails(
     #[prop(optional, into)] id: Option<String>,
     #[prop(into)] storage_key: String,
+    #[prop(optional)] anchor: Option<&'static str>,
     class_name: &'static str,
     body_class: &'static str,
     summary: ViewFn,
     children: ChildrenFn,
 ) -> impl IntoView {
     let remembered = disclosure_preference::<bool>(Some(&storage_key)).get();
-    let opened = RwSignal::new(remembered == Some(true));
+    let target = anchor.and_then(|anchor| {
+        let hash = window().location().hash().unwrap_or_default();
+        hash_opens(&hash, anchor).map(|whole| (anchor, whole))
+    });
+    let opened = RwSignal::new(remembered == Some(true) || target.is_some());
+    let body = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        use leptos::wasm_bindgen::JsCast;
+        let Some((anchor, whole)) = target else {
+            return;
+        };
+        let details = body.get().and_then(|body| body.parent_element());
+        if let Some(details) =
+            details.and_then(|d| d.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+        {
+            details.set_open(true);
+        }
+        if whole && let Some(element) = document().get_element_by_id(anchor) {
+            element.scroll_into_view();
+        }
+    });
     view! {
-        <Disclosure attr:id=id preference=storage_key class_name=class_name
+        <Disclosure attr:id=id preference=storage_key class_name=class_name open=target.is_some()
             on_toggle=Callback::new(move |open: bool| if open { opened.set(true) })>
             {summary.run()}
-            <div class=body_class>{move || opened.get().then(|| children())}</div>
+            <div node_ref=body class=body_class>{move || opened.get().then(|| children())}</div>
         </Disclosure>
     }
 }
