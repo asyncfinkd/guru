@@ -280,3 +280,42 @@ fn an_absent_index_answer_differs_from_a_cleared_one() {
     assert_eq!(json(Some(None))["indexed"], serde_json::Value::Null);
     assert_eq!(json(Some(Some(ProductIndexed::Yes)))["indexed"], "yes");
 }
+
+#[tokio::test]
+async fn blog_edit_and_calendar_view_match_the_wire() {
+    let server = MockServer::start().await;
+    let id: Uuid = ID.parse().unwrap();
+    // The operation is the tag of the edit, beside its fields.
+    Mock::given(method("PATCH"))
+        .and(path(format!(
+            "/api/projects/{ID}/implementation/blog/articles/{ID}"
+        )))
+        .and(body_json(
+            json!({"op": "move_block", "block": ID, "direction": "down"}),
+        ))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    // Unset view settings stay out of the address; the server chooses them.
+    Mock::given(method("GET"))
+        .and(path(format!("/api/projects/{ID}/calendar")))
+        .and(|request: &wiremock::Request| {
+            request.url.query()
+                == Some("scope=tool&date=2026-12-24&tool=%D0%9F%D0%BE%D1%87%D1%82%D0%B0")
+        })
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let api = ApiClient::new(&server.uri()).unwrap();
+    let edit = BlogEdit::MoveBlock {
+        block: id,
+        direction: BlogMoveDirection::Down,
+    };
+    let edited = api.edit_blog_article(id, id, &edit).await;
+    assert_eq!(edited.unwrap_err().status(), Some(404));
+    let scope = Some(CalendarScope::Tool);
+    let read = api.get_calendar(id, scope, None, Some("2026-12-24"), None, Some("Почта"));
+    assert_eq!(read.await.unwrap_err().status(), Some(404));
+}

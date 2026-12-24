@@ -3,5 +3,6 @@
 mod generated;
 pub mod unit_model;
 
+pub use chrono::NaiveDate;
 pub use generated::*;
 pub use uuid::Uuid;

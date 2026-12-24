@@ -1,5 +1,5 @@
 //! Typed session / project / product query identities.
-use guru_contracts::Uuid;
+use guru_contracts::{CalendarRange, CalendarScope, NaiveDate, PlanPriority, Uuid};
 use std::{fmt::Debug, hash::Hash};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -56,6 +56,24 @@ pub struct DirectTrackingParams {
     pub company_page: Option<String>,
     /// The shown page, counter and goal: an answer for older values is not reused.
     pub context: String,
+}
+
+/// A company's or a product's content plan at one «Приоритеты продвижения».
+pub type ContentPlanKey = FeatureKey<CompanyProductKey, PlanPriority>;
+/// The plan's visualization, also at one week (`None`: the current one).
+pub type VisualizationKey = FeatureKey<CompanyProductKey, (PlanPriority, Option<NaiveDate>)>;
+/// The marketing calendar as the page shows it.
+pub type CalendarKey = FeatureKey<ProjectKey, CalendarParams>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CalendarParams {
+    pub scope: CalendarScope,
+    pub range: CalendarRange,
+    /// Remembered in every scope, sent only in the product scope.
+    pub product: Option<Uuid>,
+    pub tool: Option<String>,
+    /// Only a day the user chose.
+    pub date: Option<String>,
 }
 
 /// Additional feature inputs (period, priority, filters) form part of the key.
@@ -200,6 +218,11 @@ pub enum QueryFamily {
     ReportSections,
     ContentPlan,
     Visualization,
+    CreativeMaterials,
+    Message,
+    MessageLogic,
+    Creative,
+    CompanyBlog,
 }
 
 impl QueryFamily {
@@ -211,6 +234,12 @@ impl QueryFamily {
     ];
     /// The reads under React's `['project', id, 'traffic-readiness', …]` prefix.
     pub const TRAFFIC: [Self; 2] = [Self::TrafficReadiness, Self::CompanyPageTraffic];
+    /// The reads under React's `[…, 'implementation', 'plan', …]` prefix of one plan.
+    pub const PLAN: [Self; 3] = [
+        Self::ContentPlan,
+        Self::Visualization,
+        Self::CreativeMaterials,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -222,6 +251,8 @@ pub enum Invalidation {
     /// and those the write does not change.
     ProjectExcept(Uuid, &'static [QueryFamily]),
     ProductFamily(Uuid, Uuid, QueryFamily),
+    /// The company's own queries (`None`) or only one product's.
+    ScopeFamily(Uuid, Option<Uuid>, QueryFamily),
     /// The company's and this product's queries, not those of other products.
     CompanyAndProductFamily(Uuid, Uuid, QueryFamily),
 }
@@ -240,6 +271,9 @@ impl Invalidation {
                 key.project_id() == Some(project)
                     && key.product_id() == Some(product)
                     && wanted == family
+            }
+            Self::ScopeFamily(project, product, wanted) => {
+                key.project_id() == Some(project) && key.product_id() == product && wanted == family
             }
             Self::CompanyAndProductFamily(project, product, wanted) => {
                 key.project_id() == Some(project)
