@@ -18,7 +18,7 @@ concurrency:
 jobs:
   proxy:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -78,7 +78,8 @@ jobs:
             "$GURU_API_URL/healthz" >/dev/null
           (cd apps/web-rs && exec setsid node scripts/trunk.mjs serve --release --cargo-profile web-release --port 5187) > "$log_dir/proxy.log" 2>&1 &
           web_pid=$!
-          curl --fail --silent --show-error --retry 300 --retry-all-errors --retry-delay 2 --max-time 2 \
+          # The release build alone takes about ten minutes.
+          curl --fail --silent --show-error --retry 600 --retry-all-errors --retry-delay 2 --max-time 2 \
             http://127.0.0.1:5187/version.json >/dev/null
           GURU_RUST_WEB_URL=http://127.0.0.1:5187 GURU_CHECK_PROXY=1 \
             pnpm --filter @guru/web test:rust-foundation | tee "$log_dir/proxy-smoke.log"
