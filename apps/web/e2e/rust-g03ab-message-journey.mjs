@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openGate0, origins, register } from './rust-g00-gate0-page.mjs';
 import { seedProducts } from './rust-g02-fixture.mjs';
-import { creative, routeMedia } from './rust-g03-fixture.mjs';
+import { control, creative, routeMedia } from './rust-g03-fixture.mjs';
 
 const account = {
   email: `g03ab-journey-${randomUUID()}@example.com`,
@@ -180,7 +180,7 @@ async function journey(origin) {
   // The creative.
   const form = company.locator('form').first();
   const approve = button(form, 'Утвердить этот креатив');
-  const field = (name) => form.getByLabel(name, { exact: true });
+  const field = (name) => control(form, name);
   const valid = () =>
     form.evaluate((node) => [
       node.checkValidity(),

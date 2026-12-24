@@ -102,3 +102,12 @@ export function filledLogic(data) {
     data.review[i].verdict = verdict;
   });
 }
+
+/** The control in the label that starts with `name`: the text of a label also
+ * holds the options of its select. */
+export const control = (scope, name) =>
+  scope
+    .locator('label')
+    .filter({ hasText: new RegExp('^' + name) })
+    .locator('input, select, textarea')
+    .first();
