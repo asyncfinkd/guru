@@ -3,8 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
 
-/** The React block of the Gate 1 page that is not ported yet. */
-export const UNPORTED = '#product-demand-block';
+/** The React blocks of the Gate 1 page that are not ported yet: none. */
+export const UNPORTED = ':not(*)';
 
 export const PICTURE = 'https://images.example.com/photo.png';
 /** 6 × 4 px, orange. */

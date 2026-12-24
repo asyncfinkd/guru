@@ -1,5 +1,5 @@
 // G01Bg paired React/Rust verification of «Карточка товара · Продукт/Услуга».
-// Complete Gate 1 pages are compared, without the block not ported yet.
+// Complete Gate 1 pages are compared; nothing is hidden.
 // Environment and output as in rust-g00-pair-runner.mjs.
 import { api, blur, runPairs } from './rust-g00-pair-runner.mjs';
 import {
