@@ -14,8 +14,9 @@ concurrency:
   group: rust-web-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The two release builds take most of the time and need nothing from each other.
 jobs:
-  rust-web:
+  proxy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -46,34 +47,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify static release lifecycle
-        run:
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests
-          -v
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust-web-setup
         with:
-          targets: wasm32-unknown-unknown
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: rust-web-wasm
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install pinned Rust frontend tools
-        run: |
-          bash apps/web-rs/scripts/install-tools-linux.sh "$RUNNER_TEMP/guru-web-tools"
-          printf '%s\n' "$RUNNER_TEMP/guru-web-tools" >> "$GITHUB_PATH"
-      - run: pnpm install --frozen-lockfile
-      - run:
-          pnpm --filter @guru/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @guru/web test:visual:checker
-      - name: Check browser target
-        run: |
-          cargo check --locked -p guru-web --target wasm32-unknown-unknown
-          cargo clippy --locked -p guru-web --target wasm32-unknown-unknown -- -D warnings
+          save-cache: 'true'
       - run: cargo build --locked -p guru-api
       - name: Verify the Trunk proxy with the isolated API
         shell: bash
@@ -102,7 +78,7 @@ jobs:
             "$GURU_API_URL/healthz" >/dev/null
           (cd apps/web-rs && exec setsid node scripts/trunk.mjs serve --release --cargo-profile web-release --port 5187) > "$log_dir/proxy.log" 2>&1 &
           web_pid=$!
-          curl --fail --silent --show-error --retry 180 --retry-all-errors --retry-delay 2 --max-time 2 \
+          curl --fail --silent --show-error --retry 300 --retry-all-errors --retry-delay 2 --max-time 2 \
             http://127.0.0.1:5187/version.json >/dev/null
           GURU_RUST_WEB_URL=http://127.0.0.1:5187 GURU_CHECK_PROXY=1 \
             pnpm --filter @guru/web test:rust-foundation | tee "$log_dir/proxy-smoke.log"
@@ -139,6 +115,30 @@ jobs:
             pnpm --filter @guru/web test:rust-g01-site-pages-contract 2>&1 | tee "$log_dir/g01-site-pages-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g02-traffic-contract 2>&1 | tee "$log_dir/g02-traffic-contract-smoke.log"
+      - name: Upload Rust web validation logs and asset metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guru-rust-web-results-proxy
+          path: ${{ runner.temp }}/guru-rust-web/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify static release lifecycle
+        run:
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests
+          -v
+      - uses: ./.github/actions/rust-web-setup
+      - run: mkdir -p "$RUNNER_TEMP/guru-rust-web"
       - name: Build and verify standalone release artifacts
         shell: bash
         run: |
@@ -167,6 +167,31 @@ jobs:
           path: apps/web-rs/dist/
           retention-days: 7
           if-no-files-found: error
+      - name: Upload Rust web validation logs and asset metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guru-rust-web-results-standalone
+          path: ${{ runner.temp }}/guru-rust-web/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust-web-setup
+      - run: pnpm --filter @guru/web test:visual:checker
+      - name: Check browser target
+        run: |
+          cargo check --locked -p guru-web --target wasm32-unknown-unknown
+          cargo clippy --locked -p guru-web --target wasm32-unknown-unknown -- -D warnings
+      - run: mkdir -p "$RUNNER_TEMP/guru-rust-web"
       - name: Verify navigator preference parity in Chromium
         shell: bash
         run: |
@@ -196,7 +221,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: guru-rust-web-results
+          name: guru-rust-web-results-browser
           path: ${{ runner.temp }}/guru-rust-web/
           retention-days: 7
           if-no-files-found: ignore
+
+  # The one check to require: it fails unless every part has succeeded.
+  rust-web:
+    if: always()
+    needs: [proxy, standalone, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every part
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "$RESULTS"
+          jq --exit-status 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"

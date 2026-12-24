@@ -14,6 +14,7 @@ use super::service::ServiceBlock;
 use super::step_editor::provide_active_form;
 use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
 use super::view::vk_group;
+use super::webmaster::WebmasterBlock;
 use crate::features::gates::GateHeader;
 use crate::features::product_picker::ui::ProductPicker;
 use crate::features::starting_point::company::{LazyDetails, error_message, ta};
@@ -205,17 +206,17 @@ fn Yandex(
         }
     };
     let group = move |key: &'static str, id: &'static str| {
-        let present = Memo::new(move |_| {
-            ids.with(|ids| ids.contains(&id))
-                || key == "search"
-                    && data.with(|data| data.webmaster.status != ServiceStatus::NotNeeded)
+        // «Яндекс Вебмастер» starts the search group.
+        let webmaster = Memo::new(move |_| {
+            key == "search" && data.with(|data| data.webmaster.status != ServiceStatus::NotNeeded)
         });
         let service = Memo::new(move |_| ids.with(|ids| ids.contains(&id)));
+        let present = Memo::new(move |_| service.get() || webmaster.get());
         move || {
             present.get().then(|| view! {
                 <section class="flex flex-col gap-2">
                     <h4 class="px-2 text-sm font-semibold">{t(&format!("traffic.yandex.groups.{key}"))}</h4>
-                    // G02d: «Яндекс Вебмастер» starts the search group.
+                    {move || webmaster.get().then(|| view! { <WebmasterBlock project data /> })}
                     {move || service.get().then(|| view! {
                         <ServiceBlock project data id readiness_on_right=key != "search" />
                     })}

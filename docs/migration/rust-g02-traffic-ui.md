@@ -19,6 +19,8 @@ are in PLAN.MD.
 | `domain-block.tsx`, `domain-view.ts`                  | `domain.rs`, `domain_view.rs`           |
 | `legal-block.tsx`, `legal-view.ts`                    | `legal.rs`, `legal_view.rs`             |
 | `published-content.tsx`                               | `published_content.rs`                  |
+| `webmaster-block.tsx`, `webmaster-view.ts`            | `webmaster.rs`, `webmaster_view.rs`     |
+| `webmaster-company-recrawl.tsx`                       | `recrawl.rs`                            |
 
 ## Behavior (G02a)
 
@@ -74,11 +76,24 @@ are in PLAN.MD.
 - Its links open blocks of the Gate 1 site audit, which is not ported yet
   (G01B); until then they only open the gate.
 
+## Behavior (G02d)
+
+- «Проверить Вебмастер» and the «Проверить» buttons of the steps block each
+  other; the marks and «Проверить подключение» are independent.
+- «Проверить подключение» and the recrawl stay pending until the page has been
+  read again, as React's `onSettled`, also after a refused request.
+- The recrawl sends its batches one after another. A refused batch gives each of
+  its pages the error and the next one is still sent. While a run lasts, its own
+  answers win over the saved statuses, afterwards the saved ones do.
+- Another connected account or site starts the selection and the answers anew.
+- The details of all steps share one remembered state, as in React.
+- `metrikaAuditFact` of `webmaster-view.ts` belongs to a Metrika step (G02e).
+
 ## Not ported yet
 
 Comments in the code mark the places. Until then the page has no Metrika values,
-goals or page goals, no Webmaster block, no company pages for Direct and no
-product services under the product picker.
+goals or page goals, no company pages for Direct and no product services under
+the product picker.
 
 ## Verification (G02a)
 
@@ -135,3 +150,17 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   published content and of the sidebar; the G02b journey now also removes a
   field with half-typed text.
 - WASM: 11,189,980 bytes, 3,594,144 with gzip.
+
+## Verification (G02d)
+
+`pnpm --filter @guru/web test:rust-g02d-webmaster-journey` and
+`test:rust-g02d-webmaster-pair`, optimized build
+`914db0166ba5-my11jfw6-a6cff4d1`:
+
+- Pairs: 76/76 exact (19 states × light/dark × 1440/390) of «Яндекс Вебмастер ·
+  Компания». The answers of the crawl and of the Webmaster API are prepared, the
+  marks are real.
+- The G02d journey is identical, also with the first read after a page load: it
+  keeps the selection and the answers of the recrawl. The G02a, G02b and G02c
+  journeys are identical again and the foundation smoke passes.
+- WASM: 11,467,625 bytes, 3,687,047 with gzip.
