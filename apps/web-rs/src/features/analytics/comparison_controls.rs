@@ -4,7 +4,7 @@
 
 use guru_contracts::Relevance;
 use guru_ui::use_controlled_select;
-use leptos::{html, prelude::*};
+use leptos::{html, prelude::*, wasm_bindgen::JsCast};
 
 use crate::forms::blur::on_leave;
 use crate::i18n::t;
@@ -70,6 +70,24 @@ pub fn RelevanceSelect(
                 <option value="low">{label("low")}</option>
             </select>
         </label>
+    }
+}
+
+/// The browser has already moved the mark of a radio group; React moves it back.
+pub fn restore_radios(
+    group: &web_sys::Element,
+    checked: impl Fn(usize, &web_sys::HtmlInputElement) -> bool,
+) {
+    let Ok(inputs) = group.query_selector_all("input") else {
+        return;
+    };
+    for index in 0..inputs.length() {
+        if let Some(input) = inputs
+            .item(index)
+            .and_then(|input| input.dyn_into::<web_sys::HtmlInputElement>().ok())
+        {
+            input.set_checked(checked(index as usize, &input));
+        }
     }
 }
 

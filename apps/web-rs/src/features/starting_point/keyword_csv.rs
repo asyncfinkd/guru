@@ -84,6 +84,14 @@ pub fn product_keywords_file_name(product_name: &str, product_id: &str) -> Strin
     format!("keyword-foundation-{}.csv", slug(product_name, product_id))
 }
 
+/// `keyword-foundation-middle-<product-slug>.csv` (Gate 1 «Кандидаты из карточки»).
+pub fn product_card_keywords_file_name(product_name: &str, product_id: &str) -> String {
+    format!(
+        "keyword-foundation-middle-{}.csv",
+        slug(product_name, product_id)
+    )
+}
+
 const DELIMITERS: [char; 3] = [',', ';', '\t'];
 
 /// `,` `;` or tab: the one with the most occurrences (outside quotes) on a
@@ -171,7 +179,7 @@ const HEADERS: [&str; 8] = [
 
 /// Same key as the server's duplicate check: lower-case, ё→е, punctuation →
 /// space.
-fn normalize_keyword(value: &str) -> String {
+pub(crate) fn normalize_keyword(value: &str) -> String {
     words(&value.to_lowercase().replace('ё', "е"), " ")
         .trim_matches(' ')
         .to_owned()

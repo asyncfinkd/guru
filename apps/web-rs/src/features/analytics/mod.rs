@@ -24,6 +24,9 @@ pub mod product;
 #[cfg(target_arch = "wasm32")]
 mod product_comparison;
 pub mod product_comparison_view;
+#[cfg(target_arch = "wasm32")]
+mod product_demand;
+pub mod product_demand_view;
 pub mod site_audit;
 #[cfg(target_arch = "wasm32")]
 mod target_audience;
