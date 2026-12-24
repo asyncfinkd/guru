@@ -59,6 +59,8 @@
     "test:rust-g01a-demand-pair": "node e2e/rust-g01a-demand-pair.mjs",
     "test:rust-g02d-webmaster-journey": "node e2e/rust-g02d-webmaster-journey.mjs",
     "test:rust-g02d-webmaster-pair": "node e2e/rust-g02d-webmaster-pair.mjs",
+    "test:rust-g02e-metrika-journey": "node e2e/rust-g02e-metrika-journey.mjs",
+    "test:rust-g02e-metrika-pair": "node e2e/rust-g02e-metrika-pair.mjs",
     "test:rust-g02c-site-journey": "node e2e/rust-g02c-site-journey.mjs",
     "test:rust-g02c-site-pair": "node e2e/rust-g02c-site-pair.mjs",
     "test:rust-g02b-editor-journey": "node e2e/rust-g02b-editor-journey.mjs",

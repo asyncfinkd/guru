@@ -593,6 +593,33 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             }
         });
     }
+    /// React's `enabled: false`: shows what `refetch` has read, reads nothing itself.
+    pub fn watch(&self, keyer: impl Fn() -> Option<K> + 'static) -> QueryView<T> {
+        let cache = self.cache;
+        let keyer = Rc::new(move || {
+            keyer().filter(|key| key.epoch().is_none_or(|epoch| cache.auth_epoch() == epoch))
+        });
+        let scope = self.scope();
+        let value = cache.client.subscribe_value_local(scope.clone(), {
+            let keyer = keyer.clone();
+            move || keyer()
+        });
+        let fetching = cache.client.subscribe_is_fetching_local(scope, {
+            let keyer = keyer.clone();
+            move || keyer()
+        });
+        QueryView {
+            value,
+            fetching,
+            enabled: Signal::derive_local(move || keyer().is_some()),
+            _resource: None,
+        }
+    }
+    /// Reads the query now, whatever its age.
+    pub async fn refetch(&self, key: K) {
+        self.invalidate_exact(&key);
+        self.fetch(key).await;
+    }
     pub fn observe(&self, keyer: impl Fn() -> Option<K> + 'static) -> QueryView<T> {
         let cache = self.cache;
         let keyer = Rc::new(move || {
@@ -646,7 +673,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             value,
             fetching,
             enabled,
-            _resource: resource,
+            _resource: Some(resource),
         }
     }
 }
@@ -657,7 +684,7 @@ pub struct QueryView<T: 'static> {
     pub value: Signal<Option<QueryRecord<T>>, LocalStorage>,
     pub fetching: Signal<bool>,
     pub enabled: Signal<bool, LocalStorage>,
-    _resource: LocalResource<Option<QueryRecord<T>>>,
+    _resource: Option<LocalResource<Option<QueryRecord<T>>>>,
 }
 impl<T> Copy for QueryView<T> {}
 impl<T> Clone for QueryView<T> {
@@ -671,6 +698,17 @@ impl<T: Clone + 'static> QueryView<T> {
     }
     pub fn error(self) -> Option<ApiError> {
         self.value.get().and_then(|record| record.error)
+    }
+    /// React's `isError`: a query without data drops its error while it is read
+    /// again and is loading once more.
+    pub fn failure(self) -> Option<ApiError> {
+        let record = self.value.get()?;
+        let error = record.error?;
+        (record.data.is_some() || !self.fetching.get()).then_some(error)
+    }
+    /// React's `isPending` of an enabled query.
+    pub fn is_pending(self) -> bool {
+        self.data().is_none() && self.failure().is_none()
     }
     pub fn is_loading(self) -> bool {
         self.enabled.get() && self.value.get().is_none()
