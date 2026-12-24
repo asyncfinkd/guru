@@ -25,6 +25,7 @@ are in PLAN.MD.
 | `metrika-page-goals.tsx`                                                    | `page_goals.rs`, `page_goals_view.rs`   |
 | `company-page-traffic.tsx` (`CompanyPageTraffic`)                           | `page_traffic.rs`                       |
 | `product-direct-tracking.tsx`, `product-utm.tsx`                            | `direct_tracking.rs`, `utm.rs`          |
+| `product-services.tsx`                                                      | `product.rs`, `product_outcome.rs`      |
 
 ## Behavior (G02a)
 
@@ -115,9 +116,21 @@ are in PLAN.MD.
 - A primary goal without a state is sent as `null`; React omits the field. The
   API reads both alike.
 
+## Behavior (G02f)
+
+- The chosen product opens its own services. Another product starts them anew:
+  nothing typed or refused for the first one stays.
+- A mark, the route, the result and the VK event save apart and keep their
+  errors apart; any of them blocks the whole service.
+- A landing step proved by another block has no mark but a link that opens it.
+- The proof of Metrika belongs to its binding: a new one clears what was
+  confirmed. The result is sent with `metrika: null` where React omits the
+  field; the API reads both alike.
+- The published content of the product is `published_content.rs` of G02c.
+
 ## Not ported yet
 
-The page has no product services under the product picker (G02f, G02g).
+«Яндекс · Продукт/Услуга» is missing (G02g); the pairs hide it on both sides.
 `CompanyLaunchPageTraffic` belongs to Gate 3.
 
 ## Verification (G02a)
@@ -205,3 +218,14 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
 - The pairs of G02a (72), G02b (64), G02c (76), G02d (76) and the gate header
   (36) are exact again.
 - WASM: 11,907,221 bytes, 3,814,343 with gzip.
+
+## Verification (G02f)
+
+`pnpm --filter @guru/web test:rust-g02f-product-journey` and
+`test:rust-g02f-product-pair`, optimized build `c49d8d66fbe8-my19oz8m-fe4b3979`:
+
+- Pairs: 80/80 exact (20 states × light/dark × 1440/390) of the product section.
+- The G02f journey is identical. It leaves out the read of the Metrika goals:
+  the product Yandex group makes it, and G02g counts it again. The G02a to G02e
+  journeys are identical again.
+- WASM: 12,109,335 bytes, 3,879,229 with gzip.

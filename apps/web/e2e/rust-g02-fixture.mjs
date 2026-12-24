@@ -2,8 +2,11 @@
 
 const SERVICES = '/traffic-readiness/services/';
 
-/** `call(path, method, data)` is a signed-in API request. No product: its
- * services are not ported yet. */
+/** «Яндекс · Продукт/Услуга» is not ported yet (G02g). */
+export const UNPORTED =
+  '#g2-group-product-site ~ details:not([id^="g2-product"])';
+
+/** `call(path, method, data)` is a signed-in API request. */
 export async function seedProject(call, name) {
   const project = await call('/projects', 'POST', { name });
   return { root: `/projects/${project.id}` };
@@ -645,3 +648,90 @@ export const directTracking = () => ({
     { campaign_id: '7304', reason: 'different_account' },
   ],
 });
+
+/** A selected product among two, both in one category. */
+export async function seedProducts(call, root) {
+  const category = await call(root + '/categories', 'POST', { name: 'Платья' });
+  const product = (name) =>
+    call(root + '/products', 'POST', {
+      name,
+      primary_category_id: category.id,
+    });
+  const first = await product('Свадебное платье');
+  const second = await product('Вечернее платье');
+  await call(root + '/product-selection', 'PUT', {
+    category_id: category.id,
+    product_id: first.id,
+    uncategorized: false,
+  });
+  return { first: first.id, second: second.id };
+}
+
+/** What Metrika must show of the lead test. */
+export const leadMetrika = (change = {}) => ({
+  binding: 'b1',
+  goal_reached: false,
+  pageview: false,
+  ...change,
+});
+
+const productService = (data, id) =>
+  data.services.find((service) => service.id === id);
+
+/** Every value and state that the product services can show. */
+export function filledProduct(data) {
+  Object.assign(data, {
+    url: 'https://atelier.example.com/wedding',
+    pixel_id: '3301',
+    vk_event: 'purchase',
+    vk_account: 'Кабинет ателье',
+    site: 'https://atelier.example.com/',
+    crm: 'Битрикс24',
+    ready: 1,
+  });
+  Object.assign(data.yandex, {
+    counter_id: '104200300',
+    main_action: 'Заявка на примерку',
+    goal: { counter: '104200300', id: '3001', name: 'Заявка' },
+    lead_metrika: leadMetrika(),
+  });
+  const landing = productService(data, 'product-landing');
+  const steps = landing.sections.flatMap((section) => section.steps);
+  Object.assign(steps[0], { marked: true, ready: true });
+  Object.assign(steps[1], { marked: true, stale: true });
+  Object.assign(steps[2], { marked: true, source_url: 'https://example.com/' });
+  steps.find((step) => step.id === 'action').ready = true;
+  Object.assign(landing, { status: 'in_progress', done: 2 });
+  for (const id of ['product-lead', 'product-vk']) {
+    const service = productService(data, id);
+    for (const step of service.sections.flatMap((section) => section.steps))
+      Object.assign(step, { marked: true, ready: true });
+    const at = '2026-12-20T10:00:00Z';
+    Object.assign(service, {
+      status: 'ready',
+      complete: true,
+      done: service.total,
+      outcome: { outcome: 'passed', current: true, at },
+    });
+  }
+}
+
+/** Gate 0 «Платформа» with these product pages, and the receiving system. */
+export async function setProductPages(call, root, products) {
+  const system = await call(root + '/marketing-system');
+  await call(
+    root + '/marketing-system',
+    'PUT',
+    {
+      platform: { hub_name: null, products },
+      infra: system.infra.map(({ key }) => ({
+        key,
+        name: null,
+        status: null,
+        comment: key === 'crm' ? 'Битрикс24' : null,
+      })),
+      channels: system.channels.map(({ key }) => ({ key, status: null })),
+    },
+    system.version,
+  );
+}
