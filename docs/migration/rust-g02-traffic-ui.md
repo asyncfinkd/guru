@@ -26,6 +26,11 @@ are in PLAN.MD.
 | `company-page-traffic.tsx` (`CompanyPageTraffic`)                           | `page_traffic.rs`                       |
 | `product-direct-tracking.tsx`, `product-utm.tsx`                            | `direct_tracking.rs`, `utm.rs`          |
 | `product-services.tsx`                                                      | `product.rs`, `product_outcome.rs`      |
+| `product-yandex.tsx` group, services and reviews                            | `product_yandex.rs`                     |
+| `product-yandex.tsx` `Sources`                                              | `product_yandex_sources.rs`             |
+| `product-yandex.tsx` `ProductGoal`, `product-metrika-goal-details.tsx`      | `product_goal.rs`                       |
+| `ecommerce-evidence.tsx` (`EcommerceItemConfirmation`)                      | `ecommerce.rs`                          |
+| `rsya-goal-step.ts`                                                         | `rsya_goal.rs`                          |
 
 ## Behavior (G02a)
 
@@ -128,10 +133,37 @@ are in PLAN.MD.
   field; the API reads both alike.
 - The published content of the product is `published_content.rs` of G02c.
 
+## Behavior (G02g)
+
+- The product is read again every 2.5 s while Webmaster updates the index state,
+  but not in a hidden tab.
+- A review, the fields, the Webmaster check, the URL check and the recrawl save
+  apart. Any of them blocks the reviews; the fields wait only for the fields,
+  the URL check and the recrawl. The recrawl shows its error in place, for the
+  URL it was sent for.
+- The goal list is the shared query of the company goal. «Повторить» and
+  «Обновить список» read it again.
+- The comparison with Direct belongs to the shown URL, counter, goal and
+  account. Leaving these values drops it, also when they come back
+  (`gcTime: 0`).
+- The Ecommerce form keeps its text and period after a check. Changing either
+  drops the found IDs. The unused optional fields are sent as `null`; React
+  omits them, the API reads both alike.
+- `#g2-rsya-product-goal` waits for the goal picker, puts the goal step at the
+  top and corrects later shifts until the user scrolls, clicks or types.
+
+## Known difference: the order after a save
+
+React's global `MutationCache` waits for the sidebar read before a mutation
+shows its answer and ends its pending state. The Rust saves that call
+`mutation_succeeded` show the answer at once and read the sidebar beside it;
+that is shared code, also outside Gate 2. The journeys compare the page after
+all requests have ended, so they do not show the difference.
+
 ## Not ported yet
 
-«Яндекс · Продукт/Услуга» is missing (G02g); the pairs hide it on both sides.
-`CompanyLaunchPageTraffic` belongs to Gate 3.
+`CompanyLaunchPageTraffic` belongs to Gate 3, `EcommerceEvidence` with its
+report to Gates 4 and 5.
 
 ## Verification (G02a)
 
@@ -229,3 +261,15 @@ API. Optimized build `83c157e29f2d-my0kr5qt-7994a520`:
   the product Yandex group makes it, and G02g counts it again. The G02a to G02e
   journeys are identical again.
 - WASM: 12,109,335 bytes, 3,879,229 with gzip.
+
+## Verification (G02g)
+
+`pnpm --filter @guru/web test:rust-g02g-yandex-journey` and
+`test:rust-g02g-yandex-pair`, optimized build `9862ca37d791-my1gnzoj-c79363ad`:
+
+- Pairs: 72/72 exact (18 states × light/dark × 1440/390) of «Яндекс ·
+  Продукт/Услуга». The answers of Metrika, Webmaster and Direct are prepared.
+- The G02g journey is identical, also in the interval between two reads while
+  the index is being checked. It leaves out when the first of these reads
+  starts: see the order after a save above.
+- WASM: 13,309,236 bytes, 4,282,371 with gzip.

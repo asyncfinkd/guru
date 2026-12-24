@@ -148,7 +148,7 @@ pub fn CompanyPageTraffic(project: Uuid) -> impl IntoView {
                     {move || url.get()}
                 </a>
                 {move || save.error.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
-                <UtmControl url check pending=Signal::derive(move || save.pending.get() && checking.get())
+                <UtmControl company=true url check pending=Signal::derive(move || save.pending.get() && checking.get())
                     disabled=save.pending
                     on_check=Callback::new(move |()| send.run(CompanyPageTrafficInputCheck::Url)) />
                 <Measurement page send busy=save.pending />

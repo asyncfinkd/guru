@@ -8,7 +8,8 @@ use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{
     Extra, GateSlug, ProductEventInput, ProductLeadMetrikaProof, ProductLink, ProductOutcomeInput,
     ProductRouteInput, ProductService, ProductStep, ProductStepInput, ProductTechnical,
-    ProductTrafficReadiness, ProductYandexStatus, Route, ServiceStatus, Uuid,
+    ProductTrafficReadiness, ProductWebmasterIndexState, ProductYandexStatus, Route, ServiceStatus,
+    Uuid,
 };
 use guru_ui::{Alert, Disclosure, Skeleton};
 use leptos::prelude::*;
@@ -16,6 +17,7 @@ use leptos_router::components::A;
 
 use super::guide::local_time;
 use super::product_outcome::OutcomeBlock;
+use super::product_yandex::ProductYandex;
 use super::published_content::PublishedContent;
 use super::save::Save;
 use super::service::latest;
@@ -71,6 +73,17 @@ pub fn ProductServices(
             product_id: product,
         })
     });
+    if let Some(project) = cache.project_key(Some(project)) {
+        let key = ProductKey {
+            project,
+            product_id: product,
+        };
+        let every = Duration::from_millis(2500);
+        queries.product_traffic.poll(query, key, every, |data| {
+            let index = data.yandex.webmaster_index.as_ref();
+            index.is_some_and(|index| index.state == ProductWebmasterIndexState::Checking)
+        });
+    }
     let pending = Memo::new(move |_| query.is_pending());
     let failure = Memo::new(move |_| query.failure());
     let content = move || {
@@ -113,6 +126,12 @@ fn Services(
             services.any(|s| s.id == VK && s.status != ServiceStatus::NotNeeded)
         })
     });
+    let yandex = Memo::new(move |_| {
+        data.with(|data| {
+            let mut services = data.yandex.services.iter();
+            services.any(|s| s.status != ProductYandexStatus::NotNeeded)
+        })
+    });
     let ready = move || {
         data.with(|data| {
             let args = [
@@ -137,7 +156,7 @@ fn Services(
                     <PublishedContent project product=Some(product) />
                 </div>
             </Disclosure>
-            // G02g: «Яндекс · Продукт/Услуга».
+            {move || yandex.get().then(|| view! { <ProductYandex project product name data /> })}
             {move || vk.get().then(|| block(VK.to_owned()))}
         </div>
     }

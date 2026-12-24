@@ -19,6 +19,9 @@ pub fn UtmControl(
     #[prop(into)] pending: Signal<bool>,
     #[prop(into)] disabled: Signal<bool>,
     on_check: Callback<()>,
+    /// A page of the company has error texts of its own.
+    #[prop(optional)]
+    company: bool,
 ) -> impl IntoView {
     let current = Memo::new(move |_| {
         check
@@ -38,25 +41,26 @@ pub fn UtmControl(
                 <button type="button" class="rounded-lg border border-line px-3 py-1.5 disabled:opacity-50"
                     disabled=move || disabled.get() || pending.get()
                     on:click=move |_| on_check.run(())>{label}</button>
-                {move || current.get().map(utm_evidence)}
+                {move || current.get().map(|check| utm_evidence(check, company))}
             </div>
         })
     }
 }
 
-/// The error of a company page: its own text, that of a product or of the crawl.
-fn error_text(code: &str) -> String {
-    [
+/// The text for a page of the company, that of a product or of the crawl.
+fn error_text(code: &str, company: bool) -> String {
+    let own = [
         format!("traffic.companyPageTraffic.utmError.{code}"),
         format!("traffic.productYandex.utm.error.{code}"),
         format!("traffic.webmaster.issue.{code}"),
-    ]
-    .iter()
-    .find(|key| exists(key))
-    .map_or_else(|| tu("unknownError"), |key| t(key))
+    ];
+    own.iter()
+        .skip(usize::from(!company))
+        .find(|key| exists(key))
+        .map_or_else(|| tu("unknownError"), |key| t(key))
 }
 
-fn utm_evidence(check: ProductUtmCheck) -> AnyView {
+fn utm_evidence(check: ProductUtmCheck, company: bool) -> AnyView {
     let tags = match check.utm_preserved {
         None => "unknown",
         Some(true) => "kept",
@@ -73,7 +77,7 @@ fn utm_evidence(check: ProductUtmCheck) -> AnyView {
         .iter()
         .map(|issue| tu(&format!("issue.{}", issue.as_str())))
         .collect();
-    problems.extend(check.error.map(|error| error_text(error.as_str())));
+    problems.extend(check.error.map(|error| error_text(error.as_str(), company)));
     view! {
         <div aria-live="polite" class="space-y-1">
             <p>

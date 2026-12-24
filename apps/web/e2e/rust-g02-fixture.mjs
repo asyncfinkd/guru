@@ -2,10 +2,6 @@
 
 const SERVICES = '/traffic-readiness/services/';
 
-/** «Яндекс · Продукт/Услуга» is not ported yet (G02g). */
-export const UNPORTED =
-  '#g2-group-product-site ~ details:not([id^="g2-product"])';
-
 /** `call(path, method, data)` is a signed-in API request. */
 export async function seedProject(call, name) {
   const project = await call('/projects', 'POST', { name });
@@ -467,6 +463,7 @@ export function checkedWebmaster(webmaster) {
 }
 
 const AT = '2026-12-20T10:00:00Z';
+const PRODUCT_URL = 'https://atelier.example.com/wedding';
 
 /** The saved Metrika values of the checklist. */
 export const metrikaFields = (change = {}) => ({
@@ -734,4 +731,194 @@ export async function setProductPages(call, root, products) {
     },
     system.version,
   );
+}
+
+/** Goals of the counter whose conditions have every kind of value. */
+export const productGoals = () => ({
+  counter: '104200300',
+  goals: [
+    {
+      id: '3001',
+      name: 'Заявка',
+      kind: 'step',
+      criteria: {
+        steps: [
+          {
+            name: 'Каталог',
+            type: 'url',
+            conditions: [{ operator: 'contain', url: '/catalog' }],
+          },
+          { name: 'Форма', type: 'custom', conditions: [] },
+        ],
+        depth: 3,
+        duration: 1.5,
+        answered: true,
+        platform: null,
+        value: '',
+        other: {},
+      },
+    },
+    { id: '3002', name: '', kind: 'payment', criteria: {} },
+    { id: '3003', name: 'Оплата', kind: '', criteria: { depth: 2 } },
+  ],
+});
+
+/** A saved item with its source, an older one and one of another domain. */
+export const ecommerceItems = (change = {}) => ({
+  counter_id: '104200300',
+  item_id: null,
+  confirmed_at: null,
+  items: [
+    ecommerceItem('dress-1', { observed_names: ['Платье', 'Платье белое'] }),
+    ecommerceItem('dress-2', { source_start: null, source_end: null }),
+    ecommerceItem('dress-3', { current: false }),
+  ],
+  ...change,
+});
+
+export const ecommerceItem = (item_id, change = {}) => ({
+  item_id,
+  observed_names: [],
+  source_host: 'atelier.example.com',
+  source_start: '2026-09-01',
+  source_end: '2026-11-30',
+  current: true,
+  confirmed_at: AT,
+  ...change,
+});
+
+export const ecommerceFound = (change = {}) => ({
+  counter_id: '104200300',
+  host: 'atelier.example.com',
+  start: '2026-09-01',
+  end: '2026-11-30',
+  candidates: [
+    { item_id: 'dress-4', names: ['Платье', 'Платье «Нить»'], observed: true },
+    { item_id: 'dress-5', names: [], observed: true },
+    { item_id: 'dress-6', names: [], observed: false },
+  ],
+  ...change,
+});
+
+export const productPage = (result, issues = []) => ({
+  input: PRODUCT_URL,
+  url: PRODUCT_URL,
+  name: '',
+  code: issues.length ? 404 : 200,
+  available: !issues.length,
+  canonical: '',
+  rule: issues.length ? 'Disallow: /wedding' : '',
+  issues,
+  result,
+  not_started: null,
+});
+
+export const productUtm = (change = {}) => ({
+  ...companyPages()[0].url_check,
+  product_url: PRODUCT_URL,
+  final_url: PRODUCT_URL + '?utm_source=guru',
+  ...change,
+});
+
+export const recrawlTask = (status) => ({
+  status,
+  task_id: '00000000-0000-4000-8000-0000000000f1',
+  url: PRODUCT_URL,
+});
+
+const yandexSteps = (data) =>
+  data.yandex.services.flatMap((service) => service.steps);
+export const yandexService = (data, id) =>
+  data.yandex.services.find((service) => service.id === 'product-yandex-' + id);
+
+/** «Яндекс · Продукт/Услуга» with everything confirmed. */
+export function confirmedYandex(data) {
+  data.url = PRODUCT_URL;
+  Object.assign(data.yandex, {
+    ready: 3,
+    counter_id: '104200300',
+    main_action: 'Заявка на примерку',
+    goal: { counter: '104200300', id: '3001', name: 'Заявка' },
+    lead_passed: true,
+    lead_metrika: leadMetrika({ goal_reached: true }),
+    direct_account: 'ready',
+    checked_note: '20 декабря, проверка страницы',
+    webmaster_technical: productPage('passed'),
+    webmaster_recrawl: recrawlTask('done'),
+    webmaster_index: {
+      state: 'confirmed',
+      evidence: {
+        indexed: 'yes',
+        source: 'search_list',
+        checked_at: AT,
+        exclusion_reason: null,
+      },
+    },
+    direct_utm_check: productUtm(),
+  });
+  for (const service of data.yandex.services)
+    Object.assign(service, { status: 'ready', done: service.total });
+  for (const step of yandexSteps(data))
+    Object.assign(step, {
+      status: 'ready',
+      can_confirm: true,
+      missing: [],
+      review: {
+        result: 'passed',
+        current: true,
+        checked_at: AT,
+        from_lead_test: step.id === 'conversion',
+      },
+    });
+}
+
+/** The same with a problem or an outdated proof everywhere. */
+export function brokenYandex(data) {
+  confirmedYandex(data);
+  Object.assign(data.yandex, {
+    ready: 0,
+    goal: { counter: '104200300', id: '3999', name: '' },
+    lead_metrika: null,
+    direct_account: 'unknown',
+    webmaster_technical: productPage('failed', [
+      'http_error',
+      'robots_blocked',
+      'different_product_url',
+      'other',
+    ]),
+    webmaster_recrawl: recrawlTask('failed'),
+    webmaster_index: {
+      state: 'unconfirmed',
+      evidence: {
+        indexed: 'no',
+        source: 'important_pages',
+        checked_at: AT,
+        exclusion_reason: 'NEW_REASON',
+      },
+    },
+    direct_utm_check: productUtm({
+      result: 'failed',
+      final_url: null,
+      http_status: null,
+      utm_preserved: null,
+      issues: ['http_status', 'landing_changed', 'utm_changed'],
+      error: 'redirect_target',
+    }),
+  });
+  for (const service of data.yandex.services)
+    Object.assign(service, { status: 'recheck', done: 0 });
+  for (const [i, step] of yandexSteps(data).entries())
+    Object.assign(step, {
+      status: i % 2 ? 'problem' : 'recheck',
+      can_confirm: false,
+      missing: i
+        ? ['url', 'counter_check', 'main_action', 'goal_counter', 'lead_check']
+        : [],
+      review: {
+        result: i % 2 ? 'failed' : 'passed',
+        current: i % 2 === 1,
+        checked_at: AT,
+        from_lead_test: null,
+      },
+    });
 }
