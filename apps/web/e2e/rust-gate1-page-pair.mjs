@@ -122,8 +122,8 @@ const openAll = async (page, scope) => {
     await loaded(page);
   }
 };
-/** The groups of the page by their place: company or product. */
-const COMPANY = 'main section > div.flex > section[aria-labelledby]';
+/** The groups of the page by their place: of both sections, or of the product. */
+const GROUPS = 'main section > div.flex > section[aria-labelledby]';
 const PRODUCT = 'main .mt-2 > section[aria-labelledby]';
 
 const scenarios = [
@@ -131,8 +131,9 @@ const scenarios = [
   { name: 'empty', empty: true },
   { name: 'filled', action: async () => {} },
   {
+    // Both demand groups: that of the product has the same place in its section.
     name: 'company-open',
-    action: ({ page }) => openAll(page, `${COMPANY}:first-child`),
+    action: ({ page }) => openAll(page, `${GROUPS}:first-child`),
   },
   {
     name: 'audit-open',
