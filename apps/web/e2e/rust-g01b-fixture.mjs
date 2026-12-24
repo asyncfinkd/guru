@@ -2,11 +2,9 @@
 // version)` is a signed-in API request.
 import { randomUUID } from 'node:crypto';
 
-const CARDS = '#site-audit > div > div >';
-/** The React blocks of the Gate 1 page that are not ported yet. */
-export const UNPORTED = [
-  `${CARDS} :is(#site-audit-cookie, #site-audit-footer)`,
-].join(', ');
+/** The React blocks of the Gate 1 page that are not ported yet: none, as long as
+ * no product is chosen. */
+export const UNPORTED = ':not(*)';
 
 export const PICTURE = 'https://images.example.com/photo.png';
 /** 6 × 4 px, orange. */
@@ -34,7 +32,9 @@ export async function seedCompany(
     await call(
       root + '/profile',
       'PUT',
-      { website: 'https://atelier.example.com' },
+      {
+        website: website === true ? 'https://atelier.example.com' : website,
+      },
       0,
     );
   const ids = [];
@@ -336,7 +336,11 @@ export async function openCard(page, card) {
   await show(block(page));
   await card(page).waitFor();
   await show(card(page));
-  await card(page).locator('[role=group]').last().waitFor();
+  // The decisions; the cookie banner has none, but a status.
+  await card(page)
+    .locator('[role=group], aside[role=status]')
+    .last()
+    .waitFor();
 }
 export async function openCategoryPage(page, index) {
   await openCard(page, categoriesCard);
@@ -455,3 +459,12 @@ export async function openAll(page, name) {
   await openWithin(card(page));
   return card(page);
 }
+
+/** Texts of the cookie banner by their short key. */
+export const banner = (texts) =>
+  Object.fromEntries(
+    Object.entries(texts).map(([key, value]) => [
+      `legal_cookie_banner_${key}`,
+      value,
+    ]),
+  );
