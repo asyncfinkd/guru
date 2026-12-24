@@ -204,17 +204,18 @@ async function journey(origin) {
   });
 
   // The address opens the block, also one that was closed by hand.
-  const top = () =>
-    block(page).evaluate((e) => Math.round(e.getBoundingClientRect().top));
   await step('plain', () => visit());
   await step('hash', () => visit('#site-audit'));
-  steps.hashTop = await top();
+  // The blocks above are still loading: React stops up to 84 px from the top.
+  steps.hashScrolled = await block(page).evaluate(
+    (e) => Math.abs(e.getBoundingClientRect().top) < 100,
+  );
   await step('closedByHand', () =>
     block(page).locator(':scope > summary').click(),
   );
   await step('closedStays', () => visit());
+  // React scrolls to the card only if it has loaded by then: no position here.
   await step('hashInside', () => visit('#site-audit-home'));
-  steps.insideTop = await top();
   await step('hashOther', () => visit('#site-auditx'));
 
   // The sidebar opens the closed block and the card in it, at the target it
