@@ -23,21 +23,38 @@ fn open_sections_with(raw: &str, section: JournalSection, open: bool) -> String 
     sections.join(",")
 }
 
+#[cfg(target_arch = "wasm32")]
 fn storage_key(identity: &str) -> String {
     format!("guru.journal.open.{identity}")
 }
 
+#[cfg(target_arch = "wasm32")]
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
 
+#[cfg(target_arch = "wasm32")]
 fn read(identity: &str) -> String {
     storage()
         .and_then(|storage| storage.get_item(&storage_key(identity)).ok().flatten())
         .unwrap_or_default()
 }
+#[cfg(not(target_arch = "wasm32"))]
+fn read(_identity: &str) -> String {
+    String::new()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn write(identity: &str, sections: &str) {
+    if let Some(storage) = storage() {
+        let _ = storage.set_item(&storage_key(identity), sections);
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn write(_identity: &str, _sections: &str) {}
 
 /// Follows every change of the list.
+#[cfg(target_arch = "wasm32")]
 pub fn section_open(identity: &str, section: JournalSection) -> bool {
     CHANGED.with(ArcTrigger::track);
     read(identity)
@@ -46,10 +63,10 @@ pub fn section_open(identity: &str, section: JournalSection) -> bool {
 }
 
 pub fn set_section_open(identity: &str, section: JournalSection, open: bool) {
-    if let Some(storage) = storage() {
-        let sections = open_sections_with(&read(identity), section, open);
-        let _ = storage.set_item(&storage_key(identity), &sections);
-    }
+    write(
+        identity,
+        &open_sections_with(&read(identity), section, open),
+    );
     CHANGED.with(ArcTrigger::notify);
 }
 
