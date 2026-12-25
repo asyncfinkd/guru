@@ -19,6 +19,7 @@ use super::materials::CreativeMaterials;
 use super::message::{Scope, kept};
 use super::plan_direction::{PRESSED, PlanDirection};
 use super::plan_model::{period_parts, whole_number};
+use super::product_tools::ProductTools;
 use super::reveal::open_visualization;
 use super::tools::{CompanyToolsGuide, ToolGroup, Tools};
 use crate::features::starting_point::company::{error_message, ta};
@@ -181,7 +182,8 @@ pub fn ContentPlanBlock(scope: Scope, priority: RwSignal<PlanPriority>) -> impl 
                 {move || failure.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
                 {body}
                 {company.then(|| view! { <CompanyToolsGuide tools /> })}
-                // G03B: the paid tools of the company and of the product.
+                // G03Bg: the paid tools of the company.
+                {scope.product.map(|product| view! { <ProductTools project=scope.project product /> })}
             </div>
         </Disclosure>
     }
