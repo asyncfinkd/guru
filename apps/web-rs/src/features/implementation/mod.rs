@@ -1,6 +1,22 @@
 //! Gate 3 «Реализация» (React `features/implementation`).
 
 #[cfg(target_arch = "wasm32")]
+mod blog;
+#[cfg(target_arch = "wasm32")]
+mod blog_article;
+pub mod blog_model;
+#[cfg(target_arch = "wasm32")]
+mod blog_parts;
+#[cfg(target_arch = "wasm32")]
+mod calendar;
+#[cfg(target_arch = "wasm32")]
+mod calendar_cards;
+#[cfg(target_arch = "wasm32")]
+mod calendar_day;
+#[cfg(target_arch = "wasm32")]
+mod calendar_form;
+pub mod calendar_model;
+#[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
 mod later;

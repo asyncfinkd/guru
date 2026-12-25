@@ -40,7 +40,9 @@ pub(super) fn tv_count(key: &str, count: usize) -> String {
 
 /// The data of a query, also while the one of another view is being read
 /// (React `keepPreviousData`).
-fn shown<T: Clone + PartialEq + Send + Sync + 'static>(query: QueryView<T>) -> Memo<Option<T>> {
+pub(super) fn shown<T: Clone + PartialEq + Send + Sync + 'static>(
+    query: QueryView<T>,
+) -> Memo<Option<T>> {
     Memo::new(move |previous: Option<&Option<T>>| {
         query.data().or_else(|| {
             previous
