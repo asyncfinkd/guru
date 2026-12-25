@@ -64,8 +64,13 @@ export async function seedSnapshots(call, { root, first }) {
 
 const minute = (i) => `2026-12-2${i % 10}T10:${10 + i}:07.123Z`;
 
+const FIXED_ID = '01a2aa97-1e88-773c-bfc8-33be8032b414';
+const fixLabel = (source) => {
+  source.label = source.label.replace(/^[0-9a-f-]{36}$/, FIXED_ID);
+};
+
 /** The snapshots, events and confirmed actions of both sides carry the same
- * times. */
+ * times; what has no name of its own is named by its id. */
 export async function fixTimes(page) {
   const fix = (path, change) =>
     page.route(path, async (route) => {
@@ -76,15 +81,20 @@ export async function fixTimes(page) {
       return route.fulfill({ response, json: data });
     });
   // A capture answers with its outcome and the same view.
-  await fix(/\/report\/baseline/, (data) =>
-    (data.baseline ?? data).checkpoints.forEach((item, i) => {
+  await fix(/\/report\/baseline/, (data) => {
+    const { checkpoints, goal } = data.baseline ?? data;
+    fixLabel(goal.source);
+    checkpoints.forEach((item, i) => {
       item.taken_at = minute(i);
-    }),
-  );
+      fixLabel(item.goal.source);
+    });
+  });
   await fix(/\/report(\?.*)?$/, (data) => {
     data.history.forEach((event, i) => {
       event.at = minute(i);
       if (event.source.at) event.source.at = minute(i);
+      if (event.source.id) event.source.id = FIXED_ID;
+      fixLabel(event.source);
     });
     for (const action of data.calendar)
       if (action.completed_at) action.completed_at = minute(9);
