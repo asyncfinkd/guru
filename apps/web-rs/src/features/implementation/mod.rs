@@ -17,6 +17,9 @@ mod calendar_day;
 mod calendar_form;
 pub mod calendar_model;
 #[cfg(target_arch = "wasm32")]
+mod campaign_card;
+pub mod campaign_model;
+#[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
 mod later;
@@ -40,7 +43,11 @@ mod plan_activity;
 mod plan_direction;
 pub mod plan_model;
 #[cfg(target_arch = "wasm32")]
+mod product_tools;
+#[cfg(target_arch = "wasm32")]
 mod reveal;
+#[cfg(target_arch = "wasm32")]
+mod tool_fields;
 #[cfg(target_arch = "wasm32")]
 mod tools;
 #[cfg(target_arch = "wasm32")]
@@ -49,3 +56,9 @@ mod visualization;
 mod visualization_paid;
 #[cfg(target_arch = "wasm32")]
 mod visualization_week;
+#[cfg(target_arch = "wasm32")]
+mod vk;
+#[cfg(target_arch = "wasm32")]
+mod vk_creative;
+#[cfg(target_arch = "wasm32")]
+mod vk_stage;
