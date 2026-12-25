@@ -37,7 +37,7 @@ pub(crate) fn error_message(error: &ApiError) -> String {
     serial_save::error_message(error, || t("errors.generic"))
 }
 
-pub(super) fn pill_classes(status: BlockStatus) -> &'static str {
+pub(crate) fn pill_classes(status: BlockStatus) -> &'static str {
     match status {
         BlockStatus::NotStarted => "border-line text-ink-muted",
         BlockStatus::InProgress => "border-status-work/40 text-status-work",
