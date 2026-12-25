@@ -122,11 +122,36 @@ pairs are exact (11 states × light/dark × 1440/390). They ran on one build tha
 holds G03Ad to G03Ag, with the release profile; the scripts of a slice hide the
 blocks that follow it.
 
+## G03Ag: «Маркетинговый календарь событий»
+
+`calendar.rs` has the block with its view, the quarter and the settings,
+`calendar_day.rs` the selected day, `calendar_cards.rs` the cards of events and
+occasions and `calendar_form.rs` the form of an event. `calendar_model.rs` has
+the rules with unit tests.
+
+- The browser remembers the view of each project under the key of React,
+  `guru-calendar-view:<project>`. Today is not remembered as a chosen day.
+- The shown view stays while another one loads, and a control shows the old
+  value until then, as React's controlled fields do.
+- A change stays pending until the calendar has been read again. The message of
+  its outcome is one line above the events of the day. Nothing is reported when
+  the event has moved to another day, because its form is replaced then; an
+  earlier message stays, as in React.
+- Another day, another product of the view or «Добавить публикацию» starts a new
+  form. The source of an external event opens by itself until it has a link.
+- «Открыть версию материала» opens the activity or the material in the plan, of
+  the event's first product if it has one.
+- Gate 5 «Календарь» and `#marketing-calendar` lead to the heading.
+
+Checks of 2026-12-25: the journey is identical in React and Rust, and all 56
+pairs are exact (14 states × light/dark × 1440/390). They ran on one build that
+holds G03Ad to G03Ag, without LTO and with 16 codegen units; the scripts of a
+slice hide the blocks that follow it.
+
 ## Not ported yet
 
-The marketing calendar is the next slice of G03A. The paid tools at the end of
-the plan and the links `#g4-…-direct-search` and `#g4-…-direct-rsya` come with
-G03B.
+The paid tools at the end of the plan and the links `#g4-…-direct-search` and
+`#g4-…-direct-rsya` come with G03B.
 
 As in every Rust save, the answer shows before the sidebar has been read again;
 see «Known difference» in [rust-g02-traffic-ui.md](rust-g02-traffic-ui.md).
