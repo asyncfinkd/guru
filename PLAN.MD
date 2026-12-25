@@ -331,8 +331,9 @@ this document provides the technical requirements and acceptance criteria.
           CSV. [Evidence](docs/migration/rust-g06-reports-ui.md).
     - [x] G06d «История развития» and the calendar actions of «Журнал и выводы».
           [Evidence](docs/migration/rust-g06-reports-ui.md).
-    - [ ] G06e «Динамика результатов» and «План, прогноз и факт» with goal
+    - [x] G06e «Динамика результатов» and «План, прогноз и факт» with goal
           intervals and linked changes. G04 and G05 also use the page facts.
+          [Evidence](docs/migration/rust-g06-reports-ui.md).
     - [ ] G06f «Эффективность и факторы», around the confirmed business of
           G04Ag, and pairs of the complete page.
   - [ ] X01 Navigator and Passport complete.

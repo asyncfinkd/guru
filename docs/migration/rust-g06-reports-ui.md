@@ -52,3 +52,15 @@ without LTO (16 codegen units) of the whole stack G06b–G06e, with main
   under React's storage key.
 - **Verified:** 24/24 exact pairs (6 scenes); journey with 15 identical
   observations.
+
+## «Динамика результатов» and «План, прогноз и факт» (G06e)
+
+- `ReportPageFacts` with the formats and Gate 4 fragments it needs comes
+  unchanged from the Gate 5 slice G05Ac, which shows the same facts.
+- Campaign comparisons: the metrics table, the goal with its intervals and their
+  evidence, links to the exact report, and linking a change to its forecast.
+- **Test data:** these results need imported Direct reports, an approved plan
+  and a stored forecast. The checks put them into the server's answers and
+  answer the link request themselves. The API's own tests cover the real writes.
+- **Verified:** 24/24 exact pairs (6 scenes); journey with 11 identical
+  observations and 4 identical writes.
