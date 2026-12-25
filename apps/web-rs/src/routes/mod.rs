@@ -171,6 +171,15 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             }
             .into_any();
         }
+        if slug == GateSlug::Evaluation {
+            return view! {
+                <div data-route="gate-evaluation" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
+                    data-api-origin=config.api_origin>
+                    <crate::features::evaluation::page::EvaluationGate gate project />
+                </div>
+            }
+            .into_any();
+        }
         if slug == GateSlug::Reports {
             return view! {
                 <div data-route="gate-reports" data-gate-slug=slug.as_str() data-build-id=BUILD_ID

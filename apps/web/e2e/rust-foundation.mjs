@@ -105,13 +105,15 @@ try {
       // Starting Point renders the migrated company section; G02a: Traffic
       // readiness renders the migrated company services; G03Ab: Implementation
       // renders the migrated message blocks; G05Ab: Forecasting renders the
-      // migrated overview; G06b: Reports renders the migrated baseline.
+      // migrated overview; G04Ab: Evaluation renders the migrated tool groups;
+      // G06b: Reports renders the migrated baseline.
       {
         analytics: 'gate-unit-economics',
         'starting-point': 'gate-starting-point-company',
         'traffic-readiness': 'gate-traffic-readiness',
         implementation: 'gate-implementation',
         forecasting: 'gate-forecasting',
+        evaluation: 'gate-evaluation',
         reports: 'gate-reports',
       }[slug] ?? 'gate',
       slug,
@@ -167,6 +169,13 @@ try {
       await page
         .locator('#summary')
         .getByRole('link', { name: 'Открыть цель', exact: true })
+        .waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
+    }
+    if (route === 'gate-evaluation') {
+      await page
+        .locator('[data-gate-scope=company]')
+        .getByText('Яндекс Метрика', { exact: true })
         .waitFor();
       assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }
