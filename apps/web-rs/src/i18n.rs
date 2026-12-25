@@ -83,17 +83,6 @@ pub fn t(key: &str) -> String {
     translate(key, Options::default())
 }
 
-/// A text with its named values.
-pub fn tr(key: &str, args: &[(&str, &str)]) -> String {
-    translate(
-        key,
-        Options {
-            args,
-            ..Default::default()
-        },
-    )
-}
-
 /// Whether the dictionary has the key (i18next `exists`).
 pub fn exists(key: &str) -> bool {
     dictionary().exists(key, &json!({}))

@@ -9,11 +9,12 @@ use leptos_router::components::A;
 use crate::features::analytics::unit_economics_view::number;
 use crate::features::evaluation::format::{fmt, fmt_date, fmt_date_time, fmt_digits};
 use crate::features::evaluation::links::{page_fact_hash, report_fact_hash};
+use crate::features::starting_point::company::ta;
 use crate::features::traffic::ui::gate_path;
-use crate::i18n::{t, tr};
+use crate::i18n::t;
 
 fn td(key: &str, args: &[(&str, &str)]) -> String {
-    tr(&format!("reports.sections.dynamics.{key}"), args)
+    ta(&format!("reports.sections.dynamics.{key}"), args)
 }
 
 /// The facts of one answer never change in place.

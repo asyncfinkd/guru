@@ -17,8 +17,9 @@ use crate::features::evaluation::links::{page_fact_hash, report_fact_hash};
 use crate::features::navigator::open_target::use_open_target;
 use crate::features::navigator::targets::{NavTarget, TargetPage};
 use crate::features::starting_point::company::error_message;
+use crate::features::starting_point::company::ta;
 use crate::features::traffic::ui::gate_path;
-use crate::i18n::{t, tr};
+use crate::i18n::t;
 use crate::queries::use_api_queries;
 
 const K: &str = "reports.sections.comparison";
@@ -32,7 +33,7 @@ fn tc(key: &str) -> String {
 }
 
 fn tca(key: &str, args: &[(&str, &str)]) -> String {
-    tr(&format!("{K}.{key}"), args)
+    ta(&format!("{K}.{key}"), args)
 }
 
 fn is_direct(scope: &ReportFactScope) -> bool {
