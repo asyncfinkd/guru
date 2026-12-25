@@ -83,6 +83,10 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    pub fn api(&self) -> ApiClient {
+        self.queries.api()
+    }
+
     /// See [`Save::run`] and [`Save::send`].
     pub fn send<T: 'static>(
         self,

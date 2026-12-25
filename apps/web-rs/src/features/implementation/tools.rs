@@ -56,7 +56,7 @@ pub fn ToolGroup(
     tools: Tools,
     group: ImplementationToolGroup,
     #[prop(optional)] open: bool,
-    #[prop(optional, into)] children: ViewFnOnce,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let view = kept(move || tools.group(group));
     let cards = Memo::new(move |_| {
@@ -80,7 +80,7 @@ pub fn ToolGroup(
                     }) />
                 </For>
                 {lifecycle}
-                {children.run()}
+                {children.map(|children| children())}
             </div>
         </Disclosure>
     }

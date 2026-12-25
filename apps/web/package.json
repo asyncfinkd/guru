@@ -45,6 +45,8 @@
     "test:rust-g03ad-materials-pair": "node e2e/rust-g03ad-materials-pair.mjs",
     "test:rust-g03ae-visualization-journey": "node e2e/rust-g03ae-visualization-journey.mjs",
     "test:rust-g03ae-visualization-pair": "node e2e/rust-g03ae-visualization-pair.mjs",
+    "test:rust-g03af-blog-journey": "node e2e/rust-g03af-blog-journey.mjs",
+    "test:rust-g03af-blog-pair": "node e2e/rust-g03af-blog-pair.mjs",
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-product-selection": "node e2e/rust-product-selection.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",
