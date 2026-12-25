@@ -1,5 +1,7 @@
 //! Typed session / project / product query identities.
-use guru_contracts::{CalendarRange, CalendarScope, NaiveDate, PlanPriority, Uuid};
+use guru_contracts::{
+    CalendarRange, CalendarScope, EcommerceTraffic, EvaluationTool, NaiveDate, PlanPriority, Uuid,
+};
 use std::{fmt::Debug, hash::Hash};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -66,6 +68,53 @@ pub type ContentPlanKey = FeatureKey<CompanyProductKey, PlanPriority>;
 pub type VisualizationKey = FeatureKey<CompanyProductKey, (PlanPriority, Option<NaiveDate>)>;
 /// The campaign locks of a scope, with the candidate of the campaign the user picked.
 pub type CampaignForecastKey = FeatureKey<CompanyProductKey, Option<Uuid>>;
+/// The approved plans that a scope's campaigns can be compared with.
+pub type ApprovedComparisonsKey = FeatureKey<CompanyProductKey, ApprovedComparisonsParams>;
+/// The landing pages of one registry campaign.
+pub type CampaignLandingsKey = FeatureKey<ProjectKey, CampaignLandingsParams>;
+/// One upload of «История загрузок», with the campaign it is limited to.
+pub type SearchReportKey = FeatureKey<CompanyProductKey, (Uuid, Option<Uuid>)>;
+/// The Direct report that a link to Gate 4 names.
+pub type ExactDirectReportKey = FeatureKey<CompanyProductKey, ExactDirectReportParams>;
+/// A product's Ecommerce visits: the shown counter and items belong to the key.
+pub type EcommerceVisitsKey = FeatureKey<ProductKey, EcommerceVisitsParams>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ApprovedComparisonsParams {
+    pub placement: EvaluationTool,
+    /// Only the company's own pages, not those of its products.
+    pub company_only: bool,
+    pub version: Option<Uuid>,
+    pub report: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CampaignLandingsParams {
+    pub campaign: Uuid,
+    pub placement: EvaluationTool,
+    /// The groups and ads read from Direct instead of the report.
+    pub from_direct: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ExactDirectReportParams {
+    pub report: Uuid,
+    pub campaign: Uuid,
+    pub placement: EvaluationTool,
+    pub page_key: String,
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EcommerceVisitsParams {
+    pub counter: String,
+    pub items: Vec<String>,
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    pub traffic: EcommerceTraffic,
+}
+
 /// The marketing calendar as the page shows it.
 pub type CalendarKey = FeatureKey<ProjectKey, CalendarParams>;
 
@@ -215,7 +264,14 @@ pub enum QueryFamily {
     DirectTracking,
     EcommerceItem,
     PublishedContent,
-    Evaluation,
+    EvaluationTools,
+    EvaluationData,
+    Business,
+    ApprovedComparisons,
+    CampaignLandings,
+    SearchReport,
+    ExactDirectReport,
+    EcommerceVisits,
     Forecast,
     ForecastFunnel,
     ForecastAladdin,
@@ -249,6 +305,15 @@ impl QueryFamily {
         Self::ContentPlan,
         Self::Visualization,
         Self::CreativeMaterials,
+    ];
+    /// The reads under React's `['project', id, 'evaluation', …]` prefix.
+    pub const EVALUATION: [Self; 6] = [
+        Self::EvaluationTools,
+        Self::EvaluationData,
+        Self::Business,
+        Self::ApprovedComparisons,
+        Self::CampaignLandings,
+        Self::SearchReport,
     ];
     /// The reads under React's `['project', id, 'forecast', …]` prefix.
     pub const FORECAST: [Self; 5] = [

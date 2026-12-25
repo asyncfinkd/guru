@@ -113,7 +113,7 @@ impl Form {
                     project,
                     product_id,
                 };
-                queries.ecommerce_item.set_saved(key, next);
+                queries.ecommerce_item_saved(key, next);
             },
             move || self.reset(),
         );

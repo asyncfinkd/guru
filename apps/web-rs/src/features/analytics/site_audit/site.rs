@@ -68,14 +68,21 @@ pub fn SiteWindow(
 #[component]
 pub fn SitePhoto(
     #[prop(into)] title: Signal<String>,
-    #[prop(into)] hint: Signal<String>,
+    #[prop(optional, into)] hint: Option<Signal<String>>,
+    #[prop(default = "")] class: &'static str,
 ) -> impl IntoView {
     view! {
-        <span class="grid aspect-[16/9] min-w-0 place-content-center gap-2 overflow-hidden rounded-[10px] border border-line bg-ink/[0.07] text-center text-ink-muted">
+        <span class=format!("grid aspect-[4/3] min-w-0 place-content-center gap-2 overflow-hidden rounded-[10px] border border-line bg-ink/[0.07] text-center text-ink-muted {class}")>
             <b class="text-xs font-black">{title}</b>
-            <small class="text-[11px]">{hint}</small>
+            {hint.map(|hint| view! { <small class="text-[11px]">{hint}</small> })}
         </span>
     }
+}
+
+/// A muted bold caption of a page area.
+#[component]
+pub fn SiteHint(text: String) -> impl IntoView {
+    view! { <span class="block text-[11px] leading-snug font-bold text-ink-muted">{text}</span> }
 }
 
 /// The page inside the editor: a white page with its own padding.
