@@ -13,9 +13,15 @@ const K: &str = "analytics.demand.wordstat";
 
 /// Drawn anew for another forecast.
 #[component]
-pub fn GroupBudget(assessment: SearchAssessment, #[prop(optional)] campaign: bool) -> impl IntoView {
+pub fn GroupBudget(
+    assessment: SearchAssessment,
+    #[prop(optional)] campaign: bool,
+) -> impl IntoView {
     let text = |key: &str, args: &[(&str, String)]| {
-        let args: Vec<_> = args.iter().map(|(name, value)| (*name, value.as_str())).collect();
+        let args: Vec<_> = args
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
         ta(&format!("{K}.{key}"), &args)
     };
     let forecast = assessment.forecast;
@@ -25,7 +31,14 @@ pub fn GroupBudget(assessment: SearchAssessment, #[prop(optional)] campaign: boo
         ("clicks", num(forecast.clicks, 1)),
         ("budget", num(forecast.budget, 2)),
     ];
-    let title = text(if campaign { "campaign_forecast" } else { "group_forecast" }, &title);
+    let title = text(
+        if campaign {
+            "campaign_forecast"
+        } else {
+            "group_forecast"
+        },
+        &title,
+    );
     let known = [
         ("impressions", coverage.impressions.to_string()),
         ("clicks", coverage.clicks.to_string()),

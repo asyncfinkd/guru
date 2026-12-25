@@ -7,10 +7,7 @@ use guru_contracts::{
 };
 
 pub const fn usable(phrase: &CompanySearchPhrase) -> bool {
-    matches!(
-        phrase.relevance,
-        Some(Relevance::High | Relevance::Medium)
-    )
+    matches!(phrase.relevance, Some(Relevance::High | Relevance::Medium))
 }
 
 /// A phrase that can be chosen, with the group it would be moved from.
@@ -25,7 +22,9 @@ pub fn choices(intent: &CompanySearchIntent, saved: Option<&CompanySearchGroup>)
         phrase: phrase.clone(),
         source: None,
     };
-    let own = saved.map(|group| group.phrases.as_slice()).unwrap_or_default();
+    let own = saved
+        .map(|group| group.phrases.as_slice())
+        .unwrap_or_default();
     let mut all: Vec<Choice> = own.iter().map(plain).collect();
     let free = intent.candidates.iter();
     let free = free.filter(|phrase| !own.iter().any(|of| of.key == phrase.key));
@@ -66,12 +65,16 @@ pub fn moves(chosen: &[Choice]) -> Vec<CompanySearchMove> {
 /// The offers of the chosen segment, or those without one.
 pub fn offers(data: &CompanyRsya, segment: &str) -> Vec<(Uuid, String)> {
     let of = |own: Option<Uuid>| {
-        let all = data.offers.iter().filter(move |offer| offer.segment_id == own);
+        let all = data
+            .offers
+            .iter()
+            .filter(move |offer| offer.segment_id == own);
         all.map(|offer| (offer.id, offer.text.clone()))
             .collect::<Vec<_>>()
     };
     let own = segment.parse().ok().map(|id| of(Some(id)));
-    own.filter(|own| !own.is_empty()).unwrap_or_else(|| of(None))
+    own.filter(|own| !own.is_empty())
+        .unwrap_or_else(|| of(None))
 }
 
 #[cfg(test)]
