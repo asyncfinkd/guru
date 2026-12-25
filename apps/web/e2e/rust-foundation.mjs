@@ -105,13 +105,14 @@ try {
       // Starting Point renders the migrated company section; G02a: Traffic
       // readiness renders the migrated company services; G03Ab: Implementation
       // renders the migrated message blocks; G05Ab: Forecasting renders the
-      // migrated overview.
+      // migrated overview; G06b: Reports renders the migrated baseline.
       {
         analytics: 'gate-unit-economics',
         'starting-point': 'gate-starting-point-company',
         'traffic-readiness': 'gate-traffic-readiness',
         implementation: 'gate-implementation',
         forecasting: 'gate-forecasting',
+        reports: 'gate-reports',
       }[slug] ?? 'gate',
       slug,
     ]),
@@ -166,6 +167,17 @@ try {
       await page
         .locator('#summary')
         .getByRole('link', { name: 'Открыть цель', exact: true })
+        .waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
+    }
+    if (route === 'gate-reports') {
+      const baseline = page.locator('#report-baseline');
+      await baseline.getByText('Точка отсчёта', { exact: true }).waitFor();
+      await baseline
+        .getByRole('button', {
+          name: 'Зафиксировать точку отсчёта',
+          exact: true,
+        })
         .waitFor();
       assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }
