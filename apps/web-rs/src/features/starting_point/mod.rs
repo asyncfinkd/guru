@@ -2,6 +2,8 @@
 //! path (G00b2), with the marketing system (G00c).
 #[cfg(target_arch = "wasm32")]
 pub mod company;
+#[cfg(target_arch = "wasm32")]
+pub mod company_goal_metric_link;
 pub mod company_model;
 #[cfg(target_arch = "wasm32")]
 mod foundation;

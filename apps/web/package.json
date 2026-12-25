@@ -40,6 +40,8 @@
     "test:rust-g05ab-page-journey": "node e2e/rust-g05ab-page-journey.mjs",
     "test:rust-g05ab-page-pair": "node e2e/rust-g05ab-page-pair.mjs",
     "test:rust-g06-reports-contract": "node e2e/rust-g06-reports-contract.mjs",
+    "test:rust-g06b-baseline-journey": "node e2e/rust-g06b-baseline-journey.mjs",
+    "test:rust-g06b-baseline-pair": "node e2e/rust-g06b-baseline-pair.mjs",
     "test:rust-g03ab-message-journey": "node e2e/rust-g03ab-message-journey.mjs",
     "test:rust-g03ab-message-pair": "node e2e/rust-g03ab-message-pair.mjs",
     "test:rust-g03ac-plan-journey": "node e2e/rust-g03ac-plan-journey.mjs",

@@ -9,5 +9,6 @@ pub mod navigator;
 pub mod passport;
 pub mod product_picker;
 pub mod quick_task;
+pub mod reports;
 pub mod starting_point;
 pub mod traffic;

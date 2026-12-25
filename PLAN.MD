@@ -324,8 +324,9 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G06a The 10 typed operations with the site image and health probes,
           shared queries and their refreshes.
           [Evidence](docs/migration/rust-g06a-report-contracts.md).
-    - [ ] G06b Gate 6 page with its groups, exports and product picker; «Точка
+    - [x] G06b Gate 6 page with its groups, exports and product picker; «Точка
           отсчёта» of the company and a product with its checkpoints.
+          [Evidence](docs/migration/rust-g06-reports-ui.md).
     - [ ] G06c «Все задачи проекта»: the four sections, row edits, drag order,
           results, PDF and CSV.
     - [ ] G06d «История развития» and «Журнал и выводы» with the calendar
