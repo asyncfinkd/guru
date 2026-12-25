@@ -1,0 +1,50 @@
+# Gate 5 forecasting in Leptos (G05)
+
+React reference: `apps/web/src/features/forecasting`. The typed operations and
+shared queries are in
+[rust-g05a-forecast-contracts.md](rust-g05a-forecast-contracts.md); the slices
+are listed in PLAN.MD.
+
+## G05Ab: the page, the overview, «Прогноз и факт» and «Источники»
+
+`features/forecasting/page.rs` has the header with «Объект анализа», the exports
+and the two workflow groups. `overview.rs`, `history.rs` and `sources.rs` port
+their React blocks; `overview_model.rs`, `priority_target.rs` and `targets.rs`
+have the rules with unit tests. `features/evaluation` starts with the fragments
+of Gate 4 and the number and date formats that other gates use.
+
+- The page keeps its own object per project. Choosing a product also saves the
+  shared selection of the other gates; a refused save does not change the page.
+- The navigator opens a product's step with that product, also while the page is
+  shown. This is not remembered.
+- Another object starts a new section with its own remembered disclosures; a
+  product that no longer exists shows the company.
+- A recommendation is shown only for the same plan, goal and fact as the card. A
+  failed refresh replaces the card with its error, as in React; a successful one
+  keeps the card's button and its focus.
+- A link of the card to a product's block selects the product first. Links to
+  Gates 4 and 5 and those of the company are plain links.
+
+Open decision: when the catalog cannot be read, React never settles. Its section
+mounts, a block inside it reads the catalog again, the page returns to the
+loading state, and so on about every seven seconds, with the error visible for
+about 0.1 s. The Leptos page shows the error and the company's forecast after
+the usual three retries.
+
+Checks of 2026-12-25, on an optimized build from before the last rebase onto
+main:
+
+- `test:rust-g05ab-page-journey`: React and Rust observations are identical.
+- `test:rust-g05ab-page-pair`: 72 exact pairs, 18 states × light and dark × 1440
+  and 390.
+- The foundation smoke (12 routes, 3 redirects, 4 theme states) and the Gate 1
+  Unit Economics journey pass.
+
+The approved plan, its recommendation and the locked forecasts are synthetic
+answers of the API in these checks.
+
+## Not ported yet
+
+The command panel with the market boundary (G05Ac), «Маркетинговая воронка 5A»
+(G05Ad) and «Цикл обучения» with the campaign lock (G05Ae). The first two panels
+open empty until then.
