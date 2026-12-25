@@ -1173,3 +1173,120 @@ export function filledRsya(rsya) {
     { ...plain, ad: { ...plain.ad, id: 'ad-3' } },
   ];
 }
+
+/** A РСЯ plan that can be approved and the version approved before it. */
+export function approvedRsya(rsya, product) {
+  const { plan } = rsya;
+  const comparison = {
+    coverage: 'Все кампании РСЯ',
+    time_zone: 'Europe/Moscow',
+    vat_mode: 'без НДС',
+  };
+  Object.assign(plan, { revision: 'r-2', missing: [] });
+  Object.assign(plan.source, {
+    comparison,
+    goal: planGoal(),
+    order_economics: orderEconomics(product),
+  });
+  plan.approved = {
+    id: '0198f000-0000-7000-8000-0000000000b2',
+    approved_at: '2026-12-18T09:15:00Z',
+    snapshot: {
+      ...plan.source,
+      landing_url: 'https://atelier.example.com/wedding',
+      order_economics: orderEconomics(product, { model_version: 2 }),
+      budget: '15100.5',
+      currency: 'RUB',
+      period: { start: '2027-01-04', end: '2027-02-02' },
+    },
+  };
+}
+
+/** Everything the launch of РСЯ can show. */
+export function filledLaunch(rsya) {
+  const { launch } = rsya;
+  filledRsya(rsya);
+  Object.assign(launch, {
+    campaign_name: 'Платья · РСЯ',
+    campaign_issues: [
+      ...['geography', 'volume', 'search', 'budget', 'counter', 'goal'],
+      'price',
+    ]
+      .map((kind) => ({ kind }))
+      .concat({ kind: 'placement', index: 2 }),
+    checks: ['goal_green'],
+    monday: true,
+    counter: '104200300',
+    domain: 'atelier.example.com',
+    goal: '3001',
+    geography: 'Москва и область',
+    launch_date: '2027-01-04',
+    utm_template: 'utm_source=yandex',
+    placements: [
+      ['p1', 'game.example.com', 'Детские игры', 'starter'],
+      ['p2', 'news.example.com', '', 'own'],
+      ['p3', '', '', null],
+    ].map(([id, placement, reason, duplicate]) => ({
+      placement: { id, placement, reason },
+      duplicate,
+    })),
+  });
+  rsya.plan.source.goal = planGoal();
+  Object.assign(launch.panel, {
+    budget: 15100.4,
+    budget_status: 'enough',
+    expected: 755.02,
+    expected_ten: 7550.2,
+    price: 1510.04,
+    search_budget: 12600,
+    monthly_base_leads: 16.69,
+    strategy: 'click_optimization',
+    has_search: false,
+    missing: [
+      { kind: 'no_groups' },
+      { kind: 'no_phrases', group: 1 },
+      { kind: 'budget', group: 2, known: 3, count: 5 },
+      { kind: 'clicks', group: 3, known: 0, count: 2 },
+      { kind: 'zero_budget' },
+      { kind: 'zero_leads' },
+    ],
+  });
+  Object.assign(launch.promotion, {
+    kind: 'скидка',
+    description: 'Скидка на примерку',
+    discount: '10 %',
+    code: 'NIT10',
+    from: '2027-01-04',
+    to: '2027-01-31',
+    url: 'https://atelier.example.com/sale',
+  });
+  Object.assign(launch.volume, {
+    tone: 'medium',
+    message: { kind: 'confirmed', count: 14 },
+  });
+  Object.assign(launch.volume_check, {
+    from: '2026-12-14',
+    to: '2026-12-20',
+    count: '14',
+    evidence_url: 'https://metrika.yandex.ru/report',
+  });
+  const [group] = launch.groups;
+  Object.assign(group, {
+    name: 'Невесты',
+    status: 'ready',
+    keywords: 'свадебное платье\nпошив платья',
+    audience: { ...rsya.groups[0].audience, segment: ' ' },
+    sitelinks: ['Примерка', 'Цены'],
+    callouts: ['Ручная работа'],
+    ads: [
+      {
+        number: 1,
+        cta: 'order',
+        headings: ['Платье к вашей дате', 'Свадебное ателье'],
+        texts: ['Сошьём за три недели'],
+        images: ['photo.png'],
+      },
+      { number: 2, cta: 'none', headings: [], texts: [], images: [] },
+    ],
+  });
+}

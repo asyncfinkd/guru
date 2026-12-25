@@ -4,8 +4,9 @@
 use futures::channel::oneshot;
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{
-    CompanyLaunchPlacement, ProductPaidTools, RsyaBuild, RsyaGroupAddInput, RsyaGroupEdit,
-    RsyaGroupFixedInput, Uuid,
+    CompanyLaunchPlacement, ProductPaidTools, RsyaBuild, RsyaCheckInput, RsyaField, RsyaFieldInput,
+    RsyaGroupAddInput, RsyaGroupEdit, RsyaGroupFixedInput, RsyaPlacementField, RsyaPlacementInput,
+    RsyaPlanApprovalInput, Uuid,
 };
 use guru_ui::{Alert, Disclosure};
 use leptos::prelude::*;
@@ -13,11 +14,12 @@ use leptos::prelude::*;
 use super::direct_status::{DirectScope, LaunchStatus};
 use super::paid_step::Step;
 use super::rsya_groups::RsyaGroups;
+use super::rsya_launch::RsyaLaunchStep;
 use super::tool_fields::{MUTED, ToolPill};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
 use crate::i18n::{Options, t, translate};
-use crate::queries::{ApiQueries, DirectStatusOwner, ProductKey, ProjectKey};
+use crate::queries::{ApiQueries, DirectStatusOwner, ProductKey, ProjectKey, use_api_queries};
 
 const K: &str = "implementation.paidTools.rsya";
 
@@ -51,6 +53,11 @@ pub type ReadyEdit = Box<dyn FnOnce(RsyaGroupEdit) -> oneshot::Receiver<()>>;
 pub struct Rsya {
     pub project: Uuid,
     pub product: Uuid,
+    field: Save,
+    check: Save,
+    add_placement: Save,
+    edit_placement: Save,
+    remove_placement: Save,
     pub add_group: Save,
     pub edit: Save,
     /// The group of the latest edit, and whether that edit set its audience.
@@ -58,6 +65,7 @@ pub struct Rsya {
     fixed: Save,
     duplicate: Save,
     remove: Save,
+    approval: Save,
 }
 
 impl Rsya {
@@ -66,25 +74,45 @@ impl Rsya {
         Self {
             project,
             product,
+            field: save(),
+            check: save(),
+            add_placement: save(),
+            edit_placement: save(),
+            remove_placement: save(),
             add_group: save(),
             edit: save(),
             edited: RwSignal::new(None),
             fixed: save(),
             duplicate: save(),
             remove: save(),
+            approval: save(),
         }
     }
 
-    /// The first error of the card's writes.
-    fn error(self) -> Option<ApiError> {
-        let saves = [
+    fn saves(self) -> [Save; 11] {
+        [
+            self.field,
+            self.check,
+            self.add_placement,
+            self.edit_placement,
+            self.remove_placement,
             self.add_group,
             self.edit,
             self.fixed,
             self.duplicate,
             self.remove,
-        ];
-        saves.into_iter().find_map(|save| save.error.get())
+            self.approval,
+        ]
+    }
+
+    /// The first error of the card's writes.
+    fn error(self) -> Option<ApiError> {
+        self.saves().into_iter().find_map(|save| save.error.get())
+    }
+
+    /// Any write of the card holds the plan.
+    pub fn pending(self) -> bool {
+        self.saves().into_iter().any(|save| save.pending.get())
     }
 
     fn apply(self) -> impl FnOnce(&ApiQueries, ProjectKey, ProductPaidTools) + 'static {
@@ -96,6 +124,66 @@ impl Rsya {
             };
             queries.paid_tools_saved(key, next);
         }
+    }
+
+    pub fn field(self, field: RsyaField, value: String) {
+        let (id, product) = (self.project, self.product);
+        let body = RsyaFieldInput { field, value };
+        let request = async move |api: ApiClient| api.set_rsya_field(id, product, &body).await;
+        self.field.send(request, self.apply(), || {});
+    }
+
+    pub fn check(self, key: &str, checked: bool) {
+        let (id, product) = (self.project, self.product);
+        let key = key.to_owned();
+        let body = RsyaCheckInput { checked, key };
+        let request = async move |api: ApiClient| api.set_rsya_check(id, product, &body).await;
+        self.check.send(request, self.apply(), || {});
+    }
+
+    pub fn add_placement(self) {
+        let (id, product) = (self.project, self.product);
+        let request = async move |api: ApiClient| api.add_rsya_placement(id, product).await;
+        self.add_placement.send(request, self.apply(), || {});
+    }
+
+    pub fn edit_placement(self, placement: String, field: RsyaPlacementField, value: String) {
+        let (id, product) = (self.project, self.product);
+        let body = RsyaPlacementInput { field, value };
+        let request = async move |api: ApiClient| {
+            api.edit_rsya_placement(id, product, &placement, &body)
+                .await
+        };
+        self.edit_placement.send(request, self.apply(), || {});
+    }
+
+    pub fn remove_placement(self, placement: String) {
+        let (id, product) = (self.project, self.product);
+        let request =
+            async move |api: ApiClient| api.delete_rsya_placement(id, product, &placement).await;
+        self.remove_placement.send(request, self.apply(), || {});
+    }
+
+    /// A refused approval reads the block again: its sources may have changed.
+    pub fn approve(self, body: RsyaPlanApprovalInput) {
+        let (id, product_id) = (self.project, self.product);
+        let Ok(queries) = use_api_queries() else {
+            return;
+        };
+        let request = async move |api: ApiClient| {
+            let answer = api.approve_rsya_plan(id, product_id, &body).await;
+            if answer.is_err()
+                && let Some(project) = queries.cache.project_key(Some(id))
+            {
+                let key = ProductKey {
+                    project,
+                    product_id,
+                };
+                queries.paid_tools.refetch(key).await;
+            }
+            answer
+        };
+        self.approval.send(request, self.apply(), || {});
     }
 
     pub fn add_group(self, jtbd: String, saved: impl FnOnce() + 'static) {
@@ -155,7 +243,7 @@ impl Rsya {
 }
 
 /// The campaigns in Direct of this product's page.
-fn launch_scope(rsya: Rsya, data: Memo<RsyaBuild>) -> DirectScope {
+pub fn launch_scope(rsya: Rsya, data: Memo<RsyaBuild>) -> DirectScope {
     let page = Memo::new(move |_| data.with(|data| data.launch.landing_url.clone()));
     DirectScope {
         project: rsya.project,
@@ -219,7 +307,7 @@ pub fn RsyaCard(
                 </Step>
                 <Step number=2 title=tr("steps.launch") meta=Signal::derive(launch)>
                     <LaunchStatus scope=launch_scope(rsya, tool) />
-                    // G03Bf: the strategy, the placements and the plan.
+                    <RsyaLaunchStep rsya data />
                 </Step>
             </div>
         </Disclosure>

@@ -75,6 +75,15 @@ mod rsya_groups;
 #[cfg(target_arch = "wasm32")]
 mod rsya_images;
 #[cfg(target_arch = "wasm32")]
+mod rsya_launch;
+#[cfg(target_arch = "wasm32")]
+mod rsya_launch_group;
+pub mod rsya_model;
+#[cfg(target_arch = "wasm32")]
+mod rsya_plan;
+#[cfg(target_arch = "wasm32")]
+mod rsya_strategy;
+#[cfg(target_arch = "wasm32")]
 mod search;
 #[cfg(target_arch = "wasm32")]
 mod search_direct;

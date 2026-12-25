@@ -36,6 +36,19 @@ pub fn rub(value: Option<f64>, digits: usize) -> String {
     }
 }
 
+/// «1 500,00 ₽» of a currency by its ISO code.
+pub fn currency(value: f64, code: &str) -> String {
+    let options = Object::new();
+    for (key, value) in [("style", "currency"), ("currency", code)] {
+        Reflect::set(&options, &key.into(), &value.into()).expect("currency options");
+    }
+    let format = NumberFormat::new(&Array::of1(&"ru-RU".into()), &options).format();
+    let text = format.call1(&JsValue::UNDEFINED, &value.into());
+    text.ok()
+        .and_then(|text| text.as_string())
+        .unwrap_or_default()
+}
+
 /// «06.12.2026»
 pub fn day(date: NaiveDate) -> String {
     date.format("%d.%m.%Y").to_string()

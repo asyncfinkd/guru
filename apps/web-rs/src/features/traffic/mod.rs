@@ -37,7 +37,7 @@ mod published_content;
 #[cfg(target_arch = "wasm32")]
 mod recrawl;
 #[cfg(target_arch = "wasm32")]
-mod rsya_goal;
+pub mod rsya_goal;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod save;
 #[cfg(target_arch = "wasm32")]
