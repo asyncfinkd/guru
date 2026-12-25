@@ -13,6 +13,27 @@ pub fn fmt(value: Option<&str>) -> String {
     }
 }
 
+/// `fmt` with another number of decimals.
+pub fn fmt_digits(value: Option<&str>, digits: u8) -> String {
+    let Some(text) = value.filter(|value| !value.is_empty()) else {
+        return "—".into();
+    };
+    let value = number(text);
+    if !value.is_finite() {
+        return text.to_owned();
+    }
+    let options = js_sys::Object::new();
+    js_sys::Reflect::set(&options, &"maximumFractionDigits".into(), &digits.into())
+        .expect("a plain object");
+    let locales = js_sys::Array::of1(&JsValue::from_str("ru-RU"));
+    js_sys::Intl::NumberFormat::new(&locales, &options)
+        .format()
+        .call1(&JsValue::UNDEFINED, &value.into())
+        .ok()
+        .and_then(|text| text.as_string())
+        .unwrap_or_else(|| text.to_owned())
+}
+
 pub fn fmt_date(date: Option<NaiveDate>) -> String {
     date.map_or_else(|| "—".into(), |date| date.format("%d.%m.%Y").to_string())
 }

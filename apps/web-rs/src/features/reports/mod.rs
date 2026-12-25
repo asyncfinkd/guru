@@ -6,6 +6,10 @@ mod calendar_actions;
 #[cfg(target_arch = "wasm32")]
 mod history;
 pub mod journal_open;
+#[cfg(target_arch = "wasm32")]
+pub mod page_facts;
+#[cfg(target_arch = "wasm32")]
+mod plan_forecast;
 #[cfg(any(target_arch = "wasm32", test))]
 mod print;
 

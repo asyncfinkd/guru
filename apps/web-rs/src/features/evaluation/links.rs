@@ -12,6 +12,15 @@ pub fn report_fact_hash(tool: EvaluationTool, product: Option<Uuid>) -> String {
     format!("g4-report-fact/{}/{}", tool.as_str(), scope(product))
 }
 
+/// The fact of one page.
+pub fn page_fact_hash(tool: EvaluationTool, product: Option<Uuid>, page_key: &str) -> String {
+    format!(
+        "{}/{}",
+        report_fact_hash(tool, product),
+        encode_component(page_key)
+    )
+}
+
 pub fn business_fact_hash(
     tool: EvaluationTool,
     product: Option<Uuid>,

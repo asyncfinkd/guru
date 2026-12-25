@@ -1,12 +1,10 @@
 // Shared fixture of the Gate 6 checks.
 import { seedProducts } from './rust-g02-fixture.mjs';
 
-/** The report sections which the Leptos page does not have yet. */
+/** The report section which the Leptos page does not have yet. */
 export const UNPORTED = ['company', 'product']
   .flatMap((scope) =>
-    ['dynamics', 'comparison', 'efficiency'].map(
-      (section) => `#report-${scope}-${section}`,
-    ),
+    ['efficiency'].map((section) => `#report-${scope}-${section}`),
   )
   .join(', ');
 
@@ -185,3 +183,267 @@ export async function seedCalendar(call, root, product) {
       });
     }
 }
+
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export const CHANGE = id(41);
+
+/** Measured results and campaign comparisons as the server answers them. They
+ * need imported Direct reports, an approved plan and a stored forecast, so the
+ * checks put them into the answer. */
+function reportResults(product, linked = false) {
+  const period = { start: '2026-12-08', end: '2026-12-14' };
+  const page = {
+    account: null,
+    campaign_id: null,
+    page_key: 'fixed:catalog',
+    page_name: 'Коллекции',
+    page_url:
+      'https://shop.example/kollekcii?utm_source=yandex&utm_campaign=zima',
+    product_id: product ?? null,
+  };
+  const observation = {
+    period,
+    complete_through: '2026-12-13',
+    checked_at: '2026-12-15T02:00:00Z',
+    source_detail: 'shop.example',
+  };
+  const before = { start: '2026-12-01', end: '2026-12-07' };
+  const row = (metric, value, unit, previous, percent) => ({
+    metric,
+    value,
+    unit,
+    previous:
+      previous === undefined
+        ? null
+        : { value: previous, period: before, percent: percent ?? null },
+  });
+  const direct = {
+    ...page,
+    source: 'direct',
+    tool: 'yandex_search',
+    source_id: id(1),
+    account: 'atelier-direct',
+    campaign_id: '70012345',
+  };
+  const cell = (metric, unit, values = {}) => ({
+    metric,
+    unit,
+    plan: null,
+    forecast: null,
+    fact: null,
+    plan_unit: null,
+    forecast_unit: null,
+    plan_difference: null,
+    plan_percent: null,
+    plan_reason: null,
+    forecast_difference: null,
+    forecast_percent: null,
+    forecast_reason: null,
+    ...values,
+  });
+  const schedule = {
+    version: 3,
+    metric: 'leads',
+    mode: 'range',
+    period: { start: '2026-12-01', end: '2026-12-31' },
+    minimum: '10',
+    total: '42.5',
+    budget: null,
+    interval_days: 7,
+    intervals: 3,
+  };
+  const interval = (index, period, status, values = {}) => ({
+    index,
+    period,
+    status,
+    minimum: '10',
+    actual: null,
+    complete_through: null,
+    completed_days: 0,
+    days_left: 0,
+    current_daily: null,
+    required_daily: null,
+    remaining: null,
+    difference: null,
+    ...values,
+  });
+  const change = (n, after, values = {}) => ({
+    id: id(n),
+    change_date: '2026-12-09',
+    check_date: null,
+    metric: 'cpa',
+    status: 'planned',
+    after,
+    outcome: '',
+    linked: false,
+    ...values,
+  });
+  const campaign = {
+    scope: direct,
+    campaign_name: 'Зимняя коллекция · поиск',
+    period,
+    plan_id: id(11),
+    plan_at: '2026-12-02T09:15:30Z',
+    forecast_id: id(12),
+    forecast_plan_id: id(11),
+    forecast_at: '2026-12-03T10:20:40Z',
+    report_id: id(13),
+    report_name: 'direct-week-50.csv',
+    metrics: [
+      cell('ad_impressions', 'показы', {
+        plan: '120000',
+        forecast: '110000',
+        fact: '118250',
+        plan_difference: '-1750',
+        plan_percent: '-1.458333',
+        forecast_difference: '8250',
+        forecast_percent: '7.5',
+      }),
+      cell('ad_spend', 'RUB', {
+        plan: '45000.5',
+        plan_unit: 'RUB',
+        forecast: '500',
+        forecast_unit: 'USD',
+        fact: '43999.99',
+        plan_difference: '-1000.51',
+        forecast_reason: 'basis_mismatch',
+      }),
+      cell('direct_conversions', 'конверсии', {
+        fact: '0',
+        plan_reason: 'attribution',
+        forecast_reason: 'no_metric',
+      }),
+    ],
+    goal_binding: {
+      plan_id: id(11),
+      campaign_id: id(1),
+      selected_at: '2026-12-02T09:00:00Z',
+      snapshot: {
+        scope: direct,
+        period: schedule.period,
+        description: 'Заявка на примерку',
+        budget: '30000',
+        allowed_cost: '1250.75',
+        planned_sales: null,
+        goal: {
+          version: 3,
+          metric: 'leads',
+          target: '42.5',
+          deadline: null,
+          company_goal_id: null,
+          schedule,
+        },
+      },
+    },
+    goal: {
+      schedule,
+      total_actual: '17',
+      total_result: 'pending',
+      interval_result: 'missed',
+      intervals: [
+        interval(0, before, 'missed', {
+          actual: '7',
+          difference: '-3',
+          complete_through: before.end,
+        }),
+        interval(1, period, 'in_progress', { actual: '10', difference: '0' }),
+        interval(2, { start: '2026-12-15', end: '2026-12-21' }, 'scheduled'),
+      ],
+    },
+    goal_sources: [
+      {
+        period: before,
+        report_id: id(14),
+        source: 'direct-week-49.csv',
+        checked_at: '2026-12-08T05:00:00Z',
+        complete_through: before.end,
+        basis: {
+          time_zone: 'Europe/Moscow',
+          currency: 'RUB',
+          vat: 'included',
+          coverage: 'Все кампании аккаунта',
+          attribution: 'lsc',
+          conversion: 'Заявка',
+        },
+      },
+    ],
+    changes: [
+      change(40, 'Поднять ставку на запрос «платье на заказ»', {
+        linked: true,
+        status: 'worked',
+        check_date: '2026-12-13',
+        outcome: 'Стоимость заявки снизилась на 12 %',
+      }),
+      change(41, 'Добавить минус-слова', { linked, metric: 'ctr' }),
+      change(42, 'Новый заголовок объявления '.repeat(8).trim()),
+    ],
+  };
+  return {
+    initial_goal: {
+      description: '155 заявок с сайта',
+      deadline: product ? null : '2027-03-31',
+    },
+    page_facts: [
+      {
+        ...observation,
+        scope: direct,
+        metrics: [
+          row('ad_impressions', '118250', 'показы', '100000', '18.25'),
+          row('ad_spend', '43999.994', '₽', '51000', '-13.725502'),
+          row('paid_clicks', '1204.6', 'клики', '0'),
+          row('direct_conversions', '0', 'конверсии'),
+        ],
+      },
+      {
+        ...observation,
+        scope: {
+          ...page,
+          source: 'webmaster',
+          tool: 'yandex_organic',
+          source_id: 'shop.example',
+        },
+        metrics: [row('organic_clicks', '40', 'клики', '32', '25')],
+      },
+    ],
+    campaign_comparisons: [
+      campaign,
+      {
+        ...campaign,
+        scope: {
+          ...direct,
+          tool: 'yandex_rsya',
+          source_id: id(2),
+          page_name: page.page_url,
+        },
+        campaign_name: 'РСЯ',
+        plan_at: null,
+        forecast_at: null,
+        report_name: null,
+        goal: null,
+        goal_sources: [],
+        changes: [],
+      },
+      {
+        ...campaign,
+        scope: { ...direct, source_id: id(3) },
+        campaign_name: 'Без цели',
+        report_id: null,
+        goal: null,
+        goal_binding: null,
+        goal_sources: [],
+        metrics: campaign.metrics.slice(0, 1),
+        changes: [],
+      },
+    ],
+  };
+}
+
+/** Puts `reportResults` into the reports; `state.linked` links the change. */
+export const routeResults = (page, state = {}) =>
+  page.route(/\/report(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const product = new URL(route.request().url()).searchParams.get('product');
+    const results = reportResults(product, state.linked);
+    const json = { ...(await response.json()), ...results };
+    return route.fulfill({ response, json });
+  });
