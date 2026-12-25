@@ -2,7 +2,6 @@
 
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
-  '#g4-company-blog',
   'section:has(> #g4-company-direct-search)',
   '#g4-product-paid-tools',
   // Its anchor is only the heading.
@@ -313,4 +312,56 @@ export function filledPaid(viz) {
       },
     ],
   };
+}
+
+/** Two articles of the blog: a filled one with every kind of a block, and an
+ * empty one. */
+export async function seedBlog(call, root, products) {
+  const articles = root + '/implementation/blog/articles';
+  const { articles: first } = await call(articles, 'POST');
+  const article = `${articles}/${first[0].id}`;
+  const edit = (op, values) => call(article, 'PATCH', { op, ...values });
+  for (const [field, value] of Object.entries({
+    title: 'Как выбрать фасон',
+    summary: 'Три вопроса перед первой примеркой.',
+    introduction: 'Фасон зависит от ткани,\nпосадки и случая.',
+    body: '## Ткань\nЛён держит форму, а [шёлк](https://example.com/silk) струится.\n\n### Посадка\nПроверьте плечо.',
+    cover_url: MEDIA + 'cover.png',
+    cover_alt: 'Платье на манекене',
+    cover_caption: 'Летняя коллекция',
+    cover_ratio: '4/3',
+    author_name: 'Анна Нитко',
+    author_role: 'Технолог',
+    author_credentials: '12 лет в ателье',
+    author_social_url: 'https://example.com/anna',
+    publication_date: '2026-12-24',
+    reading_minutes: '7',
+    breadcrumbs: 'Главная / Блог',
+    cta_text: 'Записаться на примерку',
+    cta_url: 'https://example.com/fitting',
+    seo_title: 'Фасон платья',
+    public_url: 'https://example.com/blog/fason',
+  }))
+    await edit('field', { field, value });
+  await edit('toc', { index: 0, value: 'Ткань' });
+  await edit('add_toc');
+  await edit('toc', { index: 1, value: 'Посадка' });
+  await edit('faq', { index: 0, part: 'question', value: 'Сколько примерок?' });
+  await edit('faq', { index: 0, part: 'answer', value: 'Обычно две.' });
+  await edit('add_faq');
+  let saved;
+  for (const kind of ['h2', 'paragraph', 'image', 'h3'])
+    saved = await edit('add_block', { kind });
+  const { blocks } = saved.articles.find(({ id }) => id === first[0].id);
+  for (const [at, field, value] of [
+    [0, 'text', 'Что взять с собой'],
+    [1, 'text', 'Туфли и бельё.'],
+    [2, 'src', MEDIA + 'photo.png'],
+    [2, 'alt', 'Булавки'],
+    [2, 'caption', 'Набор портного'],
+    [3, 'text', 'Время'],
+  ])
+    await edit('block', { block: blocks[at].id, field, value });
+  await edit('product', { product: products.first, linked: true });
+  await call(articles, 'POST');
 }

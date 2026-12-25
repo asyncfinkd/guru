@@ -100,11 +100,33 @@ pairs are exact (17 states × light/dark × 1440/390). They ran on one build tha
 holds G03Ad to G03Ag, without LTO and with 16 codegen units; the scripts of a
 slice hide the blocks that follow it.
 
+## G03Af: «Блог · Компания»
+
+`blog.rs` has the block inside the group «Блог / SEO-статья» of the company's
+plan, `blog_article.rs` one article as a page and `blog_parts.rs` its fields,
+pictures and saved text. `blog_model.rs` has the rules with unit tests.
+
+- A field is saved when it is left and its text differs from the saved one.
+  Another saved text starts the field anew; a refused one stays typed and is
+  sent again when the field is left once more.
+- The API knows contents and questions by position. Their rows keep an identity
+  of their own, so removing one does not rebuild the others.
+- An upload that ends after the page was left still saves the picture.
+- «Редактировать», «Предпросмотр» and the width are not remembered. The open
+  questions are remembered by their number for all articles, as in React.
+- Every answer replaces the block and reads the plan, its visualization and its
+  materials again.
+
+Checks of 2026-12-24: the journey is identical in React and Rust, and all 44
+pairs are exact (11 states × light/dark × 1440/390). They ran on one build that
+holds G03Ad to G03Ag, with the release profile; the scripts of a slice hide the
+blocks that follow it.
+
 ## Not ported yet
 
-The blog and the marketing calendar are the next slices of G03A. The paid tools
-at the end of the plan and the links `#g4-…-direct-search` and
-`#g4-…-direct-rsya` come with G03B.
+The marketing calendar is the next slice of G03A. The paid tools at the end of
+the plan and the links `#g4-…-direct-search` and `#g4-…-direct-rsya` come with
+G03B.
 
 As in every Rust save, the answer shows before the sidebar has been read again;
 see «Known difference» in [rust-g02-traffic-ui.md](rust-g02-traffic-ui.md).
