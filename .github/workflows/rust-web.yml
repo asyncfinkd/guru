@@ -35,10 +35,11 @@ jobs:
       GURU_BIND: 127.0.0.1:58137
       GURU_ALLOW_SIGNUP: 'true'
       GURU_COOKIE_SECURE: 'false'
-      GURU_CORS_ORIGINS: http://127.0.0.1:58207
+      GURU_CORS_ORIGINS: http://127.0.0.1:28207
       GURU_API_URL: http://127.0.0.1:58137
-      # The passport and traffic contract probes serve this loopback Yandex stub themselves.
-      YANDEX_API_BASE: http://127.0.0.1:58138
+      # The passport, traffic and ads contract probes serve this loopback Yandex stub themselves. The ports that open
+      # late in the job are below Linux's ephemeral range (from 32768), where an outgoing connection may hold one.
+      YANDEX_API_BASE: http://127.0.0.1:28138
       YANDEX_CLIENT_ID: synthetic-client
       YANDEX_CLIENT_SECRET: synthetic-secret
       YANDEX_REDIRECT_URI: http://127.0.0.1:58137/api/integrations/yandex/callback
@@ -87,42 +88,44 @@ jobs:
           mkdir -p "$RUNNER_TEMP/guru-query-probe"
           wasm-bindgen --target web --out-dir "$RUNNER_TEMP/guru-query-probe" \
             target/wasm32-unknown-unknown/debug/examples/query_probe.wasm
-          python3 -m http.server 58207 --bind 127.0.0.1 --directory "$RUNNER_TEMP/guru-query-probe" > "$log_dir/query-server.log" 2>&1 &
+          python3 -m http.server 28207 --bind 127.0.0.1 --directory "$RUNNER_TEMP/guru-query-probe" > "$log_dir/query-server.log" 2>&1 &
           probe_pid=$!
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
-            http://127.0.0.1:58207/query_probe.js >/dev/null
-          GURU_QUERY_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_QUERY_API_ORIGIN="$GURU_API_URL" \
+            http://127.0.0.1:28207/query_probe.js >/dev/null
+          GURU_QUERY_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_QUERY_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-query 2>&1 | tee "$log_dir/query-smoke.log"
           cargo build --locked -p guru-api-client --example browser_probe --target wasm32-unknown-unknown
           wasm-bindgen --target web --out-dir "$RUNNER_TEMP/guru-query-probe" \
             target/wasm32-unknown-unknown/debug/examples/browser_probe.wasm
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-contract 2>&1 | tee "$log_dir/initial-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-economics-contract 2>&1 | tee "$log_dir/economics-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g00-company-contract 2>&1 | tee "$log_dir/g00-company-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g00-product-contract 2>&1 | tee "$log_dir/g00-product-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g00-passport-contract 2>&1 | tee "$log_dir/g00-passport-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g01-demand-contract 2>&1 | tee "$log_dir/g01-demand-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g01-comparison-contract 2>&1 | tee "$log_dir/g01-comparison-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g01-site-audit-contract 2>&1 | tee "$log_dir/g01-site-audit-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g01-site-pages-contract 2>&1 | tee "$log_dir/g01-site-pages-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g02-traffic-contract 2>&1 | tee "$log_dir/g02-traffic-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g03-content-contract 2>&1 | tee "$log_dir/g03-content-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g04-evaluation-contract 2>&1 | tee "$log_dir/g04-evaluation-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+            pnpm --filter @guru/web test:rust-g03-ads-contract 2>&1 | tee "$log_dir/g03-ads-contract-smoke.log"
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g05-forecast-contract 2>&1 | tee "$log_dir/g05-forecast-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:58207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g06-reports-contract 2>&1 | tee "$log_dir/g06-reports-contract-smoke.log"
       - name: Upload Rust web validation logs and asset metrics
         if: always()
