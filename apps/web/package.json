@@ -64,6 +64,8 @@
     "test:rust-g03bb-product-tools-pair": "node e2e/rust-g03bb-product-tools-pair.mjs",
     "test:rust-g03bc-search-groups-journey": "node e2e/rust-g03bc-search-groups-journey.mjs",
     "test:rust-g03bc-search-groups-pair": "node e2e/rust-g03bc-search-groups-pair.mjs",
+    "test:rust-g03bd-search-launch-journey": "node e2e/rust-g03bd-search-launch-journey.mjs",
+    "test:rust-g03bd-search-launch-pair": "node e2e/rust-g03bd-search-launch-pair.mjs",
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-product-selection": "node e2e/rust-product-selection.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",

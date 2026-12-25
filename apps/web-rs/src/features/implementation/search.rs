@@ -4,21 +4,25 @@
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{
-    BlockStatus, ProductPaidTools, SearchBuild, SearchCampaignStatus, SearchContentEdit,
-    SearchExclusionInput, SearchField, SearchFieldInput, SearchGroupAddInput,
-    SearchGroupFixedInput, SearchGroupPhraseInput, SearchSegmentInput, Uuid,
+    BlockStatus, ProductPaidTools, SearchBuild, SearchCampaignStatus, SearchCheckInput,
+    SearchContentEdit, SearchExclusionInput, SearchField, SearchFieldInput, SearchGroupAddInput,
+    SearchGroupFixedInput, SearchGroupPhraseInput, SearchPlanApprovalInput, SearchPlanPeriod,
+    SearchSegmentInput, Uuid,
 };
 use guru_ui::{Alert, Disclosure};
 use leptos::prelude::*;
 
+use super::direct_status::LaunchStatus;
 use super::message::kept;
 use super::paid_step::Step;
 use super::search_groups::SearchGroups;
+use super::search_launch::{SearchLaunchStep, launch_scope};
+use super::search_plan::SearchPlanStep;
 use super::tool_fields::{AudienceLink, Choice, LABEL, Leave, LeaveField, MUTED, Pick, ToolPill};
-use crate::features::starting_point::company::error_message;
+use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
 use crate::i18n::t;
-use crate::queries::ProductKey;
+use crate::queries::{ProductKey, use_api_queries};
 
 const K: &str = "implementation.paidTools.search";
 /// The fields of this panel are as wide as their column makes them.
@@ -35,6 +39,7 @@ pub struct Search {
     pub product: Uuid,
     field: Save,
     segment: Save,
+    check: Save,
     exclusion: Save,
     pub add_group: Save,
     edit: Save,
@@ -42,6 +47,8 @@ pub struct Search {
     fixed: Save,
     duplicate: Save,
     remove: Save,
+    period: Save,
+    approval: Save,
 }
 
 impl Search {
@@ -52,6 +59,7 @@ impl Search {
             product,
             field: save(),
             segment: save(),
+            check: save(),
             exclusion: save(),
             add_group: save(),
             edit: save(),
@@ -59,14 +67,16 @@ impl Search {
             fixed: save(),
             duplicate: save(),
             remove: save(),
+            period: save(),
+            approval: save(),
         }
     }
 
-    /// The first error of the card's writes.
-    fn error(self) -> Option<ApiError> {
+    fn saves(self) -> [Save; 12] {
         [
             self.field,
             self.segment,
+            self.check,
             self.exclusion,
             self.add_group,
             self.edit,
@@ -74,9 +84,19 @@ impl Search {
             self.fixed,
             self.duplicate,
             self.remove,
+            self.period,
+            self.approval,
         ]
-        .into_iter()
-        .find_map(|save| save.error.get())
+    }
+
+    /// The first error of the card's writes.
+    fn error(self) -> Option<ApiError> {
+        self.saves().into_iter().find_map(|save| save.error.get())
+    }
+
+    /// Any write of the card holds the plan.
+    pub fn pending(self) -> bool {
+        self.saves().into_iter().any(|save| save.pending.get())
     }
 
     fn send(
@@ -99,7 +119,7 @@ impl Search {
         );
     }
 
-    fn field(self, field: SearchField, value: String) {
+    pub fn field(self, field: SearchField, value: String) {
         let (id, product) = (self.project, self.product);
         let body = SearchFieldInput { field, value };
         let request = async move |api: ApiClient| api.set_search_field(id, product, &body).await;
@@ -111,6 +131,42 @@ impl Search {
         let body = SearchSegmentInput { segment_id };
         let request = async move |api: ApiClient| api.set_search_segment(id, product, &body).await;
         self.send(self.segment, request, || {});
+    }
+
+    pub fn check(self, key: String, checked: bool) {
+        let (id, product) = (self.project, self.product);
+        let body = SearchCheckInput { checked, key };
+        let request = async move |api: ApiClient| api.set_search_check(id, product, &body).await;
+        self.send(self.check, request, || {});
+    }
+
+    pub fn period(self, period: SearchPlanPeriod) {
+        let (id, product) = (self.project, self.product);
+        let request =
+            async move |api: ApiClient| api.set_search_plan_period(id, product, &period).await;
+        self.send(self.period, request, || {});
+    }
+
+    /// A refused approval reads the block again: its forecast may be another one.
+    pub fn approve(self, body: SearchPlanApprovalInput) {
+        let (id, product_id) = (self.project, self.product);
+        let Ok(queries) = use_api_queries() else {
+            return;
+        };
+        let request = async move |api: ApiClient| {
+            let answer = api.approve_search_plan(id, product_id, &body).await;
+            if answer.is_err()
+                && let Some(project) = queries.cache.project_key(Some(id))
+            {
+                let key = ProductKey {
+                    project,
+                    product_id,
+                };
+                queries.paid_tools.refetch(key).await;
+            }
+            answer
+        };
+        self.send(self.approval, request, || {});
     }
 
     pub fn exclude(self, key: String, excluded: bool) {
@@ -208,6 +264,21 @@ pub fn SearchCard(
             groups.sum::<usize>().to_string()
         })
     };
+    let launch = move || {
+        let (ready, total) = tool.with(|tool| (tool.launch.count.ready, tool.launch.count.total));
+        let (ready, total) = (ready.to_string(), total.to_string());
+        ta(
+            &format!("{K}.launchMeta"),
+            &[("ready", &ready), ("total", &total)],
+        )
+    };
+    let plan = move || {
+        ts(if tool.with(|tool| tool.plan.approved.is_some()) {
+            "planApproved"
+        } else {
+            "planNotApproved"
+        })
+    };
     view! {
         <Disclosure id="g4-product-direct-search" class_name="rounded-lg border border-line">
             <summary class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
@@ -224,7 +295,13 @@ pub fn SearchCard(
                 <Step number=1 title=ts("steps.groups") meta=Signal::derive(groups)>
                     <SearchGroups search data=tool />
                 </Step>
-                // G03Bd: the steps «Запуск» and «План».
+                <Step number=2 title=ts("steps.launch") meta=Signal::derive(launch)>
+                    <LaunchStatus scope=launch_scope(search, tool) />
+                    <SearchLaunchStep search data=tool />
+                </Step>
+                <Step number=3 title=ts("steps.plan") meta=Signal::derive(plan)>
+                    <SearchPlanStep search data=tool />
+                </Step>
             </div>
         </Disclosure>
     }

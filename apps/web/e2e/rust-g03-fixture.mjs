@@ -3,8 +3,6 @@
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
   'section:has(> #g4-company-direct-search)',
-  // The steps of Search after the first one.
-  '#g4-product-direct-search > div > section:has(> button) ~ section:has(> button)',
   '#g4-product-direct-rsya',
 ].join(', ');
 
@@ -669,7 +667,7 @@ export async function seedPhrases(call, root, product) {
     [PHRASES[1], 'primary', '4000', '120', '3600'],
     [PHRASES[2], 'primary', '900', '10', '2500.55'],
     [PHRASES[3], 'primary', '70', null, null],
-    [PHRASES[4], `additional:${jobs[0]}`, '500', '40', '1200'],
+    [PHRASES[4], `additional:${jobs[1]}`, '500', '40', '1200'],
   ]) {
     await call(own + '/demand/phrases', 'POST', { value: key });
     await put('assignment', { key, bucket });
@@ -846,4 +844,225 @@ export function filledGroup(group) {
     desired_status: 'enough',
     errors: ['clicks_over_impressions', 'negative_desired_leads'],
   });
+}
+
+/** What Direct says of the campaigns of a page. */
+export const launchStatus = () => ({
+  status: 'available',
+  gallery_target: 'product',
+  approved: {
+    version: '0198f000-0000-7000-8000-0000000000b1',
+    approved_at: '2026-12-18T09:15:00Z',
+    amount: '15100.50',
+    currency: 'RUB',
+    period: { from: '2027-01-04', to: '2027-02-02' },
+    vat_mode: 'без НДС',
+    strategy: 'max_conversions',
+    strategy_text: null,
+  },
+  campaigns: [
+    {
+      id: '701',
+      name: 'Платья · Поиск',
+      state: 'on',
+      stale: false,
+      checked_at: '2026-12-20T10:00:00Z',
+      campaign_type: 'UNIFIED_CAMPAIGN',
+      impressions: { from: '2026-12-01', to: '2026-12-19' },
+      search_placements: { search_results: true, product_gallery: false },
+      strategy: {
+        strategy: 'WB_MAXIMUM_CONVERSION_RATE',
+        payment: 'clicks',
+        scope: 'campaign',
+        goal_id: '3001',
+        limit: {
+          amount: '3523.35',
+          adaptive: true,
+          scope: 'campaign',
+          period: { kind: 'week' },
+        },
+      },
+      strategy_currency: 'RUB',
+      budget_comparison: { status: 'unknown', reason: 'period' },
+    },
+    {
+      id: '702',
+      name: '',
+      state: 'suspended',
+      stale: true,
+      checked_at: '2026-12-10T08:00:00Z',
+      campaign_type: null,
+      impressions: null,
+      search_placements: null,
+      strategy: {
+        strategy: 'NEW_STRATEGY',
+        payment: null,
+        scope: 'placement',
+        goal_id: null,
+        limit: {
+          amount: '12000',
+          adaptive: false,
+          scope: 'placement',
+          period: { kind: 'dates', start: '2027-01-04', end: '2027-02-02' },
+        },
+      },
+      strategy_currency: 'RUB',
+      budget_comparison: { status: 'differs', delta: '-3100.5' },
+    },
+    {
+      id: '703',
+      name: 'Архив',
+      state: 'archived',
+      stale: false,
+      checked_at: null,
+      campaign_type: null,
+      impressions: null,
+      search_placements: { search_results: null, product_gallery: true },
+      strategy: null,
+      strategy_currency: null,
+      budget_comparison: { status: 'matches' },
+    },
+  ],
+});
+
+const REGISTRY = '0198f000-0000-7000-8000-0000000000c1';
+/** Two ads of GURU, the first one linked and compared, and three of Direct. */
+export const adLinks = () => {
+  const candidate = (ad_id, group_id = '14') => ({
+    registry_id: REGISTRY,
+    group_id,
+    ad_id,
+    campaign_id: '701',
+    campaign_name: 'Платья · Поиск',
+  });
+  const { campaign_id, campaign_name, ...linked } = candidate('4');
+  const row = (field, status, local, direct, reason = null) => ({
+    field,
+    status,
+    local,
+    direct,
+    reason,
+  });
+  return {
+    reason: null,
+    search_groups: [],
+    candidates: [candidate('4'), candidate('5'), candidate('9', '15')],
+    ads: [
+      {
+        id: 'ad-1',
+        number: 1,
+        title: 'Платье к вашей дате',
+        outdated: false,
+        linked,
+        comparison: {
+          ad_id: '4',
+          local_revision: 'a1b2c3',
+          observed_at: '2026-12-20T10:00:00Z',
+          state: 'current',
+          fields: [
+            row('title', 'matches', 'Платье', 'Платье'),
+            row('text', 'differs', 'Сошьём за три недели', 'Сошьём'),
+            row(
+              'destination',
+              'unknown',
+              'https://atelier.example.com/wedding',
+              null,
+              'source_missing',
+            ),
+            row('parameters', 'differs', '', 'utm_source=yandex'),
+            row('button', 'unknown', 'go_to_site', null, 'source_missing'),
+          ],
+        },
+      },
+      {
+        id: 'ad-2',
+        number: 2,
+        title: '',
+        outdated: true,
+        linked: null,
+        comparison: null,
+      },
+    ],
+  };
+};
+
+/** The Metrika goal of a product, chosen in Gate 2. */
+export const planGoal = (change = {}) => ({
+  id: '3001',
+  name: 'Заявка',
+  counter_id: '104200300',
+  current_counter: true,
+  conversion_confirmed: true,
+  ...change,
+});
+
+/** An order limit whose sales goal has the period of the plan. */
+export const orderEconomics = (product, change = {}) => ({
+  product_id: product,
+  model_version: 3,
+  goal_version: 2,
+  goal_metric: 'sales',
+  goal_start: '2027-01-04',
+  goal_end: '2027-02-02',
+  goal_cost: '1500.5',
+  goal_cpa_difference: '-300.25',
+  limits: {
+    allowed_cpa: 1800.75,
+    break_even_cpa: 2500,
+    costs_before_advertising: 9000,
+    revenue: 15000,
+    target_profit: 700,
+    units: 1,
+  },
+  ...change,
+});
+
+/** A forecast that can be approved and the version approved before it. */
+export function approvedSearch(search, product) {
+  const { plan } = search;
+  const period = { period_start: '2027-01-04', period_end: '2027-02-02' };
+  Object.assign(plan, {
+    period: { start: period.period_start, end: period.period_end },
+    revision: 'r-2',
+    up_to_date: false,
+    approval_missing: [],
+    goal: planGoal(),
+    order_economics: orderEconomics(product),
+  });
+  Object.assign(plan.context, {
+    currency: 'RUB',
+    conversion_definition: 'Заявка',
+    attribution_model: 'LSC',
+    vat_mode: 'без НДС',
+    coverage: '',
+  });
+  Object.assign(plan.proposal, period, {
+    impressions: 16900.4,
+    clicks: 430.25,
+    spend: 15100.55,
+    conversions: 21.51,
+    missing: [],
+  });
+  plan.approved = {
+    id: '0198f000-0000-7000-8000-0000000000b1',
+    approved_at: '2026-12-18T09:15:00Z',
+    snapshot: {
+      product_id: product,
+      placement: 'yandex_search',
+      landing_url: 'https://atelier.example.com/wedding',
+      goal: planGoal({ conversion_confirmed: false }),
+      order_economics: orderEconomics(product, { model_version: 2 }),
+      context: { ...plan.context, time_zone: 'Europe/Moscow' },
+      forecast: { ...plan.proposal, clicks: 400, spend: null },
+      groups: [
+        {
+          id: '0198f000-0000-7000-8000-0000000000d1',
+          jtbd: 'primary',
+          label: 'Главная задача',
+          phrases: [],
+          forecast: {},
+        },
+      ],
+    },
+  };
 }

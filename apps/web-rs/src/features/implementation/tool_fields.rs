@@ -83,6 +83,8 @@ pub fn LeaveField(
     #[prop(default = INPUT.into(), into)] class: Signal<String>,
     #[prop(optional, into)] label: MaybeProp<String>,
     #[prop(optional)] invalid: Option<Signal<bool>>,
+    #[prop(default = false.into(), into)] disabled: Signal<bool>,
+    #[prop(optional_no_strip)] max: Option<u32>,
 ) -> impl IntoView {
     let value = Memo::new(move |_| value.get());
     let field = move |saved: String| {
@@ -111,7 +113,8 @@ pub fn LeaveField(
         };
         view! {
             <input type=of min=min step=step class=class aria-label=label aria-invalid=invalid
-                placeholder=placeholder prop:defaultValue=default on:blur=leave />
+                placeholder=placeholder maxlength=max disabled=move || disabled.get()
+                prop:defaultValue=default on:blur=leave />
         }
         .into_any()
     };

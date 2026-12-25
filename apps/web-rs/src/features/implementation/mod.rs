@@ -1,6 +1,8 @@
 //! Gate 3 «Реализация» (React `features/implementation`).
 
 #[cfg(target_arch = "wasm32")]
+mod approved_campaign;
+#[cfg(target_arch = "wasm32")]
 mod blog;
 #[cfg(target_arch = "wasm32")]
 mod blog_article;
@@ -22,7 +24,15 @@ pub mod campaign_model;
 #[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
+mod direct_comparison;
+#[cfg(target_arch = "wasm32")]
 mod direct_gallery;
+#[cfg(target_arch = "wasm32")]
+mod direct_links;
+#[cfg(target_arch = "wasm32")]
+mod direct_status;
+#[cfg(target_arch = "wasm32")]
+mod direct_strategy;
 #[cfg(target_arch = "wasm32")]
 mod draft_field;
 #[cfg(target_arch = "wasm32")]
@@ -37,6 +47,8 @@ mod message;
 #[cfg(target_arch = "wasm32")]
 mod message_logic;
 pub mod model;
+#[cfg(target_arch = "wasm32")]
+mod order_limit;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
 #[cfg(target_arch = "wasm32")]
@@ -63,7 +75,13 @@ mod search_forecast;
 #[cfg(target_arch = "wasm32")]
 mod search_groups;
 #[cfg(target_arch = "wasm32")]
+mod search_launch;
+#[cfg(target_arch = "wasm32")]
+mod search_launch_group;
+#[cfg(target_arch = "wasm32")]
 mod search_phrases;
+#[cfg(target_arch = "wasm32")]
+mod search_plan;
 #[cfg(target_arch = "wasm32")]
 mod search_summary;
 #[cfg(target_arch = "wasm32")]

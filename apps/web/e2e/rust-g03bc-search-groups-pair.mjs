@@ -16,6 +16,7 @@ import {
   directGroups,
   filledGroup,
   seedPhrases,
+  steadyClock,
 } from './rust-g03-fixture.mjs';
 
 /** Every changed answer is made here, so all captures share a project. */
@@ -293,6 +294,10 @@ await runPairs({
   section: card,
   scenarios: scenarios.map((scenario) => ({
     ...scenario,
+    before: async (opened) => {
+      await steadyClock(opened.page);
+      await scenario.before?.(opened);
+    },
     action: async (opened) => {
       const { page } = opened;
       const plan = page.locator('#g4-product-plan');
