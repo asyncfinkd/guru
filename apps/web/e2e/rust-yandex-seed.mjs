@@ -4,6 +4,8 @@ import { writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { request } from 'playwright';
 
+import { TRAFFIC_CAMPAIGNS, TRAFFIC_SITE } from './rust-yandex-stub.mjs';
+
 /**
  * A new synthetic account for fixtures that need provider grants. OAuth ends in a browser redirect, which is not
  * a typed operation, so the grants go through the real connect and callback routes here.
@@ -74,6 +76,69 @@ export async function yandexSeeder(apiOrigin, name) {
       assert.equal(job.status, 'done', JSON.stringify(job));
     },
   };
+}
+
+/**
+ * A connected project: the worker finishes one Direct import and each imported campaign is then confirmed for one
+ * page of the project.
+ */
+export async function seedTraffic(apiOrigin, name) {
+  const seeder = await yandexSeeder(apiOrigin, name);
+  const { api, email, password } = seeder;
+  try {
+    const project = await seeder.project('Synthetic traffic', TRAFFIC_SITE);
+    const root = `/projects/${project}`;
+    const category = await api('POST', `${root}/categories`, { name: 'Кофе' });
+    const { id: product } = await api('POST', `${root}/products`, {
+      name: 'Эфиопия',
+      primary_category_id: category.id,
+      additional_category_ids: [],
+    });
+    const productUrl = `${TRAFFIC_SITE}ethiopia`;
+    await api(
+      'PUT',
+      `${root}/marketing-system`,
+      {
+        platform: { products: { [product]: productUrl } },
+        infra: [{ key: 'crm', comment: 'Synthetic CRM' }],
+        channels: [],
+      },
+      0,
+    );
+    for (const source of ['webmaster', 'metrika', 'direct']) {
+      await seeder.authorize(project, source);
+      await seeder.discover(project, source);
+    }
+    await seeder.importDirect(project);
+    const { registry } = await api('GET', `${root}/evaluation/data`);
+    for (const [campaign, wanted] of [
+      [TRAFFIC_CAMPAIGNS.product, productUrl],
+      [TRAFFIC_CAMPAIGNS.home, TRAFFIC_SITE],
+    ]) {
+      const { id } = registry.find(
+        ({ external_id }) => external_id === String(campaign),
+      );
+      const path = `${root}/evaluation/registry/${id}/landings?placement=yandex_search`;
+      const { pages } = await api('GET', path);
+      await api('PUT', path, {
+        level: 'campaign',
+        entity_id: '',
+        page_key: pages.find(({ url }) => url === wanted).key,
+        same_destination: true,
+        checked_url: wanted,
+      });
+    }
+    return {
+      email,
+      password,
+      project,
+      product,
+      site: TRAFFIC_SITE,
+      product_url: productUrl,
+    };
+  } finally {
+    await seeder.dispose();
+  }
 }
 
 /** For the native test: saves the fixture and keeps the stub until interrupted. */

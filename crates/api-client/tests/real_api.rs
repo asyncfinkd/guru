@@ -10,6 +10,7 @@ mod support {
     pub mod g01_site_audit;
     pub mod g01_site_pages;
     pub mod g02_traffic;
+    pub mod g03_ads;
     pub mod g03_content;
     pub mod g04_evaluation;
     pub mod g05_forecast;
@@ -203,6 +204,31 @@ async fn g03_content_operations_through_real_api() {
         .unwrap()
         .as_nanos();
     support::g03_content::exercise(&origin, format!("f02-content-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g03_ads_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g03_ads::exercise(&origin, format!("f02-ads-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+/// Uses a seed once: it approves plans and links ads of the connected project.
+#[tokio::test]
+#[ignore = "requires a seeded local disposable GURU API and Yandex stub (GURU_ADS_FIXTURE_OUTPUT)"]
+async fn g03_ads_sources_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let fixture_path = std::env::var("GURU_ADS_FIXTURE_OUTPUT").expect("seed fixture path");
+    let fixture = serde_json::from_slice(&std::fs::read(fixture_path).unwrap()).unwrap();
+    support::g03_ads::exercise_sources(&origin, fixture)
         .await
         .unwrap();
 }

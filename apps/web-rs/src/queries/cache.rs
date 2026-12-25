@@ -845,4 +845,53 @@ mod tests {
         assert!(!forecast(4).matches(QueryFamily::Forecast, &key));
         assert!(!forecast(3).matches(QueryFamily::ProductGoal, &key));
     }
+
+    #[test]
+    fn an_ad_group_refresh_reaches_only_that_group() {
+        use super::super::{
+            AdGroup, AdGroupKey, CompanyProductKey, DirectStatusKey, DirectStatusOwner, ProjectKey,
+            SessionKey,
+        };
+        use guru_contracts::CompanyLaunchPlacement::{Rsya, Search};
+        let (id, other) = (Uuid::from_u128(5), Uuid::from_u128(6));
+        let project = ProjectKey {
+            session: SessionKey {
+                epoch: AuthEpoch(1),
+                user_id: Uuid::from_u128(1),
+            },
+            project_id: Uuid::from_u128(2),
+        };
+        let group = |placement, id| AdGroup { placement, id };
+        let links = |product_id, group| AdGroupKey {
+            scope: CompanyProductKey {
+                project,
+                product_id,
+            },
+            group,
+            params: "ads".to_owned(),
+        };
+        let family = QueryFamily::DirectAdLinks;
+        let changed =
+            Invalidation::AdGroupFamily(project.project_id, None, group(Rsya, id), family);
+        assert!(changed.matches(family, &links(None, group(Rsya, id))));
+        assert!(!changed.matches(family, &links(None, group(Search, id))));
+        assert!(!changed.matches(family, &links(None, group(Rsya, other))));
+        assert!(!changed.matches(family, &links(Some(other), group(Rsya, id))));
+        assert!(!changed.matches(QueryFamily::DirectGroupFacts, &links(None, group(Rsya, id))));
+        assert!(!changed.matches(family, &project));
+
+        // The status of a company group in any page state, but not a product's.
+        let status = |owner| DirectStatusKey {
+            project,
+            placement: Rsya,
+            owner,
+            page: (Some("main".to_owned()), None),
+        };
+        let family = QueryFamily::DirectLaunchStatus;
+        let changed =
+            Invalidation::AdGroupFamily(project.project_id, None, group(Rsya, id), family);
+        assert!(changed.matches(family, &status(DirectStatusOwner::CompanyGroup(id))));
+        assert!(!changed.matches(family, &status(DirectStatusOwner::CompanyGroup(other))));
+        assert!(!changed.matches(family, &status(DirectStatusOwner::Product(id))));
+    }
 }

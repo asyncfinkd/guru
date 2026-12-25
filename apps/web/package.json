@@ -33,6 +33,7 @@
     "test:rust-g01-site-audit-contract": "node e2e/rust-g01-site-audit-contract.mjs",
     "test:rust-g01-site-pages-contract": "node e2e/rust-g01-site-pages-contract.mjs",
     "test:rust-g02-traffic-contract": "node e2e/rust-g02-traffic-contract.mjs",
+    "test:rust-g03-ads-contract": "node e2e/rust-g03-ads-contract.mjs",
     "test:rust-g03-content-contract": "node e2e/rust-g03-content-contract.mjs",
     "test:rust-g04-evaluation-contract": "node e2e/rust-g04-evaluation-contract.mjs",
     "test:rust-g05-forecast-contract": "node e2e/rust-g05-forecast-contract.mjs",
