@@ -104,12 +104,14 @@ try {
       // G01C: Analytics renders the migrated Unit Economics view; G00a:
       // Starting Point renders the migrated company section; G02a: Traffic
       // readiness renders the migrated company services; G03Ab: Implementation
-      // renders the migrated message blocks.
+      // renders the migrated message blocks; G05Ab: Forecasting renders the
+      // migrated overview.
       {
         analytics: 'gate-unit-economics',
         'starting-point': 'gate-starting-point-company',
         'traffic-readiness': 'gate-traffic-readiness',
         implementation: 'gate-implementation',
+        forecasting: 'gate-forecasting',
       }[slug] ?? 'gate',
       slug,
     ]),
@@ -157,6 +159,13 @@ try {
         .getByText('Что мы доносим до клиента · Продукт/Услуга', {
           exact: true,
         })
+        .waitFor();
+      assert.equal(await page.locator('[data-route="gate"]').count(), 0);
+    }
+    if (route === 'gate-forecasting') {
+      await page
+        .locator('#summary')
+        .getByRole('link', { name: 'Открыть цель', exact: true })
         .waitFor();
       assert.equal(await page.locator('[data-route="gate"]').count(), 0);
     }

@@ -13,7 +13,7 @@ pub use composed::{
 };
 pub use disclosure::{
     Disclosure, DisclosurePreference, DisclosureScope, ProjectDisclosureScope,
-    disclosure_preference, disclosure_storage_key, project_disclosure_identity,
+    disclosure_preference, disclosure_storage_key, encode_component, project_disclosure_identity,
 };
 pub use fields::{
     Checkbox, FieldShell, SelectField, TextAreaField, TextField, use_auto_grow,
