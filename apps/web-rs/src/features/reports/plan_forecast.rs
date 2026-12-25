@@ -393,7 +393,7 @@ fn interval_evidence(
     scope: &ReportFactScope,
     source: Option<&GoalIntervalSource>,
 ) -> AnyView {
-    let Some(source) = source else {
+    let Some(source) = source.cloned() else {
         return "—".into_any();
     };
     let id = source.report_id;
@@ -401,9 +401,9 @@ fn interval_evidence(
     view! {
         <div title=id.to_string()>
             <A href=href attr:class=LINKS>
-                {source.source.clone()}
+                {source.source}
             </A>
-            <div>{source.basis.coverage.clone()}</div>
+            <div>{source.basis.coverage}</div>
             <div>{fmt_date_time(&source.checked_at)}</div>
         </div>
     }
