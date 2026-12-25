@@ -28,6 +28,9 @@ mod g01_site_pages;
 #[path = "../tests/support/g02_traffic.rs"]
 mod g02_traffic;
 #[cfg(target_arch = "wasm32")]
+#[path = "../tests/support/g03_ads.rs"]
+mod g03_ads;
+#[cfg(target_arch = "wasm32")]
 #[path = "../tests/support/g03_content.rs"]
 mod g03_content;
 #[cfg(target_arch = "wasm32")]
@@ -176,6 +179,19 @@ pub async fn verify_g02_traffic(
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
     g02_traffic::exercise_sources(&origin, fixture)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub async fn verify_g03_ads(origin: String, email: String, fixture: String) -> Result<(), JsValue> {
+    let fixture =
+        serde_json::from_str(&fixture).map_err(|error| JsValue::from_str(&error.to_string()))?;
+    g03_ads::exercise(&origin, email)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    g03_ads::exercise_sources(&origin, fixture)
         .await
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }

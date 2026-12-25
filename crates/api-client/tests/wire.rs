@@ -438,3 +438,38 @@ async fn files_and_probes_keep_what_the_server_answers() {
     api.healthz().await.unwrap();
     assert_eq!(api.readyz().await.unwrap_err().status(), Some(503));
 }
+
+#[tokio::test]
+async fn ad_link_scope_and_older_ads_match_the_wire() {
+    let server = MockServer::start().await;
+    let id: Uuid = ID.parse().unwrap();
+    // The company's links have no query; a product's fresh read names both.
+    for query in [None, Some(format!("product_id={ID}&from_direct=true"))] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/api/projects/{ID}/implementation/direct-ad-links/rsya/{ID}"
+            )))
+            .and(move |request: &wiremock::Request| request.url.query() == query.as_deref())
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"ads": [], "candidates": [], "reason": "ad_missing"})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let api = ApiClient::new(&server.uri()).unwrap();
+    let rsya = CompanyLaunchPlacement::Rsya;
+    for (product, fresh) in [(None, None), (Some(id), Some(true))] {
+        let links = api.get_links(id, rsya, id, product, fresh).await.unwrap();
+        assert!(links.search_groups.is_empty());
+        assert_eq!(links.reason, Some(DirectAdLinkReason::AdMissing));
+    }
+    // An ad saved before the button, callouts and quick links existed.
+    let ad = json!({"id": "1", "headings": ["a"], "texts": [""], "images": []});
+    let ad: RsyaAd = serde_json::from_value(ad).unwrap();
+    assert_eq!((ad.cta, ad.callouts.len()), (RsyaCta::None, 0));
+    let differs = json!({"status": "differs", "delta": "-12.50"});
+    let compared: DirectBudgetComparison = serde_json::from_value(differs).unwrap();
+    assert!(matches!(compared, DirectBudgetComparison::Differs { delta } if delta == "-12.50"));
+}

@@ -2,12 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 
-import { holdFixture, yandexSeeder } from './rust-yandex-seed.mjs';
-import {
-  startYandexStub,
-  TRAFFIC_CAMPAIGNS,
-  TRAFFIC_SITE,
-} from './rust-yandex-stub.mjs';
+import { holdFixture, seedTraffic } from './rust-yandex-seed.mjs';
+import { startYandexStub } from './rust-yandex-stub.mjs';
 
 const apiOrigin = new URL(
   process.env.GURU_CONTRACT_API_ORIGIN ?? 'http://127.0.0.1:58206',
@@ -22,69 +18,9 @@ const stubOrigin = new URL(
 for (const url of [apiOrigin, browserOrigin, stubOrigin])
   assert(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
 
-// The worker finishes one Direct import; each imported campaign is then confirmed for one page of the project.
-async function seed() {
-  const seeder = await yandexSeeder(apiOrigin, 'traffic');
-  const { api, email, password } = seeder;
-  try {
-    const project = await seeder.project('Synthetic traffic', TRAFFIC_SITE);
-    const root = `/projects/${project}`;
-    const category = await api('POST', `${root}/categories`, { name: 'Кофе' });
-    const { id: product } = await api('POST', `${root}/products`, {
-      name: 'Эфиопия',
-      primary_category_id: category.id,
-      additional_category_ids: [],
-    });
-    const productUrl = `${TRAFFIC_SITE}ethiopia`;
-    await api(
-      'PUT',
-      `${root}/marketing-system`,
-      {
-        platform: { products: { [product]: productUrl } },
-        infra: [{ key: 'crm', comment: 'Synthetic CRM' }],
-        channels: [],
-      },
-      0,
-    );
-    for (const source of ['webmaster', 'metrika', 'direct']) {
-      await seeder.authorize(project, source);
-      await seeder.discover(project, source);
-    }
-    await seeder.importDirect(project);
-    const { registry } = await api('GET', `${root}/evaluation/data`);
-    for (const [campaign, wanted] of [
-      [TRAFFIC_CAMPAIGNS.product, productUrl],
-      [TRAFFIC_CAMPAIGNS.home, TRAFFIC_SITE],
-    ]) {
-      const { id } = registry.find(
-        ({ external_id }) => external_id === String(campaign),
-      );
-      const path = `${root}/evaluation/registry/${id}/landings?placement=yandex_search`;
-      const { pages } = await api('GET', path);
-      await api('PUT', path, {
-        level: 'campaign',
-        entity_id: '',
-        page_key: pages.find(({ url }) => url === wanted).key,
-        same_destination: true,
-        checked_url: wanted,
-      });
-    }
-    return {
-      email,
-      password,
-      project,
-      product,
-      site: TRAFFIC_SITE,
-      product_url: productUrl,
-    };
-  } finally {
-    await seeder.dispose();
-  }
-}
-
 const stub = await startYandexStub(Number(stubOrigin.port));
 try {
-  const fixture = await seed();
+  const fixture = await seedTraffic(apiOrigin, 'traffic');
   if (process.env.GURU_TRAFFIC_SEED_ONLY === '1') {
     await holdFixture(process.env.GURU_TRAFFIC_FIXTURE_OUTPUT, fixture);
   } else {
