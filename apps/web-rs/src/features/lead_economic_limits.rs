@@ -4,7 +4,8 @@
 use guru_contracts::{BusinessPeriodView, Uuid};
 use leptos::prelude::*;
 
-use super::analytics::unit_economics_view::{amount, number};
+use super::analytics::unit_economics_view::number;
+use super::evaluation::format::fmt;
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
 
@@ -18,14 +19,6 @@ fn order(key: &str, args: &[(&str, &str)]) -> String {
     )
 }
 
-/// `fmt` of `evaluation/import-api.ts`.
-fn fmt(value: &str) -> String {
-    if value.is_empty() {
-        return "—".into();
-    }
-    amount(Some(number(value))).unwrap_or_else(|| value.to_owned())
-}
-
 fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl IntoView> {
     let economics = period.period.economics?;
     let context = period.period.context;
@@ -33,7 +26,7 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
     let conversion = &economics.conversion;
     let limit = economics.allowed_cpl.as_deref().map_or_else(
         || "—".to_owned(),
-        |cpl| format!("{} {}", fmt(cpl), context.currency),
+        |cpl| format!("{} {}", fmt(Some(cpl)), context.currency),
     );
     let cohort = order(
         "cohort",
@@ -51,7 +44,7 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
         } else {
             "text-ink-muted"
         };
-        view! { <span class=class>{" "}{"·"}{" "}{order("cpl_plan_gap", &[("gap", &fmt(&gap))])}</span> }
+        view! { <span class=class>{" "}{"·"}{" "}{order("cpl_plan_gap", &[("gap", &fmt(Some(&gap)))])}</span> }
     });
     // Text nodes are split as in React: the browser shapes each on its own.
     Some(view! {
