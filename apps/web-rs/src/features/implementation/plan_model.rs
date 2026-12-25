@@ -45,7 +45,7 @@ const OF_MONTHS: [&str; 12] = [
     "декабря",
 ];
 
-fn of_month(date: NaiveDate) -> &'static str {
+pub(super) fn of_month(date: NaiveDate) -> &'static str {
     OF_MONTHS[date.month0() as usize]
 }
 
