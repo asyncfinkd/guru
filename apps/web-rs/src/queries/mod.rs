@@ -97,6 +97,18 @@ pub struct ApiQueries {
     pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
     pub calendar: TypedQuery<CalendarKey, MarketingCalendar>,
     pub company_tools: TypedQuery<ProjectKey, CompanyTools>,
+    /// Search, РСЯ and «Мастер кампаний» of a product.
+    pub paid_tools: TypedQuery<ProductKey, ProductPaidTools>,
+    pub vk_ads: TypedQuery<ProductKey, VkAds>,
+    pub company_rsya: TypedQuery<ProjectKey, CompanyRsya>,
+    pub company_search: TypedQuery<ProjectKey, CompanySearch>,
+    pub company_launch: TypedQuery<AdGroupKey<()>, CompanyLaunch>,
+    /// The params are the launch version, page and goal that the plan was made for.
+    pub company_paid_plan: TypedQuery<AdGroupKey<String>, CompanyPlanView>,
+    /// The params are the local ads and landing that the links are compared with.
+    pub direct_ad_links: TypedQuery<AdGroupKey<String>, DirectAdLinkView>,
+    pub direct_group_facts: TypedQuery<AdGroupKey<()>, DirectAdLinkView>,
+    pub direct_launch_status: TypedQuery<DirectStatusKey, DirectLaunchView>,
 }
 
 /// What a Metrika save changed.
@@ -1001,6 +1013,125 @@ impl ApiQueries {
                 }
             }
         });
+        let paid_tools = TypedQuery::new(cache, QueryFamily::PaidTools, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move {
+                    api.get_product_paid_tools(key.project.project_id, key.product_id)
+                        .await
+                }
+            }
+        });
+        let vk_ads = TypedQuery::new(cache, QueryFamily::VkAds, default, None, {
+            let api = api.clone();
+            move |key: ProductKey| {
+                let api = api.clone();
+                async move { api.get_vk_ads(key.project.project_id, key.product_id).await }
+            }
+        });
+        let company_rsya = TypedQuery::new(cache, QueryFamily::CompanyRsya, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_company_rsya(key.project_id).await }
+            }
+        });
+        let company_search = TypedQuery::new(cache, QueryFamily::CompanySearch, default, None, {
+            let api = api.clone();
+            move |key: ProjectKey| {
+                let api = api.clone();
+                async move { api.get_company_search(key.project_id).await }
+            }
+        });
+        let company_launch = TypedQuery::new(
+            cache,
+            QueryFamily::CompanyLaunch,
+            QueryPolicy::always_stale(),
+            None,
+            {
+                let api = api.clone();
+                move |key: AdGroupKey<()>| {
+                    let api = api.clone();
+                    async move {
+                        api.get_company_launch(
+                            key.scope.project.project_id,
+                            key.group.placement,
+                            key.group.id,
+                        )
+                        .await
+                    }
+                }
+            },
+        );
+        let company_paid_plan =
+            TypedQuery::new(cache, QueryFamily::CompanyPaidPlan, default, None, {
+                let api = api.clone();
+                move |key: AdGroupKey<String>| {
+                    let api = api.clone();
+                    async move {
+                        api.get_company_plan(
+                            key.scope.project.project_id,
+                            key.group.placement,
+                            key.group.id,
+                        )
+                        .await
+                    }
+                }
+            });
+        let direct_ad_links = TypedQuery::new(cache, QueryFamily::DirectAdLinks, default, None, {
+            let api = api.clone();
+            move |key: AdGroupKey<String>| {
+                let api = api.clone();
+                async move {
+                    api.get_links(
+                        key.scope.project.project_id,
+                        key.group.placement,
+                        key.group.id,
+                        key.scope.product_id,
+                        None,
+                    )
+                    .await
+                }
+            }
+        });
+        let direct_group_facts =
+            TypedQuery::new(cache, QueryFamily::DirectGroupFacts, default, None, {
+                let api = api.clone();
+                move |key: AdGroupKey<()>| {
+                    let api = api.clone();
+                    async move {
+                        api.get_links(
+                            key.scope.project.project_id,
+                            key.group.placement,
+                            key.group.id,
+                            key.scope.product_id,
+                            None,
+                        )
+                        .await
+                    }
+                }
+            });
+        let direct_launch_status =
+            TypedQuery::new(cache, QueryFamily::DirectLaunchStatus, default, None, {
+                let api = api.clone();
+                move |key: DirectStatusKey| {
+                    let api = api.clone();
+                    async move {
+                        let project = key.project.project_id;
+                        match key.owner {
+                            DirectStatusOwner::Product(product) => {
+                                api.product_direct_status(project, product, key.placement)
+                                    .await
+                            }
+                            DirectStatusOwner::CompanyGroup(group) => {
+                                api.company_direct_status(project, key.placement, group)
+                                    .await
+                            }
+                        }
+                    }
+                }
+            });
         let published_content = TypedQuery::new(
             cache,
             QueryFamily::PublishedContent,
@@ -1102,6 +1233,15 @@ impl ApiQueries {
             company_blog,
             calendar,
             company_tools,
+            paid_tools,
+            vk_ads,
+            company_rsya,
+            company_search,
+            company_launch,
+            company_paid_plan,
+            direct_ad_links,
+            direct_group_facts,
+            direct_launch_status,
         })
     }
 
@@ -1414,6 +1554,78 @@ impl ApiQueries {
                 ],
             ]
             .concat(),
+        );
+    }
+
+    /// Every Search and РСЯ save answers with all of the product's tools; the
+    /// product's visualization places their campaigns.
+    pub fn paid_tools_saved(&self, key: ProductKey, saved: ProductPaidTools) {
+        self.paid_tools.set_saved(key, saved);
+        let scope = CompanyProductKey {
+            project: key.project,
+            product_id: Some(key.product_id),
+        };
+        self.scope_changed(scope, &[QueryFamily::Visualization], &[]);
+    }
+
+    /// «Мастер кампаний» is not placed in the visualization.
+    pub fn master_saved(&self, key: ProductKey, saved: ProductPaidTools) {
+        self.paid_tools.set_saved(key, saved);
+        self.families_changed(key.project, &[]);
+    }
+
+    pub fn vk_saved(&self, key: ProductKey, saved: VkAds) {
+        self.vk_ads.set_saved(key, saved);
+        self.families_changed(key.project, &[]);
+    }
+
+    pub fn company_rsya_saved(&self, key: ProjectKey, saved: CompanyRsya) {
+        self.company_rsya.set_saved(key, saved);
+        self.families_changed(key, &[]);
+    }
+
+    pub fn company_search_saved(&self, key: ProjectKey, saved: CompanySearch) {
+        self.company_search.set_saved(key, saved);
+        self.families_changed(key, &[]);
+    }
+
+    pub fn company_launch_saved(&self, key: AdGroupKey<()>, saved: CompanyLaunch) {
+        let project = key.scope.project;
+        self.company_launch.set_saved(key, saved);
+        self.families_changed(project, &[]);
+    }
+
+    /// An approved budget is compared with the campaigns that Direct has.
+    pub fn company_plan_approved(&self, key: AdGroupKey<String>, saved: CompanyPlanView) {
+        let (scope, group) = (key.scope, key.group);
+        self.company_paid_plan.set_saved(key, saved);
+        self.ad_group_changed(scope, group, QueryFamily::DirectLaunchStatus);
+    }
+
+    /// A linked ad, or the links read from Direct anew.
+    pub fn ad_links_saved(&self, key: AdGroupKey<String>, saved: DirectAdLinkView) {
+        let (scope, group) = (key.scope, key.group);
+        self.direct_ad_links.set_saved(key, saved);
+        self.ad_group_changed(scope, group, QueryFamily::DirectGroupFacts);
+    }
+
+    /// The facts of the linked groups read from Direct anew.
+    pub fn group_facts_read(&self, key: AdGroupKey<()>, saved: DirectAdLinkView) {
+        let (scope, group) = (key.scope, key.group);
+        self.direct_group_facts.set_saved(key, saved);
+        self.ad_group_changed(scope, group, QueryFamily::DirectAdLinks);
+    }
+
+    fn ad_group_changed(&self, scope: CompanyProductKey, group: AdGroup, family: QueryFamily) {
+        let project = scope.project.project_id;
+        self.cache.mutation_succeeded(
+            scope.project.session.epoch,
+            &[Invalidation::AdGroupFamily(
+                project,
+                scope.product_id,
+                group,
+                family,
+            )],
         );
     }
 

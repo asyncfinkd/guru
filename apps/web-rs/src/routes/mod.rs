@@ -136,7 +136,7 @@ pub fn GateRoute() -> impl IntoView {
 }
 
 /// Pages that are not migrated yet show the shared header above the foundation
-/// marker. Gate 5 has its own header (`gate5-page.tsx`) and shows only the marker.
+/// marker.
 fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
     let slug = gate.slug;
     #[cfg(target_arch = "wasm32")]
@@ -180,6 +180,15 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             }
             .into_any();
         }
+        if slug == GateSlug::Forecasting {
+            return view! {
+                <div data-route="gate-forecasting" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
+                    data-api-origin=config.api_origin>
+                    <crate::features::forecasting::page::ForecastingGate gate project />
+                </div>
+            }
+            .into_any();
+        }
         if slug == GateSlug::Analytics {
             return view! {
                 <div data-route="gate-unit-economics" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
@@ -192,7 +201,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
     }
     view! {
         <div class="flex flex-col gap-10" data-gate-slug=slug.as_str()>
-            {(slug != GateSlug::Forecasting).then(|| view! { <GateHeader gate project /> })}
+            <GateHeader gate project />
             <FoundationRoute route="gate" />
         </div>
     }
