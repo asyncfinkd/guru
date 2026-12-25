@@ -190,14 +190,15 @@ export const CHANGE = id(41);
 /** Measured results and campaign comparisons as the server answers them. They
  * need imported Direct reports, an approved plan and a stored forecast, so the
  * checks put them into the answer. */
-export function reportResults(product, linked = false) {
+function reportResults(product, linked = false) {
   const period = { start: '2026-12-08', end: '2026-12-14' };
   const page = {
     account: null,
     campaign_id: null,
     page_key: 'fixed:catalog',
     page_name: 'Коллекции',
-    page_url: 'https://shop.example/kollekcii?utm_source=yandex&utm_campaign=zima',
+    page_url:
+      'https://shop.example/kollekcii?utm_source=yandex&utm_campaign=zima',
     product_id: product ?? null,
   };
   const observation = {
