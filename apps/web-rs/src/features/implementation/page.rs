@@ -4,6 +4,7 @@
 use guru_contracts::{BlockStatus, GateDefinition, PlanPriority, Product, Uuid};
 use leptos::prelude::*;
 
+use super::calendar::MarketingCalendarBlock;
 use super::message::{MessageBlock, Scope};
 use super::plan::ContentPlanBlock;
 use super::visualization::VisualizationBlock;
@@ -54,7 +55,7 @@ pub fn ImplementationGate(gate: GateDefinition, project: Uuid) -> impl IntoView 
                         children=Callback::new(move |(selected, _)| product_blocks(project, selected)) />
                 })}
             </section>
-            // G03Ag «Маркетинговый календарь событий».
+            <MarketingCalendarBlock project />
         </div>
     }
 }

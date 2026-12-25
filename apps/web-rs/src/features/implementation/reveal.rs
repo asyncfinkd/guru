@@ -43,7 +43,7 @@ fn scroll(element: &Element, block: ScrollLogicalPosition, behavior: ScrollBehav
     element.scroll_into_view_with_scroll_into_view_options(&options);
 }
 
-fn focus_without_scroll(element: &HtmlElement) {
+pub(super) fn focus_without_scroll(element: &HtmlElement) {
     let options = web_sys::FocusOptions::new();
     options.set_prevent_scroll(true);
     let _ = element.focus_with_options(&options);

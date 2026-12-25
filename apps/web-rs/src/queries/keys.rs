@@ -280,6 +280,7 @@ pub enum QueryFamily {
     PaidTools,
     Calendar,
     Journal,
+    ReportBaseline,
     ReportSections,
     ContentPlan,
     Visualization,

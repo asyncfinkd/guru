@@ -13,6 +13,7 @@ mod support {
     pub mod g03_content;
     pub mod g04_evaluation;
     pub mod g05_forecast;
+    pub mod g06_reports;
     pub mod journey;
 }
 /// Start a disposable PostgreSQL/API with registration enabled before running.
@@ -215,6 +216,19 @@ async fn g05_forecast_operations_through_real_api() {
         .unwrap()
         .as_nanos();
     support::g05_forecast::exercise(&origin, format!("f02-forecast-native-{now}@example.test"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a local disposable GURU API (GURU_CONTRACT_API_ORIGIN)"]
+async fn g06_reports_operations_through_real_api() {
+    let origin = std::env::var("GURU_CONTRACT_API_ORIGIN").expect("local API origin");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    support::g06_reports::exercise(&origin, format!("f02-reports-native-{now}@example.test"))
         .await
         .unwrap();
 }
