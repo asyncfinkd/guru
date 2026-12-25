@@ -1,6 +1,7 @@
 //! Typed session / project / product query identities.
 use guru_contracts::{
-    CalendarRange, CalendarScope, EcommerceTraffic, EvaluationTool, NaiveDate, PlanPriority, Uuid,
+    CalendarRange, CalendarScope, CompanyLaunchPlacement, EcommerceTraffic, EvaluationTool,
+    NaiveDate, PlanPriority, Uuid,
 };
 use std::{fmt::Debug, hash::Hash};
 
@@ -129,6 +130,40 @@ pub struct CalendarParams {
     pub date: Option<String>,
 }
 
+/// One ad group of a paid placement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AdGroup {
+    pub placement: CompanyLaunchPlacement,
+    pub id: Uuid,
+}
+
+/// What Gate 3 knows of one ad group, the company's or a product's. A refresh can
+/// reach a single group, as React's key prefix does.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AdGroupKey<P> {
+    pub scope: CompanyProductKey,
+    pub group: AdGroup,
+    /// The state of the group that the answer belongs to: an answer for an older
+    /// one is not reused.
+    pub params: P,
+}
+
+/// The campaigns that Direct has for a company group or a product's placement.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DirectStatusKey {
+    pub project: ProjectKey,
+    pub placement: CompanyLaunchPlacement,
+    pub owner: DirectStatusOwner,
+    /// The shown page's key and address.
+    pub page: (Option<String>, Option<String>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DirectStatusOwner {
+    CompanyGroup(Uuid),
+    Product(Uuid),
+}
+
 /// Additional feature inputs (period, priority, filters) form part of the key.
 /// The project/product identity remains available for targeted invalidation.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -147,8 +182,46 @@ pub trait QueryKey: Clone + Debug + Eq + Hash + 'static {
     fn product_id(&self) -> Option<Uuid> {
         None
     }
+    fn ad_group(&self) -> Option<AdGroup> {
+        None
+    }
 }
 
+impl<P: Clone + Debug + Eq + Hash + 'static> QueryKey for AdGroupKey<P> {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.scope.epoch()
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        self.scope.project_id()
+    }
+    fn product_id(&self) -> Option<Uuid> {
+        self.scope.product_id()
+    }
+    fn ad_group(&self) -> Option<AdGroup> {
+        Some(self.group)
+    }
+}
+impl QueryKey for DirectStatusKey {
+    fn epoch(&self) -> Option<AuthEpoch> {
+        self.project.epoch()
+    }
+    fn project_id(&self) -> Option<Uuid> {
+        self.project.project_id()
+    }
+    fn product_id(&self) -> Option<Uuid> {
+        match self.owner {
+            DirectStatusOwner::Product(id) => Some(id),
+            DirectStatusOwner::CompanyGroup(_) => None,
+        }
+    }
+    fn ad_group(&self) -> Option<AdGroup> {
+        let placement = self.placement;
+        match self.owner {
+            DirectStatusOwner::CompanyGroup(id) => Some(AdGroup { placement, id }),
+            DirectStatusOwner::Product(_) => None,
+        }
+    }
+}
 impl QueryKey for () {}
 impl QueryKey for AuthEpoch {
     fn epoch(&self) -> Option<AuthEpoch> {
@@ -290,6 +363,15 @@ pub enum QueryFamily {
     Creative,
     CompanyBlog,
     CompanyTools,
+    VkAds,
+    CompanyRsya,
+    CompanySearch,
+    CompanyLaunch,
+    CompanyPaidPlan,
+    DirectAdLinks,
+    /// The Direct facts of the linked Search groups, from the same endpoint.
+    DirectGroupFacts,
+    DirectLaunchStatus,
 }
 
 impl QueryFamily {
@@ -339,6 +421,8 @@ pub enum Invalidation {
     ScopeFamily(Uuid, Option<Uuid>, QueryFamily),
     /// The company's and this product's queries, not those of other products.
     CompanyAndProductFamily(Uuid, Uuid, QueryFamily),
+    /// One ad group of the company (`None`) or of a product, in every state.
+    AdGroupFamily(Uuid, Option<Uuid>, AdGroup, QueryFamily),
 }
 impl Invalidation {
     pub(crate) fn matches(self, family: QueryFamily, key: &impl QueryKey) -> bool {
@@ -362,6 +446,12 @@ impl Invalidation {
             Self::CompanyAndProductFamily(project, product, wanted) => {
                 key.project_id() == Some(project)
                     && key.product_id().is_none_or(|id| id == product)
+                    && wanted == family
+            }
+            Self::AdGroupFamily(project, product, group, wanted) => {
+                key.project_id() == Some(project)
+                    && key.product_id() == product
+                    && key.ad_group() == Some(group)
                     && wanted == family
             }
         }

@@ -83,18 +83,44 @@ const ad = (Id, CampaignId, Href) => ({
   TextAd: { Href },
 });
 
+/** The product campaign's one Search group, as the paid tools read it. */
+const productAd = ad(4, TRAFFIC_CAMPAIGNS.product, `${TRAFFIC_SITE}ethiopia`);
+Object.assign(productAd, { State: 'ON', Status: 'ACCEPTED' });
+Object.assign(productAd.TextAd, { Title: 'Эфиопия', Text: 'Свежая обжарка' });
+const groupRow = { CampaignId: productAd.CampaignId };
+const adGroups = [
+  {
+    ...groupRow,
+    Id: productAd.AdGroupId,
+    Name: 'Кофе Эфиопия',
+    NegativeKeywords: { Items: ['растворимый'] },
+  },
+];
+const keywords = [
+  {
+    ...groupRow,
+    Id: 61,
+    AdGroupId: productAd.AdGroupId,
+    Keyword: 'кофе эфиопия',
+    State: 'ON',
+    Status: 'ACCEPTED',
+  },
+];
 const setupCampaigns = SETUP_CAMPAIGNS.map((id) => campaign(id, `Setup ${id}`));
 const ads = [
   ad(1, SETUP_CAMPAIGNS[0], `${SETUP_SITE}menu?utm_source=yandex`),
   ad(2, SETUP_CAMPAIGNS[1], 'https://other.example.test/'),
   ad(3, REPORTS_CAMPAIGN, REPORTS_SITE),
-  ad(4, TRAFFIC_CAMPAIGNS.product, `${TRAFFIC_SITE}ethiopia`),
+  productAd,
   ad(5, TRAFFIC_CAMPAIGNS.home, TRAFFIC_SITE),
 ];
 
-/** The rows whose campaign the request names; all of them without a list. */
+/** The rows whose campaign or group the request names; all of them without a list. */
 function selected(rows, key, body) {
-  const { Ids, CampaignIds } = JSON.parse(body).params.SelectionCriteria;
+  const { Ids, CampaignIds, AdGroupIds } =
+    JSON.parse(body).params.SelectionCriteria;
+  if (AdGroupIds)
+    return rows.filter(({ AdGroupId }) => AdGroupIds.includes(AdGroupId));
   const wanted = Ids ?? CampaignIds;
   return wanted ? rows.filter((row) => wanted.includes(row[key])) : rows;
 }
@@ -271,6 +297,10 @@ function answer(method, url, headers, body) {
       });
     case 'POST /json/v501/ads':
       return direct({ Ads: selected(ads, 'CampaignId', body) });
+    case 'POST /json/v501/adgroups':
+      return direct({ AdGroups: selected(adGroups, 'Id', body) });
+    case 'POST /json/v501/keywords':
+      return direct({ Keywords: selected(keywords, 'Id', body) });
     case 'POST /json/v501/reports':
       return { text: report(JSON.parse(body)) };
     default:
