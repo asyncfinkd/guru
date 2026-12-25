@@ -6,6 +6,7 @@ use guru_ui::{Alert, project_disclosure_identity};
 use leptos::{html, prelude::*};
 
 use crate::{
+    features::reports::journal_open::set_section_open,
     i18n::t,
     queries::{ProjectKey, use_api_queries},
 };
@@ -13,32 +14,6 @@ use crate::{
 fn quick(key: &str) -> String {
     t(&format!("reports.quick.{key}"))
 }
-
-/// The journal section list stored by React `journal-open.ts`: sorted, comma-separated.
-pub fn open_sections_with(raw: &str, section: JournalSection) -> String {
-    let mut sections = raw
-        .split(',')
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    sections.push(section.as_str().to_owned());
-    sections.sort();
-    sections.dedup();
-    sections.join(",")
-}
-
-#[cfg(target_arch = "wasm32")]
-fn open_journal_section(identity: &str, section: JournalSection) {
-    let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
-    else {
-        return;
-    };
-    let key = format!("guru.journal.open.{identity}");
-    let raw = storage.get_item(&key).ok().flatten().unwrap_or_default();
-    let _ = storage.set_item(&key, &open_sections_with(&raw, section));
-}
-#[cfg(not(target_arch = "wasm32"))]
-fn open_journal_section(_identity: &str, _section: JournalSection) {}
 
 /// `project` is `None` for an invalid project id: the composer still opens, and
 /// saving fails with the generic error, as the rejected request does in React.
@@ -95,7 +70,7 @@ pub fn QuickTask(project_id: String, project: Option<ProjectKey>) -> impl IntoVi
             match result {
                 Ok(()) => {
                     identity.with_value(|identity| {
-                        open_journal_section(identity, JournalSection::New);
+                        set_section_open(identity, JournalSection::New, true);
                     });
                     close();
                 }
@@ -155,19 +130,4 @@ pub fn QuickTask(project_id: String, project: Option<ProjectKey>) -> impl IntoVi
         </Show>
     }
     .into_any()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn journal_open_sections_stay_sorted_and_unique() {
-        assert_eq!(open_sections_with("", JournalSection::New), "new");
-        assert_eq!(
-            open_sections_with("work,done", JournalSection::New),
-            "done,new,work"
-        );
-        assert_eq!(open_sections_with("new", JournalSection::New), "new");
-    }
 }

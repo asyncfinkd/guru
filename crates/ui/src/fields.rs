@@ -144,7 +144,7 @@ pub fn TextField(
                                 let clean = single_line(&raw);
                                 if let Some(el) = node.get_untracked() {
                                     if clean != raw { el.set_value(&clean); }
-                                    fit(&el);
+                                    fit_textarea(&el);
                                 }
                                 if let Some(callback) = on_change { callback.run(clean); }
                             }
@@ -216,7 +216,7 @@ pub fn TextAreaField(
                             rows=1
                             prop:value=move || value.get().to_string()
                             on:input=move |event| {
-                                if let Some(el) = node.get_untracked() { fit(&el); }
+                                if let Some(el) = node.get_untracked() { fit_textarea(&el); }
                                 if let Some(callback) = on_change { callback.run(event_target_value(&event)); }
                             }
                             {..attrs}
@@ -301,7 +301,7 @@ fn single_line(text: &str) -> String {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn fit(element: &web_sys::HtmlTextAreaElement) {
+pub fn fit_textarea(element: &web_sys::HtmlTextAreaElement) {
     let style = web_sys::HtmlElement::style(element);
     let _ = style.set_property("height", "auto");
     let borders = element.offset_height() - element.client_height();
@@ -312,7 +312,7 @@ fn fit(element: &web_sys::HtmlTextAreaElement) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn fit(_element: &leptos::web_sys::HtmlTextAreaElement) {}
+pub fn fit_textarea(_element: &leptos::web_sys::HtmlTextAreaElement) {}
 
 /// `useAutoGrow`: fits a textarea to its content, value and width. Also for
 /// textareas without a field shell.
@@ -339,7 +339,7 @@ pub fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
             // Measure on the next frame, when the new value and layout are committed.
             request_animation_frame(move || {
                 if el.is_connected() {
-                    fit(&el);
+                    fit_textarea(&el);
                 }
             });
         }
@@ -354,7 +354,7 @@ pub fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
                 let next_width = element.client_width();
                 if Some(next_width) != width {
                     width = Some(next_width);
-                    fit(&element);
+                    fit_textarea(&element);
                 }
             })
                 as Box<dyn FnMut(js_sys::Array, ResizeObserver)>);

@@ -25,3 +25,20 @@ without LTO (16 codegen units) of the whole stack G06b–G06e, with main
   `SelectionMutations` now does it for every picker.
 - **Verified:** 52/52 exact pairs (13 scenes); journey with 21 identical
   observations and 6 identical writes.
+
+## «Журнал и выводы» with «Все задачи проекта» (G06c)
+
+- **Rows:** a text is saved when it loses the focus. The date and the status
+  show what is saved until the answer comes. Each row and each section shows the
+  error of its own last write.
+- **Order:** a dragged row is dropped before or after another one of its
+  section.
+- **Open sections** keep React's storage key, shared with «+ Новая задача» of
+  the sidebar. A sidebar step opens a section without remembering it.
+- **Results:** a result that is open with its row has the height of its text;
+  one opened later keeps two lines until its text changes. That is how React
+  behaves, so it is reproduced.
+- **PDF** opens a printable page in a new window; **CSV** is the server's file.
+  Both exist for the journal and for the report.
+- **Verified:** 68/68 exact pairs (17 scenes); journey with 37 identical
+  observations and 28 identical writes, printed pages and files included.

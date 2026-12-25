@@ -327,10 +327,10 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G06b Gate 6 page with its groups, exports and product picker; «Точка
           отсчёта» of the company and a product with its checkpoints.
           [Evidence](docs/migration/rust-g06-reports-ui.md).
-    - [ ] G06c «Все задачи проекта»: the four sections, row edits, drag order,
-          results, PDF and CSV.
-    - [ ] G06d «История развития» and «Журнал и выводы» with the calendar
-          actions, the report's PDF and CSV.
+    - [x] G06c «Журнал и выводы» with the report's PDF and CSV; «Все задачи
+          проекта»: the four sections, row edits, drag order, results, PDF and
+          CSV. [Evidence](docs/migration/rust-g06-reports-ui.md).
+    - [ ] G06d «История развития» and the calendar actions of «Журнал и выводы».
     - [ ] G06e «Динамика результатов» and «План, прогноз и факт» with goal
           intervals and linked changes. G04 and G05 also use the page facts.
     - [ ] G06f «Эффективность и факторы», around the confirmed business of

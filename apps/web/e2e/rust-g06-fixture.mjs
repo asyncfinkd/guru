@@ -1,12 +1,11 @@
 // Shared fixture of the Gate 6 checks.
 import { seedProducts } from './rust-g02-fixture.mjs';
 
-/** The report sections, which the Leptos page does not have yet. */
+/** The groups of the report between «Точка отсчёта» and «Журнал и выводы», which
+ * the Leptos page does not have yet. */
 export const UNPORTED = [
-  'main section > section[aria-labelledby] ~ section[aria-labelledby]',
-  'main section > .h-60',
-  'main .mt-2 > section[aria-labelledby] ~ section[aria-labelledby]',
-  'main .mt-2 > .h-60',
+  'main section > section[aria-labelledby] + section[aria-labelledby]:not(:last-child)',
+  'main .mt-2 > section[aria-labelledby] + section[aria-labelledby]:not(:last-child)',
 ].join(', ');
 
 export const companyGoal = {
@@ -79,3 +78,42 @@ export const fixTimes = (page) =>
       source.label = source.label.replace(/^[0-9a-f-]{36}$/, FIXED_ID);
     return route.fulfill({ response, json: data });
   });
+
+/** A task with its fields; `result` and `status` are optional. */
+async function seedTask(call, root, { section = 'new', ...task }) {
+  const tasks = root + '/journal/tasks';
+  const { id } = await call(tasks, 'POST', { section, task: task.task });
+  for (const field of ['date', 'result'])
+    if (task[field] !== undefined)
+      await call(`${tasks}/${id}/field`, 'PUT', { field, value: task[field] });
+  if (task.status)
+    await call(`${tasks}/${id}/status`, 'PUT', { status: task.status });
+  return id;
+}
+
+/** Tasks of every section, the last one first. */
+export async function seedJournal(call, root) {
+  for (const task of [
+    { task: '', date: '' },
+    {
+      task: 'Собрать отзывы клиентов после примерки, сфотографировать готовые работы и подготовить подборку для страницы услуги и карточек товара',
+      date: '2027-01-15',
+    },
+    { task: 'Позвонить поставщику «Лён»', date: '2027-02-01' },
+    { section: 'regular', task: 'Ответить на заявки', date: '2026-12-01' },
+    {
+      task: 'Обновить витрину',
+      date: '2027-01-20',
+      status: 'in_progress',
+      result:
+        'Первая строка результата\nВторая строка результата\nТретья строка результата\nЧетвёртая строка результата\nПятая строка',
+    },
+    {
+      task: 'Согласовать договор <аренды> & страховку',
+      date: '2026-12-10',
+      status: 'ready',
+      result: 'Договор подписан, копия в папке «Документы»',
+    },
+  ])
+    await seedTask(call, root, task);
+}
