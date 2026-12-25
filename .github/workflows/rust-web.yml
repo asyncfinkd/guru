@@ -125,6 +125,8 @@ jobs:
             pnpm --filter @guru/web test:rust-g03-ads-contract 2>&1 | tee "$log_dir/g03-ads-contract-smoke.log"
           GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
             pnpm --filter @guru/web test:rust-g05-forecast-contract 2>&1 | tee "$log_dir/g05-forecast-contract-smoke.log"
+          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
+            pnpm --filter @guru/web test:rust-g06-reports-contract 2>&1 | tee "$log_dir/g06-reports-contract-smoke.log"
       - name: Upload Rust web validation logs and asset metrics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

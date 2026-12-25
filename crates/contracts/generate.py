@@ -138,6 +138,10 @@ SELECTED = {
     "get_vk_ads", "add_vk_creative", "edit_vk_creative", "delete_vk_creative",
     "set_vk_field", "set_vk_launch", "set_vk_plan", "set_vk_stage_status",
     "set_vk_target_field", "set_vk_target_segment",
+    "get_project_report", "export_report_csv", "get_report_baseline",
+    "capture_report_baseline", "link_forecast_change", "set_journal_field",
+    "set_journal_status", "move_journal_task", "delete_journal_task",
+    "export_journal_csv", "get_site_image", "healthz", "readyz",
 }
 # These types are re-exported from the exact production DTOs. Their backend
 # serde behavior admits old backup values, aliases and semantic defaults not
@@ -264,6 +268,9 @@ DEFAULT_FIELDS = {
     ("RsyaImage", "mime"),
     ("RsyaImage", "size"),
     ("RsyaImage", "width"),
+    # Omitted by the server when empty.
+    ("ProjectReport", "campaign_comparisons"),
+    ("ProjectReport", "page_facts"),
 }
 DEFAULT_ENUMS = {"BusinessRecordKind": "lead", "EvalImportMode": "skip", "PageType": "landing", "ProductGoalMode": "range", "RsyaCta": "none"}
 # Wire values that are not Rust identifiers on their own.
@@ -314,10 +321,22 @@ VIEW_QUERIES = {
     "confirm_campaign_landing": {"from_direct"},
     "get_evaluation_search_report": {"campaign_id"},
     "get_visits": {"traffic"},
+    "get_project_report": {"product"},
+    "export_report_csv": {"product"},
+    "get_report_baseline": {"product"},
+    "capture_report_baseline": {"product"},
 }
 # Raw request bodies: OpenAPI types them as a byte array, the wire is the file itself.
 BINARY_BODIES = {"upload_site_image", "spreadsheet_rows"}
 JSON_ATTACHMENTS = {"export_gate", "export_project"}
+# Files answered as they are, by their documented media type. A site image is
+# documented as WebP but keeps the type it was uploaded with.
+FILE_RESPONSES = {
+    "export_journal_csv": "text/csv", "export_report_csv": "text/csv",
+    "get_site_image": "image/webp",
+}
+# Probes documented by their status alone; their short text is not a contract.
+STATUS_ONLY = {"healthz", "readyz"}
 PASSWORD_TYPES = {"LoginRequest", "RegisterRequest"}
 RUST_KEYWORDS = {"as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "gen"}
 
@@ -605,6 +624,14 @@ def operation(path, method, op):
         require(not response.get("content"), f"unexpected 204 content {path}")
         output = "()"
         send = "send_empty"
+    elif op["operationId"] in STATUS_ONLY:
+        require(not response.get("content"), f"unexpected documented content {path}")
+        output = "()"
+        send = "send_status"
+    elif op["operationId"] in FILE_RESPONSES:
+        require(list(response["content"]) == [FILE_RESPONSES[op["operationId"]]], f"unsupported file response {path}")
+        output = "FileResponse"
+        send = "send_file"
     else:
         require(list(response["content"]) == ["application/json"], f"unsupported response {path}")
         output = rust_type(response["content"]["application/json"]["schema"], path + " response")
@@ -659,7 +686,7 @@ def main():
     models = header + ["use chrono::{DateTime, NaiveDate, Utc};", "use serde::{Deserialize, Serialize};", "use uuid::Uuid;", ""]
     for name in sorted(closure):
         models.extend(structure(name, schemas[name]) + [""])
-    ops = header + ["use crate::{ApiClient, ApiError, JsonAttachment};", "use guru_contracts::*;", "use reqwest::Method;", "", "impl ApiClient {"]
+    ops = header + ["use crate::{ApiClient, ApiError, FileResponse, JsonAttachment};", "use guru_contracts::*;", "use reqwest::Method;", "", "impl ApiClient {"]
     for path, method, op in selected_ops.values():
         ops.extend(operation(path, method, op) + [""])
     ops.append("}")

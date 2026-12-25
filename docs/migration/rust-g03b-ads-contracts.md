@@ -18,8 +18,8 @@ with their launch and plan, and what GURU reads from Direct about them.
 | Company launch and plan        | `get_company_launch`, `save_company_launch`, `get_company_plan`, `approve_company_plan`                                                                                                          |
 | Facts of Direct                | `company_direct_status`, `product_direct_status`, `get_links`, `save_link`                                                                                                                       |
 
-The selected generator closure now covers 373 of 386 operation IDs and 1213
-schemas; 13 operations stay in F02.2.
+With the Gate 4, 5 and 6 slices the generator now covers all 386 operation IDs
+and 1246 schemas.
 
 ## Generator policies
 
