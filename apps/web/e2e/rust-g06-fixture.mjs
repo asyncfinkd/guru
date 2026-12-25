@@ -102,7 +102,7 @@ export async function fixTimes(page) {
 }
 
 /** A task with its fields; `result` and `status` are optional. */
-export async function seedTask(call, root, { section = 'new', ...task }) {
+async function seedTask(call, root, { section = 'new', ...task }) {
   const tasks = root + '/journal/tasks';
   const { id } = await call(tasks, 'POST', { section, task: task.task });
   for (const field of ['date', 'result'])
