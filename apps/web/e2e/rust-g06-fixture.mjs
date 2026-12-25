@@ -60,16 +60,22 @@ export async function seedSnapshots(call, { root, first }) {
   return goal.id;
 }
 
-/** The snapshots of both sides carry the same times. */
+const FIXED_ID = '01a2aa97-1e88-773c-bfc8-33be8032b414';
+
+/** The snapshots of both sides carry the same times; a goal without a
+ * description is named by its id. */
 export const fixTimes = (page) =>
   page.route(/\/report\/baseline/, async (route) => {
     const response = await route.fetch();
     if (!response.ok()) return route.fulfill({ response });
     const data = await response.json();
     // A capture answers with its outcome and the same view.
-    (data.baseline ?? data).checkpoints.forEach((item, i) => {
+    const { checkpoints, goal } = data.baseline ?? data;
+    checkpoints.forEach((item, i) => {
       item.taken_at = `2026-12-2${i}T10:0${i}:07.123Z`;
     });
+    for (const { source } of [goal, ...checkpoints.map((item) => item.goal)])
+      source.label = source.label.replace(/^[0-9a-f-]{36}$/, FIXED_ID);
     return route.fulfill({ response, json: data });
   });
 
