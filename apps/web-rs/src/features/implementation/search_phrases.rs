@@ -31,12 +31,16 @@ fn tw(key: &str) -> String {
 }
 
 /// The filters keep their value as text: `all`, `unknown` or a name.
-fn matches(filter: &str, name: Option<&str>) -> bool {
+pub fn matches(filter: &str, name: Option<&str>) -> bool {
     filter == "all" || name.unwrap_or("unknown") == filter
 }
 
+/// The company's groups have one intent each and no filter for it.
 #[component]
-fn Filters(band: RwSignal<String>, intent: RwSignal<String>) -> impl IntoView {
+pub fn Filters(
+    band: RwSignal<String>,
+    #[prop(optional)] intent: Option<RwSignal<String>>,
+) -> impl IntoView {
     let options = |all: &str, unknown: &str, names: Vec<Choice>| {
         let first = [
             ("all".to_owned(), tw(all)),
@@ -57,6 +61,15 @@ fn Filters(band: RwSignal<String>, intent: RwSignal<String>) -> impl IntoView {
             t(&format!("startingPoint.intent.names.{of}")),
         )
     });
+    let intent = intent.map(|intent| {
+        view! {
+            <label class="flex flex-col gap-1">
+                {tw("all_intents")}
+                <Pick class=FILTER value=intent on_pick=move |of| intent.set(of)
+                    options=options("all_intents", "unknown_intent", intents.into()) />
+            </label>
+        }
+    });
     view! {
         <div class="flex flex-wrap gap-2 text-xs">
             <label class="flex flex-col gap-1">
@@ -64,11 +77,7 @@ fn Filters(band: RwSignal<String>, intent: RwSignal<String>) -> impl IntoView {
                 <Pick class=FILTER value=band on_pick=move |of| band.set(of)
                     options=options("all_bands", "unknown_band", bands.into()) />
             </label>
-            <label class="flex flex-col gap-1">
-                {tw("all_intents")}
-                <Pick class=FILTER value=intent on_pick=move |of| intent.set(of)
-                    options=options("all_intents", "unknown_intent", intents.into()) />
-            </label>
+            {intent}
         </div>
     }
 }
