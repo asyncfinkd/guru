@@ -182,7 +182,10 @@ fn GroupCard(
     let page = move || {
         let of = place.with(|(_, group)| group.page_key.clone());
         let name = data.with(|data| {
-            let page = data.pages.iter().find(|item| Some(&item.key) == of.as_ref());
+            let page = data
+                .pages
+                .iter()
+                .find(|item| Some(&item.key) == of.as_ref());
             page.map(|item| item.name.clone())
         });
         name.filter(|name| !name.is_empty()).unwrap_or_else(|| {
@@ -231,8 +234,7 @@ fn DraftSelect(
     };
     let all = move || {
         let options = options.get().into_iter();
-        let options =
-            options.map(|(value, text)| view! { <option value=value>{text}</option> });
+        let options = options.map(|(value, text)| view! { <option value=value>{text}</option> });
         options.collect_view()
     };
     view! {
@@ -302,11 +304,17 @@ fn GroupEditor(
     });
     let no_segments = Memo::new(move |_| segments.with(Vec::is_empty));
     let no_pages = Memo::new(move |_| pages.with(Vec::is_empty));
-    let offers = Memo::new(move |_| segment.with(|segment| data.with(|data| offers(data, segment))));
+    let offers =
+        Memo::new(move |_| segment.with(|segment| data.with(|data| offers(data, segment))));
     let offered = move || {
         let offers = offers.get();
         if offers.is_empty() {
-            let link = source(project, GateSlug::StartingPoint, "gate0-block-offer", "openOffer");
+            let link = source(
+                project,
+                GateSlug::StartingPoint,
+                "gate0-block-offer",
+                "openOffer",
+            );
             return link.into_any();
         }
         let offers = offers
