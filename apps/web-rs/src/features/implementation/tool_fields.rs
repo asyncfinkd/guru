@@ -41,6 +41,7 @@ pub fn Pick(
     #[prop(default = INPUT.into(), into)] class: Signal<String>,
     #[prop(optional, into)] label: Option<String>,
     #[prop(optional)] invalid: Option<Signal<bool>>,
+    #[prop(default = false.into(), into)] disabled: Signal<bool>,
 ) -> impl IntoView {
     let node = NodeRef::<html::Select>::new();
     use_controlled_select(node, (move || value.get()).into());
@@ -53,7 +54,7 @@ pub fn Pick(
     };
     view! {
         <select node_ref=node class=move || class.get() aria-label=label
-            aria-invalid=move || invalid.map(|invalid| invalid.get().to_string()) on:change=pick>
+            disabled=move || disabled.get() aria-invalid=move || invalid.map(|invalid| invalid.get().to_string()) on:change=pick>
             {move || options.get().into_iter().map(|(value, text)| view! {
                 <option value=value>{text}</option>
             }).collect_view()}

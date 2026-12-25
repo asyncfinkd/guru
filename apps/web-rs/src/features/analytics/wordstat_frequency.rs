@@ -58,7 +58,7 @@ pub fn FrequencyReadout(
             let o = frequency.observation;
             view! {
                 <p title=thresholds.clone()>
-                    {format!("{} · {} · {thresholds}", o.query_type, o.received_on)}
+                    {o.query_type}" · "{o.received_on.to_string()}" ·"{" "}{thresholds}
                 </p>
             }
         })

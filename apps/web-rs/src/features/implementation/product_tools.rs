@@ -12,9 +12,10 @@ use leptos::prelude::*;
 use super::campaign_card::{CampaignCard, CampaignSaves, Tool};
 use super::campaign_model::Campaign;
 use super::message::kept;
+use super::search::SearchCard;
 use super::tool_fields::{MUTED, ToolPill};
 use super::vk::VkRow;
-use crate::features::starting_point::company::error_message;
+use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
 use crate::i18n::t;
 use crate::queries::{ProductKey, use_api_queries};
@@ -23,6 +24,7 @@ const K: &str = "implementation.paidTools";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Row {
+    Search,
     Networks,
     Vk,
 }
@@ -37,15 +39,35 @@ fn shows(data: &ProductPaidTools, key: &str) -> bool {
 /// The Direct placements swap places when both are available.
 fn rows(data: &ProductPaidTools) -> Vec<Row> {
     let (search, rsya) = (shows(data, "direct-search"), shows(data, "direct-rsya"));
+    let direct = search.then_some(Row::Search);
     let networks = (rsya || shows(data, "direct-master")).then_some(Row::Networks);
     let vk = shows(data, "vk-target").then_some(Row::Vk);
-    // G03Bc: «Яндекс Директ / Поиск» stands at the free end.
     let rows = if search && rsya {
-        [vk, networks]
+        [direct, vk, networks]
     } else {
-        [networks, vk]
+        [networks, vk, direct]
     };
     rows.into_iter().flatten().collect()
+}
+
+/// «Поиск · Gate 0: Работает · материалы» of a Direct card.
+fn subtitle(data: &ProductPaidTools, tool: &str) -> String {
+    let key = format!("direct-{tool}");
+    let channel = data.channels.iter().find(|channel| channel.key == key);
+    let status = match channel.and_then(|channel| channel.status) {
+        Some(status) => t(&format!(
+            "startingPoint.marketing.statuses.{}",
+            status.as_str()
+        )),
+        None => t(&format!("{K}.gate0None")),
+    };
+    let parts = [
+        t(&format!("{K}.cards.{tool}.kind")),
+        ta(&format!("{K}.gate0"), &[("status", &status)]),
+        channel.map(|of| of.materials.clone()).unwrap_or_default(),
+    ];
+    let parts = parts.into_iter().filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(" · ")
 }
 
 #[component]
@@ -89,6 +111,10 @@ fn Tools(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl Int
     let shown = Memo::new(move |_| data.with(rows));
     let vk = Memo::new(move |_| shown.with(|rows| rows.contains(&Row::Vk)));
     let row = move |row: Row| match row {
+        Row::Search => {
+            let subtitle = Signal::derive(move || data.with(|data| subtitle(data, "search")));
+            view! { <SearchCard project product data subtitle /> }.into_any()
+        }
         Row::Networks => view! { <Networks project product data /> }.into_any(),
         Row::Vk => view! { <VkRow project product /> }.into_any(),
     };

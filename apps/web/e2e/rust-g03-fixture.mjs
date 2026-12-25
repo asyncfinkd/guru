@@ -3,7 +3,8 @@
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
   'section:has(> #g4-company-direct-search)',
-  '#g4-product-direct-search',
+  // The steps of Search after the first one.
+  '#g4-product-direct-search > div > section:has(> button) ~ section:has(> button)',
   '#g4-product-direct-rsya',
 ].join(', ');
 
@@ -23,6 +24,19 @@ export const routeMedia = (page) =>
         })
       : route.fulfill({ contentType: 'image/png', body: PIXEL }),
   );
+
+/** Gives each page a clipboard of its own: the browser has one for all its
+ * pages, so React and Rust side by side would read each other's text. */
+export const ownClipboard = (context) =>
+  context.addInitScript(() => {
+    // `about:blank` has none.
+    if (!navigator.clipboard) return;
+    let text = '';
+    navigator.clipboard.writeText = async (value) => {
+      text = value;
+    };
+    navigator.clipboard.readText = async () => text;
+  });
 
 export const creative = (change = {}) => ({
   headline: 'Платье по вашим меркам',
@@ -627,4 +641,209 @@ export function filledCampaign(card) {
     },
   });
   card.targeting[0].value = 'Москва и область';
+}
+
+export const PHRASES = [
+  'свадебное платье на заказ',
+  'сшить свадебное платье',
+  'ателье свадебных платьев',
+  'платье невесты цена',
+  'пошив платья за неделю',
+];
+
+/** Two JTBD of a product and phrases with their forecast, one of them dear. */
+export async function seedPhrases(call, root, product) {
+  const own = `${root}/products/${product}`;
+  const jobs = [];
+  for (const parts of [
+    { situation: 'дата близко', desired_action: 'сшить', result: 'спокойна' },
+    { situation: 'всё мало', desired_action: 'подогнать', result: 'удобно' },
+  ]) {
+    const job = await call(own + '/jtbd', 'POST');
+    await call(`${root}/jtbd/${job.id}`, 'PATCH', parts, job.version);
+    jobs.push(job.id);
+  }
+  const put = (what, body) => call(`${own}/demand/${what}`, 'PUT', body);
+  for (const [key, bucket, vol, clicks, budget] of [
+    [PHRASES[0], 'primary', '12000', '300', '9000'],
+    [PHRASES[1], 'primary', '4000', '120', '3600'],
+    [PHRASES[2], 'primary', '900', '10', '2500.55'],
+    [PHRASES[3], 'primary', '70', null, null],
+    [PHRASES[4], `additional:${jobs[0]}`, '500', '40', '1200'],
+  ]) {
+    await call(own + '/demand/phrases', 'POST', { value: key });
+    await put('assignment', { key, bucket });
+    for (const [metric, value] of [
+      ['vol', vol],
+      ['forecast_clicks', clicks],
+      ['forecast_budget', budget],
+    ])
+      if (value) await put('metric', { key, metric, value });
+  }
+  await put('relevance', { key: PHRASES[0], relevance: 'high' });
+  await put('wordstat', {
+    key: PHRASES[0],
+    observation: {
+      phrase_key: PHRASES[0],
+      count: 12000,
+      region: 'Москва',
+      period_start: '2026-11-01',
+      period_end: '2026-11-30',
+      query_type: '"фраза"',
+      received_on: '2026-12-01',
+      source: 'wordstat',
+    },
+  });
+  return jobs;
+}
+
+/** What GURU last read of two Direct groups, one of them unknown. */
+export const directGroups = () => ({
+  ads: [],
+  candidates: [],
+  reason: null,
+  search_groups: [
+    {
+      campaign_id: '701',
+      group_id: '14',
+      checked_at: '2026-12-20T10:00:00Z',
+      refresh_failed: false,
+      gallery_target: 'product',
+      facts: {
+        campaign_id: '701',
+        group_id: '14',
+        group_name: 'Свадебные платья',
+        keywords: [
+          {
+            id: '61',
+            text: 'свадебное платье на заказ',
+            state: 'ON',
+            status: 'ACCEPTED',
+          },
+          { id: '62', text: '---autotargeting', state: 'ON', status: null },
+        ],
+        group_negatives: ['прокат', 'бу'],
+        campaign_negatives: [],
+        ads: [
+          {
+            id: '4',
+            kind: 'RESPONSIVE_AD',
+            state: 'ON',
+            status: 'ACCEPTED',
+            responsive: true,
+            titles: ['Платье к дате', 'Платье к дате'],
+            texts: ['Сошьём за три недели'],
+            callouts: null,
+            sitelinks: [
+              { title: 'Примерка', href: 'https://atelier.example.com/try' },
+            ],
+            gallery: {
+              image: true,
+              price: false,
+              price_note: 'от',
+              href: 'https://atelier.example.com/wedding',
+              href_matches: true,
+              moderation_note: 'Проверено',
+            },
+          },
+          {
+            id: '5',
+            kind: 'SHOPPING_AD',
+            state: 'SUSPENDED',
+            status: 'DRAFT',
+            responsive: false,
+            titles: [],
+            texts: null,
+            callouts: ['Две примерки'],
+            sitelinks: [],
+            gallery: {
+              feed_id: '88',
+              feed: {
+                id: '88',
+                status: 'DONE',
+                updated_at: '2026-12-19T08:30:00Z',
+              },
+              feed_processing: 'PROCESSED',
+              generate_offers: true,
+              filter_configured: false,
+            },
+          },
+          { id: '6', kind: 'TEXT_AD', responsive: false, gallery: {} },
+        ],
+      },
+    },
+    {
+      campaign_id: '702',
+      group_id: '15',
+      checked_at: null,
+      refresh_failed: true,
+      gallery_target: null,
+      facts: null,
+    },
+  ],
+});
+
+/** A Search group with every kind of a text, a phrase and a forecast. */
+export function filledGroup(group) {
+  Object.assign(group, {
+    minus: 'прокат\nбу',
+    launch_rank: 1,
+    desired_leads: '20',
+    desired_scenario: 'optimistic',
+    ads: [
+      {
+        title: 'Платье к вашей дате',
+        extra_title: 'Две примерки',
+        text: 'Сошьём за три недели',
+      },
+      { title: '', extra_title: '', text: '' },
+    ],
+    callouts: ['Ручная работа', 'На заказ', 'Ручная работа'],
+    sitelinks: [
+      {
+        title: 'Примерка',
+        description: 'Запись на удобный день',
+        url: 'https://atelier.example.com/try',
+      },
+    ],
+  });
+  Object.assign(group.readiness, { filled_callouts: 3, callout_length: 71 });
+  const costs = ['overpay', 'normal', 'under', 'low_reach', 'zero'];
+  const intents = ['commercial', 'transactional', null];
+  group.phrases.forEach((phrase, i) => {
+    phrase.intent = intents[i % intents.length];
+    phrase.cost = { cpc: 30.125 + i, index: 1.5 - i / 4, status: costs[i % 5] };
+  });
+  Object.assign(group.phrases.at(-1), { slot: 'other', other_group: 2 });
+  const scenario = (name, rate, conversions, cpa, comparison) => ({
+    scenario: name,
+    rate,
+    conversions,
+    cpa,
+    comparison,
+  });
+  Object.assign(group.assessment, {
+    overall: 'ready_to_test',
+    average_cpc: 34.5678,
+    average_cpc_status: 'reference',
+    risk: { budget: 2500.55, share: 16.64, count: 1, low_click_count: 1 },
+    risk_status: 'attention',
+    cpa_status: 'cpa_exceeded',
+    cpa_summary: { kind: 'no_data' },
+    scenarios: [
+      scenario('cautious', 3, 12.9, 1170.58, 'above'),
+      scenario('base', 5, 21.5, 702.35, 'within'),
+      scenario('optimistic', 8, null, null, 'insufficient'),
+    ],
+    desired_detail: {
+      kind: 'enough',
+      leads: 20,
+      scenario: 'optimistic',
+      budget: 8779,
+      clicks: 430,
+      required: 250,
+    },
+    desired_status: 'enough',
+    errors: ['clicks_over_impressions', 'negative_desired_leads'],
+  });
 }

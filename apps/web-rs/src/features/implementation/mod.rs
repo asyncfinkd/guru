@@ -22,6 +22,10 @@ pub mod campaign_model;
 #[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
+mod direct_gallery;
+#[cfg(target_arch = "wasm32")]
+mod draft_field;
+#[cfg(target_arch = "wasm32")]
 mod later;
 #[cfg(target_arch = "wasm32")]
 mod material_form;
@@ -36,6 +40,8 @@ pub mod model;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
 #[cfg(target_arch = "wasm32")]
+mod paid_step;
+#[cfg(target_arch = "wasm32")]
 mod plan;
 #[cfg(target_arch = "wasm32")]
 mod plan_activity;
@@ -47,7 +53,23 @@ mod product_tools;
 #[cfg(target_arch = "wasm32")]
 mod reveal;
 #[cfg(target_arch = "wasm32")]
+mod search;
+#[cfg(target_arch = "wasm32")]
+mod search_direct;
+#[cfg(target_arch = "wasm32")]
+mod search_editor;
+#[cfg(target_arch = "wasm32")]
+mod search_forecast;
+#[cfg(target_arch = "wasm32")]
+mod search_groups;
+#[cfg(target_arch = "wasm32")]
+mod search_phrases;
+#[cfg(target_arch = "wasm32")]
+mod search_summary;
+#[cfg(target_arch = "wasm32")]
 mod tool_fields;
+#[cfg(target_arch = "wasm32")]
+mod tool_numbers;
 #[cfg(target_arch = "wasm32")]
 mod tools;
 #[cfg(target_arch = "wasm32")]
