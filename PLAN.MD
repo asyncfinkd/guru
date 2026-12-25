@@ -330,7 +330,8 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G06c «Журнал и выводы» with the report's PDF and CSV; «Все задачи
           проекта»: the four sections, row edits, drag order, results, PDF and
           CSV. [Evidence](docs/migration/rust-g06-reports-ui.md).
-    - [ ] G06d «История развития» and the calendar actions of «Журнал и выводы».
+    - [x] G06d «История развития» and the calendar actions of «Журнал и выводы».
+          [Evidence](docs/migration/rust-g06-reports-ui.md).
     - [ ] G06e «Динамика результатов» and «План, прогноз и факт» with goal
           intervals and linked changes. G04 and G05 also use the page facts.
     - [ ] G06f «Эффективность и факторы», around the confirmed business of

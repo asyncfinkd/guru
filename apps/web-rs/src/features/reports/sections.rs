@@ -6,6 +6,8 @@ use guru_contracts::{ProjectReport, Uuid};
 use guru_ui::{Alert, Button, ButtonVariant, Disclosure, Skeleton, StatusKind, StatusPill};
 use leptos::prelude::*;
 
+use super::calendar_actions::CalendarActions;
+use super::history::History;
 use super::print::{open_printable, printable_table, save_file};
 use super::task_journal::TaskJournal;
 use crate::features::gates::WorkflowGroup;
@@ -14,6 +16,7 @@ use crate::i18n::{Options, t, translate};
 use crate::queries::{CompanyProductKey, use_api_queries};
 
 const K: &str = "reports.sections";
+pub const LINK: &str = "text-sm font-medium text-brand underline-offset-2 hover:underline";
 
 fn ts(key: &str) -> String {
     t(&format!("{K}.{key}"))
@@ -84,9 +87,49 @@ pub fn ReportSections(project: Uuid, product: Option<Uuid>, gate_label: String) 
             return view! { <Skeleton class_name="h-60" /> }.into_any();
         }
         let gate_label = gate_label.clone();
-        view! { <JournalSection project product data problem gate_label /> }.into_any()
+        view! {
+            <Results project product data />
+            <JournalSection project product data problem gate_label />
+        }
+        .into_any()
     };
     body.into_any()
+}
+
+const fn scope(product: Option<Uuid>) -> &'static str {
+    if product.is_some() {
+        "product"
+    } else {
+        "company"
+    }
+}
+
+/// The group of «История развития».
+#[component]
+fn Results(
+    project: Uuid,
+    product: Option<Uuid>,
+    data: Memo<Option<ProjectReport>>,
+) -> impl IntoView {
+    let events = Memo::new(move |_| {
+        data.with(|data| data.as_ref().map(|data| data.history.clone()))
+            .unwrap_or_default()
+    });
+    let status = Signal::derive(move || {
+        let count = events.with(Vec::len).to_string();
+        Some(ta(&format!("{K}.history.status"), &[("count", &count)]))
+    });
+    let scope = scope(product);
+    view! {
+        <WorkflowGroup title=t("gates.workflow.reportResults") scope label_id=format!("gate6-results-{scope}")>
+            <Section id=format!("report-{scope}-history") title=ts("history.title") status
+                ready=false lead=ts("history.lead")>
+                <History project product events />
+            </Section>
+            // G06e «Динамика результатов» and «План, прогноз и факт», G06f
+            // «Эффективность и факторы».
+        </WorkflowGroup>
+    }
 }
 
 /// «Журнал и выводы».
@@ -128,6 +171,10 @@ fn JournalSection(
             ],
         )
     };
+    let calendar = Memo::new(move |_| {
+        data.with(|data| data.as_ref().map(|data| data.calendar.clone()))
+            .unwrap_or_default()
+    });
     let label = gate_label.clone();
     let print = move |_| {
         let export = data.with_untracked(|data| data.as_ref().map(|data| data.export.clone()));
@@ -160,11 +207,7 @@ fn JournalSection(
             }
         });
     };
-    let scope = if product.is_some() {
-        "product"
-    } else {
-        "company"
-    };
+    let scope = scope(product);
     view! {
         <WorkflowGroup title=t("gates.workflow.reportActions") scope label_id=format!("gate6-actions-{scope}")>
             <Section id=format!("report-{scope}-journal") title=ts("journal.title") status
@@ -175,7 +218,10 @@ fn JournalSection(
                     <Button variant=ButtonVariant::Secondary on:click=csv>{ts("journal.csv")}</Button>
                 </div>
                 {move || problem.get().map(|message| view! { <Alert>{message}</Alert> })}
-                // G06d «Действия календаря».
+                {move || {
+                    let items = calendar.get();
+                    (!items.is_empty()).then(|| view! { <CalendarActions project product items /> })
+                }}
                 {if product.is_some() {
                     view! { <p>{ts("journal.productEmpty")}</p> }.into_any()
                 } else {

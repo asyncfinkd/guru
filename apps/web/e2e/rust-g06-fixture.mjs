@@ -1,12 +1,14 @@
 // Shared fixture of the Gate 6 checks.
 import { seedProducts } from './rust-g02-fixture.mjs';
 
-/** The groups of the report between «Точка отсчёта» and «Журнал и выводы», which
- * the Leptos page does not have yet. */
-export const UNPORTED = [
-  'main section > section[aria-labelledby] + section[aria-labelledby]:not(:last-child)',
-  'main .mt-2 > section[aria-labelledby] + section[aria-labelledby]:not(:last-child)',
-].join(', ');
+/** The report sections which the Leptos page does not have yet. */
+export const UNPORTED = ['company', 'product']
+  .flatMap((scope) =>
+    ['dynamics', 'comparison', 'efficiency'].map(
+      (section) => `#report-${scope}-${section}`,
+    ),
+  )
+  .join(', ');
 
 export const companyGoal = {
   description: '155 заявок с сайта',
@@ -60,24 +62,44 @@ export async function seedSnapshots(call, { root, first }) {
   return goal.id;
 }
 
-const FIXED_ID = '01a2aa97-1e88-773c-bfc8-33be8032b414';
+const minute = (i) => `2026-12-2${i % 10}T10:${10 + i}:07.123Z`;
 
-/** The snapshots of both sides carry the same times; a goal without a
- * description is named by its id. */
-export const fixTimes = (page) =>
-  page.route(/\/report\/baseline/, async (route) => {
-    const response = await route.fetch();
-    if (!response.ok()) return route.fulfill({ response });
-    const data = await response.json();
-    // A capture answers with its outcome and the same view.
-    const { checkpoints, goal } = data.baseline ?? data;
-    checkpoints.forEach((item, i) => {
-      item.taken_at = `2026-12-2${i}T10:0${i}:07.123Z`;
+const FIXED_ID = '01a2aa97-1e88-773c-bfc8-33be8032b414';
+const fixLabel = (source) => {
+  source.label = source.label.replace(/^[0-9a-f-]{36}$/, FIXED_ID);
+};
+
+/** The snapshots, events and confirmed actions of both sides carry the same
+ * times; what has no name of its own is named by its id. */
+export async function fixTimes(page) {
+  const fix = (path, change) =>
+    page.route(path, async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const data = await response.json();
+      change(data);
+      return route.fulfill({ response, json: data });
     });
-    for (const { source } of [goal, ...checkpoints.map((item) => item.goal)])
-      source.label = source.label.replace(/^[0-9a-f-]{36}$/, FIXED_ID);
-    return route.fulfill({ response, json: data });
+  // A capture answers with its outcome and the same view.
+  await fix(/\/report\/baseline/, (data) => {
+    const { checkpoints, goal } = data.baseline ?? data;
+    fixLabel(goal.source);
+    checkpoints.forEach((item, i) => {
+      item.taken_at = minute(i);
+      fixLabel(item.goal.source);
+    });
   });
+  await fix(/\/report(\?.*)?$/, (data) => {
+    data.history.forEach((event, i) => {
+      event.at = minute(i);
+      if (event.source.at) event.source.at = minute(i);
+      if (event.source.id) event.source.id = FIXED_ID;
+      fixLabel(event.source);
+    });
+    for (const action of data.calendar)
+      if (action.completed_at) action.completed_at = minute(9);
+  });
+}
 
 /** A task with its fields; `result` and `status` are optional. */
 async function seedTask(call, root, { section = 'new', ...task }) {
@@ -116,4 +138,50 @@ export async function seedJournal(call, root) {
     },
   ])
     await seedTask(call, root, task);
+}
+
+/** Actions of the company's and the product's calendar: planned, in work, done
+ * and cancelled. */
+export async function seedCalendar(call, root, product) {
+  const actions = [
+    { title: 'Съёмка новой коллекции', type: 'internal', date: '2027-02-10' },
+    {
+      title: 'Публикация отзывов',
+      type: 'content',
+      date: '2027-02-12',
+      format: 'Пост с фото',
+      tool: 'vk_content',
+      action: 'working',
+    },
+    {
+      title: 'Рассылка постоянным клиентам о днях примерки и скидках сезона',
+      type: 'campaign',
+      date: '2027-02-14',
+      tool: 'email',
+      action: 'done',
+    },
+    {
+      title: 'Ярмарка',
+      type: 'external',
+      date: '2027-02-16',
+      source: 'https://example.com/fair',
+      checked: '2026-12-20',
+      geography: 'Москва',
+      action: 'cancelled',
+    },
+  ];
+  for (const product_ids of [[], [product]])
+    for (const { action, ...event } of actions) {
+      const body = { ...event, product_ids };
+      const { id } = await call(root + '/calendar/events', 'POST', body);
+      if (!action) continue;
+      const { date } = event;
+      const { view } = await call(`${root}/calendar?date=${date}`);
+      const { revision } = view.day.find((card) => card.event?.id === id).event;
+      await call(`${root}/calendar/events/${id}/actions`, 'POST', {
+        action,
+        date,
+        revision,
+      });
+    }
 }
