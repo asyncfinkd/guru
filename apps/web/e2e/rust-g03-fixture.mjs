@@ -3,7 +3,8 @@
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
   'section:has(> #g4-company-direct-search)',
-  '#g4-product-paid-tools',
+  '#g4-product-direct-search',
+  '#g4-product-direct-rsya',
 ].join(', ');
 
 const MEDIA = 'https://media.example.com/';
@@ -456,3 +457,174 @@ export const labelled = (scope, name) =>
     .getByLabel(new RegExp('^' + name))
     .and(scope.page().locator('input, select, textarea'))
     .first();
+
+/** The calendar of the page shows the minute: both captures get the same. */
+export const steadyClock = (page) =>
+  page.route(/\/api\/projects\/[^/]+\/calendar\?/, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.time = '10:00';
+    await route.fulfill({ response, json });
+  });
+
+/** Statuses of paid channels in Gate 0; the others stay without one. */
+export async function setChannels(call, root, statuses) {
+  const system = await call(root + '/marketing-system');
+  const { categories, fixed, intents, legal, pages, products } =
+    system.platform;
+  await call(
+    root + '/marketing-system',
+    'PUT',
+    {
+      platform: {
+        hub_name: system.platform.hub_name,
+        categories,
+        fixed,
+        intents,
+        legal,
+        pages,
+        products,
+      },
+      infra: system.infra.map(({ key }) => ({
+        key,
+        name: null,
+        status: null,
+        comment: null,
+      })),
+      channels: system.channels.map(({ key }) => ({
+        key,
+        status: statuses[key] ?? null,
+      })),
+    },
+    system.version,
+  );
+}
+
+const CREATIVE = '0198f000-0000-7000-8000-0000000000c1';
+
+/** The VK workspace with every kind of a field, status, origin and card. */
+export function filledVk(data) {
+  const ws = data.workspace;
+  Object.assign(data, { row_status: 'in_progress' });
+  Object.assign(data.context, {
+    product: 'Свадебное платье',
+    segment: 'Невесты',
+    offer: 'Платье по фигуре к вашей дате',
+    action: 'Записаться на примерку',
+    page: 'https://atelier.example.com/wedding',
+  });
+  ws.offers = [{ id: 'o1', value: 'Платье по фигуре к вашей дате' }];
+  ws.cta = ['primary', 'secondary', 'alternative'].map((role, i) => ({
+    id: 'c' + i,
+    role,
+    value: ['Записаться', 'Позвонить', 'Спросить'][i],
+  }));
+  ws.ideas = [{ id: 'i1', name: 'Примерка глазами невесты' }];
+  Object.assign(ws, {
+    ready_stages: 4,
+    ctr: 1.2345,
+    cpl: 350,
+    can_ready: true,
+    can_launch: false,
+  });
+  ws.facts = {
+    ...ws.facts,
+    planned: 5,
+    ready: 2,
+    launched: 1,
+    spent: 12500.5,
+    result: '14 заявок',
+  };
+  const statuses = ['ready', 'needs_attention', 'problem', 'on_moderation'];
+  const origins = ['product', 'product_url', 'product_cta', 'campaign'];
+  ws.stages.forEach((stage, i) => {
+    stage.status = statuses[i % statuses.length];
+    stage.fields.forEach((field, j) => {
+      field.required = j % 2 === 0;
+      field.invalid = i === 5 && j === 0;
+      if (j === 0) field.origin = origins[i % origins.length];
+      if (field.kind === 'source') {
+        field.options = field.field === 'cta_ref' ? ws.cta : ws.offers;
+        field.missing = field.field === 'usp_ref';
+        field.value = field.missing ? 'gone' : field.options[0].id;
+      }
+    });
+  });
+  ws.stages[2].stage_override = 'needs_attention';
+  Object.assign(ws.formats[0], {
+    plan: 3,
+    completed: 1,
+    status: 'in_progress',
+    angles: 'Скорость · Посадка',
+  });
+  const card = {
+    id: CREATIVE,
+    campaign_goal: '',
+    goal_fallback: 'Охват',
+    goal_origin: 'campaign',
+    format: 'image',
+    creative_angle: 'Скорость',
+    offer_ref: '',
+    offer_selected: 'o1',
+    offer_missing: false,
+    cta_ref: 'gone',
+    cta_selected: 'gone',
+    cta_missing: true,
+    asset: '',
+    text: 'Сошьём за три недели',
+    headline: 'Платье к вашей дате',
+    destination: '',
+    destination_fallback: 'https://atelier.example.com/wedding',
+    destination_origin: 'product_url',
+    budget: '5000',
+    spend: '1200',
+    result: '',
+    ready: true,
+    status: 'ready',
+  };
+  ws.creatives = [
+    card,
+    {
+      ...card,
+      id: CREATIVE.replace('c1', 'c2'),
+      headline: '',
+      text: '',
+      format: '',
+      cta_ref: '',
+      cta_selected: '',
+      cta_missing: false,
+      status: 'rejected',
+    },
+  ];
+}
+
+/** A campaign card with every value, a segment and its summary. */
+export function filledCampaign(card) {
+  Object.assign(card, {
+    status: 'in_progress',
+    label: 'status',
+    decision: 'prepare',
+    launch_status: 'ready',
+    campaign_name: 'Свадьба · осень',
+    objective: 'Дать охват\nи записать на примерку',
+    landing_url: 'https://atelier.example.com/wedding',
+    budget: '30 000 ₽',
+    utm: 'utm_source=yandex',
+    creative: 'Видео с примерки',
+    notes: 'Согласовать баннер',
+    segment_id: SEGMENT,
+    segments: [
+      { id: SEGMENT, name: 'Невесты' },
+      { id: SEGMENT.replace('a1', 'a2'), name: '' },
+    ],
+    jtbd_key: 'primary',
+    jtbd_options: [{ key: 'primary', text: 'Найти платье к дате' }],
+    summary: {
+      who: 'Женщины 25–35',
+      need: '',
+      jtbd: '',
+      value: 'Готово за две недели',
+    },
+  });
+  card.targeting[0].value = 'Москва и область';
+}

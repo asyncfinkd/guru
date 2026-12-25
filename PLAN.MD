@@ -284,8 +284,9 @@ this document provides the technical requirements and acceptance criteria.
         workflows.
     - [x] G03Ba The 52 typed operations, shared queries and their refreshes.
           [Evidence](docs/migration/rust-g03b-ads-contracts.md).
-    - [ ] G03Bb Product tools with «Мастер кампаний» and VK Ads: campaign card,
+    - [x] G03Bb Product tools with «Мастер кампаний» and VK Ads: campaign card,
           stages, formats and creatives.
+          [Evidence](docs/migration/rust-g03b-ads-ui.md).
     - [ ] G03Bc Product Search groups: phrases, ads, budget and the group's
           facts in Direct.
     - [ ] G03Bd Product Search launch: checks, strategy, ad links, launch
