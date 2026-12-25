@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::blog::CompanyBlogBlock;
+use super::company_search::CompanyPaidTools;
 use super::later::Later;
 use super::materials::CreativeMaterials;
 use super::message::{Scope, kept};
@@ -164,6 +165,7 @@ pub fn ContentPlanBlock(scope: Scope, priority: RwSignal<PlanPriority>) -> impl 
     let loaded = Memo::new(move |_| shown.with(Option::is_some));
     let previous = Memo::new(move |_| loaded.get() && query.data().is_none());
     let plan = Plan::new(scope, priority);
+    let disclosed = RwSignal::new(false);
     let body = move || {
         loaded.get().then(|| {
             let data = kept(move || shown.get());
@@ -171,8 +173,8 @@ pub fn ContentPlanBlock(scope: Scope, priority: RwSignal<PlanPriority>) -> impl 
         })
     };
     view! {
-        <Disclosure id=format!("{}-plan", plan_anchor(scope))
-            class_name="rounded-xl border border-line bg-surface">
+        <Disclosure id=format!("{}-plan", plan_anchor(scope)) class_name="rounded-xl border border-line bg-surface"
+            on_toggle=Callback::new(move |next| disclosed.set(next))>
             <summary class="flex cursor-pointer flex-col px-5 py-4">
                 <span class="text-sm font-medium">{tp(if company { "title" } else { "titleProduct" })}</span>
                 <span class="text-xs text-ink-muted">{tp("subtitle")}</span>
@@ -182,7 +184,7 @@ pub fn ContentPlanBlock(scope: Scope, priority: RwSignal<PlanPriority>) -> impl 
                 {move || failure.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
                 {body}
                 {company.then(|| view! { <CompanyToolsGuide tools /> })}
-                // G03Bg: the paid tools of the company.
+                {company.then(|| view! { <CompanyPaidTools project=scope.project visible=disclosed /> })}
                 {scope.product.map(|product| view! { <ProductTools project=scope.project product /> })}
             </div>
         </Disclosure>
