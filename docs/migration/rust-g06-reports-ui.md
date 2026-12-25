@@ -42,3 +42,13 @@ without LTO (16 codegen units) of the whole stack G06b–G06e, with main
   Both exist for the journal and for the report.
 - **Verified:** 68/68 exact pairs (17 scenes); journey with 37 identical
   observations and 28 identical writes, printed pages and files included.
+
+## «История развития» and «Действия календаря» (G06d)
+
+- The last ten events and «Более ранние события», each with its source while the
+  record exists. The list stays open when a journal edit or a new snapshot adds
+  events.
+- «Открыть в календаре» keeps the action's day and scope as the calendar's view
+  under React's storage key.
+- **Verified:** 24/24 exact pairs (6 scenes); journey with 15 identical
+  observations.
