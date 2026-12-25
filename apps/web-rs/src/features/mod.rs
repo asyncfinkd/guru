@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod evaluation;
 pub mod gates;
 pub mod implementation;
 #[cfg(target_arch = "wasm32")]

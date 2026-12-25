@@ -2,16 +2,20 @@
 //! of `report-sections.tsx`: «Журнал и выводы» with «Отчёт PDF» and «Отчёт
 //! CSV»; the company's shows «Все задачи проекта».
 
-use guru_contracts::{ProjectReport, Uuid};
+use guru_contracts::{GateSlug, ProjectReport, Uuid};
 use guru_ui::{Alert, Button, ButtonVariant, Disclosure, Skeleton, StatusKind, StatusPill};
 use leptos::prelude::*;
+use leptos_router::components::A;
 
 use super::calendar_actions::CalendarActions;
 use super::history::History;
+use super::page_facts::ReportPageFacts;
+use super::plan_forecast::ReportPlanForecast;
 use super::print::{open_printable, printable_table, save_file};
 use super::task_journal::TaskJournal;
 use crate::features::gates::WorkflowGroup;
 use crate::features::starting_point::company::{error_message, ta};
+use crate::features::traffic::ui::gate_path;
 use crate::i18n::{Options, t, translate};
 use crate::queries::{CompanyProductKey, use_api_queries};
 
@@ -126,9 +130,82 @@ fn Results(
                 ready=false lead=ts("history.lead")>
                 <History project product events />
             </Section>
-            // G06e «Динамика результатов» and «План, прогноз и факт», G06f
-            // «Эффективность и факторы».
+            <Dynamics project data scope />
+            <Comparison project data scope />
+            // G06f «Эффективность и факторы».
         </WorkflowGroup>
+    }
+}
+
+/// «Динамика результатов»: the measured results of the pages.
+#[component]
+fn Dynamics(
+    project: Uuid,
+    data: Memo<Option<ProjectReport>>,
+    scope: &'static str,
+) -> impl IntoView {
+    let facts = Memo::new(move |_| {
+        data.with(|data| data.as_ref().map(|data| data.page_facts.clone()))
+            .unwrap_or_default()
+    });
+    let known = Memo::new(move |_| facts.with(|facts| !facts.is_empty()));
+    let status = Signal::derive(move || {
+        let key = if known.get() { "confirmed" } else { "status" };
+        Some(ts(&format!("dynamics.{key}")))
+    });
+    let body = move || {
+        if known.get() {
+            let facts = facts.get();
+            return view! { <ReportPageFacts project facts /> }.into_any();
+        }
+        view! {
+            <p>{ts("dynamics.empty")}</p>
+            <A href=gate_path(project, GateSlug::Evaluation) attr:class=LINK>{ts("dynamics.open")}</A>
+        }
+        .into_any()
+    };
+    view! {
+        <Section id=format!("report-{scope}-dynamics") title=ts("dynamics.title") status
+            ready=known lead=ts("dynamics.lead")>
+            {body}
+        </Section>
+    }
+}
+
+/// «План, прогноз и факт» after the goal the project started with.
+#[component]
+fn Comparison(
+    project: Uuid,
+    data: Memo<Option<ProjectReport>>,
+    scope: &'static str,
+) -> impl IntoView {
+    let initial = Memo::new(move |_| {
+        data.with(|data| data.as_ref().and_then(|data| data.initial_goal.clone()))
+    });
+    let rows = Memo::new(move |_| {
+        data.with(|data| data.as_ref().map(|data| data.campaign_comparisons.clone()))
+            .unwrap_or_default()
+    });
+    let goal = move || {
+        initial.get().map(|goal| {
+            let line = ta(
+                &format!("{K}.comparison.initialGoal"),
+                &[("description", &goal.description)],
+            );
+            let deadline = goal.deadline.map(|date| {
+                let date = date.to_string();
+                format!(" · {}", ta("reports.baseline.until", &[("date", &date)]))
+            });
+            view! { <p>{line}{deadline}</p> }
+        })
+    };
+    let no_status = None::<String>;
+    view! {
+        <Section id=format!("report-{scope}-comparison") title=ts("comparison.title") status=no_status
+            ready=false lead=ts("comparison.lead")>
+            {goal}
+            <ReportPlanForecast project rows />
+        </Section>
     }
 }
 
