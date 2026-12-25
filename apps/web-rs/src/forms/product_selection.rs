@@ -76,6 +76,9 @@ impl Queue {
             }
             if let Ok(saved) = &result {
                 queries.selection.set_saved(key, saved.clone());
+                // Any saved change refreshes the sidebar.
+                let epoch = key.epoch().expect("project session");
+                queries.cache.mutation_succeeded(epoch, &[]);
             }
             let (finished, latest) = {
                 let mut pending = self.pending.borrow_mut();
