@@ -192,7 +192,27 @@ Evidence: `guru-rust-baseline-evidence/G01C/gate1-mount-368/`
 (`gate1-full/manifest.json` SHA-256
 `21f127b64742d7f8da01d0b3914024ff27c8f6a1746d544a1fd06f187faced02`).
 
-## Remaining (G01C.2c)
+## Verification of G01C.2c (2026-12-25)
 
-- Pairs of the complete Gate 1 page, without hiding anything on React, once the
-  G01A and G01B groups are ported.
+Pairs of the complete Gate 1 page with G01A and G01B, nothing hidden on either
+side. Production React against the optimized Trunk build of `10733847` (G01Bg).
+
+```sh
+GURU_G00_OUTPUT=/path/to/evidence pnpm --filter @guru/web test:rust-gate1-page-pair
+```
+
+- **Pairs:** 40/40 exact, light/dark × 1440/390, 10 states, without masks or
+  tolerance: an empty project with and without a selected product; one project
+  with data in every block, as it loads; the same with the demand groups of the
+  company and the product opened (`company-open`), the product's demand group
+  alone, the audit with «Главная», the product card, the service page of a
+  product without a type, and Unit Economics; and the page whose demand,
+  comparison, audience and audit reads fail.
+- **Long pages:** Chromium draws at most 16384 px in one picture, and the
+  longest page here has 30951 px. The pair runner takes a page above 16000 px in
+  several pictures and compares each. The 36 pairs of G01Bb, which also capture
+  single elements and floating panels, are exact with the changed runner.
+- Not repeated: the stand-ins of the G01C.2b journey for the Gate 4 and Gate 5
+  blocks stay until those gates are ported.
+
+Evidence: `guru-rust-baseline-evidence/G01C/complete-page/`.
