@@ -1,10 +1,7 @@
 // Shared fixture of the Gate 3 checks.
 
 /** React blocks that the Leptos page does not have yet. */
-export const UNPORTED = [
-  'section:has(> #g4-company-direct-search)',
-  '#g4-product-direct-rsya',
-].join(', ');
+export const UNPORTED = 'section:has(> #g4-company-direct-search)';
 
 const MEDIA = 'https://media.example.com/';
 const PIXEL = Buffer.from(
@@ -1065,4 +1062,114 @@ export function approvedSearch(search, product) {
       ],
     },
   };
+}
+
+const picture = (id, change = {}) => ({
+  id,
+  link: true,
+  mime: '',
+  name: id + '.png',
+  size: 0,
+  url: `https://images.example.com/${id}.png`,
+  width: 1920,
+  height: 1080,
+  ...change,
+});
+
+/** Everything a РСЯ group can show: three ads, one of them with every issue. */
+export function filledRsya(rsya) {
+  const [group] = rsya.groups;
+  rsya.segment = 'Невесты';
+  rsya.offer = 'Платье по фигуре к вашей дате';
+  rsya.cta_category = 'sign_up';
+  Object.assign(rsya.launch, {
+    landing_url: 'https://atelier.example.com/wedding',
+    final_url:
+      'https://atelier.example.com/wedding?utm_source=yandex&utm_medium=cpc',
+    competitor_domains: ['livemaster.ru', 'wildberries.ru'],
+  });
+  Object.assign(group, {
+    name: 'Невесты за месяц до даты',
+    jtbd: 'Когда дата близко, клиент хочет сшить, чтобы спокойна.',
+    interests: 'свадьба\nплатья',
+    phrase_count: 2,
+    default_keywords: ['свадебное платье', 'пошив платья'],
+    issues: ['name', 'segment', 'jtbd', 'offer', 'audience', 'too_many_ads'],
+    audience: {
+      autotargeting: true,
+      keywords: 'свадебное платье\nпошив платья',
+      segment: 'Невесты 25–35',
+      include: 'помолвка',
+      exclude: 'прокат',
+      domains: 'livemaster.ru',
+    },
+  });
+  const [plain] = group.ads;
+  const issues = [
+    { at: 'no_heading' },
+    { at: 'no_text' },
+    { at: 'no_image' },
+    { at: 'heading', index: 2, issue: { kind: 'shorten', over: 3 } },
+    { at: 'text', index: 1, issue: { kind: 'shorten_regular', over: 4 } },
+    { at: 'text', index: 2, issue: { kind: 'narrow', over: 1 } },
+    {
+      at: 'heading',
+      index: 1,
+      issue: { kind: 'long_word', max: 22, word: 'Превосходительство' },
+    },
+    { at: 'landing', issue: { kind: 'shorten_url', over: 12 } },
+    { at: 'landing', issue: { kind: 'url_invalid' } },
+    { at: 'image', index: 2, issue: 'wide_too_small' },
+    { at: 'too_many', what: 'sitelinks' },
+    { at: 'callout', index: 1, issue: { kind: 'shorten_callout', over: 2 } },
+    { at: 'callouts_desktop' },
+    { at: 'callouts_mobile' },
+    { at: 'sitelink', index: 1, issue: { kind: 'sitelink_chars' } },
+    {
+      at: 'sitelink',
+      index: 2,
+      issue: { kind: 'shorten_description', over: 5 },
+    },
+  ];
+  const images = [
+    picture('photo', { link: false, mime: 'image/png', size: 123456 }),
+    picture('missing', { width: 0, height: 0 }),
+    picture('square', { url: '', width: 400, height: 400 }),
+  ];
+  group.ads = [
+    {
+      ...plain,
+      ad: {
+        id: 'ad-1',
+        cta: 'order',
+        headings: ['Платье к вашей дате', 'Платье к вашей дате', ''],
+        texts: ['Сошьём за три недели', ''],
+        images,
+        preview_image: 'photo',
+        callouts: ['Ручная работа', 'На заказ', 'Ручная работа'],
+        sitelinks: [
+          {
+            title: 'Примерка',
+            url: 'https://atelier.example.com/try',
+            description: 'Запись на удобный день',
+          },
+          {
+            title: 'Цены',
+            url: 'https://atelier.example.com/try',
+            description: '',
+          },
+        ],
+      },
+      callout_length: 34,
+      sitelink_duplicates: [2, 1],
+      images: [
+        { family: 'wide', issues: [] },
+        { family: 'unknown', issues: ['unknown_size', 'page_link'] },
+        { family: 'unsupported', issues: ['no_file', 'too_small', 'ratio'] },
+      ],
+      issues,
+    },
+    { ...plain, ad: { ...plain.ad, id: 'ad-2' }, ready: true, issues: [] },
+    { ...plain, ad: { ...plain.ad, id: 'ad-3' } },
+  ];
 }

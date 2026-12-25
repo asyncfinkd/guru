@@ -7,7 +7,7 @@ use guru_contracts::{
 };
 use leptos::prelude::*;
 
-use super::blog_model::Rows;
+use super::blog_model::{Rows, occurrences};
 use super::draft_field::DraftField;
 use super::message::kept;
 use super::plan::SMALL;
@@ -208,15 +208,6 @@ fn Ads(group: Memo<SearchGroupView>, edit: Edit) -> impl IntoView {
     }
 }
 
-/// Callouts are told apart by their text, repeated ones by their occurrence.
-fn callout_keys(texts: &[String]) -> Vec<(String, usize)> {
-    let keys = texts.iter().enumerate().map(|(at, text)| {
-        let earlier = texts[..at].iter().filter(|known| *known == text);
-        (text.clone(), earlier.count())
-    });
-    keys.collect()
-}
-
 #[component]
 fn Callouts(group: Memo<SearchGroupView>, edit: Edit) -> impl IntoView {
     let ready = Memo::new(move |_| {
@@ -227,7 +218,7 @@ fn Callouts(group: Memo<SearchGroupView>, edit: Edit) -> impl IntoView {
             )
         })
     });
-    let keys = Memo::new(move |_| group.with(|group| callout_keys(&group.callouts)));
+    let keys = Memo::new(move |_| group.with(|group| occurrences(&group.callouts)));
     let row = move |key: (String, usize)| {
         let value = key.0.clone();
         let at = kept(move || keys.with(|keys| keys.iter().position(|of| *of == key)));

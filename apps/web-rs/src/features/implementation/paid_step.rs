@@ -11,11 +11,16 @@ pub fn Step(
     number: u32,
     #[prop(into)] title: String,
     #[prop(into)] meta: Signal<String>,
+    #[prop(optional)] default_open: bool,
     children: ChildrenFn,
 ) -> impl IntoView {
     let name = format!("paid-step:{number}");
     let saved = StoredValue::new_local(disclosure_preference::<bool>(Some(&name)));
-    let open = Memo::new(move |_| saved.with_value(|saved| saved.get()).unwrap_or(false));
+    let open = Memo::new(move |_| {
+        saved
+            .with_value(|saved| saved.get())
+            .unwrap_or(default_open)
+    });
     let toggle = move |_| saved.with_value(|saved| saved.set(!open.get_untracked()));
     let children = StoredValue::new(children);
     let body = move || {

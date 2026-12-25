@@ -65,6 +65,16 @@ mod product_tools;
 #[cfg(target_arch = "wasm32")]
 mod reveal;
 #[cfg(target_arch = "wasm32")]
+mod rsya;
+#[cfg(target_arch = "wasm32")]
+mod rsya_ads;
+#[cfg(target_arch = "wasm32")]
+mod rsya_audience;
+#[cfg(target_arch = "wasm32")]
+mod rsya_groups;
+#[cfg(target_arch = "wasm32")]
+mod rsya_images;
+#[cfg(target_arch = "wasm32")]
 mod search;
 #[cfg(target_arch = "wasm32")]
 mod search_direct;

@@ -7,11 +7,12 @@ use guru_contracts::{
     ToolStatus, Uuid,
 };
 use guru_ui::{Alert, Disclosure, Skeleton};
-use leptos::prelude::*;
+use leptos::{prelude::*, wasm_bindgen::JsCast};
 
 use super::campaign_card::{CampaignCard, CampaignSaves, Tool};
 use super::campaign_model::Campaign;
 use super::message::kept;
+use super::rsya::RsyaCard;
 use super::search::SearchCard;
 use super::tool_fields::{MUTED, ToolPill};
 use super::vk::VkRow;
@@ -155,8 +156,26 @@ fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl 
             view! { <ToolPill status label /> }
         })
     };
+    let card = move || {
+        rsya.get().then(|| {
+            let subtitle = Signal::derive(move || data.with(|data| subtitle(data, "rsya")));
+            view! { <RsyaCard project product data subtitle /> }
+        })
+    };
+    // The only card opens with its row; it is revealed, not remembered as open.
+    let reveal = Callback::new(move |open: bool| {
+        if !open || !only_rsya.get_untracked() {
+            return;
+        }
+        let card = document().get_element_by_id("g4-product-direct-rsya");
+        if let Some(card) =
+            card.and_then(|card| card.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+        {
+            card.set_open(true);
+        }
+    });
     view! {
-        <Disclosure preference="direct-networks" class_name="rounded-lg border border-line">
+        <Disclosure preference="direct-networks" class_name="rounded-lg border border-line" on_manual_toggle=reveal>
             <summary class="flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2">
                 <span class="font-medium">{nav("platform")}</span>
                 <span class="text-ink-muted">{nav("tool")}</span>
@@ -167,7 +186,7 @@ fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl 
                 </span>
             </summary>
             <div class="flex flex-col gap-2 border-t border-line px-3 py-2">
-                // G03Be: the РСЯ card, which opens with the row when it is alone.
+                {card}
                 {move || master.get().then(|| view! { <Master project product data rsya /> })}
             </div>
         </Disclosure>
