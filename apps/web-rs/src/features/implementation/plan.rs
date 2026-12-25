@@ -13,6 +13,7 @@ use guru_ui::{Alert, Disclosure, Skeleton};
 use leptos::prelude::*;
 use leptos_router::components::A;
 
+use super::blog::CompanyBlogBlock;
 use super::later::Later;
 use super::materials::CreativeMaterials;
 use super::message::{Scope, kept};
@@ -218,9 +219,10 @@ fn Body(
                 data.with(|data| data.directions.iter().find(|d| d.direction == stage).cloned())
             }) />
         </For>
-        // G03Af: «Блог · Компания» inside this group.
         {move || article.get().then(|| view! {
-            <ToolGroup tools group=ImplementationToolGroup::Article open=true />
+            <ToolGroup tools group=ImplementationToolGroup::Article open=true>
+                <CompanyBlogBlock project=plan.scope.project />
+            </ToolGroup>
         })}
         {move || scale.get().then(|| view! {
             <section class="flex flex-col items-start gap-2">
