@@ -213,7 +213,7 @@ pub(super) fn SearchReportImport(shown: Shown, kind: EvalImportSearchKind) -> im
             view! {
                 <section
                     class="flex flex-col gap-2 rounded-md border border-line px-3 py-2"
-                    data-search-preview=""
+                    data-search-preview="true"
                 >
                     <h5 class="text-sm font-medium">{search_text("previewTitle")}</h5>
                     <p class="text-xs">{line}</p>
