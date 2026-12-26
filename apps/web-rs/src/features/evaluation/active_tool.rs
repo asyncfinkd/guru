@@ -178,7 +178,8 @@ mod tests {
     #[test]
     fn addresses_name_their_tool() {
         let (product, iteration) = (Uuid::from_u128(1), Uuid::from_u128(2));
-        let hash = links::recommendation_iteration_hash(YandexSearch, Some(product), iteration);
+        let facts = links::report_fact_hash(YandexSearch, Some(product));
+        let hash = format!("{facts}/iteration/{iteration}");
         assert_eq!(
             recommendation_iteration_id(&hash),
             Some(iteration.to_string().as_str())

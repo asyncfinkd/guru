@@ -150,7 +150,7 @@ mod tests {
             ["Поддерживается формат XLSX."]
         );
         let panel = EvalImportSearchError::WrongPanel {
-            panel: EvalImportSearchKind::Campaigns,
+            panel: EvalImportSearchKind::Queries,
         };
         assert!(search(panel)[0].starts_with("Загрузите файл в инструмент «"));
         let commit = EvalImportCommitError::Issues {
