@@ -333,9 +333,6 @@ fn history_row(
 ) -> impl IntoView {
     let key = import_key(&item);
     let same = move || current.with(|current| import_key(current) == key);
-    let id = item.id.to_string();
-    let file = item.file_name.clone();
-    let archived = item.superseded.then(|| tr("archive"));
     let description = args(
         "historyMeta",
         &[
