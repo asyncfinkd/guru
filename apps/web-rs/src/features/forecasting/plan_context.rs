@@ -1,5 +1,7 @@
 //! The plan behind the period and the progress towards the goal.
 
+use std::collections::HashMap;
+
 use guru_contracts::{
     EvaluationTool, ForecastBudgetPace, ForecastIntervalProgress, ForecastPeriodSource,
     ForecastPlanContext, ForecastProgressIssue, GateSlug, ReportFactPeriod, Uuid,
@@ -8,7 +10,7 @@ use guru_ui::use_controlled_select;
 use leptos::{html, prelude::*};
 use leptos_router::components::A;
 
-use super::targets::Target;
+use super::{plan_page_labels::plan_page_labels, targets::Target};
 use crate::features::analytics::unit_economics_view::number;
 use crate::features::evaluation::format::{fmt, fmt_date, fmt_date_time};
 use crate::features::evaluation::links::report_fact_hash;
@@ -39,6 +41,8 @@ pub fn PeriodSource(
 ) -> impl IntoView {
     let unavailable = Memo::new(move |_| context.with(|c| c.selection_unavailable));
     let plans = Memo::new(move |_| context.with(|c| c.plans.clone()));
+    let labels =
+        Memo::new(move |_| plans.with(|plans| plan_page_labels(plans, &tc("unknownPage", &[]))));
     let choice = Memo::new(move |_| plans.with(|plans| !plans.is_empty()) || unavailable.get());
     let value = move || {
         let chosen = selected.get().filter(|_| !unavailable.get());
@@ -48,7 +52,7 @@ pub fn PeriodSource(
         let node = NodeRef::<html::Select>::new();
         use_controlled_select(node, value.into());
         view! {
-            <label class="flex flex-col gap-1 self-start">
+            <label class="flex min-w-0 max-w-full flex-col gap-1 self-start">
                 <span>{tc("choose", &[])}</span>
                 <select node_ref=node disabled=move || busy.get()
                     class="max-w-full rounded-lg border border-line bg-surface px-2 py-1 text-sm"
@@ -60,18 +64,20 @@ pub fn PeriodSource(
                         on_select.run(next);
                     }>
                     <option value="">{tc("automatic", &[])}</option>
-                    {move || plans.get().into_iter().map(|plan| {
-                        let text = format!("{} · {} · {} · {}", plan.page_name, tool_label(plan.tool),
-                            dates(&plan.period), fmt_date_time(&plan.approved_at));
-                        view! { <option value=plan.version.to_string()>{text}</option> }
-                    }).collect_view()}
+                    {move || labels.with(|labels| plans.with(|plans| {
+                        plans.iter().map(|plan| {
+                            let text = format!("{} · {} · {} · {}", labels[&plan.version], tool_label(plan.tool),
+                                dates(&plan.period), fmt_date_time(&plan.approved_at));
+                            view! { <option value=plan.version.to_string()>{text}</option> }
+                        }).collect_view()
+                    }))}
                 </select>
             </label>
         }
     };
     let source = Memo::new(move |_| context.with(|c| c.period_source));
     view! {
-        <section class="flex flex-col gap-2 text-xs">
+        <section class="flex min-w-0 flex-col gap-2 text-xs">
             <p class="font-medium">{move || {
                 let source: ForecastPeriodSource = source.get();
                 tc(&format!("source.{}", source.as_str()), &[])
@@ -80,20 +86,27 @@ pub fn PeriodSource(
             {move || unavailable.get().then(|| view! {
                 <p role="status" class="text-status-work">{tc("unavailable", &[])}</p>
             })}
-            {move || context.with(active_plan)}
+            {move || labels.with(|labels| context.with(|context| active_plan(context, labels)))}
         </section>
     }
 }
 
-fn active_plan(context: &ForecastPlanContext) -> Option<impl IntoView + use<>> {
+fn active_plan(
+    context: &ForecastPlanContext,
+    labels: &HashMap<Uuid, String>,
+) -> Option<impl IntoView + use<>> {
     let active = context
         .plans
         .iter()
         .find(|plan| Some(plan.version) == context.active_plan_version)?;
+    let label = labels[&active.version].clone();
     let campaign = active
         .campaign
         .as_ref()
-        .map(|campaign| format!(" · № {}", campaign.external_id));
+        .map(|campaign| campaign.external_id.trim())
+        .filter(|id| !id.is_empty())
+        .map(|id| format!(" · № {id}"))
+        .filter(|campaign| !label.contains(campaign));
     let or = |text: &str, missing: String| {
         if text.is_empty() {
             missing
@@ -109,8 +122,8 @@ fn active_plan(context: &ForecastPlanContext) -> Option<impl IntoView + use<>> {
     let currency = matches && active.budget.is_some() && active.currency.to_uppercase() != "RUB";
     Some(view! {
         <div class="flex flex-col gap-1 text-ink-muted">
-            <p>
-                {active.page_name.clone()}{" · "}{tool_label(active.tool)}{" ·"}{" "}
+            <p class="wrap-anywhere">
+                {label}{" · "}{tool_label(active.tool)}{" ·"}{" "}
                 {dates(&active.period)}{campaign}
             </p>
             <p>
