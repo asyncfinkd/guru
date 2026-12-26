@@ -20,12 +20,5 @@ done
 
 tailwindcss -i src/styles.css -o "$dist/styles.css" --minify
 cp .generated/version.json "$dist/version.json"
-node --input-type=module <<'JS'
-import { readFileSync, writeFileSync } from 'node:fs';
-const index = readFileSync('index.html', 'utf8');
-writeFileSync('dist/index.html', index
-  .replace('<link data-trunk rel="tailwind-css" href="src/styles.css" />', '<link rel="stylesheet" href="/styles.css" />')
-  .replace('<link data-trunk rel="copy-file" href=".generated/version.json" />', '')
-  .replace('<link data-trunk rel="rust" data-bin="guru-web" data-wasm-opt="z" />', '<script type="module">import init from "/guru_web.js"; await init();</script>'));
-JS
+node scripts/prepare-split-assets.mjs "$dist" index.html
 wc -c "$dist"/*.wasm
