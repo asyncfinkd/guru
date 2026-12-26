@@ -203,7 +203,8 @@ this document provides the technical requirements and acceptance criteria.
   - [ ] S2.1 Verify the complete vertical slice against the real API, including
         Rust release WASM, shared cache invalidation, navigation and visual
         diffs. Record any corrections to the shared interfaces before further
-        integration.
+        integration. The Gate 5 command destination is verified on the real
+        page. The Gate 4 finance destination remains open.
 
 ### Stage 3 — All product features
 

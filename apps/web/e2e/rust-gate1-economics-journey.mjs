@@ -1,9 +1,8 @@
 // G01C.2b: Unit Economics inside the Gate 1 page. The same steps run on React
 // and on the Rust candidate against one isolated local API and every observation
 // (requests, saved models, dialogs, alerts, routes, focus) must be equal.
-// Gate 4 and Gate 5 are not ported yet, so their Rust pages get a stand-in with
-// the ids of the React blocks; the route, the saved selection and the opening
-// code are real on both sides.
+// The Gate 4 finance block still uses a stand-in on Rust until the finance
+// view is ported. Gate 5 uses the actual forecast command panel.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -283,9 +282,6 @@ async function run(browser, side) {
   sidebarReads.length = 0;
   await link('Gate 5 · Исходные показатели').click();
   await page.waitForURL('**/gates/forecasting*');
-  await standIn(
-    '<details><summary>Стенд</summary><div id="command-inputs">Стенд</div></details>',
-  );
   result.forecast = {
     block: await arrived('command-inputs'),
     place: place(),
