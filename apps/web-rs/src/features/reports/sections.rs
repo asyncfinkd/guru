@@ -13,6 +13,7 @@ use super::page_facts::ReportPageFacts;
 use super::plan_forecast::ReportPlanForecast;
 use super::print::{open_printable, printable_table, save_file};
 use super::task_journal::TaskJournal;
+use crate::features::evaluation::confirmed_business::{ConfirmedBusiness, business_periods};
 use crate::features::gates::WorkflowGroup;
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::ui::gate_path;
@@ -132,9 +133,54 @@ fn Results(
             </Section>
             <Dynamics project data scope />
             <Comparison project data scope />
-            // G06f «Эффективность и факторы».
+            <Efficiency project product scope />
         </WorkflowGroup>
     }
+}
+
+#[component]
+fn Efficiency(project: Uuid, product: Option<Uuid>, scope: &'static str) -> impl IntoView {
+    let queries = match use_api_queries() {
+        Ok(queries) => queries,
+        Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
+    };
+    let query = business_periods(&queries, project, product, false);
+    let ready = Memo::new(move |_| {
+        query.value.with(|record| {
+            record
+                .as_ref()
+                .and_then(|record| record.data.as_ref())
+                .is_some_and(|periods| {
+                    periods
+                        .iter()
+                        .any(|period| !period.period.records.is_empty())
+                })
+        })
+    });
+    let status = Signal::derive(move || {
+        if !query.value.with(|record| {
+            record
+                .as_ref()
+                .is_some_and(|record| record.data.is_some() && record.error.is_none())
+        }) {
+            return None;
+        }
+        Some(ts(if ready.get() {
+            "efficiency.confirmed"
+        } else {
+            "efficiency.status"
+        }))
+    });
+    view! {
+        <Section id=format!("report-{scope}-efficiency") title=ts("efficiency.title") status
+            ready lead=ts("efficiency.lead")>
+            {["timing", "hypotheses", "causality", "next"].into_iter().map(|part| view! {
+                <p><strong>{ts(&format!("efficiency.{part}.label"))}</strong>{" "}{ts(&format!("efficiency.{part}.text"))}</p>
+            }).collect_view()}
+            <p>{ts("efficiency.caveat")}</p>
+            <ConfirmedBusiness project product query />
+        </Section>
+    }.into_any()
 }
 
 /// «Динамика результатов»: the measured results of the pages.

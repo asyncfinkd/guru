@@ -4,6 +4,8 @@
 mod active_card;
 pub mod active_tool;
 #[cfg(target_arch = "wasm32")]
+mod analysis_blocks;
+#[cfg(target_arch = "wasm32")]
 mod approved;
 #[cfg(target_arch = "wasm32")]
 mod ecommerce_facts;
@@ -32,5 +34,24 @@ mod picker;
 mod plan_fact;
 #[cfg(target_arch = "wasm32")]
 mod tool_groups;
+
+#[cfg(target_arch = "wasm32")]
+mod business_history;
+pub mod business_ledger;
+#[cfg(target_arch = "wasm32")]
+pub mod business_outcomes;
+pub mod business_selection;
+#[cfg(target_arch = "wasm32")]
+pub mod confirmed_business;
+
+#[cfg(target_arch = "wasm32")]
+pub mod business_editor;
+#[cfg(target_arch = "wasm32")]
+mod business_forms;
+#[cfg(target_arch = "wasm32")]
+pub mod business_workspace;
+
+#[cfg(target_arch = "wasm32")]
+mod customer_link;
 #[cfg(target_arch = "wasm32")]
 mod webmaster_facts;

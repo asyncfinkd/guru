@@ -2,7 +2,6 @@
 // календаря». Environment and output as in rust-g00-pair-runner.mjs.
 import { api, blur, runPairs } from './rust-g00-pair-runner.mjs';
 import {
-  UNPORTED,
   fixTimes,
   seedCalendar,
   seedJournal,
@@ -71,7 +70,6 @@ const scenarios = [
 await runPairs({
   gate: 'reports',
   seed,
-  unported: UNPORTED,
   ready: (page) => page.locator('#report-product-journal'),
   section: (page) => page.locator('main'),
   scenarios: scenarios.map((scenario) => ({
