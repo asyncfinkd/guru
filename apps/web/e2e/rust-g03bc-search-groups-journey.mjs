@@ -367,9 +367,56 @@ async function journey(origin) {
   await press(group, 'Обновить из Директа');
   observed.directRefused = [await look(group), read()];
 
-  observed.bodies = bodies;
-  observed.writes = writes;
-  observed.errors = errors;
+  observed.bodies = [...bodies];
+  observed.writes = [...writes];
+  observed.errors = [...errors];
+  if (origin === origins.rust) {
+    // React applies delayed whole-card responses out of order. Leptos keeps
+    // the second edit queued until the first response has been applied.
+    const unlock = button(group, 'Вернуть в редактирование');
+    if (await unlock.count()) await press(group, 'Вернуть в редактирование');
+    const title = field('Заголовок (≤ 56)');
+    const text = field('Текст (≤ 81)');
+    const productPath = `${root}/products/${first}/implementation`;
+    const path = `**/api${productPath}/search/groups/*`;
+    const firstSaved = Promise.withResolvers();
+    const releaseFirst = Promise.withResolvers();
+    let sent = 0;
+    await page.route(path, async (route) => {
+      sent += 1;
+      if (sent !== 1) return route.continue();
+      const response = await route.fetch();
+      firstSaved.resolve();
+      await releaseFirst.promise;
+      await route.fulfill({ response });
+    });
+    try {
+      await title.fill('Первое сохранение');
+      await title.press('Tab');
+      await firstSaved.promise;
+      await text.fill('Второе сохранение');
+      await text.press('Tab');
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(resolve)),
+      );
+      assert.equal(sent, 1, 'The second edit waits for the first response');
+    } finally {
+      releaseFirst.resolve();
+    }
+    await quiet();
+    await page.unroute(path);
+    assert.equal(sent, 2);
+    const { search } = await api(`${productPath}/paid-tools`);
+    const [ad] = search.jtbd[0].groups[0].ads;
+    assert.deepEqual(
+      [ad.title, ad.text],
+      ['Первое сохранение', 'Второе сохранение'],
+    );
+    assert.deepEqual(
+      [await title.inputValue(), await text.inputValue()],
+      [ad.title, ad.text],
+    );
+  }
   await context.close();
   return plain(observed);
 }
@@ -388,7 +435,9 @@ try {
   assert.match(react.directRefused[0][0], /Директ не ответил/);
   assert.deepEqual(react.errors, []);
   assert.deepEqual(rust, react);
-  console.log('G03Bc journey: React and Rust observations are identical.');
+  console.log(
+    'G03Bc journey: React and Rust observations are identical. Queued Leptos saves passed.',
+  );
 } finally {
   await browser.close();
 }

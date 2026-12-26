@@ -18,6 +18,7 @@ use super::tool_fields::{MUTED, ToolPill};
 use super::vk::VkRow;
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
+use crate::forms::serial_save::Serial;
 use crate::i18n::t;
 use crate::queries::{ProductKey, use_api_queries};
 
@@ -109,14 +110,16 @@ pub fn ProductTools(project: Uuid, product: Uuid) -> impl IntoView {
 
 #[component]
 fn Tools(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl IntoView {
+    // Search, РСЯ and Master all return the complete paid tools state.
+    let queue = Serial::new();
     let shown = Memo::new(move |_| data.with(rows));
     let vk = Memo::new(move |_| shown.with(|rows| rows.contains(&Row::Vk)));
     let row = move |row: Row| match row {
         Row::Search => {
             let subtitle = Signal::derive(move || data.with(|data| subtitle(data, "search")));
-            view! { <SearchCard project product data subtitle /> }.into_any()
+            view! { <SearchCard project product data queue subtitle /> }.into_any()
         }
-        Row::Networks => view! { <Networks project product data /> }.into_any(),
+        Row::Networks => view! { <Networks project product data queue /> }.into_any(),
         Row::Vk => view! { <VkRow project product /> }.into_any(),
     };
     let retargeting = move || {
@@ -143,7 +146,12 @@ fn Tools(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl Int
 
 /// «Яндекс Директ | РСЯ | Баннер, видео | ›».
 #[component]
-fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl IntoView {
+fn Networks(
+    project: Uuid,
+    product: Uuid,
+    data: Memo<ProductPaidTools>,
+    queue: Serial,
+) -> impl IntoView {
     let rsya = Memo::new(move |_| data.with(|data| shows(data, "direct-rsya")));
     let master = Memo::new(move |_| data.with(|data| shows(data, "direct-master")));
     let only_rsya = Memo::new(move |_| rsya.get() && !master.get());
@@ -159,7 +167,7 @@ fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl 
     let card = move || {
         rsya.get().then(|| {
             let subtitle = Signal::derive(move || data.with(|data| subtitle(data, "rsya")));
-            view! { <RsyaCard project product data subtitle /> }
+            view! { <RsyaCard project product data queue subtitle /> }
         })
     };
     // The only card opens with its row; it is revealed, not remembered as open.
@@ -187,7 +195,7 @@ fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl 
             </summary>
             <div class="flex flex-col gap-2 border-t border-line px-3 py-2">
                 {card}
-                {move || master.get().then(|| view! { <Master project product data rsya /> })}
+                {move || master.get().then(|| view! { <Master project product data rsya queue /> })}
             </div>
         </Disclosure>
     }
@@ -200,8 +208,9 @@ fn Master(
     product: Uuid,
     data: Memo<ProductPaidTools>,
     rsya: Memo<bool>,
+    queue: Serial,
 ) -> impl IntoView {
-    let (field, segment) = (Save::new(project), Save::new(project));
+    let (field, segment) = (Save::queued(project, queue), Save::queued(project, queue));
     let campaign = Memo::new(move |_| Campaign::from(data.with(|data| data.master.clone())));
     let key = move |project| ProductKey {
         project,
