@@ -2,7 +2,8 @@
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use guru_contracts::{GateSlug, ProductSelection, Uuid};
+use guru_api_client::ApiError;
+use guru_contracts::{ProductSelection, Uuid};
 use js_sys::Date;
 use leptos::leptos_dom::helpers::{request_animation_frame, set_timeout};
 use leptos::prelude::*;
@@ -11,28 +12,22 @@ use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlDetailsElement, HtmlElement};
 
 pub use super::targets::{NavTarget, TargetPage, id_selector};
-use crate::{forms::product_selection::use_selection_mutations, queries::use_api_queries};
-
-pub const PRODUCT_SELECTION_EVENT: &str = "guru:product-selection";
-
-thread_local! {
-    static FORECAST_PRODUCT: Cell<Option<Uuid>> = const { Cell::new(None) };
-}
-
-/// The product the navigator opened Gate 5 «Объект анализа» with: its page keeps
-/// its own scope, so it takes this when it mounts (and on
-/// `PRODUCT_SELECTION_EVENT` while mounted).
-pub fn peek_navigator_forecast_product() -> Option<Uuid> {
-    FORECAST_PRODUCT.get()
-}
-
-pub fn take_navigator_forecast_product() -> Option<Uuid> {
-    FORECAST_PRODUCT.take()
-}
+use crate::{
+    forms::product_selection::{SelectionSaveError, use_selection_mutations},
+    queries::use_api_queries,
+};
 
 /// Opens a target: the shared «категория → позиция» selection (for a product
 /// block), the gate route, then the block itself. Saves nothing else.
 pub fn use_open_target(project: Uuid) -> Callback<NavTarget> {
+    use_open_target_with_selection_error(project, None)
+}
+
+/// A caller displaying a save error keeps its page open when the save fails.
+pub(crate) fn use_open_target_with_selection_error(
+    project: Uuid,
+    on_error: Option<Callback<Option<ApiError>>>,
+) -> Callback<NavTarget> {
     let navigate = use_navigate();
     let context = use_api_queries().ok().zip(use_selection_mutations().ok());
     let context = context.and_then(|(queries, mutations)| {
@@ -57,8 +52,7 @@ pub fn use_open_target(project: Uuid) -> Callback<NavTarget> {
         leptos::task::spawn_local(async move {
             if let Some((queries, mutations, key, product)) = selected {
                 let category = product.primary_category_id;
-                // The route can still be opened when saving the selection fails.
-                let _ = mutations
+                let result = mutations
                     .save(
                         key,
                         ProductSelection {
@@ -72,26 +66,19 @@ pub fn use_open_target(project: Uuid) -> Callback<NavTarget> {
                 if !queries.cache.is_current(key.session.epoch) || mutations.is_saving(key) {
                     return;
                 }
-                if target.page == TargetPage::Gate(GateSlug::Forecasting) {
-                    FORECAST_PRODUCT.set(Some(product.id));
-                    if let Ok(event) = web_sys::Event::new(PRODUCT_SELECTION_EVENT) {
-                        let _ = window().dispatch_event(&event);
-                    }
+                if let (Err(SelectionSaveError::Api(error)), Some(on_error)) = (result, on_error) {
+                    on_error.run(Some(error));
+                    return;
                 }
                 queries.sidebar.invalidate_exact(&key);
-            }
-            let path = match target.page {
-                TargetPage::Passport => format!("/projects/{project}/passport"),
-                TargetPage::Gate(gate) => {
-                    let hash = target
-                        .hash
-                        .as_ref()
-                        .map(|hash| format!("#{hash}"))
-                        .unwrap_or_default();
-                    format!("/projects/{project}/gates/{}{hash}", gate.as_str())
+                navigate(&target.href(project, Some(product.id)), Default::default());
+            } else {
+                if let (Some(_), Some(on_error)) = (target.product, on_error) {
+                    on_error.run(None);
+                    return;
                 }
-            };
-            navigate(&path, Default::default());
+                navigate(&target.href(project, None), Default::default());
+            }
             reveal_target(target.selector, target.parent, Duration::from_secs(6));
         });
     }));
