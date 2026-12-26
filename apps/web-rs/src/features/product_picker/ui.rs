@@ -134,6 +134,7 @@ pub fn ProductPicker(
     #[prop(optional)] readiness: Option<Readiness>,
     #[prop(optional)] suffix: Option<Callback<Product, String>>,
     children: PickerChildren,
+    #[prop(optional)] hide_selection_path: bool,
 ) -> impl IntoView {
     let (api, mutations) = match (use_api_queries(), use_selection_mutations()) {
         (Ok(api), Ok(mutations)) => (api, mutations),
@@ -160,7 +161,7 @@ pub fn ProductPicker(
             <Alert>{move || catalog.error().and_then(|error| error.body().map(|body| body.error.message.clone())).unwrap_or_else(|| t("errors.generic"))}</Alert>
         }>
             <Show when=move || ready.get() fallback=|| view! { <PickerSkeleton/> }>
-                <PickerContent project catalog=Signal::derive(move || catalog.data().unwrap_or(Catalog { categories: vec![], products: vec![] })) selection readiness suffix children />
+                <PickerContent project catalog=Signal::derive(move || catalog.data().unwrap_or(Catalog { categories: vec![], products: vec![] })) selection readiness suffix children hide_selection_path />
             </Show>
         </Show>
     }.into_any()
@@ -174,6 +175,7 @@ fn PickerContent(
     readiness: Option<Readiness>,
     suffix: Option<Callback<Product, String>>,
     children: PickerChildren,
+    #[prop(optional)] hide_selection_path: bool,
 ) -> impl IntoView {
     let mutations =
         StoredValue::new_local(use_selection_mutations().expect("picker mutation context"));
@@ -294,7 +296,7 @@ fn PickerContent(
                 }).collect_view()}
                 </div>
             </Show>
-            <Show when=move || selected.get().is_some()>
+            <Show when=move || !hide_selection_path && selected.get().is_some()>
                 <p class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     <span>{gate("pathProject")}</span><span aria-hidden="true">"→"</span>
                     <span>{move || category.get().map(|choice| category_name(&catalog.get(), choice)).unwrap_or_default()}</span>

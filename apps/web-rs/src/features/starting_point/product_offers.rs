@@ -93,7 +93,7 @@ fn Offers(
         });
     };
     view! {
-        <section class="flex flex-col gap-4">
+        <section id=super::gate::source_anchor("product", "offers") class="flex flex-col gap-4">
             <div>
                 <strong class="text-sm">{tp("title")}</strong>
                 <p class="text-xs text-ink-muted">{tp("hint")}</p>
@@ -278,7 +278,6 @@ fn OfferEntry(
             {OFFER_LENSES.iter().map(|key| area(key, to(&format!("fields.{key}")))).collect_view()}
             <div class="flex flex-col gap-2">
                 {area("unified", tp("unified"))}
-                <p class="text-xs text-ink-faint">{to("example")}</p>
             </div>
             {CtaRole::ALL.into_iter().map(cta).collect_view()}
             <SaveLine state />

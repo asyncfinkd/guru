@@ -13,7 +13,7 @@ use guru_ui::{Alert, Button, ButtonVariant, SelectField, Skeleton, TextAreaField
 use leptos::leptos_dom::helpers::{TimeoutHandle, set_timeout_with_handle};
 use leptos::prelude::*;
 
-use super::company::{block_anchor, error_message, ta};
+use super::company::{LazyDetails, error_message, ta};
 use super::product_model::{GoalDetail, GoalDraft, PRODUCT_GOAL_METRICS, TargetKind, day};
 use crate::features::analytics::unit_economics_view::{amount, number};
 use crate::features::lead_economic_limits::LeadEconomicLimits;
@@ -67,17 +67,37 @@ pub fn ProductGoalSection(project: Uuid, product: Uuid) -> impl IntoView {
             1
         }
     });
+    let note = RwSignal::new("");
+    let summary = ViewFn::from(move || {
+        view! {
+            <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4">
+                <span class="text-sm font-medium">{tg("title")}</span>
+                <span role="status" class="text-xs text-ink-muted">{move || {
+                    let current = note.get();
+                    let current = if current.is_empty() {
+                        query.data().as_ref().map(saved_note).unwrap_or_default()
+                    } else {
+                        current
+                    };
+                    (!current.is_empty()).then(|| tg(&format!("state.{current}")))
+                }}</span>
+            </summary>
+        }
+    });
     view! {
-        <section id=block_anchor("product-goal") class="flex flex-col gap-4 rounded-xl border border-line bg-surface px-5 py-4" aria-label=tg("title")>
+        <LazyDetails id="gate0-block-product-goal" anchor="gate0-block-product-goal"
+            storage_key=format!("{project}:starting-point:product-goal")
+            class_name="rounded-xl border border-line bg-surface" body_class="flex flex-col gap-4 border-t border-line px-5 py-4"
+            summary>
             {move || match phase.get() {
                 0 => view! { <Alert>{move || query.error().map(|e| error_message(&e)).unwrap_or_default()}</Alert> }.into_any(),
                 1 => view! { <Skeleton class_name="h-40 w-full rounded-lg" /> }.into_any(),
                 _ => {
                     let initial = untrack(move || query.data()).expect("mounted with data");
-                    view! { <Editor project product initial queries=queries.get_value() /> }.into_any()
+                    view! { <Editor project product initial queries=queries.get_value() note /> }.into_any()
                 }
             }}
-        </section>
+        </LazyDetails>
     }
     .into_any()
 }
@@ -238,11 +258,12 @@ fn Editor(
     product: Uuid,
     initial: ProductGoal,
     queries: ApiQueries,
+    note: RwSignal<&'static str>,
 ) -> impl IntoView {
     let initial_draft = GoalDraft::new(&initial);
     let goal = RwSignal::new(initial.clone());
     let local = RwSignal::new(initial_draft.clone());
-    let note = RwSignal::new(saved_note(&initial));
+    note.set(saved_note(&initial));
     let error = RwSignal::new(None::<ApiError>);
     let session = StoredValue::new_local(Rc::new(Session {
         queries,
@@ -315,10 +336,6 @@ fn Editor(
     };
     let dates = ("0001-01-01", "9999-12-31");
     view! {
-        <header class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">{tg("title")}</h2>
-            <span role="status" class="text-xs text-ink-muted">{move || tg(&format!("state.{}", note.get()))}</span>
-        </header>
         {move || conflicted.get().then(|| view! {
             <Alert>
                 <p>{tg("conflict.message")}</p>
@@ -442,7 +459,7 @@ fn PlanSummary(goal: RwSignal<ProductGoal>, project: Uuid, product: Uuid) -> imp
         <div class="flex flex-col gap-3">
             {move || goal.with(plan_targets)}
             {move || goal.with(plan_finance)}
-            {move || leads.get().then(|| view! { <LeadEconomicLimits project product /> })}
+            {move || leads.get().then(|| view! { <LeadEconomicLimits project product confirmed_only=true /> })}
             {move || note().map(|note| view! { <p class="rounded-lg bg-canvas p-3 text-sm">{note}</p> })}
             <p class="text-xs text-ink-muted">{tg("hint")}</p>
         </div>

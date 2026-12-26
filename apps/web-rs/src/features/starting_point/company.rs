@@ -143,11 +143,10 @@ pub(super) fn Block(
 }
 
 #[component]
-pub(super) fn SectionHeader(title: String, lead: String) -> impl IntoView {
+pub(super) fn SectionHeader(title: String) -> impl IntoView {
     view! {
         <div class="mb-4">
             <h2 class="text-lg font-semibold">{title}</h2>
-            <p class="mt-1 text-sm text-ink-muted">{lead}</p>
         </div>
     }
 }
@@ -199,8 +198,7 @@ pub(super) fn CompanyGroups(project: Uuid, data: Memo<StartingPointStatus>) -> i
             });
             view! {
                 <WorkflowGroup title=t(&format!("gates.workflow.{title}")) scope="company"
-                    label_id=format!("gate0-workflow-company-{title}")>
-                    {(title == "audienceOffer").then(|| view! { <CompanyFoundationPanel project /> })}
+                    label_id=format!("gate0-workflow-company-{title}") hide_title=true>
                     <For each=move || shown.get() key=|key| *key let:key>
                         {
                             let block_status = Signal::derive(move || data.with(|data| {
@@ -216,8 +214,8 @@ pub(super) fn CompanyGroups(project: Uuid, data: Memo<StartingPointStatus>) -> i
         .collect_view();
     view! {
         <section>
-            <SectionHeader title=t("startingPoint.gate.company") lead=t("startingPoint.gate.companyLead") />
-            <div class="flex min-w-0 flex-col gap-4">{groups}</div>
+            <SectionHeader title=t("startingPoint.gate.company") />
+            <div class="flex min-w-0 flex-col gap-4"><CompanyFoundationPanel project />{groups}</div>
         </section>
     }
 }

@@ -7,6 +7,7 @@ use guru_ui::{
     Alert, Button, ButtonVariant, Disclosure, Skeleton, TextAreaField, TextField, confirm,
 };
 use leptos::prelude::*;
+use leptos_router::hooks::use_location;
 use leptos_router::hooks::use_navigate;
 
 use super::company::{FieldSkeleton, Loading, SaveLine, SaveLineSkeleton, error_message, ta};
@@ -63,6 +64,23 @@ pub fn SegmentationBlock(project: Uuid) -> impl IntoView {
         }
     });
     let visibility = RwSignal::new(Visibility::All);
+    let hash = use_location().hash;
+    Effect::new(move |_| {
+        if let Some(id) = hash
+            .get()
+            .strip_prefix("#gate0-block-segmentation--")
+            .and_then(|id| id.parse::<Uuid>().ok())
+        {
+            // A source link can reveal a segment hidden by the local filter.
+            visibility.update(|v| {
+                if let Visibility::Selected(ids) = v
+                    && !ids.contains(&id)
+                {
+                    ids.push(id);
+                }
+            });
+        }
+    });
     (move || match phase.get() {
         0 => view! { <Alert>{move || segments.error().map(|e| error_message(&e)).unwrap_or_default()}</Alert> }
             .into_any(),
@@ -137,12 +155,9 @@ fn Segments(
     let has_archived = Memo::new(move |_| archived.with(|a| !a.is_empty()));
     view! {
         <div class="flex flex-col gap-4">
-            <div>
-                <strong class="text-sm">{ts("title")}</strong>
-                <p class="text-xs text-ink-muted">
-                    {move || ta("startingPoint.segments.count", &[("count", &ids.with(Vec::len).to_string())])}
-                </p>
-            </div>
+            <p class="text-xs text-ink-muted">
+                {move || ta("startingPoint.segments.count", &[("count", &ids.with(Vec::len).to_string())])}
+            </p>
             <Show when=move || ids.with(|ids| !ids.is_empty())>
                 <div class="flex flex-wrap gap-2" role="group" aria-label=ts("title")>
                     <Chip pressed=Signal::derive(move || visibility.with(|v| *v == Visibility::All))
@@ -341,7 +356,7 @@ fn SegmentEntry(
         }
     };
     view! {
-        <article class="flex flex-col gap-4 rounded-lg border border-line p-4">
+        <article id=super::gate::source_anchor("segmentation", &id.to_string()) class="flex flex-col gap-4 rounded-lg border border-line p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <strong class="text-sm">{move || title.get()}</strong>
                 <span class="flex items-center gap-2">

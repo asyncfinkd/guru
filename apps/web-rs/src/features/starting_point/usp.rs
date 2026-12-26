@@ -189,7 +189,6 @@ fn UspForm(project: Uuid, initial: CompanyUsp, queries: ApiQueries) -> impl Into
             </div>
             <div class="flex flex-col gap-2">
                 {field("unified")}
-                <p class="text-xs text-ink-faint">{tu("example")}</p>
             </div>
             {move || state.with(|s| s.error().filter(|e| !is_field_error(e)).map(error_message)).map(|m| view! { <Alert>{m}</Alert> })}
             <div class="flex flex-wrap items-center justify-between gap-2">

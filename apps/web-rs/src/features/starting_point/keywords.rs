@@ -250,15 +250,13 @@ fn Keywords(
     };
     view! {
         <div class="flex flex-col gap-4">
-            {product.is_none().then(|| view! { <div><strong class="text-sm">{tk("scopeTitle")}</strong></div> })}
             <div>
-                <strong class="text-sm">{own("title")}</strong>
-                <p class="mt-1 text-xs text-ink-muted">{own("hint")}</p>
+                {product.is_some().then(|| view! { <strong class="text-sm">{own("title")}</strong> })}
+                <p class="text-xs text-ink-muted">{own("hint")}</p>
             </div>
             <p class="flex flex-wrap gap-3 text-xs text-ink-muted">
                 <span>{move || count("total", data.with(|d| d.total))}</span>
                 <span>{move || count("confirmed", data.with(|d| d.confirmed))}</span>
-                <span>{own("scope")}</span>
             </p>
             <div class="flex flex-wrap items-center gap-2">
                 <Button variant=ButtonVariant::Secondary class_name="!h-8" attr:disabled=move || !can_generate.get() on:click=generate>

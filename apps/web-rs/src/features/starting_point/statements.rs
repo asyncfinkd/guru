@@ -199,7 +199,6 @@ fn StatementForm(
     };
     view! {
         <div class="flex flex-col gap-4">
-            <div><strong class="text-sm">{t(&format!("{prefix}.scope"))}</strong></div>
             {move || conflict.get().then(|| view! { <Alert>{t(&format!("{prefix}.conflict"))}</Alert> })}
             <div class="flex flex-col gap-4">
                 <div class=grid>{parts.iter().map(|key| field(key)).collect_view()}</div>

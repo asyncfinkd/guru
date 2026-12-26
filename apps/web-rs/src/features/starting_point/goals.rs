@@ -87,10 +87,6 @@ pub fn ProjectGoalBlock(project: Uuid) -> impl IntoView {
     .into_any()
 }
 
-fn primary_badge() -> impl IntoView {
-    view! { <span class="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">{tg("primaryBadge")}</span> }
-}
-
 #[component]
 fn Goals(project: Uuid, data: Memo<CompanyGoals>, queries: ApiQueries) -> impl IntoView {
     let queries = StoredValue::new_local(queries);
@@ -300,7 +296,6 @@ fn GoalEntry(
     let actions = move || {
         match entry.get() {
         None => view! {
-            {primary_badge()}
             <Button variant=ButtonVariant::Ghost class_name="!h-8" attr:disabled=true>{tg("archive")}</Button>
         }
         .into_any(),
@@ -320,11 +315,7 @@ fn GoalEntry(
                 });
             };
             view! {
-                {if is_primary {
-                    primary_badge().into_any()
-                } else {
-                    view! { <Button variant=ButtonVariant::Secondary class_name="!h-8" on:click=primary>{tg("makePrimary")}</Button> }.into_any()
-                }}
+                {(!is_primary).then(|| view! { <Button variant=ButtonVariant::Secondary class_name="!h-8" on:click=primary>{tg("makePrimary")}</Button> })}
                 <Button variant=ButtonVariant::Ghost class_name="!h-8" on:click=archive>{tg("archive")}</Button>
             }
             .into_any()

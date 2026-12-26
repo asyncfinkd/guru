@@ -23,4 +23,6 @@ mod source_panels;
 mod sources;
 
 #[cfg(target_arch = "wasm32")]
+pub(crate) use assortment::product_anchor;
+#[cfg(target_arch = "wasm32")]
 pub use page::PassportPage;
