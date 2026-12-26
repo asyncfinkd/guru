@@ -22,6 +22,7 @@ use guru_domain::yandex::Source;
 use guru_integrations::yandex::webmaster::WebmasterQueryFilter;
 use guru_jobs::JobError;
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -403,6 +404,42 @@ fn query_months(
     months
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct PageAttempt {
+    url: String,
+    pub(crate) checked_at: DateTime<Utc>,
+    pub(crate) issue: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct PageImport {
+    account: Uuid,
+    owner: String,
+    host: String,
+    site: String,
+    pages: BTreeMap<String, PageAttempt>,
+}
+
+impl PageImport {
+    pub(crate) fn matches(&self, account: &Account) -> bool {
+        self.account == account.id
+            && self.owner == account.account_id
+            && account.resource_id.as_deref() == Some(&self.host)
+            && account.resource_target.as_deref() == Some(&self.site)
+    }
+
+    pub(crate) fn attempt(&self, scope: &str, raw_url: &str) -> Option<&PageAttempt> {
+        let url = exact_url(&self.site, raw_url)?;
+        self.pages.get(scope).filter(|attempt| attempt.url == url)
+    }
+}
+
+fn issue(error: JobError) -> String {
+    match error {
+        JobError::Retry { code, .. } | JobError::Fatal { code } => code,
+    }
+}
+
 pub(super) async fn import(
     state: &AppState,
     user: Uuid,
@@ -411,7 +448,7 @@ pub(super) async fn import(
     host: &str,
     site: &str,
     today: NaiveDate,
-) -> Result<usize, JobError> {
+) -> Result<(usize, PageImport, Option<String>), JobError> {
     let ctx = ReadContext {
         state,
         user,
@@ -436,7 +473,15 @@ pub(super) async fn import(
             pages.entry(url).or_default().push((product, page));
         }
     }
+    let mut report = PageImport {
+        account: account.id,
+        owner: account.account_id.clone(),
+        host: host.into(),
+        site: site.into(),
+        pages: BTreeMap::new(),
+    };
     let mut imported = 0;
+    let mut first_error = None;
     let mut refresh = QueryRefresh::default();
     for (url, pages) in pages {
         let (checked_at, days) = match read(&ctx, &url, today).await {
@@ -445,7 +490,26 @@ pub(super) async fn import(
                 code: "no_statistics",
                 ..
             }) => (Utc::now(), Vec::new()),
-            Err(error) => return Err(job_error(error)),
+            Err(error) => {
+                let code = issue(job_error(error));
+                let at = Utc::now();
+                for (_, page) in pages {
+                    report.pages.insert(
+                        page.key,
+                        PageAttempt {
+                            url: url.clone(),
+                            checked_at: at,
+                            issue: Some(code.clone()),
+                        },
+                    );
+                }
+                let rate_limited = code == "rate_limit";
+                first_error.get_or_insert(code);
+                if rate_limited {
+                    break;
+                }
+                continue;
+            }
         };
         let months = by_month(&days);
         for (product, page) in pages {
@@ -467,8 +531,9 @@ pub(super) async fn import(
             };
             let writable: std::collections::BTreeSet<_> =
                 months.keys().chain(evidence.keys()).copied().collect();
+            let mut save_error = None;
             for month in &writable {
-                save(
+                if let Err(error) = save(
                     &ctx,
                     &page,
                     product,
@@ -486,10 +551,26 @@ pub(super) async fn import(
                         queries: evidence.get(month).cloned().unwrap_or_default(),
                     },
                 )
-                .await?;
+                .await
+                {
+                    save_error = Some(issue(error));
+                    break;
+                }
             }
-            imported += usize::from(!writable.is_empty());
+            if let Some(code) = &save_error {
+                first_error.get_or_insert_with(|| code.clone());
+            } else {
+                imported += usize::from(!writable.is_empty());
+            }
+            report.pages.insert(
+                page.key,
+                PageAttempt {
+                    url: url.clone(),
+                    checked_at,
+                    issue: save_error.or_else(|| days.is_empty().then(|| "no_statistics".into())),
+                },
+            );
         }
     }
-    Ok(imported)
+    Ok((imported, report, first_error))
 }

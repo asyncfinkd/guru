@@ -14,7 +14,7 @@ use leptos::{prelude::*, task::spawn_local};
 use super::assortment::{positions, row_memo};
 use super::catalog_groups::{CatalogGroup, GroupRow, catalog_groups};
 use super::metric_rows::{Rows, no_date, range_text, tm, tma};
-use super::model::{day, filled};
+use super::model::{action_text, day, filled};
 use super::page::{moscow_time, open_details};
 use crate::features::starting_point::company::error_message;
 use crate::i18n::t;
@@ -466,10 +466,21 @@ fn Progress(scope: Memo<PassportScope>) -> impl IntoView {
                     Some(at) => tma("sourceUpdated", &[("at", &moscow_time(at))]),
                     None => tm("sourceNeverUpdated"),
                 };
+                let diagnostic = source.attempt_issue.map(|code| {
+                    let issue = action_text(&code, guru_contracts::YandexSource::Webmaster, None);
+                    let attempted = source.last_attempt_at.map(|at| tma("sourceAttempt", &[("at", &moscow_time(&at))]));
+                    view! {
+                        <span class="block">
+                            {attempted}{issue}" "
+                            <a class="text-brand underline" href="#passport-source-webmaster">{tm("openWebmasterSource")}</a>
+                        </span>
+                    }
+                });
                 view! {
                     <li>
                         <span class="font-medium">{tm(&format!("provider.{}", source.provider.as_str()))}</span>
                         " · "{counted}" · "{updated}
+                        {diagnostic}
                     </li>
                 }
             })

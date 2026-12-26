@@ -12681,10 +12681,13 @@ export interface components {
             today: string;
         };
         PassportPageSourceCoverage: {
+            attempt_issue?: string | null;
             /** Format: int64 */
             baseline_days: number;
             /** Format: int64 */
             current_days: number;
+            /** @description The latest Webmaster request for this exact URL, if its outcome is known. */
+            last_attempt_at?: string | null;
             last_success_at?: string | null;
             provider: components["schemas"]["PassportProvider"];
         };
@@ -12770,6 +12773,7 @@ export interface components {
             note: components["schemas"]["PassportSourceNote"];
             /** @description The project site («Сайт проекта»); empty when not set. */
             site: string;
+            webmaster_refresh?: components["schemas"]["PassportWebmasterRefresh"] | null;
         };
         PassportTiming: {
             after?: components["schemas"]["PassportRange"] | null;
@@ -12792,6 +12796,12 @@ export interface components {
         PassportTone: "good" | "bad" | "neutral";
         /** @enum {string} */
         PassportTrend: "rise" | "fall" | "same";
+        PassportWebmasterRefresh: {
+            page_issue?: string | null;
+            pages: string;
+            site: string;
+            site_issue?: string | null;
+        };
         PhraseInput: {
             key: string;
             /** @description Set the relevance; `""` = «Не оценено». Omit to keep. */

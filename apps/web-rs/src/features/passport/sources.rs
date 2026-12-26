@@ -5,7 +5,8 @@
 use std::time::Duration;
 
 use guru_contracts::{
-    DirectImportStatus, Uuid, YandexConnectionState, YandexSource, YandexSourceView, YandexSources,
+    DirectImportStatus, PassportWebmasterRefresh, Uuid, YandexConnectionState, YandexSource,
+    YandexSourceView, YandexSources,
 };
 use guru_ui::{Alert, Card};
 use leptos::prelude::*;
@@ -31,6 +32,12 @@ pub(super) fn SourcesSection(project: Uuid) -> impl IntoView {
     };
     let sources = queries.yandex_sources.observe(move || Some(key));
     let direct = queries.direct_import.observe(move || Some(key));
+    let metrics = queries.passport_metrics.observe(move || Some(key));
+    let webmaster = Memo::new(move |_| {
+        metrics
+            .data()
+            .and_then(|metrics| metrics.sources.webmaster_refresh)
+    });
     queries
         .direct_import
         .poll(direct, key, Duration::from_secs(2), import_active);
@@ -47,7 +54,7 @@ pub(super) fn SourcesSection(project: Uuid) -> impl IntoView {
         ready.get().then(|| {
             let initial = data.get_untracked().expect("mounted with data");
             let data = row_memo(initial, move || data.get());
-            view! { <SourceCards project_key=key data import actions /> }.into_any()
+            view! { <SourceCards project_key=key data import webmaster actions /> }.into_any()
         })
     })
     .into_any()
@@ -58,6 +65,7 @@ fn SourceCards(
     project_key: ProjectKey,
     data: Memo<YandexSources>,
     import: Memo<Option<DirectImportStatus>>,
+    webmaster: Memo<Option<PassportWebmasterRefresh>>,
     actions: SourceActions,
 ) -> impl IntoView {
     let no_target = Memo::new(move |_| data.with(|data| data.target.is_empty()));
@@ -72,12 +80,33 @@ fn SourceCards(
                         let card = row_memo(initial, move || data.with(|data| {
                             data.sources.iter().find(|view| view.source == source).cloned()
                         }));
-                        view! { <SourceCard project_key source view=card data import no_target actions /> }
+                        view! { <SourceCard project_key source view=card data import webmaster no_target actions /> }
                     }
                 </For>
             </div>
         </Card>
     }
+}
+
+fn webmaster_refresh_line(result: &PassportWebmasterRefresh) -> (String, bool) {
+    let line = |status: &str, issue: Option<&str>| {
+        let text = tk(&format!("webmasterRefresh.{status}"));
+        issue.map_or(text.clone(), |code| {
+            format!(
+                "{text} {}",
+                action_text(code, YandexSource::Webmaster, None)
+            )
+        })
+    };
+    let site = line(&result.site, result.site_issue.as_deref());
+    let pages = line(&result.pages, result.page_issue.as_deref());
+    (
+        tka(
+            "webmasterRefresh.summary",
+            &[("site", &site), ("pages", &pages)],
+        ),
+        result.site == "failed" || result.pages == "failed",
+    )
 }
 
 #[component]
@@ -87,6 +116,7 @@ fn SourceCard(
     view: Memo<YandexSourceView>,
     data: Memo<YandexSources>,
     import: Memo<Option<DirectImportStatus>>,
+    webmaster: Memo<Option<PassportWebmasterRefresh>>,
     no_target: Memo<bool>,
     actions: SourceActions,
 ) -> impl IntoView {
@@ -227,7 +257,10 @@ fn SourceCard(
                 </button>
             </div>
             <div class="mt-2 flex gap-4 text-sm">{toggle(Panel::Guide)}{toggle(Panel::Details)}</div>
-            {move || (source == YandexSource::Webmaster && connected.get()).then(|| view! { <WebmasterSummary project_key /> })}
+            {move || (source == YandexSource::Webmaster && connected.get()).then(|| view! {
+                <WebmasterSummary project_key />
+                {move || webmaster.with(|result| result.as_ref().map(webmaster_refresh_line)).map(status_line)}
+            })}
             {move || (panel.get() == Some(Panel::Guide)).then(|| view! { <Guide source view data /> })}
             {move || (panel.get() == Some(Panel::Details)).then(|| view! {
                 <Details source view data import actions

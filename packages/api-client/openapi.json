@@ -51614,6 +51614,12 @@
           "current_days"
         ],
         "properties": {
+          "attempt_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "baseline_days": {
             "type": "integer",
             "format": "int64"
@@ -51621,6 +51627,13 @@
           "current_days": {
             "type": "integer",
             "format": "int64"
+          },
+          "last_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest Webmaster request for this exact URL, if its outcome is known."
           },
           "last_success_at": {
             "type": [
@@ -51872,6 +51885,16 @@
           "site": {
             "type": "string",
             "description": "The project site («Сайт проекта»); empty when not set."
+          },
+          "webmaster_refresh": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PassportWebmasterRefresh"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -51952,6 +51975,33 @@
           "fall",
           "same"
         ]
+      },
+      "PassportWebmasterRefresh": {
+        "type": "object",
+        "required": [
+          "site",
+          "pages"
+        ],
+        "properties": {
+          "page_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pages": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "site_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "PhraseInput": {
         "type": "object",
