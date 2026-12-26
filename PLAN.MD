@@ -345,7 +345,10 @@ this document provides the technical requirements and acceptance criteria.
             (company demand, Unit Economics) blocks.
       - [ ] X01a.2 Check the targets on the remaining Gate 1 blocks and Gates
             2–6 on their real pages as each one is ported. The passport's are
-            checked (X01b).
+            checked (X01b). The destination checks for product demand (Gate 1),
+            the product lead check (Gate 2), the product message (Gate 3) and
+            the company and product report journals (Gate 6) are tracked in
+            [the Navigator evidence](docs/migration/navigator.md).
     - [x] X01b Passport page (`features/passport`): company, assortment,
           metrics, Yandex sources and the Direct import; journey and exact
           paired screenshots. [Evidence](docs/migration/passport.md).
