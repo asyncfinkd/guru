@@ -8,6 +8,7 @@ use leptos::prelude::*;
 
 use super::direct_links::{AdLinks, LinkScope};
 use super::message::kept;
+use super::paid_launch_target::search_group;
 use super::search::Search;
 use super::search_launch::{Checks, Point, counted, points, texts, tl, tla};
 
@@ -125,7 +126,7 @@ pub fn LaunchGroup(
     move || {
         if !fixed.get() {
             return view! {
-                <Disclosure preference=format!("search-launch-group:{id}") class_name="rounded-lg border border-line">
+                <Disclosure id=search_group(id) preference=format!("search-launch-group:{id}") class_name="rounded-lg border border-line">
                     <summary class=HEAD>{title}</summary>
                     <div class="flex flex-col gap-2 border-t border-line px-3 py-2">
                         <p class=QUIET>{tl("editingNote")}</p>
@@ -153,7 +154,7 @@ pub fn LaunchGroup(
             view! { <Point number key=format!("group:{id}:ad:{number}") lines checks after=None /> }
         });
         view! {
-            <Disclosure preference=format!("search-launch-ads:{id}") class_name="rounded-lg border border-line">
+            <Disclosure id=search_group(id) preference=format!("search-launch-ads:{id}") class_name="rounded-lg border border-line">
                 <summary class=HEAD>{title}</summary>
                 <div class="flex flex-col gap-3 border-t border-line px-3 py-2">
                     <div class=QUIET>{notes.collect_view()}</div>

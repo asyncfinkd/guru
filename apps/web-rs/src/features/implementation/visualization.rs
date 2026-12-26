@@ -203,8 +203,8 @@ fn Summary(scope: Scope, plan: Memo<ContentPlan>, viz: Memo<PlanVisualization>) 
                     max=move || coverage.with(|of| of.total.max(1).to_string())></progress>
                 <small class="text-ink-muted">{tv("coverageNote")}</small>
             </div>
-            {move || has_paid.get().then(|| view! {
-                <PaidPlacements project=scope.project data=kept(move || paid.get()) />
+            {move || scope.product.filter(|_| has_paid.get()).map(|product| view! {
+                <PaidPlacements project=scope.project product data=kept(move || paid.get()) />
             })}
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[48rem] text-left text-xs">

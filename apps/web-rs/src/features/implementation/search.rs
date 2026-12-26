@@ -12,6 +12,7 @@ use leptos::prelude::*;
 
 use super::direct_status::LaunchStatus;
 use super::message::kept;
+use super::paid_launch_target::{SEARCH_LAUNCH, SEARCH_PLAN};
 use super::paid_step::Step;
 use super::search_groups::SearchGroups;
 use super::search_launch::{SearchLaunchStep, launch_scope};
@@ -280,7 +281,7 @@ pub fn SearchCard(
         })
     };
     view! {
-        <Disclosure id="g4-product-direct-search" class_name="rounded-lg border border-line">
+        <Disclosure id="g4-product-direct-search" attr:data-paid-product=product.to_string() class_name="rounded-lg border border-line">
             <summary class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
                 <span class="flex flex-col">
                     <span class="font-medium">{t("implementation.paidTools.cards.search.title")}</span>
@@ -295,11 +296,11 @@ pub fn SearchCard(
                 <Step number=1 title=ts("steps.groups") meta=Signal::derive(groups)>
                     <SearchGroups search data=tool />
                 </Step>
-                <Step number=2 title=ts("steps.launch") meta=Signal::derive(launch)>
+                <Step id=SEARCH_LAUNCH number=2 title=ts("steps.launch") meta=Signal::derive(launch)>
                     <LaunchStatus scope=launch_scope(search, tool) />
                     <SearchLaunchStep search data=tool />
                 </Step>
-                <Step number=3 title=ts("steps.plan") meta=Signal::derive(plan)>
+                <Step id=SEARCH_PLAN number=3 title=ts("steps.plan") meta=Signal::derive(plan)>
                     <SearchPlanStep search data=tool />
                 </Step>
             </div>

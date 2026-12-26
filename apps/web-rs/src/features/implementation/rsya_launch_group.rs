@@ -6,6 +6,7 @@ use leptos::prelude::*;
 
 use super::direct_links::{AdLinks, LinkScope};
 use super::message::kept;
+use super::paid_launch_target::rsya_group;
 use super::rsya::{tr, tra};
 use super::rsya_launch::{Row, tl};
 use super::rsya_model::interests;
@@ -188,7 +189,7 @@ pub fn LaunchGroup(data: Memo<RsyaBuild>, id: Uuid, links: LinkScope) -> impl In
         })
     });
     view! {
-        <Disclosure preference=format!("rsya-launch-group:{id}") class_name="rounded-lg border border-line">
+        <Disclosure id=rsya_group(id) preference=format!("rsya-launch-group:{id}") class_name="rounded-lg border border-line">
             <summary class="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-xs">
                 <span class="font-medium">{title}</span>
                 <span class="text-ink-muted">{move || group.with(|group| group.name.clone())}</span>

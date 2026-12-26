@@ -13038,11 +13038,16 @@ export interface components {
             /** @enum {string} */
             kind: "search_content";
         } | {
+            check?: string | null;
+            /** Format: uuid */
+            group_id?: string | null;
             /** @enum {string} */
             kind: "search_group";
             /** Format: int32 */
             number: number;
         } | {
+            /** Format: uuid */
+            group_id?: string | null;
             /** @enum {string} */
             kind: "rsya_group";
             /** Format: int32 */

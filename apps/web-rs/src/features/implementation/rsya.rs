@@ -11,6 +11,7 @@ use guru_ui::{Alert, Disclosure};
 use leptos::prelude::*;
 
 use super::direct_status::{DirectScope, LaunchStatus};
+use super::paid_launch_target::RSYA_LAUNCH;
 use super::paid_step::Step;
 use super::rsya_groups::RsyaGroups;
 use super::rsya_launch::RsyaLaunchStep;
@@ -293,7 +294,7 @@ pub fn RsyaCard(
         tra("launchMeta", &args)
     };
     view! {
-        <Disclosure id="g4-product-direct-rsya" class_name="rounded-lg border border-line" on_manual_toggle=seed>
+        <Disclosure id="g4-product-direct-rsya" attr:data-paid-product=product.to_string() class_name="rounded-lg border border-line" on_manual_toggle=seed>
             <summary class="flex cursor-pointer items-center justify-between gap-3 px-3 py-2">
                 <span class="flex flex-col">
                     <span class="font-medium">{t("implementation.paidTools.cards.rsya.title")}</span>
@@ -306,7 +307,7 @@ pub fn RsyaCard(
                 <Step number=1 title=tr("steps.groups") meta=Signal::derive(groups) default_open=true>
                     <RsyaGroups rsya data />
                 </Step>
-                <Step number=2 title=tr("steps.launch") meta=Signal::derive(launch)>
+                <Step id=RSYA_LAUNCH number=2 title=tr("steps.launch") meta=Signal::derive(launch)>
                     <LaunchStatus scope=launch_scope(rsya, tool) />
                     <RsyaLaunchStep rsya data />
                 </Step>

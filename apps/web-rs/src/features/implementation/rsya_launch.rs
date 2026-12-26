@@ -10,6 +10,7 @@ use super::approved_campaign::ApprovedCampaign;
 use super::direct_links::LinkScope;
 use super::direct_strategy::StrategySummary;
 use super::message::kept;
+use super::paid_launch_target::{RSYA_PLAN, rsya_issue};
 use super::rsya::{Rsya, launch_scope, tr, tra};
 use super::rsya_launch_group::LaunchGroup;
 use super::rsya_plan::RsyaPlanForm;
@@ -26,9 +27,14 @@ pub fn tl(key: &str) -> String {
 
 /// A numbered row of the launch: «N. Title» and its value.
 #[component]
-pub fn Row(number: u32, #[prop(into)] title: Signal<String>, children: Children) -> impl IntoView {
+pub fn Row(
+    number: u32,
+    #[prop(into)] title: Signal<String>,
+    #[prop(optional)] id: &'static str,
+    children: Children,
+) -> impl IntoView {
     view! {
-        <div class="grid gap-1 border-t border-line py-2 sm:grid-cols-[14rem_1fr]">
+        <div id=(!id.is_empty()).then_some(id) class="grid gap-1 border-t border-line py-2 sm:grid-cols-[14rem_1fr]">
             <span class="text-xs font-medium">{number}". "{move || title.get()}</span>
             <div class="flex min-w-0 flex-col gap-1 text-xs">{children()}</div>
         </div>
@@ -88,7 +94,7 @@ pub fn RsyaLaunchStep(rsya: Rsya, data: Memo<ProductPaidTools>) -> impl IntoView
         issues.with(|issues| {
             let lines = issues
                 .iter()
-                .map(|issue| view! { <li>{campaign_issue(issue)}</li> });
+                .map(|issue| view! { <li id=rsya_issue(issue)>{campaign_issue(issue)}</li> });
             (!issues.is_empty()).then(|| view! {
                 <div class="flex flex-col gap-1 rounded-lg border border-dashed border-line px-3 py-2 text-xs">
                     <span class="font-medium">{tl("issuesTitle")}</span>
@@ -171,7 +177,7 @@ pub fn RsyaLaunchStep(rsya: Rsya, data: Memo<ProductPaidTools>) -> impl IntoView
             {issues}
             <section class="flex flex-col">
                 <h5 class="pb-2 font-semibold">{tl("campaignStep")}</h5>
-                <Row number=1 title=tl("page")><span class="break-all">{page}</span></Row>
+                <Row id="product-rsya-launch-page" number=1 title=tl("page")><span class="break-all">{page}</span></Row>
                 <Row number=2 title=tl("name")>
                     <FieldInput rsya field=RsyaField::CampaignName value=read(|of| &of.campaign_name)
                         placeholder=read(|of| &of.suggested_name) />
@@ -184,7 +190,7 @@ pub fn RsyaLaunchStep(rsya: Rsya, data: Memo<ProductPaidTools>) -> impl IntoView
                     </StrategySummary>
                 </Row>
                 {skip(6, "calls")}
-                <Row number=7 title=tl("dates")>
+                <Row id=RSYA_PLAN number=7 title=tl("dates")>
                     <label class=LABEL>
                         <span class=QUIET>{tl("start")}</span>
                         <FieldInput rsya field=RsyaField::LaunchDate value=shown_start date=true />
@@ -212,7 +218,7 @@ pub fn RsyaLaunchStep(rsya: Rsya, data: Memo<ProductPaidTools>) -> impl IntoView
                     <Exclusions rsya launch />
                 </Row>
             </section>
-            <section class="flex flex-col gap-2">
+            <section id="product-rsya-launch-groups" class="flex flex-col gap-2">
                 <h5 class="font-semibold">{tl("groupStep")}</h5>
                 <span class="text-xs text-ink-muted">{totals}</span>
                 <label class="flex flex-col gap-1 text-xs">

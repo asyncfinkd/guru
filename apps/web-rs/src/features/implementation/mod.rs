@@ -65,6 +65,8 @@ pub mod model;
 mod order_limit;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod paid_launch_target;
 #[cfg(target_arch = "wasm32")]
 mod paid_step;
 #[cfg(target_arch = "wasm32")]

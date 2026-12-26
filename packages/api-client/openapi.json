@@ -52797,6 +52797,19 @@
               "kind"
             ],
             "properties": {
+              "check": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "group_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -52817,6 +52830,13 @@
               "kind"
             ],
             "properties": {
+              "group_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "kind": {
                 "type": "string",
                 "enum": [

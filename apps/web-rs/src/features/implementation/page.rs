@@ -5,6 +5,7 @@ use leptos::prelude::*;
 
 use super::calendar::MarketingCalendarBlock;
 use super::message::{MessageBlock, Scope};
+use super::paid_step::PaidStepReveal;
 use super::plan::ContentPlanBlock;
 use super::visualization::VisualizationBlock;
 use crate::features::gates::{GateHeader, WorkflowGroup};
@@ -63,6 +64,7 @@ fn product_blocks(project: Uuid, selected: Signal<Option<Product>>) -> AnyView {
     view! {
         <For each=move || product.get() key=|product| *product let:product>{
             let priority = RwSignal::new(PlanPriority::Base);
+            provide_context(PaidStepReveal(RwSignal::new(None)));
             view! {
             <div class="mt-2 min-w-0">
                 <WorkflowGroup title=t("gates.workflow.contentLaunch") scope="product"
