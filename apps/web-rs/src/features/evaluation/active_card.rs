@@ -1,15 +1,21 @@
-//! The card of the active tool. Port of `active-card.tsx`; the analysis
-//! sections and the facts are not ported yet.
+//! The card of the active tool. Port of `active-card.tsx`.
 
 use guru_contracts::EvaluationTool;
 use guru_ui::Alert;
 use leptos::prelude::*;
 
+use super::analysis_blocks::AnalysisBlocks;
+use super::approved::ApprovedComparisons;
+use super::ecommerce_facts::EcommerceEvidence;
 use super::export_guide::Place;
 use super::guide_panel::GuidePanel;
 use super::import_flow::Shown;
 use super::import_history::{ExtraImport, LastLoad, ToolHistory, ToolImport};
+use super::landing_facts::MetrikaLandingFacts;
+use super::plan_fact::{CompareSection, FactCard, PlanSection};
 use super::tool_groups::Tools;
+use super::webmaster_facts::WebmasterLandingFacts;
+use crate::features::analytics::customer_lifecycle::LifecycleSummary;
 use crate::features::starting_point::company::error_message;
 use crate::i18n::{t, ta};
 use crate::queries::use_api_queries;
@@ -26,6 +32,44 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
         .evaluation_data
         .observe(move || cache.company_product_key(Some(tools.project), tools.product));
     let data = Memo::new(move |_| data.data());
+    let state = Memo::new(move |_| {
+        data.with(|data| {
+            data.as_ref()?
+                .tools
+                .iter()
+                .find(|state| state.tool == tool)
+                .cloned()
+        })
+    });
+    let metrika = Memo::new(move |_| {
+        if tool == EvaluationTool::YandexMetrika {
+            data.with(|data| {
+                data.as_ref()
+                    .map(|data| data.metrika_landings.clone())
+                    .unwrap_or_default()
+            })
+        } else {
+            Vec::new()
+        }
+    });
+    let webmaster = Memo::new(move |_| {
+        if tool == EvaluationTool::YandexOrganic {
+            data.with(|data| {
+                data.as_ref()
+                    .map(|data| data.webmaster_landings.clone())
+                    .unwrap_or_default()
+            })
+        } else {
+            Vec::new()
+        }
+    });
+    let period = Memo::new(move |_| {
+        let key = format!("product:{}", tools.product?);
+        metrika.with(|pages| {
+            let fact = pages.iter().find(|page| page.key == key)?.fact.as_ref()?;
+            Some((fact.start, fact.end))
+        })
+    });
     let shown = Shown {
         project: tools.project,
         product: tools.product,
@@ -51,6 +95,43 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
                     ta("evaluation.active.gate3Source", &[("title", &name("title")), ("service", &name("service"))])
                 }</p>
             </For>
+            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data />
+        </section>
+        <section class="flex flex-col gap-3">
+            <h4 class="text-sm font-semibold">{t("evaluation.active.facts.title")}</h4>
+            {move || {
+                let pages = metrika.get();
+                (!pages.is_empty()).then(|| view! { <MetrikaLandingFacts pages /> })
+            }}
+            {tools.product.filter(|_| tool == EvaluationTool::YandexMetrika).map(|product| view! {
+                <EcommerceEvidence project=tools.project product period />
+            })}
+            {(tool == EvaluationTool::YandexMetrika).then(|| view! {
+                <LifecycleSummary project=tools.project product=tools.product />
+            })}
+            {move || {
+                let pages = webmaster.get();
+                (!pages.is_empty()).then(|| view! { <WebmasterLandingFacts project=tools.project pages /> })
+            }}
+            {move || state.with(|state| state.iter().flat_map(|state| &state.observations).cloned()
+                .map(|observation| view! { <FactCard o=observation tool /> }).collect_view())}
+            <Show when=move || metrika.with(Vec::is_empty) && webmaster.with(Vec::is_empty) && state.with(|state| state.as_ref().is_none_or(|state| state.observations.is_empty()))>
+                <p class="text-xs text-ink-muted">{t("evaluation.active.facts.empty")}</p>
+            </Show>
+        </section>
+        <section class="flex flex-col gap-3">
+            <h4 class="text-sm font-semibold">{t("evaluation.active.plan.title")}</h4>
+            {(tool == EvaluationTool::YandexRsya).then(|| view! {
+                <ApprovedComparisons project=tools.project product=tools.product placement=tool link=true />
+            })}
+            <PlanSection project=tools.project product=tools.product tool data state />
+        </section>
+        <section class="flex flex-col gap-3">
+            <h4 class="text-sm font-semibold">{t("evaluation.active.compare.title")}</h4>
+            {(tool == EvaluationTool::YandexRsya).then(|| view! {
+                <ApprovedComparisons project=tools.project product=tools.product placement=tool />
+            })}
+            <CompareSection state />
         </section>
         <section class="flex flex-col gap-3">
             <AiButton />

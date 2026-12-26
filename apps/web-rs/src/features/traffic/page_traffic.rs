@@ -1,24 +1,26 @@
 //! «Проверка рекламной страницы · Компания»: the URL with UTM marks, the counter
-//! and the goal on it, and its Direct campaigns. Port of `company-page-traffic.tsx`;
-//! `CompanyLaunchPageTraffic` of the same file belongs to Gate 3.
+//! and the goal on it, and its Direct campaigns. Port of `company-page-traffic.tsx`.
 
 use guru_contracts::{
     CompanyPageEvidence, CompanyPageEvidenceSource, CompanyPageTrafficCheck,
-    CompanyPageTrafficInput, CompanyPageTrafficInputCheck, ServiceStatus, Uuid,
+    CompanyPageTrafficInput, CompanyPageTrafficInputCheck, CompanyRsyaPage, GateSlug,
+    ServiceStatus, Uuid,
 };
 use guru_ui::{Alert, Skeleton};
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 
-use super::direct_tracking::DirectTracking;
+use super::direct_tracking::{DirectTracking, TrackingEvidence};
 use super::guide::local_time;
 use super::save::Save;
 use super::service::latest;
-use super::ui::Pill;
-use super::utm::UtmControl;
+use super::ui::{Pill, gate_path};
+use super::utm::{UtmControl, utm_evidence};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::i18n::t;
-use crate::queries::{CompanyProductKey, DirectTrackingKey, DirectTrackingParams, use_api_queries};
+use crate::queries::{
+    CompanyProductKey, DirectTrackingKey, DirectTrackingParams, ProjectKey, use_api_queries,
+};
 
 pub const ANCHOR: &str = "g2-company-page-traffic";
 
@@ -112,20 +114,7 @@ pub fn CompanyPageTraffic(project: Uuid) -> impl IntoView {
         let check = Memo::new(move |_| page.with(|item| item.url_check.clone()));
         let tracking = Memo::new(move |_| {
             let project = key()?;
-            page.with(|item| {
-                let goal = item.goal.as_ref().map(|goal| goal.id.as_str());
-                let context = (&item.page.url, &item.counter_id, goal);
-                Some(DirectTrackingKey {
-                    scope: CompanyProductKey {
-                        project,
-                        product_id: None,
-                    },
-                    params: DirectTrackingParams {
-                        company_page: Some(item.page.key.clone()),
-                        context: serde_json::to_string(&context).unwrap_or_default(),
-                    },
-                })
-            })
+            Some(page.with(|item| tracking_key(project, item)))
         });
         let option = move |(value, name): (String, String)| {
             let own = value.clone();
@@ -160,12 +149,84 @@ pub fn CompanyPageTraffic(project: Uuid) -> impl IntoView {
     view! { {content} }.into_any()
 }
 
+/// Where Gate 2 checks this page.
+pub fn page_href(project: Uuid, key: &str) -> String {
+    let key = String::from(js_sys::encode_uri_component(key));
+    let gate = gate_path(project, GateSlug::TrafficReadiness);
+    format!("{gate}#{ANCHOR}/{key}")
+}
+
+/// What Gate 2 knows of the page that Gate 3 launches; it is only read here.
+#[component]
+pub fn LaunchPageTraffic(project: Uuid, page: Memo<CompanyRsyaPage>) -> impl IntoView {
+    let queries = match use_api_queries() {
+        Ok(queries) => queries,
+        Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
+    };
+    let cache = queries.cache;
+    let query = queries
+        .company_page_traffic
+        .observe(move || cache.project_key(Some(project)));
+    let pending = Memo::new(move |_| query.is_pending());
+    let failure = Memo::new(move |_| query.failure());
+    let found = Memo::new(move |_| {
+        let mut pages = query.data()?.into_iter();
+        page.with(|page| pages.find(|of| of.page.key == page.key && of.page.url == page.url))
+    });
+    let any = Memo::new(move |_| found.with(Option::is_some));
+    let known = move || {
+        any.get().then(|| {
+            let page = latest(move || found.get());
+            let check = Memo::new(move |_| page.with(|item| item.url_check.clone()));
+            let check = move || match check.get() {
+                Some(check) => utm_evidence(check, true),
+                None => view! { <p>{tc("urlMissing")}</p> }.into_any(),
+            };
+            let tracking = Memo::new(move |_| {
+                let project = cache.project_key(Some(project))?;
+                Some(page.with(|item| tracking_key(project, item)))
+            });
+            view! {
+                {check}
+                <Measurement page busy=RwSignal::new(false) />
+                <TrackingEvidence project key=tracking />
+            }
+        })
+    };
+    view! {
+        <div class="flex flex-col gap-2 rounded-lg border border-line p-3 text-xs">
+            <a class="self-start font-medium text-accent underline"
+                href=move || page.with(|page| page_href(project, &page.key))>{tc("open")}</a>
+            {move || pending.get().then(|| view! { <Skeleton class_name="h-10" /> })}
+            {move || failure.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
+            {known}
+        </div>
+    }
+    .into_any()
+}
+
+/// An answer of Direct belongs to this page with this counter and goal.
+fn tracking_key(project: ProjectKey, item: &CompanyPageTrafficCheck) -> DirectTrackingKey {
+    let goal = item.goal.as_ref().map(|goal| goal.id.as_str());
+    let context = (&item.page.url, &item.counter_id, goal);
+    DirectTrackingKey {
+        scope: CompanyProductKey {
+            project,
+            product_id: None,
+        },
+        params: DirectTrackingParams {
+            company_page: Some(item.page.key.clone()),
+            context: serde_json::to_string(&context).unwrap_or_default(),
+        },
+    }
+}
+
 /// The counter and the goal on the page, each confirmed by hand or by a
-/// control view.
+/// control view; without `send` they are only shown.
 #[component]
 fn Measurement(
     page: Memo<CompanyPageTrafficCheck>,
-    send: Callback<CompanyPageTrafficInputCheck>,
+    #[prop(optional)] send: Option<Callback<CompanyPageTrafficInputCheck>>,
     busy: RwSignal<bool>,
 ) -> impl IntoView {
     let counter = Memo::new(move |_| {
@@ -218,7 +279,7 @@ fn Evidence(
     label: Signal<String>,
     evidence: Memo<Option<CompanyPageEvidence>>,
     check: Signal<Option<CompanyPageTrafficInputCheck>>,
-    send: Callback<CompanyPageTrafficInputCheck>,
+    send: Option<Callback<CompanyPageTrafficInputCheck>>,
     busy: RwSignal<bool>,
     hint: &'static str,
 ) -> impl IntoView {
@@ -239,7 +300,7 @@ fn Evidence(
             },
         )
     };
-    let manual = Memo::new(move |_| check.with(Option::is_some));
+    let manual = Memo::new(move |_| send.is_some() && check.with(Option::is_some));
     view! {
         <div class="flex flex-col gap-1">
             <div class="flex flex-wrap items-center gap-2 font-medium">{label}" "<Pill status /></div>
@@ -247,7 +308,7 @@ fn Evidence(
             {move || manual.get().then(|| view! {
                 <button type="button" disabled=busy
                     class="self-start rounded-lg border border-line px-2 py-1 disabled:opacity-50"
-                    on:click=move |_| if let Some(check) = check.get_untracked() {
+                    on:click=move |_| if let (Some(send), Some(check)) = (send, check.get_untracked()) {
                         send.run(check);
                     }>{move || tc(if known.get() { "clear" } else { "confirm" })}</button>
             })}

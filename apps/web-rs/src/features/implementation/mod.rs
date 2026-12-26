@@ -21,6 +21,18 @@ pub mod calendar_model;
 #[cfg(target_arch = "wasm32")]
 mod campaign_card;
 pub mod campaign_model;
+pub mod company_groups_model;
+#[cfg(target_arch = "wasm32")]
+mod company_launch;
+#[cfg(target_arch = "wasm32")]
+mod company_launch_fields;
+pub mod company_launch_model;
+#[cfg(target_arch = "wasm32")]
+mod company_paid_plan;
+#[cfg(target_arch = "wasm32")]
+mod company_rsya;
+#[cfg(target_arch = "wasm32")]
+mod company_search;
 #[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
@@ -35,6 +47,8 @@ mod direct_status;
 mod direct_strategy;
 #[cfg(target_arch = "wasm32")]
 mod draft_field;
+#[cfg(target_arch = "wasm32")]
+mod group_budget;
 #[cfg(target_arch = "wasm32")]
 mod later;
 #[cfg(target_arch = "wasm32")]
