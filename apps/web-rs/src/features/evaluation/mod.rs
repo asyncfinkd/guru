@@ -46,3 +46,11 @@ mod registry_landings;
 mod tool_groups;
 #[cfg(target_arch = "wasm32")]
 mod webmaster_facts;
+#[cfg(target_arch = "wasm32")]
+mod search_controls;
+#[cfg(target_arch = "wasm32")]
+mod search_import;
+#[cfg(target_arch = "wasm32")]
+mod search_reports;
+#[cfg(target_arch = "wasm32")]
+mod search_facts;
