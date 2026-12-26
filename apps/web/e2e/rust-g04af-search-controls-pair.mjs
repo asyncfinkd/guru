@@ -36,7 +36,8 @@ const open = async ({ page }, scope = 'company', kind) => {
   const current = scopeOf(page, scope);
   await current.platform('yandex').click();
   await current.direct.click();
-  await current.tool('yandex_search').click();
+  if (!(await current.card('yandex_search').evaluate((card) => card.open)))
+    await current.tool('yandex_search').click();
   const report = panel(page, scope, kind);
   await report.waitFor();
   return report;
