@@ -9,7 +9,6 @@ import {
 } from './rust-g00-pair-runner.mjs';
 import {
   CHANGE,
-  UNPORTED,
   fixTimes,
   routeResults,
   seedReport,
@@ -75,7 +74,6 @@ const scenarios = [
 await runPairs({
   gate: 'reports',
   seed,
-  unported: UNPORTED,
   ready: (page) => page.locator('#report-product-journal'),
   section: (page) => page.locator('main'),
   scenarios: scenarios.map((scenario) => ({

@@ -4,3 +4,11 @@
 #[cfg(target_arch = "wasm32")]
 pub mod format;
 pub mod links;
+
+#[cfg(target_arch = "wasm32")]
+mod business_history;
+#[cfg(target_arch = "wasm32")]
+pub mod business_outcomes;
+pub mod business_selection;
+#[cfg(target_arch = "wasm32")]
+pub mod confirmed_business;

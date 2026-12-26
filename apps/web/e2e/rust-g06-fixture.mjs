@@ -1,13 +1,6 @@
 // Shared fixture of the Gate 6 checks.
 import { seedProducts } from './rust-g02-fixture.mjs';
 
-/** The report section which the Leptos page does not have yet. */
-export const UNPORTED = ['company', 'product']
-  .flatMap((scope) =>
-    ['efficiency'].map((section) => `#report-${scope}-${section}`),
-  )
-  .join(', ');
-
 export const companyGoal = {
   description: '155 заявок с сайта',
   metric: 'leads',

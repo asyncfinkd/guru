@@ -51,6 +51,7 @@
     "test:rust-g06d-history-pair": "node e2e/rust-g06d-history-pair.mjs",
     "test:rust-g06e-results-journey": "node e2e/rust-g06e-results-journey.mjs",
     "test:rust-g06e-results-pair": "node e2e/rust-g06e-results-pair.mjs",
+    "test:rust-g06f-efficiency-pair": "node e2e/rust-g06f-efficiency-pair.mjs",
     "test:rust-g03ab-message-journey": "node e2e/rust-g03ab-message-journey.mjs",
     "test:rust-g03ab-message-pair": "node e2e/rust-g03ab-message-pair.mjs",
     "test:rust-g03ac-plan-journey": "node e2e/rust-g03ac-plan-journey.mjs",

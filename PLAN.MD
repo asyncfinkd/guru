@@ -316,6 +316,9 @@ this document provides the technical requirements and acceptance criteria.
           comparisons.
     - [ ] G04Af Search workspace and the exact Direct report link.
     - [ ] G04Ag Confirmed business with customer links and economic limits.
+      - [ ] G04Ag.1 Shared cohort selection and read-only report summary, in
+            progress on `migration/g04-confirmed-business`. The editable
+            business and finance panels follow on the same selection model.
   - [ ] G05 Forecasting / Gate 5, sources, campaign lock, forecasts and
         learning. Includes `starting-point/company-goal-metric-link.tsx`, which
         G06 also uses.
