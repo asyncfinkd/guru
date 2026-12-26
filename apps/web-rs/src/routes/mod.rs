@@ -22,6 +22,20 @@ use guru_contracts::{GateDefinition, GateSlug, Uuid};
 use crate::features::passport::PassportPage;
 use crate::{AppConfig, BUILD_ID, features::gates::GateHeader, i18n::t, queries::use_api_queries};
 
+#[cfg(target_arch = "wasm32")]
+macro_rules! routed_view {
+    ($loader:expr, $view:expr) => {{
+        #[cfg(feature = "split-release")]
+        {
+            deferred_page($loader)
+        }
+        #[cfg(not(feature = "split-release"))]
+        {
+            $view
+        }
+    }};
+}
+
 const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'_')
@@ -56,18 +70,18 @@ fn FoundationRoute(route: &'static str) -> impl IntoView {
 
 #[component]
 pub fn ProjectsRoute() -> impl IntoView {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", feature = "split-release"))]
     view! { <AuthGuard>{deferred_page(load_projects)}</AuthGuard> }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(all(target_arch = "wasm32", feature = "split-release")))]
     view! { <AuthGuard><projects::ProjectsPage /></AuthGuard> }
 }
 
 #[component]
 pub fn ProjectLayout() -> impl IntoView {
     let params = use_params_map();
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", feature = "split-release"))]
     let shell = deferred_page(load_project_shell);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(all(target_arch = "wasm32", feature = "split-release")))]
     let shell = view! { <shell::ProjectShell /> };
     view! {
         <AuthGuard>
@@ -99,7 +113,7 @@ pub fn PassportRoute() -> impl IntoView {
         });
         view! {
             <div data-route="passport" data-build-id=BUILD_ID data-api-origin=config.api_origin>
-                {move || project.get().map(|project| deferred_page(move |owner| load_passport(project, owner)))}
+                {move || project.get().map(|project| routed_view!(move |owner| load_passport(project, owner), view! { <PassportPage project /> }))}
             </div>
         }
     }
@@ -155,7 +169,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-starting-point-company" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_starting_point(gate, project, owner))}
+                    {routed_view!(move |owner| load_starting_point(gate, project, owner), view! { <starting_point::StartingPointGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -164,7 +178,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-traffic-readiness" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_traffic(gate, project, owner))}
+                    {routed_view!(move |owner| load_traffic(gate, project, owner), view! { <crate::features::traffic::page::TrafficGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -173,7 +187,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-implementation" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_implementation(gate, project, owner))}
+                    {routed_view!(move |owner| load_implementation(gate, project, owner), view! { <crate::features::implementation::page::ImplementationGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -182,7 +196,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-evaluation" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_evaluation(gate, project, owner))}
+                    {routed_view!(move |owner| load_evaluation(gate, project, owner), view! { <crate::features::evaluation::page::EvaluationGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -191,7 +205,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-reports" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_reports(gate, project, owner))}
+                    {routed_view!(move |owner| load_reports(gate, project, owner), view! { <crate::features::reports::page::ReportsGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -200,7 +214,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-forecasting" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_forecasting(gate, project, owner))}
+                    {routed_view!(move |owner| load_forecasting(gate, project, owner), view! { <crate::features::forecasting::page::ForecastingGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -209,7 +223,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-unit-economics" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    {deferred_page(move |owner| load_analytics(gate, project, owner))}
+                    {routed_view!(move |owner| load_analytics(gate, project, owner), view! { <analytics::AnalyticsGate gate project /> })}
                 </div>
             }
             .into_any();
@@ -250,7 +264,7 @@ mod tests {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 fn deferred_page<F: std::future::Future<Output = AnyView> + Send + 'static>(
     load: impl FnOnce(Owner) -> F + Send + 'static,
 ) -> impl IntoView {
@@ -258,13 +272,13 @@ fn deferred_page<F: std::future::Future<Output = AnyView> + Send + 'static>(
     view! { <Suspense fallback=|| ()>{Suspend::new(load(owner))}</Suspense> }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_traffic(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| view! { <crate::features::traffic::page::TrafficGate gate project /> }.into_any())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_implementation(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| {
@@ -273,7 +287,7 @@ fn load_implementation(gate: GateDefinition, project: Uuid, owner: Owner) -> Any
     })
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_evaluation(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| {
@@ -281,13 +295,13 @@ fn load_evaluation(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView
     })
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_reports(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| view! { <crate::features::reports::page::ReportsGate gate project /> }.into_any())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_forecasting(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| {
@@ -295,31 +309,31 @@ fn load_forecasting(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyVie
     })
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_starting_point(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| view! { <starting_point::StartingPointGate gate project /> }.into_any())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_analytics(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| view! { <analytics::AnalyticsGate gate project /> }.into_any())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_passport(project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| view! { <PassportPage project /> }.into_any())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_projects(owner: Owner) -> AnyView {
     owner.with(|| view! { <projects::ProjectsPage /> }.into_any())
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "split-release"))]
 #[leptos::lazy]
 fn load_project_shell(owner: Owner) -> AnyView {
     owner.with(|| view! { <shell::ProjectShell /> }.into_any())

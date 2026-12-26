@@ -7,7 +7,7 @@ dist="$PWD/dist"
 mkdir -p "$dist"
 
 CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS='-C link-arg=--emit-relocs' \
-  cargo build --locked -p guru-web --bin guru-web --profile web-release --target wasm32-unknown-unknown
+  cargo build --locked -p guru-web --bin guru-web --features split-release --profile web-release --target wasm32-unknown-unknown
 
 wasm-split-cli ../../target/wasm32-unknown-unknown/web-release/guru-web.wasm "$dist" \
   --target web --out-name guru_web --cost-model none
