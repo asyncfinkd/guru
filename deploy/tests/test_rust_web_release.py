@@ -1,10 +1,13 @@
 import base64
 import hashlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("release", Path(__file__).parents[1] / "rust-web-release.py")
 release = importlib.util.module_from_spec(spec)
@@ -127,6 +130,45 @@ class StaticReleaseTests(unittest.TestCase):
         (source / "index.html").write_text(f'{first}\n{rest}')
         with self.assertRaisesRegex(ValueError, "Asset integrity check failed"):
             release.manifest_for(source)
+
+    def uploaded_release(self, commit, prepared):
+        packet = io.BytesIO()
+        with zipfile.ZipFile(packet, "w") as archive:
+            for file in prepared.rglob("*"):
+                if file.is_file():
+                    archive.write(file, file.relative_to(prepared))
+        return io.BytesIO(commit.encode("ascii") + b"\n" + packet.getvalue())
+
+    def test_receive_current_main_once_and_preserve_manual_rollback(self):
+        commit = "1" * 40
+        previous, _ = self.artifact("build-previous", "aaaaaaaaaaaaaaaa")
+        prepared, _ = self.artifact(commit[:12] + "-1-1", "bbbbbbbbbbbbbbbb")
+        self.store.publish(previous)
+        with patch.object(release, "current_main", return_value=commit):
+            self.assertIn("Activated:", release.receive(self.store, self.uploaded_release(commit, prepared)))
+            self.assertEqual(self.store.current(), commit[:12] + "-1-1")
+            self.store.rollback(None)
+            self.assertIn("Skip", release.receive(self.store, self.uploaded_release(commit, prepared)))
+            self.assertEqual(self.store.current(), "build-previous")
+
+    def test_receive_rejects_stale_or_mismatched_release(self):
+        commit = "1" * 40
+        prepared, _ = self.artifact(commit[:12] + "-1-1", "aaaaaaaaaaaaaaaa")
+        with patch.object(release, "current_main", return_value="2" * 40):
+            self.assertIn("Skipped superseded", release.receive(self.store, self.uploaded_release(commit, prepared)))
+        self.assertEqual(self.store.current(), release.REACT)
+        with self.assertRaisesRegex(ValueError, "Build ID does not match"):
+            release.receive(self.store, self.uploaded_release("2" * 40, prepared))
+
+    def test_receive_rejects_unsafe_archive(self):
+        commit = "1" * 40
+        packet = io.BytesIO()
+        with zipfile.ZipFile(packet, "w") as archive:
+            archive.writestr("content/../../outside", "invalid entry")
+        with self.assertRaisesRegex(ValueError, "Unsafe artifact path"):
+            release.receive(self.store, io.BytesIO(commit.encode() + b"\n" + packet.getvalue()))
+        self.assertFalse((self.root / "outside").exists())
+        self.assertEqual(self.store.current(), release.REACT)
 
     def test_interrupted_transition_preserves_previous(self):
         one, _ = self.artifact("build-one", "1111111111111111")
