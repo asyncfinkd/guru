@@ -57,6 +57,10 @@ pub enum PlanPaidCheck {
         step: usize,
     },
     SearchDuplicates,
+    #[allow(
+        dead_code,
+        reason = "The tagged API variant remains available to older clients"
+    )]
     SearchContent,
     SearchGroup {
         number: u32,

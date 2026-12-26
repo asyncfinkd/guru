@@ -412,19 +412,16 @@ mod tests {
             .bind(entry).bind(sold).bind(project).execute(&pool).await.unwrap();
         sqlx::query("insert into product_categories (product_id, category_id, is_primary) values ($1, $3, true), ($2, $3, true)")
             .bind(entry).bind(sold).bind(category).execute(&pool).await.unwrap();
-        let date = |days| {
-            control_day(Utc::now())
-                .checked_sub_days(Days::new(days))
-                .unwrap()
-        };
+        let today = control_day(Utc::now());
+        let date = |days| today.checked_sub_days(Days::new(days)).unwrap();
         let start = date(22);
         let end = date(16);
         let change = date(15);
         let after = date(14);
         for scope in [
             "company".to_owned(),
-            entry.to_string(),
-            sold.to_string(),
+            format!("product:{entry}"),
+            format!("product:{sold}"),
             format!("category:{category}"),
         ] {
             passport_periods::save(
