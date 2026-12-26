@@ -181,8 +181,15 @@ from Gate 2 and uses the existing Direct state, strategy and ad-link components.
 `company_paid_plan.rs` shows the plan, shared budget and approved versions for
 the selected group.
 
-The paired browser scripts cover the company group editors and launch states at
-1440 and 390 pixels in both themes. The journeys exercise group selection,
-launch draft saves, refused versions, Direct facts, plan approvals and the links
-back to the paid tools. Stage 3 verification remains open until both suites
-pass.
+The company group and launch journeys match on the isolated API. They cover
+group selection and draft saves, refused versions, Direct facts, plan approvals
+and the links back to their sources. A focused browser check opened and focused
+all five paid product targets in both frontends.
+
+All 60 group pairs and all 60 launch pairs matched across light and dark themes
+at 1440 and 390 pixels. The group matrix used build
+`125dc653a632-my43phtq-7047ccb2`. The launch matrix and both matching journeys
+used `60be2248f5b6-my457ftf-ab9a5dda`, whose runtime source and stylesheet match
+[PR #426's standalone build](https://github.com/asyncfinkd/guru/actions/runs/51920369761).
+The three previously different approved-plan date states also matched on that PR
+build at 390 px in dark mode.
