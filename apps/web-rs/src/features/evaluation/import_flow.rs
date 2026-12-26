@@ -208,6 +208,7 @@ impl Flow {
         self.pending.set(None);
         self.file_name.set(Some(file.name()));
         self.busy.set(Some(ti("reading", &[])));
+        let mode = self.mode.get_untracked();
         let queries = self.queries.get_value();
         leptos::task::spawn_local(async move {
             let api = queries.api();
@@ -223,7 +224,9 @@ impl Flow {
                 .await
             {
                 // Recorded in the history as «Ошибка импорта».
-                Ok(preview) if preview.failure.is_some() => self.commit(queries, body).await,
+                Ok(preview) if preview.failure.is_some() => {
+                    self.commit(queries, EvalImportInput { mode, ..body }).await;
+                }
                 Ok(preview) => {
                     let meta = preview.report.as_ref().map(|report| report.meta.clone());
                     self.meta.try_set(meta);
