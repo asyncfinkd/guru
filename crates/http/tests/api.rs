@@ -14958,6 +14958,27 @@ async fn product_search_build(pool: PgPool) {
     let r = call(&app, "DELETE", &gu, c, None, None).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 
+    let launch_viz = format!("{base}/products/{p}/implementation/plan/visualization");
+    let before_checks = call(&app, "GET", &launch_viz, c, None, None).await;
+    assert_eq!(
+        before_checks.status,
+        StatusCode::OK,
+        "{:?}",
+        before_checks.body
+    );
+    let search_checks = |response: &Value| {
+        response["product_paid"]["placements"][0]["launch_checks"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let first = format!("group:{group}:1");
+    let before = search_checks(&before_checks.body);
+    assert!(
+        before
+            .iter()
+            .any(|issue| issue["group_id"] == group && issue["check"] == first)
+    );
     // Launch checks: a campaign item and a group item; unknown keys refused.
     for key in ["campaign:1".to_owned(), format!("group:{group}:1")] {
         let r = call(
@@ -14981,6 +15002,22 @@ async fn product_search_build(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let after_checks = call(&app, "GET", &launch_viz, c, None, None).await;
+    let after = search_checks(&after_checks.body);
+    assert_eq!(after.len(), before.len() - 2);
+    assert!(after.iter().all(|issue| issue["check"] != first));
+    assert!(after.iter().any(|issue| issue["group_id"] == group && issue["check"] == format!("group:{group}:2")));
+    let paid = &after_checks.body["product_paid"]["placements"];
+    assert!(paid[0]["approved"].is_null());
+    assert_eq!(paid[0]["launch_ready"], false);
+    assert!(
+        paid[1]["launch_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|issue| issue["kind"] == "rsya_goal_check")
+    );
 
     // Settings: a targeting field, the UTM template, the currency; the plan still lacks the campaign dates.
     for (field, value) in [

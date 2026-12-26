@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::message::kept;
+use super::paid_launch_target::rsya_check;
 use super::plan::SMALL;
 use super::rsya::{Rsya, tr, tra};
 use super::tool_fields::{LABEL, Leave, LeaveField, ToolPill};
@@ -209,7 +210,7 @@ pub fn Strategy(rsya: Rsya, tool: Memo<RsyaBuild>, start: Signal<String>) -> imp
         };
         view! {
             <label class="flex items-center gap-2">
-                <input type="checkbox" prop:checked=move || checked.get() on:change=toggle />
+                <input id=rsya_check(key) type="checkbox" prop:checked=move || checked.get() on:change=toggle />
                 <span>{tr(&format!("checks.{key}"))}</span>
             </label>
         }

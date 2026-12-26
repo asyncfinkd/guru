@@ -1772,7 +1772,39 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
         assert_eq!(status, StatusCode::ACCEPTED, "{answer:?}");
         assert_eq!(worker.run_due().await.unwrap(), 2);
     };
+    let index_at = chrono::Utc::now();
+    let catalog_url = "https://pizza.ru/kollekcii";
+    let product_url = "https://pizza.ru/simvol-2027-koza";
+    guru_db::webmaster_checks::upsert(
+        &pool,
+        project,
+        "product_index",
+        index_at,
+        &json!({
+            "site":"https://pizza.ru/", "host_id":"https:pizza.ru:443",
+            "attempted":[catalog_url, product_url], "verified":[catalog_url, product_url],
+            "confirmed":{
+                (catalog_url):{"source":"important_pages","indexed":"no","checked_at":index_at},
+                (product_url):{"source":"search_list","indexed":"yes","checked_at":index_at}
+            }
+        }),
+    )
+    .await
+    .unwrap();
+    let upstream_count = stub.received_requests().await.unwrap().len();
     let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
+    let index_rows = company["webmaster_monitoring"]["index"].as_array().unwrap();
+    assert_eq!(index_rows.len(), 1);
+    assert_eq!(index_rows[0]["url"], catalog_url);
+    assert_eq!(index_rows[0]["evidence"]["source"], "important_pages");
+    assert_eq!(index_rows[0]["evidence"]["indexed"], "no");
+    assert!(
+        company["webmaster_monitoring"]["attempts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|attempt| attempt["page_key"] != format!("product:{product}"))
+    );
     let catalog = get_page(&company, "fixed:catalog");
     assert_eq!(catalog["totals"]["impressions"], 200, "{catalog:?}");
     assert_eq!(catalog["totals"]["clicks"], 10);
@@ -1788,6 +1820,11 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     assert_eq!(catalog["expected_days"], 28);
     assert!(get_page(&company, "fixed:home")["totals"].is_null());
     let (_, product_data, _) = call(&app, "GET", &product_uri, c, None).await;
+    assert!(product_data.get("webmaster_monitoring").is_none());
+    assert_eq!(
+        stub.received_requests().await.unwrap().len(),
+        upstream_count
+    );
     let koza = get_page(&product_data, &format!("product:{product}"));
     assert_eq!(
         product_data["webmaster_landings"].as_array().unwrap().len(),
@@ -2362,4 +2399,133 @@ async fn passport_reads_exact_product_and_category_periods_without_company_total
         .find(|t| t["tool"] == "yandex_metrika")
         .unwrap();
     assert_eq!(tool["loaded"], false);
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_period_patches_keep_concurrent_edits_and_isolate_scopes(pool: PgPool) {
+    let stub = MockServer::start().await;
+    let app = guru_http::router(state(pool.clone(), &stub.uri()));
+    let (_, _, cookie) = call(
+        &app,
+        "POST",
+        "/api/auth/register",
+        None,
+        Some(json!({"email": "passport-period-patches@example.test", "name": "Test", "password": "very-long-password"})),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let c = Some(cookie.as_str());
+    let (status, project, _) = call(
+        &app,
+        "POST",
+        "/api/projects",
+        c,
+        Some(json!({"name": "Period patches"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{project}");
+    let project: Uuid = project["id"].as_str().unwrap().parse().unwrap();
+    let root = format!("/api/projects/{project}");
+    let base = format!("{root}/passport-metrics");
+    let period_url = format!("{base}/period");
+    let (_, category, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/categories"),
+        c,
+        Some(json!({"name": "Category"})),
+    )
+    .await;
+    let category = format!("category:{}", category["id"].as_str().unwrap());
+    let (_, product, _) = call(
+        &app,
+        "POST",
+        &format!("{root}/products"),
+        c,
+        Some(json!({"name": "Product"})),
+    )
+    .await;
+    let product = product["id"].as_str().unwrap();
+    let set = |scope: &str, key: &str, value: &str| {
+        let app = &app;
+        let url = &period_url;
+        let body = json!({"scope": scope, "key": key, "value": value});
+        async move {
+            let (status, view, _) = call(app, "PUT", url, c, Some(body)).await;
+            assert_eq!(status, StatusCode::OK, "{view}");
+            view
+        }
+    };
+    let no_op = set("", "duration", "28").await;
+    assert_eq!(no_op["company"]["settings"]["duration"], "28");
+    let count: i64 =
+        sqlx::query_scalar("select count(*) from passport_periods where project_id = $1")
+            .bind(project)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(count, 0, "a no-op must not create a scope row");
+
+    // Hold the first company row uncommitted until both requests contend for it.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query("insert into passport_periods (project_id, scope) values ($1, 'company')")
+        .bind(project)
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let release = async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                let blocked: i64 = sqlx::query_scalar(
+                    "select count(*) from pg_stat_activity where datname = current_database()
+                       and pid <> pg_backend_pid() and wait_event_type = 'Lock'
+                       and query like '%passport_periods%'",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if blocked == 2 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("both company patches must reach PostgreSQL before the scope is unlocked");
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            tokio::join!(
+                set(&category, "change", "2026-03-08"),
+                set(product, "duration", "7"),
+            )
+        })
+        .await
+        .expect("category and product patches must not wait for the company scope");
+        blocker.commit().await.unwrap();
+    };
+    let (date_reply, duration_reply, ()) = tokio::join!(
+        set("", "change", "2026-03-10"),
+        set("", "duration", "14"),
+        release,
+    );
+    let expected = json!({
+        "change": "2026-03-10", "duration": "14", "custom": "42",
+        "from": "2026-02-24", "after": "2026-03-11",
+    });
+    assert_eq!(date_reply["company"]["settings"]["change"], "2026-03-10");
+    assert_eq!(duration_reply["company"]["settings"]["duration"], "14");
+    assert!(
+        [date_reply, duration_reply]
+            .iter()
+            .any(|reply| reply["company"]["settings"] == expected)
+    );
+    let (status, view, _) = call(&app, "GET", &base, c, None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["company"]["settings"], expected);
+    let scopes = view["scopes"].as_array().unwrap();
+    let find = |id: &str| &scopes.iter().find(|scope| scope["scope"] == id).unwrap()["settings"];
+    assert_eq!(find(&category)["change"], "2026-03-08");
+    assert_eq!(find(&category)["duration"], "28");
+    assert_eq!(find(product)["change"], "");
+    assert_eq!(find(product)["duration"], "7");
+    assert!(stub.received_requests().await.unwrap().is_empty());
 }

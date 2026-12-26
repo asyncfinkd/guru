@@ -2,11 +2,10 @@
 
 use guru_contracts::{
     EvalExactDirectReport, EvaluationCatalog, EvaluationImportStatus, EvaluationPlatform,
-    EvaluationTool, EvaluationToolView, GateSlug, Uuid,
+    EvaluationTool, EvaluationToolView, Uuid,
 };
 use guru_ui::{Disclosure, DisclosureScope, StatusKind, StatusPill};
 use leptos::{html, prelude::*};
-use leptos_router::components::A;
 
 use super::active_card::ActiveCard;
 use super::active_tool::{Level, catalog_tools};
@@ -14,8 +13,8 @@ use super::business_workspace::SearchBusinessWorkspace;
 use super::exact_direct_report::ExactDirectReportCard;
 use super::export_guide::{GuideScope, Place, tool_purpose};
 use super::links::report_fact_hash;
+use super::webmaster_monitoring::WebmasterMonitoring;
 use crate::features::gates::WorkflowGroup;
-use crate::features::traffic::ui::gate_path;
 use crate::i18n::{t, ta};
 
 fn te(key: &str) -> String {
@@ -243,55 +242,5 @@ fn Workspace(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView 
             <ActiveCard tools tool place />
         }
         .into_any()
-    }
-}
-
-/// «Контроль индексации и позиций»: steps 3.1–3.3 of «Вебмастер». The checks
-/// need an API operation. «Проверить» stays
-/// disabled and every step «Требует наблюдения».
-#[component]
-fn WebmasterMonitoring(project: Uuid) -> impl IntoView {
-    let tw = |key: &str| te(&format!("webmaster.{key}"));
-    let gate2 = format!(
-        "{}#g2-company-webmaster",
-        gate_path(project, GateSlug::TrafficReadiness)
-    );
-    let step = move |number: &'static str| {
-        let ts = move |key: &str| tw(&format!("steps.s3{number}.{key}"));
-        view! {
-            <li class="flex flex-col gap-1 rounded-md border border-line px-3 py-2 text-sm">
-                <span class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs text-ink-muted">"3."{number}</span>
-                    <strong class="font-medium">{ts("title")}</strong>
-                    <StatusPill status=StatusKind::InProgress label=tw("attention") />
-                </span>
-                <p class="text-xs text-ink-muted">{ts("lead")}</p>
-                <Disclosure preference="tool-groups:WebmasterMonitoring">
-                    <summary class="cursor-pointer text-xs font-medium">{tw("how")}</summary>
-                    <p class="mt-1 text-xs">{ts("how")}</p>
-                </Disclosure>
-                <p class="text-xs">{tw("press")}</p>
-                <p class="text-xs text-ink-muted">{tw("notChecked")}</p>
-                <span class="flex flex-wrap items-center gap-3">
-                    <button type="button" disabled title=tw("checkUnavailable")
-                        class="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50">
-                        {tw("check")}
-                    </button>
-                    <a href="https://webmaster.yandex.ru/" target="_blank" rel="noopener noreferrer"
-                        class="text-xs font-medium underline underline-offset-2">
-                        {tw("open")}
-                    </a>
-                </span>
-            </li>
-        }
-    };
-    view! {
-        <section class="flex flex-col gap-3 rounded-lg border border-line px-4 py-3" aria-labelledby="g4-wm-title">
-            <header class="flex flex-wrap items-center justify-between gap-2">
-                <h4 id="g4-wm-title" class="text-sm font-semibold">{tw("title")}</h4>
-                <A href=gate2 attr:class="text-xs font-medium underline underline-offset-2">{tw("openGate2")}</A>
-            </header>
-            <ol class="flex flex-col gap-3">{["1", "2", "3"].map(step).collect_view()}</ol>
-        </section>
     }
 }

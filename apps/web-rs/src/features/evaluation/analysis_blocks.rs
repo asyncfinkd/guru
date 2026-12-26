@@ -7,6 +7,7 @@ use guru_ui::Disclosure;
 use leptos::prelude::*;
 
 use super::analysis_readouts::{self, BridgeImportHistory};
+use super::decision::{DecisionBody, DecisionStatus, decision_rows};
 use super::journal::JournalBody;
 use super::links::{direct_registry_hash, page_fact_hash};
 use super::registry::RegistryBody;
@@ -26,6 +27,7 @@ pub fn AnalysisBlocks(
     #[prop(optional)] body: Option<Callback<EvaluationBlock, Option<AnyView>>>,
 ) -> impl IntoView {
     let direct = tool == EvaluationTool::YandexRsya;
+    let decisions = decision_rows(data, tool, None);
     let shared = matches!(
         tool,
         EvaluationTool::YandexMetrika | EvaluationTool::YandexOrganic
@@ -87,14 +89,22 @@ pub fn AnalysisBlocks(
                                 <span class="flex flex-col gap-0.5">
                                     <span class="flex flex-wrap items-center gap-2">
                                         <strong class="text-sm font-medium">{title}</strong>
-                                        <StatusPill status />
+                                        {if block == EvaluationBlock::Decision {
+                                            view! { <DecisionStatus rows=decisions /> }.into_any()
+                                        } else {
+                                            view! { <StatusPill status /> }.into_any()
+                                        }}
                                     </span>
                                     <span class="text-xs text-ink-muted">{t(&format!("evaluation.blocks.{key}.lead"))}</span>
                                 </span>
                             </summary>
                             <div class="flex flex-col gap-3 border-t border-line px-4 py-3 text-sm">
                                 {body.and_then(|body| body.run(block)).unwrap_or_else(||
-                                    block_body(project, product, block, catalog, data, direct))}
+                                    if block == EvaluationBlock::Decision {
+                                        view! { <DecisionBody rows=decisions product tool /> }.into_any()
+                                    } else {
+                                        block_body(project, product, block, catalog, data, direct)
+                                    })}
                             </div>
                         </Disclosure>
                     }
@@ -121,6 +131,6 @@ fn block_body(
         EvaluationBlock::Bridge => view! { <BridgeImportHistory data direct /> }.into_any(),
         EvaluationBlock::Finance => analysis_readouts::finance(data, catalog).into_any(),
         EvaluationBlock::Compare => analysis_readouts::comparisons(data, direct).into_any(),
-        EvaluationBlock::Decision => analysis_readouts::decision(data).into_any(),
+        EvaluationBlock::Decision => ().into_any(),
     }
 }

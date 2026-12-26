@@ -8542,6 +8542,11 @@ export interface components {
             change?: string | null;
             conclusion: components["schemas"]["EvalCompareConclusion"];
         };
+        /**
+         * @description Why a recommendation still needs a review.
+         * @enum {string}
+         */
+        EvalDecisionReview: "open_period" | "missing_spend" | "zero_spend" | "invalid_spend" | "missing_conversions" | "zero_conversions" | "invalid_conversions" | "missing_margin" | "business_evidence";
         /** @description «8. Финальное решение» row. */
         EvalDecisionRow: {
             campaign: string;
@@ -8555,6 +8560,7 @@ export interface components {
             recommendation: components["schemas"]["EvalRecommendation"];
             /** Format: uuid */
             report_id?: string | null;
+            review?: components["schemas"]["EvalDecisionReview"] | null;
             spend?: string | null;
         };
         EvalDynamicsView: {
@@ -9619,6 +9625,18 @@ export interface components {
             revenue?: string | null;
             romi?: string | null;
         };
+        EvalWebmasterAttempt: {
+            /** Format: date-time */
+            checked_at: string;
+            issue?: string | null;
+            page_key: string;
+        };
+        EvalWebmasterIndexPage: {
+            evidence: components["schemas"]["ProductIndexEvidence"];
+            name: string;
+            url: string;
+            verified: boolean;
+        };
         EvalWebmasterLanding: {
             /** Format: date-time */
             checked_at?: string | null;
@@ -9633,6 +9651,9 @@ export interface components {
             location: string;
             name: string;
             queries: components["schemas"]["WebmasterQueryResult"][];
+            /** Format: date-time */
+            query_checked_at?: string | null;
+            query_coverage?: components["schemas"]["QueryCoverage"] | null;
             query_exports: components["schemas"]["EvalWebmasterQueryExport"][];
             query_period?: components["schemas"]["ReportFactPeriod"] | null;
             region: string;
@@ -9640,6 +9661,10 @@ export interface components {
             start: string;
             totals?: components["schemas"]["WebmasterLandingTotals"] | null;
             url: string;
+        };
+        EvalWebmasterMonitoring: {
+            attempts: components["schemas"]["EvalWebmasterAttempt"][];
+            index: components["schemas"]["EvalWebmasterIndexPage"][];
         };
         EvalWebmasterQueryExport: {
             queries: components["schemas"]["WebmasterQueryResult"][];
@@ -9701,6 +9726,7 @@ export interface components {
             setup: components["schemas"]["EvalSetup"];
             tools: components["schemas"]["EvalToolData"][];
             webmaster_landings?: components["schemas"]["EvalWebmasterLanding"][];
+            webmaster_monitoring?: components["schemas"]["EvalWebmasterMonitoring"] | null;
         };
         /**
          * @description A line under «5. Финансовая оценка» (legacy `g5FinanceChecks`).
@@ -13012,11 +13038,16 @@ export interface components {
             /** @enum {string} */
             kind: "search_content";
         } | {
+            check?: string | null;
+            /** Format: uuid */
+            group_id?: string | null;
             /** @enum {string} */
             kind: "search_group";
             /** Format: int32 */
             number: number;
         } | {
+            /** Format: uuid */
+            group_id?: string | null;
             /** @enum {string} */
             kind: "rsya_group";
             /** Format: int32 */

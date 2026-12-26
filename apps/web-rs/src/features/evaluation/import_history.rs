@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use super::format::{fmt, fmt_date, fmt_date_time};
 use super::import_flow::{BUTTON, ImportFlow, NOTE, Shown, Trigger};
 use super::import_text::{history_type, ti};
-use super::links::report_fact_hash;
+use super::links::{report_fact_hash, report_history_id};
 use crate::i18n::{Options, t, ta, translate, translate_value};
 use crate::queries::use_api_queries;
 
@@ -200,7 +200,7 @@ pub fn ToolHistory(product: Option<Uuid>, data: Data, tool: EvaluationTool) -> i
                 } else {
                     view! {
                         <ul class="flex flex-col gap-1 text-xs">
-                            {mine.iter().map(history_line).collect_view()}
+                            {mine.iter().map(|item| history_line(item, report_history_id(tool, product, item.id))).collect_view()}
                         </ul>
                     }.into_any()
                 })}
@@ -209,7 +209,7 @@ pub fn ToolHistory(product: Option<Uuid>, data: Data, tool: EvaluationTool) -> i
     }
 }
 
-fn history_line(item: &EvalHistoryItem) -> impl IntoView + use<> {
+fn history_line(item: &EvalHistoryItem, id: String) -> impl IntoView + use<> {
     let line = ti(
         "historyLine",
         &[
@@ -222,7 +222,7 @@ fn history_line(item: &EvalHistoryItem) -> impl IntoView + use<> {
         let (start, end) = (fmt_date(Some(start)), fmt_date(Some(end)));
         ti("historyPeriod", &[("start", &start), ("end", &end)])
     });
-    view! { <li>{line}{period}{direct_goal_history(item, "")}</li> }
+    view! { <li id=id>{line}{period}{direct_goal_history(item, "")}</li> }
 }
 
 /// The goals of «Директ» that an import brought, of one registered campaign or

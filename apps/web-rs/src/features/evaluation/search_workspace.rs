@@ -1,10 +1,12 @@
 //! «Яндекс Директ → Поиск» and the campaign shared by its report panels.
 
-use guru_contracts::{EvalSearchImport, Uuid};
+use guru_contracts::{EvalSearchImport, EvaluationTool, Uuid};
 use guru_ui::Alert;
 use leptos::prelude::*;
 
+use super::decision::{SearchDecision, decision_rows};
 use super::import_flow::Shown;
+use super::import_history::ToolHistory;
 use super::search_controls::{
     SEARCH_PANELS, SearchCampaignChoice, SearchCampaignPicker, SearchCampaigns,
 };
@@ -48,6 +50,29 @@ pub(super) fn SearchWorkspace(
         campaigns.with(|campaigns| campaigns.choose(selected.get(), linked))
     });
     let active = Memo::new(move |_| choice.get().and_then(SearchCampaignChoice::campaign));
+    let tool = EvaluationTool::YandexSearch;
+    let decisions = decision_rows(data, tool, Some(active.into()));
+    let needs_history = move || {
+        data.with(|data| {
+            let Some(data) = data else { return false };
+            decisions.with(|rows| {
+                rows.iter().any(|row| {
+                    row.report_id.is_some_and(|id| {
+                        !data
+                            .search
+                            .iter()
+                            .flat_map(|panel| &panel.imports)
+                            .any(|item| {
+                                item.id == id
+                                    && item.registry_campaign_id.is_some_and(|campaign| {
+                                        campaign.to_string() == row.campaign_id
+                                    })
+                            })
+                    })
+                })
+            })
+        })
+    };
     view! {
         <div class="flex flex-col gap-3" data-evaluation-search-workspace="true">
             <SearchCampaignPicker campaigns choice on_select=Callback::new(move |next| {
@@ -73,6 +98,8 @@ pub(super) fn SearchWorkspace(
                 }
             />
             {campaign_content.map(|content| content.run(active))}
+            {move || needs_history().then(|| view! { <ToolHistory product=tools.product data tool /> })}
+            <SearchDecision rows=decisions product=tools.product />
         </div>
     }.into_any()
 }

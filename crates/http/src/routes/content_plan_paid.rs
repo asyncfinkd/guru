@@ -7,7 +7,7 @@ use guru_db::evaluation::EvaluationData;
 use guru_db::product_paid_plan::Placement;
 use guru_domain::evaluation_tools::{self, Tool};
 use guru_domain::rsya_build::CampaignIssue;
-use guru_domain::search_build::{self, CampaignStatus};
+use guru_domain::search_build;
 use guru_domain::yandex::{ConnectionState, Source};
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -53,11 +53,24 @@ pub struct PlanPaidBudget {
 pub enum PlanPaidCheck {
     Landing,
     FixedGroups,
-    SearchCampaign { step: usize },
+    SearchCampaign {
+        step: usize,
+    },
     SearchDuplicates,
+    #[allow(
+        dead_code,
+        reason = "The tagged API variant remains available to older clients"
+    )]
     SearchContent,
-    SearchGroup { number: u32 },
-    RsyaGroup { number: u32 },
+    SearchGroup {
+        number: u32,
+        group_id: Option<Uuid>,
+        check: Option<String>,
+    },
+    RsyaGroup {
+        number: u32,
+        group_id: Option<Uuid>,
+    },
     RsyaGoalCheck,
     RsyaBalanceCheck,
 }
@@ -94,22 +107,38 @@ fn search_checks(search: &SearchBuild) -> Vec<PlanPaidCheck> {
     } else if !launch.count.duplicates_ready {
         missing.push(SearchDuplicates);
     }
-    if launch.groups_fixed > 0 && search.status != CampaignStatus::ReadyToLaunch {
-        missing.push(SearchContent);
-    }
     for step in 1..=search_build::CAMPAIGN_LAUNCH_ITEMS {
         if !launch.checks.contains(&format!("campaign:{step}")) {
             missing.push(SearchCampaign { step });
         }
     }
     for group in launch.groups.iter().filter(|group| group.fixed) {
-        let checked = search_build::group_check_keys(&group.id.to_string())
-            .iter()
-            .all(|key| launch.checks.contains(key));
-        if !checked || !group.phrase_state.ready || !group.callouts_ready {
+        let id = group.id.to_string();
+        let mut add = |check| {
             missing.push(SearchGroup {
                 number: group.number,
-            });
+                group_id: Some(group.id),
+                check: Some(check),
+            })
+        };
+        let content = search
+            .jtbd
+            .iter()
+            .flat_map(|jtbd| &jtbd.groups)
+            .find(|candidate| candidate.id == group.id);
+        if content.is_none_or(|group| !matches!(group.status, BlockStatus::Ready)) {
+            add("content".into());
+        }
+        if !group.phrase_state.ready {
+            add("phrases".into());
+        }
+        if !group.callouts_ready {
+            add("callouts".into());
+        }
+        for key in search_build::group_check_keys(&id) {
+            if !launch.checks.contains(&key) {
+                add(key);
+            }
         }
     }
     missing
@@ -129,6 +158,7 @@ fn rsya_checks(rsya: &RsyaBuild) -> Vec<PlanPaidCheck> {
         if !group.fixed || !matches!(group.status, BlockStatus::Ready) {
             missing.push(RsyaGroup {
                 number: group.number,
+                group_id: Some(group.id),
             });
         }
     }

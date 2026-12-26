@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::direct_status::{DirectScope, GalleryPlacements};
 use super::direct_strategy::StrategySummary;
+use super::paid_launch_target::search_point;
 use super::plan::SMALL;
 use super::search::Search;
 use super::search_launch_group::LaunchGroup;
@@ -74,6 +75,7 @@ pub fn Point(
     let title = lines.next().unwrap_or_default();
     let rest = lines.map(|line| view! { <span class=QUIET>{line}</span> });
     let rest = rest.collect_view();
+    let id = search_point(&key);
     let key = StoredValue::new(key);
     let checked = Memo::new(move |_| {
         checks
@@ -87,7 +89,7 @@ pub fn Point(
         checks.set.run((key.get_value(), next));
     };
     view! {
-        <li class="flex gap-2">
+        <li id=id class="flex gap-2">
             <input type="checkbox" aria-label=title.clone() prop:checked=move || checked.get()
                 on:change=toggle class="mt-0.5" />
             <div class="flex flex-col gap-0.5">
@@ -220,10 +222,10 @@ pub fn SearchLaunchStep(search: Search, data: Memo<SearchBuild>) -> impl IntoVie
                 <h6 class="text-sm font-semibold">{tl("campaignLevel")}</h6>
                 <ol class="flex flex-col gap-3">{campaign.collect_view()}</ol>
             </section>
-            <section class="flex flex-col gap-2">
+            <section id="product-search-launch-groups" class="flex flex-col gap-2">
                 <h6 class="text-sm font-semibold">{tl("groupLevel")}</h6>
                 <p>{counts}</p>
-                <p>{duplicates}" "<small class=QUIET>{about}</small></p>
+                <p id="product-search-launch-duplicates">{duplicates}" "<small class=QUIET>{about}</small></p>
                 {empty}
                 <For each=move || groups.get() key=|id| *id let:id>
                     <LaunchGroup search data launch checks id />

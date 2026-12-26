@@ -15,6 +15,11 @@ pub fn report_fact_hash(tool: EvaluationTool, product: Option<Uuid>) -> String {
     format!("g4-report-fact/{}/{}", tool.as_str(), scope(product))
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn report_history_id(tool: EvaluationTool, product: Option<Uuid>, report: Uuid) -> String {
+    format!("{}/history/{report}", report_fact_hash(tool, product))
+}
+
 pub fn webmaster_monitoring_hash() -> String {
     report_fact_hash(EvaluationTool::YandexOrganic, None)
 }

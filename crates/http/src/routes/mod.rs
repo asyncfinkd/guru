@@ -56,6 +56,7 @@ pub mod metrika_goal;
 pub mod metrika_page_goal;
 pub mod navigator;
 pub mod offers;
+mod passport_business;
 pub mod passport_metrics;
 mod passport_page_facts;
 pub mod positioning;

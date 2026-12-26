@@ -36500,6 +36500,21 @@
           }
         }
       },
+      "EvalDecisionReview": {
+        "type": "string",
+        "description": "Why a recommendation still needs a review.",
+        "enum": [
+          "open_period",
+          "missing_spend",
+          "zero_spend",
+          "invalid_spend",
+          "missing_conversions",
+          "zero_conversions",
+          "invalid_conversions",
+          "missing_margin",
+          "business_evidence"
+        ]
+      },
       "EvalDecisionRow": {
         "type": "object",
         "description": "«8. Финальное решение» row.",
@@ -36544,6 +36559,16 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "review": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalDecisionReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "spend": {
             "type": [
@@ -40636,6 +40661,51 @@
           }
         }
       },
+      "EvalWebmasterAttempt": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_key": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalWebmasterIndexPage": {
+        "type": "object",
+        "required": [
+          "name",
+          "url",
+          "evidence",
+          "verified"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/ProductIndexEvidence"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
       "EvalWebmasterLanding": {
         "type": "object",
         "required": [
@@ -40696,6 +40766,23 @@
               "$ref": "#/components/schemas/WebmasterQueryResult"
             }
           },
+          "query_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "query_coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueryCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "query_exports": {
             "type": "array",
             "items": {
@@ -40731,6 +40818,27 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "EvalWebmasterMonitoring": {
+        "type": "object",
+        "required": [
+          "index",
+          "attempts"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalWebmasterAttempt"
+            }
+          },
+          "index": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalWebmasterIndexPage"
+            }
           }
         }
       },
@@ -40998,6 +41106,16 @@
             "items": {
               "$ref": "#/components/schemas/EvalWebmasterLanding"
             }
+          },
+          "webmaster_monitoring": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalWebmasterMonitoring"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -52679,6 +52797,19 @@
               "kind"
             ],
             "properties": {
+              "check": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "group_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -52699,6 +52830,13 @@
               "kind"
             ],
             "properties": {
+              "group_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "kind": {
                 "type": "string",
                 "enum": [

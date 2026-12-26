@@ -1727,7 +1727,11 @@ impl ApiQueries {
             &[
                 &QueryFamily::EVALUATION[..],
                 &QueryFamily::FORECAST,
-                &[QueryFamily::Lifecycle, QueryFamily::MessageLogic],
+                &[
+                    QueryFamily::Lifecycle,
+                    QueryFamily::MessageLogic,
+                    QueryFamily::PassportMetrics,
+                ],
             ]
             .concat(),
         );
@@ -1735,12 +1739,12 @@ impl ApiQueries {
 
     /// The period's profit is confirmed.
     pub fn business_closed(&self, key: ProjectKey) {
-        self.families_changed(key, &[QueryFamily::Business]);
+        self.families_changed(key, &[QueryFamily::Business, QueryFamily::PassportMetrics]);
     }
 
     /// A refused lead or profit: someone else may have changed the records.
     pub fn business_refused(&self, key: ProjectKey) {
-        self.invalidate_families(key, &[QueryFamily::Business]);
+        self.invalidate_families(key, &[QueryFamily::Business, QueryFamily::PassportMetrics]);
     }
 
     /// The product's items on its counter; the visits are counted by them.

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::project_access;
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct Row {
     pub scope: String,
     pub change: String,
@@ -46,4 +46,53 @@ pub async fn save(pool: &PgPool, project_id: Uuid, r: &Row) -> Result<(), sqlx::
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Applies a change to the latest settings under a lock for this project and scope.
+pub async fn patch(
+    pool: &PgPool,
+    project_id: Uuid,
+    scope: &str,
+    apply: impl FnOnce(&mut Row),
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "insert into passport_periods (project_id, scope) values ($1, $2)
+         on conflict (project_id, scope) do nothing",
+    )
+    .bind(project_id)
+    .bind(scope)
+    .execute(&mut *tx)
+    .await?;
+    let before: Row = sqlx::query_as(
+        "select scope, change, duration, custom, from_date, after_date from passport_periods
+         where project_id = $1 and scope = $2 for update",
+    )
+    .bind(project_id)
+    .bind(scope)
+    .fetch_one(&mut *tx)
+    .await?;
+    let mut next = before.clone();
+    apply(&mut next);
+    if next == before {
+        // A no-op on a missing scope should not create a settings row.
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    sqlx::query(
+        "update passport_periods set change = $3, duration = $4, custom = $5,
+           from_date = $6, after_date = $7, updated_at = now()
+         where project_id = $1 and scope = $2",
+    )
+    .bind(project_id)
+    .bind(scope)
+    .bind(next.change)
+    .bind(next.duration)
+    .bind(next.custom)
+    .bind(next.from_date)
+    .bind(next.after_date)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
 }

@@ -194,7 +194,11 @@ fn detail(
         };
         let parts = [
             range_text(Some(&fact.period)),
-            tma("api", &[("provider", &provider)]),
+            if fact.provider == PassportProvider::Business {
+                provider
+            } else {
+                tma("api", &[("provider", &provider)])
+            },
             received,
             value_text(fact, kind),
         ];

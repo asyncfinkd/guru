@@ -294,6 +294,22 @@ pub enum Recommendation {
     Continue,
 }
 
+/// Why a recommendation still needs a review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = EvalDecisionReview)]
+pub enum DecisionReview {
+    OpenPeriod,
+    MissingSpend,
+    ZeroSpend,
+    InvalidSpend,
+    MissingConversions,
+    ZeroConversions,
+    InvalidConversions,
+    MissingMargin,
+    BusinessEvidence,
+}
+
 /// A campaign's decision on its latest canonical snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
@@ -301,6 +317,7 @@ pub struct Decision {
     pub spend: Option<Decimal>,
     pub cpa: Option<Decimal>,
     pub recommendation: Recommendation,
+    pub review: Option<DecisionReview>,
 }
 
 /// No spend or no leads → Проверить; query rows with spend and no conversions → Минусовать слабые запросы;
@@ -319,7 +336,6 @@ pub fn decide(
         .iter()
         .filter(|l| l.period_end == latest.period_end)
         .max_by_key(|l| l.created_at);
-    let positive = |v: Option<Decimal>| v.filter(|v| *v > Decimal::ZERO);
     let roi = finance(
         spend.unwrap_or_default(),
         leads.unwrap_or_default(),
@@ -332,15 +348,22 @@ pub fn decide(
             && r.metric(Metric::Spend).is_some_and(|s| s > Decimal::ZERO)
             && r.metric(Metric::Conversions) == Some(Decimal::ZERO)
     });
-    let recommendation = if latest.requested_period_end.is_some()
-        || positive(spend).is_none()
-        || positive(leads).is_none()
-    {
+    use DecisionReview as R;
+    let review = match (spend, leads) {
+        _ if latest.requested_period_end.is_some() => Some(R::OpenPeriod),
+        (None, _) => Some(R::MissingSpend),
+        (Some(spend), _) if spend.is_zero() => Some(R::ZeroSpend),
+        (Some(spend), _) if spend < Decimal::ZERO => Some(R::InvalidSpend),
+        (_, None) => Some(R::MissingConversions),
+        (_, Some(leads)) if leads.is_zero() => Some(R::ZeroConversions),
+        (_, Some(leads)) if leads < Decimal::ZERO => Some(R::InvalidConversions),
+        _ if !weak && link.is_some_and(|l| l.margin.is_none()) => Some(R::MissingMargin),
+        _ => None,
+    };
+    let recommendation = if review.is_some() {
         Recommendation::Check
     } else if weak {
         Recommendation::NegativeWeakQueries
-    } else if link.is_some_and(|l| l.margin.is_none()) {
-        Recommendation::Check
     } else if roi.is_some_and(|r| r > Decimal::ZERO) {
         Recommendation::Scale
     } else if roi.is_some_and(|r| r < Decimal::ZERO) {
@@ -353,6 +376,7 @@ pub fn decide(
         spend,
         latest,
         recommendation,
+        review,
     })
 }
 
