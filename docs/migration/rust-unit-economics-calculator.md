@@ -216,3 +216,16 @@ GURU_G00_OUTPUT=/path/to/evidence pnpm --filter @guru/web test:rust-gate1-page-p
   blocks stay until those gates are ported.
 
 Evidence: `guru-rust-baseline-evidence/G01C/complete-page/`.
+
+## Gate 5 cross-gate verification (2026-12-26)
+
+The paired Unit Economics browser journey passed with the real «Исходные
+показатели» section in Gate 5. It opens the section for another product, saves
+that selection, and checks its visibility and focus. The same journey covers a
+failed selection save and a newer choice that cancels navigation.
+
+Production React `2e97c0c5a98b-my08m0cq` and the G05Ac CI release
+`a20ae03e4f23-my4309ja-f5872ab4` (the same tree as `26dc1174`, PR #419) used one
+isolated API. The local bootstrap pointed the CI build at that API and kept its
+WASM and CSS bytes intact. The Gate 4 finance target still uses the fixture
+until its actual view lands.
