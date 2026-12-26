@@ -172,9 +172,10 @@ function verifyJourney({ writes, failedRequests, pageErrors }, retained) {
     'Unexpected mutation during visual capture',
   );
   const unexpected = failedRequests.filter(
-    ({ path, status }) =>
+    ({ path, status, guestSessionCheck }) =>
       !(
         (path === '/api/auth/login' && status === 401) ||
+        (path === '/api/auth/me' && status === 401 && guestSessionCheck) ||
         (path === `/api${root}/traffic-readiness/metrika/goals` &&
           status === 409)
       ),
@@ -368,11 +369,20 @@ async function runTheme(theme, viewport) {
     context,
     errors: pageErrors,
   } = await openVisualPage(browser, { origin, theme, viewport, fixedTime });
-  if (implementation === 'rust') await routeStandaloneFixtureImages(page, origin);
+  if (implementation === 'rust')
+    await routeStandaloneFixtureImages(page, origin);
   const writes = [],
     failedRequests = [];
+  let guestSession = true;
+  const guestSessionChecks = new WeakSet();
   page.on('request', (request) => {
     const url = new URL(request.url());
+    if (
+      guestSession &&
+      url.pathname === '/api/auth/me' &&
+      request.method() === 'GET'
+    )
+      guestSessionChecks.add(request);
     if (
       url.pathname.startsWith('/api/') &&
       !['GET', 'HEAD', 'OPTIONS'].includes(request.method())
@@ -381,8 +391,12 @@ async function runTheme(theme, viewport) {
   });
   page.on('response', (response) => {
     const url = new URL(response.url());
-    if (url.pathname.startsWith('/api/') && response.status() >= 400)
-      failedRequests.push({ status: response.status(), path: url.pathname });
+    if (url.pathname.startsWith('/api/') && response.status() >= 400) {
+      const failure = { status: response.status(), path: url.pathname };
+      if (guestSessionChecks.has(response.request()))
+        failure.guestSessionCheck = true;
+      failedRequests.push(failure);
+    }
   });
   let initial;
   try {
@@ -404,6 +418,7 @@ async function runTheme(theme, viewport) {
     await goto(page, '/login');
     await page.getByLabel('Email', { exact: true }).fill(fixture.email);
     await page.getByLabel('Пароль', { exact: true }).fill(fixture.password);
+    guestSession = false;
     await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await page.waitForURL(origin.origin + '/');
     await page
@@ -561,12 +576,14 @@ async function runTheme(theme, viewport) {
       await restoreSelection(context, initial);
       initial = undefined;
       await goto(page, '/');
+      guestSession = true;
       await page.getByRole('button', { name: 'Выйти', exact: true }).click();
       await page.waitForURL(/\/login/);
       await page.getByLabel('Email', { exact: true }).fill(fixture.emptyEmail);
       await page
         .getByLabel('Пароль', { exact: true })
         .fill(fixture.emptyPassword);
+      guestSession = false;
       await page.getByRole('button', { name: 'Войти', exact: true }).click();
       await page.waitForURL(origin.origin + '/');
       await page

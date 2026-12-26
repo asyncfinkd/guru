@@ -24,10 +24,9 @@ export async function routeStandaloneFixtureImages(page, origin) {
       if (request.method() !== 'GET' || request.resourceType() !== 'image')
         return route.fallback();
       const { pathname } = new URL(request.url());
-      const response = await page.context().request.get(
-        new URL(pathname, fixture).href,
-        { maxRedirects: 0 },
-      );
+      const response = await page
+        .context()
+        .request.get(new URL(pathname, fixture).href, { maxRedirects: 0 });
       assert.equal(response.status(), 200, 'Uploaded fixture image');
       await route.fulfill({ response });
     },

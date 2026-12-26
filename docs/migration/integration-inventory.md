@@ -88,31 +88,49 @@ python3 crates/contracts/generate.py --check
 
 ## Release candidate verification
 
-PR #439 merged into `main` as `232eabad9fd67a4fb0de1770743b7d1b34df1581`.
-The tested pull request merge ref and this squash commit share Git tree
-`f9b843533bd51dc1b6eef5528c771fb574645055`. The contract generator confirmed
-386 implemented operations, 1,246 generated model schemas and 10 shared
-domain types. CI passed native Rust, web, contract, WebAssembly and browser
-jobs, plus Cargo Deny, Gitleaks, Squawk, Knip and React Doctor.
+PR #439 merged into `main` as `232eabad9fd67a4fb0de1770743b7d1b34df1581`. The
+tested pull request merge ref and this squash commit share Git tree
+`f9b843533bd51dc1b6eef5528c771fb574645055`. The contract generator confirmed 386
+implemented operations, 1,246 generated model schemas and 10 shared domain
+types. CI passed native Rust, web, contract, WebAssembly and browser jobs, plus
+Cargo Deny, Gitleaks, Squawk, Knip and React Doctor.
 [Candidate checks](https://github.com/asyncfinkd/guru/pull/439/checks)
 
-The retained standalone build `0730b1ad5e0c-51937369291-1` passed the
-foundation routes and themes, the confirmed Navigator destinations, the Gate 6
-efficiency journey, and the exact Search and confirmed finance journeys in
-Gate 4. The saved Unit Economics journey above also passed on this artifact.
-Gate 4 matched 24 Search report and 28 business/finance screenshot and
-browser-state pairs. Gate 5 matched 20 full-page pairs. Firefox 162.0 and
-WebKit 27.2 opened all gates on the same build and read the seeded Gate 4 and
-Gate 5 finance views with zero browser exceptions or project writes.
+The retained standalone build `0730b1ad5e0c-51937369291-1` passed the foundation
+routes and themes, the confirmed Navigator destinations, the Gate 6 efficiency
+journey, and the exact Search and confirmed finance journeys in Gate 4. The
+saved Unit Economics journey above also passed on this artifact. Gate 4 matched
+24 Search report and 28 business/finance screenshot and browser-state pairs.
+Gate 5 matched 20 full-page pairs. Firefox 162.0 and WebKit 27.2 opened all
+gates on the same build and read the seeded Gate 4 and Gate 5 finance views with
+zero browser exceptions or project writes.
 [Standalone artifact](https://github.com/asyncfinkd/guru/actions/runs/51937369291)
 
-The Gate 1 full-page company disclosure exposed a missing uploaded photo on
-the standalone preview. The paired test now serves image GETs for the
-synthetic API host from the authenticated loopback fixture. The original image
-URL, response bytes, and generated WASM are preserved. The company disclosure,
-product disclosure, and product card cases each matched every RGBA pixel and
-the browser state when repeated at 1440 × 900 in light mode.
+The Gate 1 full-page company disclosure exposed a missing uploaded photo on the
+standalone preview. The paired test now serves image GETs for the synthetic API
+host from the authenticated loopback fixture. The original image URL, response
+bytes, and generated WASM are preserved. The company disclosure, product
+disclosure, and product card cases each matched every RGBA pixel and the browser
+state when repeated at 1440 × 900 in light mode.
+
+The seven-gate browser journey passed 25 company and product scope and reload
+checks, plus four history checks. Gate 6 matched all 196 unmasked full-page
+pixel pairs across both themes and viewport widths. One baseline read-error case
+had a transient browser-state mismatch after the identical capture. The same
+case matched on an isolated rerun with identical PNG hashes.
+
+## First automatic production release
+
+The `main` push for PR #439 published `232eabad9fd6-51940111711-1` after all
+three Rust web lanes passed. The public JS, CSS and WASM matched the tested
+artifact checksums. The production nginx site now includes the checked-in Rust
+snippet. The public app and manifest use `no-store`, and fingerprinted WASM
+returns `application/wasm` and immutable caching. Chromium verified three public
+routes and four theme states. Firefox and WebKit verified login, registration
+and the protected-route redirect at both widths. The production API readiness
+check returned `ok`.
+[Deployment](https://github.com/asyncfinkd/guru/actions/runs/51940111711)
 
 The remaining interaction and visual results, release performance measurements,
-and the live activation check are tracked in Stage 4 and Stage 5 of
+and production acceptance are tracked in Stage 4 and Stage 5 of
 [PLAN.MD](../../PLAN.MD).
