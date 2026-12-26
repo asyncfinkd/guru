@@ -130,7 +130,17 @@ const scenarios = [
     before: answered(TOOLS, serverError),
     action: alert,
   },
-  { name: 'no-tools', products: true, before: patched(none) },
+  {
+    name: 'no-tools',
+    products: true,
+    before: patched(none),
+    ready: (page) => page.locator('[data-gate-scope=product] select'),
+    action: async ({ page }) => {
+      await page
+        .locator('[data-gate-scope=company] .animate-pulse')
+        .waitFor({ state: 'detached' });
+    },
+  },
   {
     name: 'catalog-loading',
     pending: true,
@@ -152,7 +162,7 @@ await runPairs({
   scenarios: scenarios.map((scenario) => ({
     ...scenario,
     action: async (opened) => {
-      if (!scenario.pending)
+      if (!scenario.pending && !scenario.ready)
         await opened.page
           .locator('[data-gate-scope=company]')
           .locator('details, [role=alert]')

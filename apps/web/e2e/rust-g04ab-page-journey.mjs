@@ -246,10 +246,12 @@ async function journey(origin) {
 
   // Tools that cannot be read; a deleted product.
   await page.route(`**/api${root}/evaluation/tools*`, (route) =>
-    route.fulfill({
-      status: 500,
-      json: { error: { code: 'internal', message: 'Нет ответа.' } },
-    }),
+    new URL(route.request().url()).searchParams.has('product_id')
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: 'internal', message: 'Нет ответа.' } },
+        })
+      : route.fallback(),
   );
   await step('failed', async () => {
     await visit();

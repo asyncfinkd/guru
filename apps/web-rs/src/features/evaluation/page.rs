@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use guru_contracts::{EvaluationTool, EvaluationTools, GateDefinition, Product, Uuid};
 use guru_ui::{Alert, DisclosurePreference, Skeleton, disclosure_preference};
+use leptos::leptos_dom::helpers::request_animation_frame;
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 use serde::{Deserialize, Serialize};
@@ -14,10 +15,11 @@ use super::active_tool::{
     ActiveView, Level, direct_registry_view, recommendation_iteration_id, report_fact_view,
     resolve_active,
 };
+use super::links::report_fact_hash;
 use super::picker::EvaluationPicker;
 use super::tool_groups::{ToolGroups, Tools};
 use crate::features::gates::GateHeader;
-use crate::features::navigator::open_target::reveal_target;
+use crate::features::navigator::open_target::{open_details_around, reveal_target};
 use crate::features::navigator::targets::escape;
 use crate::features::starting_point::company::error_message;
 use crate::features::traffic::latest;
@@ -108,6 +110,32 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         target.with(Option::is_none)
             && shut
                 .is_some_and(|choice| active.with(|active| active.as_ref() == Some(&choice.view)))
+    });
+    let tools_ready = Memo::new(move |_| data.with(Option::is_some));
+    Effect::new(move |_| {
+        let hash = hash();
+        let Some(registry) = direct_registry_view(&hash) else {
+            return;
+        };
+        let product = selected.get();
+        let scope = match registry.scope {
+            Level::Company => None,
+            Level::Product if product.is_some_and(|id| id.to_string() == registry.product_id) => {
+                product
+            }
+            Level::Product => return,
+        };
+        if !tools_ready.get() {
+            return;
+        }
+        let card = report_fact_hash(registry.tool, scope);
+        // React reveals the containing cards when its registry fragment is opened.
+        // The registry body arrives in G04Ae. Reveal the matching tool until then.
+        request_animation_frame(move || {
+            if let Some(card) = document().get_element_by_id(&card) {
+                open_details_around(&card);
+            }
+        });
     });
     Effect::new(move |_| {
         let hash = hash();

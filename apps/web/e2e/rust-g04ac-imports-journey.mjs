@@ -64,14 +64,15 @@ async function journey(origin) {
   const observed = {};
   const bodies = [];
   let reads = [];
+  let catalogReads = 0;
   page.on('request', (request) => {
     const url = new URL(request.url());
     const path = url.pathname.replace('/api' + root, '');
     if (request.method() !== 'GET') {
+      // Playwright omits a Blob body on the React upload. The real parser's
+      // output is compared in the subsequent structured preview request.
       const data =
-        path === '/api/spreadsheet/rows'
-          ? request.postDataBuffer()?.toString('base64')
-          : body(request.postDataJSON());
+        path === '/api/spreadsheet/rows' ? null : body(request.postDataJSON());
       bodies.push([request.method(), path, data]);
     } else if (/^\/(evaluation\/(tools|data)|sidebar|catalog)/.test(path))
       reads.push(path + url.search);
@@ -265,6 +266,7 @@ async function journey(origin) {
   await step('removed', () => remove.click());
   await step('reloaded', () => visit());
 
+  observed.catalogReads = catalogReads;
   observed.dialogs = dialogs;
   observed.bodies = bodies;
   observed.writes = writes;
