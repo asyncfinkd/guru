@@ -183,6 +183,27 @@ await runPairs({
     ...scenario,
     before: async (opened) => {
       await servePictures(opened.page);
+      // The standalone CI build uses a synthetic API origin. Uploaded images
+      // bypass its test fetch shim, so read them from the signed-in fixture.
+      await opened.page.route(
+        (url) =>
+          url.origin === 'https://guru-api.example.test' &&
+          /^\/api\/projects\/[0-9a-f-]{36}\/site-images\/[0-9a-f-]{36}$/i.test(
+            url.pathname,
+          ),
+        async (route) => {
+          const request = route.request();
+          if (request.method() !== 'GET' || request.resourceType() !== 'image')
+            return route.fallback();
+          const { pathname } = new URL(request.url());
+          const response = await opened.context.request.get(
+            new URL(pathname, opened.origin).href,
+            { maxRedirects: 0 },
+          );
+          assert.equal(response.status(), 200, 'Uploaded fixture image');
+          await route.fulfill({ response });
+        },
+      );
       await scenario.before?.(opened);
     },
     action: async (opened) => {

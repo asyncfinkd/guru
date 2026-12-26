@@ -86,5 +86,32 @@ python3 crates/contracts/generate.py --check
   candidate source.
   [Candidate artifact](https://github.com/asyncfinkd/guru/actions/runs/51937369291)
 
-The integrated release candidate still needs the final interaction and visual
-regressions, release performance measurements, and the live activation check.
+## Release candidate verification
+
+PR #439 merged into `main` as `232eabad9fd67a4fb0de1770743b7d1b34df1581`.
+The tested pull request merge ref and this squash commit share Git tree
+`f9b843533bd51dc1b6eef5528c771fb574645055`. The contract generator confirmed
+386 implemented operations, 1,246 generated model schemas and 10 shared
+domain types. CI passed native Rust, web, contract, WebAssembly and browser
+jobs, plus Cargo Deny, Gitleaks, Squawk, Knip and React Doctor.
+[Candidate checks](https://github.com/asyncfinkd/guru/pull/439/checks)
+
+The retained standalone build `0730b1ad5e0c-51937369291-1` passed the
+foundation routes and themes, the confirmed Navigator destinations, the Gate 6
+efficiency journey, and the exact Search and confirmed finance journeys in
+Gate 4. The saved Unit Economics journey above also passed on this artifact.
+Gate 5 matched 20 full-page screenshot and browser-state pairs. Firefox 162.0
+and WebKit 27.2 opened all gates on the same build and read the seeded Gate 4
+and Gate 5 finance views with zero browser exceptions or project writes.
+[Standalone artifact](https://github.com/asyncfinkd/guru/actions/runs/51937369291)
+
+The Gate 1 full-page company disclosure exposed a missing uploaded photo on
+the standalone preview. The paired test now serves image GETs for the
+synthetic API host from the authenticated loopback fixture. The original image
+URL, response bytes, and generated WASM are preserved. Rechecking the same
+company-open case at 1440 × 900 in light mode matched every RGBA pixel and
+the browser state.
+
+The remaining interaction and visual results, release performance measurements,
+and the live activation check are tracked in Stage 4 and Stage 5 of
+[PLAN.MD](../../PLAN.MD).
