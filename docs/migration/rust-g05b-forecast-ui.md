@@ -130,6 +130,15 @@ knowledge base, `learning_review.rs` the diagnosis and the decision, and
 - Typed hypotheses, journal fields and the note of a closed cycle stay during a
   refresh. A saved journal entry empties its form; the lock form keeps its text.
 
+On 2026-12-26, the optimized application artifact
+`f136b7d633b3-my46p2gb-02d10522` for [PR #428] matched 64 funnel and 68 learning
+screenshot and browser state pairs. Both behavior journeys and foundation smoke
+passed. The matching browser and proxy workflow checks passed on the merge head.
+[Final CI]
+
+[PR #428]: https://github.com/asyncfinkd/guru/pull/428
+[Final CI]: https://github.com/asyncfinkd/guru/actions/runs/51926749453
+
 ## G05Ag and X02.2: shared cohorts and complete-page comparisons
 
 The inputs and the Act stage use G04Ag's confirmed-business period query and
@@ -140,3 +149,7 @@ current variants. Each disclosure keeps its own selected cohort.
 light and dark at 1440 and 390. The matrix includes the company overview, open
 command, Aladdin, funnel and learning views in both scopes, and the two expanded
 business disclosures with real imported and confirmed business fixture data.
+
+The same unmasked suite matched all 12 overview, expanded company and reviewed
+product pairs on the #428 baseline. The eight expanded-business pairs recorded
+six pixel and state differences and two narrow company page-height differences.
