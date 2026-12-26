@@ -47,8 +47,8 @@ async function openWorkspace(page, { scopeName, tool, seeded }) {
 // Every case only edits local fields. Reuse its persisted report so the
 // visible report IDs and confirmation dates are identical in both captures.
 const projects = new Map();
-function seed(context, origin, { tool, customer }) {
-  const key = `${tool}:${customer ? 'customer' : 'ordinary'}`;
+function seed(context, origin, { tool, customer, exact }) {
+  const key = `${tool}:${exact ?? (customer ? 'customer' : 'ordinary')}`;
   if (!projects.has(key)) {
     const call = (...args) => api(context, origin, ...args);
     projects.set(
@@ -60,11 +60,32 @@ function seed(context, origin, { tool, customer }) {
         );
         if (customer)
           await call(root + '/segments', 'POST', { name: 'Покупатели ателье' });
-        return { root, ...(await seedBusiness(call, root, tool)) };
+        return {
+          root,
+          ...(await seedBusiness(call, root, tool, exact === 'archived')),
+        };
       })(),
     );
   }
   return projects.get(key);
+}
+
+async function openExactReport(page, { target, product }, revision) {
+  const identity = [
+    target.campaign_id,
+    target.page_key,
+    target.report_id,
+    '2026-11-01',
+    '2026-11-14',
+  ].map(encodeURIComponent);
+  const fragment = `g4-report-fact/${target.placement}/${product}/report/${identity.join('/')}`;
+  await page.goto(new URL(`#${fragment}`, page.url()).href);
+  const report = page.locator(
+    `[data-exact-direct-report="${target.report_id}"]`,
+  );
+  await report.waitFor();
+  if (revision === 'archived')
+    await report.getByText(/Архивная версия/).waitFor();
 }
 
 const scenarios = [
@@ -92,6 +113,16 @@ const scenarios = [
     tool: 'yandex_search',
     editor: true,
   },
+  {
+    name: 'product-search-exact-current',
+    tool: 'yandex_search',
+    exact: 'current',
+  },
+  {
+    name: 'product-rsya-exact-archived',
+    tool: 'yandex_rsya',
+    exact: 'archived',
+  },
 ];
 
 await runPairs({
@@ -102,6 +133,10 @@ await runPairs({
   scenarios: scenarios.map((scenario) => ({
     ...scenario,
     async action({ page, seeded }) {
+      if (scenario.exact) {
+        await openExactReport(page, seeded, scenario.exact);
+        return blur(page);
+      }
       const { finance, period } = await openWorkspace(page, {
         ...scenario,
         seeded,
