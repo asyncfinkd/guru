@@ -66,6 +66,22 @@ python3 crates/contracts/generate.py --check
   RUB received and 100 RUB refunded, with zero project writes in the browser.
   [Standalone artifact](https://github.com/asyncfinkd/guru/actions/runs/51932904484)
 
-The release candidate still needs the consolidated interaction and visual
-regressions, release performance measurements, and staged activation and
-rollback evidence.
+- The cross-gate Unit Economics journey imports and saves a product model in
+  Gate 1. Both frontends show the same 1,569.50 RUB allowed CPA in the real Gate
+  5 forecast command. The real Gate 4 finance report shows 1,400 RUB received
+  and 100 RUB refunded, and its lead ledger shows 1,569.50 RUB CPA and 784.75
+  RUB CPL for the confirmed cohort. The test uses the forecast and finance links
+  and asserts that their actual destinations receive focus. Run
+  `pnpm --filter @guru/web test:rust-gate1-economics-journey` with the same
+  isolated API and both frontend origins.
+- Private nginx staging published the integrated Gate 5 build
+  `6d5b21db189a-my49sdpw-77f86384` over the Gate 4 build while a login request
+  was held. The open tab waited, applied the new WASM and kept its session. The
+  version guard matched eight visual and browser-state pairs. Rust and React
+  rollback preserved prior assets, the session, selection and deep link. HTML
+  and version manifests used no-store, while gzip and immutable headers were
+  verified for current and previous browser assets.
+  [Candidate artifact](https://github.com/asyncfinkd/guru/actions/runs/51933760542)
+
+The integrated release candidate still needs the final interaction and visual
+regressions, release performance measurements, and the live activation check.

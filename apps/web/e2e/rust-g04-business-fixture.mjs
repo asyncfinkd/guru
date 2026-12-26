@@ -9,10 +9,11 @@ export async function seedBusiness(
   root,
   placement = 'yandex_search',
   revision = false,
+  acquisitionProduct,
 ) {
   const search = placement === 'yandex_search';
   const channel = search ? 'Поиск' : 'Сети';
-  const { first: product } = await seedProducts(api, root);
+  const product = acquisitionProduct ?? (await seedProducts(api, root)).first;
   await api(
     root + '/marketing-system',
     'PUT',

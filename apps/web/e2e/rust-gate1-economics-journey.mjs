@@ -1,12 +1,12 @@
 // G01C.2b: Unit Economics inside the Gate 1 page. The same steps run on React
 // and on the Rust candidate against one isolated local API and every observation
 // (requests, saved models, dialogs, alerts, routes, focus) must be equal.
-// The Gate 4 finance block still uses a stand-in on Rust until the finance
-// view is ported. Gate 5 uses the actual forecast command panel.
+// The saved product model feeds the actual Gate 4 finance and Gate 5 command readouts.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 
+import { seedBusiness } from './rust-g04-business-fixture.mjs';
 import { localVisualOrigin } from './visual-browser.mjs';
 
 const origins = {
@@ -228,15 +228,6 @@ async function run(browser, side) {
   await page.emulateMedia({ media: null });
 
   // ---- Links to other gates. ----
-  const standIn = async (html) => {
-    if (side !== 'rust') return;
-    await page.locator('main [data-route]').waitFor();
-    await page.evaluate((html) => {
-      const holder = document.createElement('div');
-      holder.innerHTML = `<div style="height: 1500px"></div>${html}<div style="height: 1500px"></div>`;
-      document.querySelector('main').append(holder);
-    }, html);
-  };
   const arrived = async (id) => {
     await page.waitForFunction(
       (id) => {
@@ -278,12 +269,48 @@ async function run(browser, side) {
   const row = block.locator('.bg-surface-muted').filter({ hasText: 'Сумка' });
   await row.getByRole('button', { name: 'Открыть расчёт' }).click();
   await page.waitForLoadState('networkidle');
+  const economicsModel = {
+    ...MODEL,
+    pricing: {
+      ...MODEL.pricing,
+      actual: '2000',
+      order_units: '1',
+      order_refunds: '0',
+      target_order_profit: '300',
+    },
+  };
+  await saved(() =>
+    input.setInputFiles({
+      name: 'confirmed-order.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(economicsModel)),
+    }),
+  );
+  const { calc } = await api(calculator('Сумка'));
+  const allowedCpa = calc.order_economics.allowed_cpa;
+  assert.ok(Number.isFinite(allowedCpa) && allowedCpa > 0);
+  const business = await seedBusiness(
+    api,
+    root,
+    'yandex_search',
+    false,
+    products['Сумка'].id,
+  );
   await openLinks();
   sidebarReads.length = 0;
   await link('Gate 5 · Исходные показатели').click();
   await page.waitForURL('**/gates/forecasting*');
+  await page.waitForFunction(
+    (expected) =>
+      Number(document.querySelector('#forecast-economic-cpa')?.value) ===
+      expected,
+    allowedCpa,
+  );
   result.forecast = {
     block: await arrived('command-inputs'),
+    allowedCpa: Number(
+      await page.locator('#forecast-economic-cpa').inputValue(),
+    ),
     place: place(),
     writes: written(),
     selection: normal(await api(`${root}/product-selection`)),
@@ -296,22 +323,61 @@ async function run(browser, side) {
   await link('Gate 4 · Яндекс Директ · Финансовая оценка').click();
   await page.waitForURL('**/gates/evaluation*');
   const direct = `g4-report-fact/yandex_search/${products['Сумка'].id}`;
-  await standIn(
-    `<details id="${direct}"><summary>Стенд</summary><details id="${direct}/finance"><summary>Стенд</summary></details></details>`,
+  const finance = page.locator(`[id="${direct}/finance"]`);
+  const cohort = finance.locator(
+    `[data-business-report-id="${business.target.report_id}"]`,
   );
+  const amount = async (container, name) => {
+    const value = await container
+      .getByText(name, { exact: true })
+      .locator('xpath=..')
+      .locator('dd')
+      .innerText();
+    return Number(
+      value.replace('RUB', '').replace(/\s/g, '').replace(',', '.'),
+    );
+  };
+  const diagnostics = (
+    await api(root + '/evaluation/business?product_id=' + business.product)
+  ).find(
+    (period) => period.context.target.report_id === business.target.report_id,
+  ).economics;
+  assert.equal(Number(diagnostics.source.limits.allowed_cpa), allowedCpa);
+  assert.equal(Number(diagnostics.allowed_cpl), allowedCpa / 2);
   result.finance = {
     block: await arrived(`${direct}/finance`),
+    received: await amount(cohort, 'Получено за вычетом возвратов'),
+    refunds: await amount(cohort, 'Подтверждённые возвраты'),
     card: await page.evaluate((id) => document.getElementById(id).open, direct),
     place: place(),
     writes: written(),
   };
-  // A target that never appears opens its card instead (React always has it).
+  assert.equal(result.finance.received, 1400);
+  assert.equal(result.finance.refunds, 100);
+  const toLeads = cohort.getByRole('link', { name: 'К заявкам', exact: true });
+  const href = await toLeads.getAttribute('href');
+  assert(href?.startsWith('#'));
+  await toLeads.click();
+  const ledger = page.locator(
+    `section[id="${href.slice(1)}"][data-business-report-id="${business.target.report_id}"]`,
+  );
+  result.economicLimits = {
+    allowedCpa: await amount(ledger, 'Допустимый CPA'),
+    allowedCpl: await amount(ledger, 'Допустимый CPL'),
+  };
+  assert.equal(
+    result.economicLimits.allowedCpa,
+    Math.round(allowedCpa * 100) / 100,
+  );
+  assert.equal(
+    result.economicLimits.allowedCpl,
+    Math.round(allowedCpa * 50) / 100,
+  );
+  // A missing fact falls back to its actual tool card.
   if (side === 'rust') {
-    await analytics();
-    await openLinks();
-    await link('Gate 4 · Яндекс Директ · Финансовая оценка').click();
-    await page.waitForURL('**/gates/evaluation*');
-    await standIn(`<details id="${direct}"><summary>Стенд</summary></details>`);
+    await page.goto(
+      gate('evaluation') + '#' + direct + '/missing-fixture-fact',
+    );
     await page.waitForFunction(
       (id) =>
         document.activeElement ===
