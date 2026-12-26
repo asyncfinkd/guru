@@ -90,6 +90,14 @@ async function journey(browser, origin) {
       // The import's real server timestamp is not part of the link identity.
       .replace(/\d{2}\.\d{2}\.\d{4}, \d{1,2}:\d{2}:\d{2}/g, ':imported-time');
 
+    await card
+      .locator('xpath=../..')
+      .locator(':scope > summary')
+      .click({ position: { x: 5, y: 5 } });
+    await page.waitForURL((url) => url.hash === '');
+    assert.equal(await picker.inputValue(), control.id);
+    assert.deepEqual(writes, []);
+
     const missing = await load(randomUUID());
     assert.equal(missing.status(), 404);
     const unavailable = page.getByRole('status').filter({

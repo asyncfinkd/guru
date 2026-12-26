@@ -208,9 +208,10 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
 
     let own_name = Signal::derive(move || own.data().map(|own| own.name).unwrap_or_default());
     let select = Callback::new(move |view: ActiveView| {
-        let shut = active.with_untracked(|active| active.as_ref() == Some(&view));
+        let selected = selected.get_untracked();
+        let same = active.with_untracked(|active| active.as_ref() == Some(&view));
         let next = Choice {
-            closed: shut && !closed.get_untracked(),
+            closed: exact.with_untracked(Option::is_none) && same && !closed.get_untracked(),
             view: view.clone(),
         };
         linked.set(None);
@@ -218,7 +219,7 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         scope.set(view.scope);
         match view.scope {
             Level::Company => company.set(next),
-            Level::Product => product(selected.get_untracked()).set(next),
+            Level::Product => product(selected).set(next),
         }
     });
     let groups = move |object: Option<Uuid>, name: Signal<String>| {
