@@ -8,12 +8,7 @@ import {
   runPairs,
   serverError,
 } from './rust-g00-pair-runner.mjs';
-import {
-  UNPORTED,
-  fixTimes,
-  seedJournal,
-  seedReport,
-} from './rust-g06-fixture.mjs';
+import { fixTimes, seedJournal, seedReport } from './rust-g06-fixture.mjs';
 
 const section = (page, name) => page.locator(`#journal-section-${name}`);
 const toggle = (page, name) =>
@@ -179,7 +174,6 @@ const scenarios = [
 await runPairs({
   gate: 'reports',
   seed,
-  unported: UNPORTED,
   ready: (page) => page.getByRole('combobox', { name: /категори/i }).first(),
   section: (page) => page.locator('main'),
   scenarios: scenarios.map((scenario) => ({

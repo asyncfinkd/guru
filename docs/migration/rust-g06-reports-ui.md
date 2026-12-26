@@ -1,4 +1,4 @@
-# Gate 6 reports in Leptos (G06b–G06e)
+# Gate 6 reports in Leptos (G06b–G06f)
 
 The Gate 6 page, ported from `apps/web/src/features/reports`. The company's
 report and the report of the product chosen in «Продукт/Услуга» have the same
@@ -64,3 +64,28 @@ without LTO (16 codegen units) of the whole stack G06b–G06e, with main
   answer the link request themselves. The API's own tests cover the real writes.
 - **Verified:** 24/24 exact pairs (6 scenes); journey with 11 identical
   observations and 4 identical writes.
+
+## «Эффективность и факторы» (G06f)
+
+The report reads the confirmed business cohorts of the company and selected
+product through the existing Gate 4 contract. The shared selection model
+preserves the campaign, placement, landing, report and date boundaries. A
+product report can show sold-product evidence from a different acquisition
+scope. Its acquisition totals are shown for its own cohorts.
+
+The section shows the period identity, confirmed counts and money, economic
+limits, sold products and read-only ledger history through the shared business
+components in `features/evaluation`. The editable Gate 4 business and finance
+workflow is tracked separately in G04Ag.
+
+`pnpm --filter @guru/web test:rust-g06f-efficiency-pair` captures the complete
+report across both themes and viewport sizes, including empty, loaded, pending
+and failed business reads, selection, and a cross-product ledger. The fixture
+seeds the reports through the isolated API and supplies stable representative
+business cohorts for the paired comparisons.
+
+`pnpm --filter @guru/web test:rust-g06f-efficiency-journey` imports a genuine
+Direct report into the isolated API, confirms a product landing and records a
+sale, payment, refund and closed lead. It compares the company and product
+reports, including selection between saved records, and checks that viewing the
+reports sends no writes.

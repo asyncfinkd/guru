@@ -9,7 +9,6 @@ import {
   serverError,
 } from './rust-g00-pair-runner.mjs';
 import {
-  UNPORTED,
   capture,
   fixTimes,
   seedReport,
@@ -116,7 +115,6 @@ const scenarios = [
 await runPairs({
   gate: 'reports',
   seed,
-  unported: UNPORTED,
   ready: (page) => page.getByRole('combobox', { name: /категори/i }).first(),
   section: (page) => page.locator('main'),
   scenarios: scenarios.map((scenario) => ({
