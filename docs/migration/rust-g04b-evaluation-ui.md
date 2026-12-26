@@ -21,9 +21,35 @@ same preference, in the same form, as in React.
   it is being saved, and a refused one goes back.
 - A refresh keeps the open guides and the focus.
 
-## Not ported yet
+## G04Ac: reports and import history
 
-The active card shows only the guide, the Gate 3 sources and the disabled AI
-button. Its imports are G04Ac, the plan and the facts G04Ad, the analysis
-sections G04Ae, the Search workspace and the links to one exact report G04Af,
-and confirmed business G04Ag.
+The tool card and «Дополнительный импорт и история» share `ImportFlow`. The
+browser reads CSV, TSV and TXT, and the spreadsheet API parses XLS and XLSX. The
+preview shows the source metadata, attribution, warnings and matching versions.
+Confirming a report can create, skip or revise a version. The history includes
+refused files and supports deleting an import and its associated data.
+
+The import journey feeds both frontends real CSV and XLSX files against an
+isolated API. It covers changing the metadata, confirming or cancelling, an
+import that completes after its card closes, and both answers to the deletion
+dialog. The screenshot fixture uses fixed API responses for dates and
+intermediate states such as an import in progress.
+
+The browser checks use the same local setup as the
+[paired visual harness](rust-visual-harness.md). Set `GURU_REFERENCE_ORIGIN` and
+`GURU_RUST_ORIGIN` to the two local frontends. For each screenshot command, set
+`GURU_G00_OUTPUT` to a separate output directory.
+
+```sh
+pnpm --filter @guru/web test:rust-g04ab-page-journey
+pnpm --filter @guru/web test:rust-g04ac-imports-journey
+pnpm --filter @guru/web test:rust-g04ab-page-pair
+pnpm --filter @guru/web test:rust-g04ac-imports-pair
+```
+
+## Remaining Gate 4 slices
+
+G04Ad covers plan, facts and landing metrics. G04Ae covers the campaign registry
+and iteration journal. G04Af ports the Search workspace and exact Direct report
+links. G04Ag covers confirmed business and its links to customers and economic
+limits.
