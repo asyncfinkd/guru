@@ -20,6 +20,7 @@ import {
   accepted,
   fullChoice,
   fullPlan,
+  refuseAladdinWrite,
   withPlan,
   withPriority,
 } from './rust-g05-fixture.mjs';
@@ -118,34 +119,7 @@ async function journey(origin) {
     observed[name] = [await look(), read()];
   };
   const posts = '**/aladdin/*';
-  const refuse = async (control) => {
-    let release;
-    const pending = new Promise((resolve) => (release = resolve));
-    await page.route(
-      posts,
-      async (route) => {
-        await pending;
-        await route.fulfill({
-          status: 422,
-          json: { error: { code: 'validation', message: 'Уже изменилось.' } },
-        });
-      },
-      { times: 1 },
-    );
-    const button = await control.elementHandle();
-    try {
-      await control.click();
-      // Let Chromium apply the disabled button's native focus transition before
-      // the write returns. An immediate response can straddle a render frame.
-      await page.waitForFunction(
-        (node) => node.disabled && document.activeElement === document.body,
-        button,
-      );
-    } finally {
-      release();
-      await button.dispose();
-    }
-  };
+  const refuse = (control) => refuseAladdinWrite(page, posts, control);
 
   await visit();
   observed.start = await look();

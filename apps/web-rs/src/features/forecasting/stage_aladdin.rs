@@ -9,7 +9,7 @@ use guru_ui::{Skeleton, StatusKind, StatusPill};
 use leptos::prelude::*;
 
 use super::adjusted::{format_change, format_value};
-use super::aladdin::{confirm_or_reset, restore_focus_after_refusal};
+use super::aladdin::confirm_or_reset;
 use super::aladdin_text::{action, basis, effect};
 use super::links::TargetLink;
 use super::page::ForecastScope;
@@ -137,7 +137,6 @@ fn adjusted_row(row: &AdjustedRow) -> impl IntoView + use<> {
 #[component]
 fn Recommendation(scope: ForecastScope, item: Memo<AladdinItem>) -> impl IntoView {
     let confirm = Save::new(scope.project);
-    let (confirm_button, remember_focus) = restore_focus_after_refusal(confirm);
     let own = scope.product.is_some();
     let kind = Memo::new(move |_| item.with(|item| item.kind.clone()));
     let confirmed = Memo::new(move |_| item.with(|item| item.confirmed));
@@ -147,7 +146,6 @@ fn Recommendation(scope: ForecastScope, item: Memo<AladdinItem>) -> impl IntoVie
         name.unwrap_or_else(|| tl("companyScope"))
     };
     let send = move |_| {
-        remember_focus();
         let id = item.with_untracked(|item| item.id.clone());
         let body = AladdinConfirmInput {
             id,
@@ -168,7 +166,7 @@ fn Recommendation(scope: ForecastScope, item: Memo<AladdinItem>) -> impl IntoVie
                 <TargetLink project=scope.project
                     target=Signal::derive(move || kind.with(|kind| rec_target(kind, own)))
                     label=Signal::stored(tl("openSource")) />
-                <button type="button" node_ref=confirm_button aria-pressed=move || confirmed.get().to_string()
+                <button type="button" aria-pressed=move || confirmed.get().to_string()
                     disabled=move || locked.get() || confirm.pending.get() on:click=send
                     class="rounded-lg border border-line bg-surface px-3 py-1 text-sm disabled:opacity-60">
                     {move || tl(if confirmed.get() { "confirmed" } else { "confirm" })}

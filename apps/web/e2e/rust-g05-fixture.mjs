@@ -10,6 +10,35 @@ export const UNPORTED = [
   '#learning-loop',
 ].join(', ');
 
+export async function refuseAladdinWrite(page, path, control) {
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  await page.route(
+    path,
+    async (route) => {
+      await pending;
+      await route.fulfill({
+        status: 422,
+        json: { error: { code: 'validation', message: 'Уже изменилось.' } },
+      });
+    },
+    { times: 1 },
+  );
+  const button = await control.elementHandle();
+  try {
+    await control.click();
+    // Let Chromium apply the disabled button's native focus transition before
+    // the write returns. An immediate response can straddle a render frame.
+    await page.waitForFunction(
+      (node) => node.disabled && document.activeElement === document.body,
+      button,
+    );
+  } finally {
+    release();
+    await button.dispose();
+  }
+}
+
 const id = (n) => `0198f000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const CAMPAIGN = id(1);
 const REPORT = id(2);
