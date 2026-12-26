@@ -141,3 +141,69 @@ export const pickFile = (card, file, shared = false) =>
         : 'div:has(> [data-evaluation-import]) > [data-evaluation-file]',
     )
     .setInputFiles(file);
+
+/** Search performance export whose filter needs human confirmation. */
+export function searchXlsx(spend, name = 'search.XLSX') {
+  const rows = [
+    ['Отчёт: Статистика по кампании · Размещение в поиске'],
+    ['Клиент: ООО Кофейня (coffee-shop)'],
+    ['Период: 01.11.2026 - 14.11.2026'],
+    ['Часовой пояс: Europe/Moscow'],
+    ['Атрибуция: Последний значимый переход'],
+    ['Цель: Заявка'],
+    ['НДС: без НДС'],
+    [
+      '№ Кампании',
+      'Кампания',
+      '№ Группы',
+      '№ Объявления',
+      'Показы',
+      'Клики',
+      'CTR, %',
+      'Расход, ₽',
+      'Конверсии',
+      'CPA',
+    ],
+    [
+      '7123456',
+      'Кофе зерно',
+      '551',
+      '9001',
+      '1200',
+      '60',
+      '5',
+      spend,
+      '3',
+      '1000',
+    ],
+  ];
+  return {
+    name,
+    mimeType:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: xlsx([rows], ['Отчёт']),
+  };
+}
+
+/** Search registry choices from a shared multi-campaign API report. */
+export const searchCampaignIds = [
+  '0198f000-0000-7000-8000-000000000001',
+  '0198f000-0000-7000-8000-000000000002',
+  '0198f000-0000-7000-8000-000000000003',
+];
+export const searchCampaignSources = (report = {}) =>
+  searchCampaignIds.map((id, index) => ({
+    id: '0198f000-0000-7000-8000-000000000004',
+    created_at: '2026-12-01T08:30:00Z',
+    file_name: 'API Директа',
+    period_start: '2026-11-01',
+    period_end: '2026-11-14',
+    requested_period_end: '2026-11-14',
+    ...report,
+    account_id: 'coffee-shop',
+    campaign_id: String(701 + index),
+    campaign_name: index === 1 ? '' : `Кампания ${index + 1}`,
+    from_api: true,
+    registry_campaign_id: id,
+    superseded: index === 2,
+  }));

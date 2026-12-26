@@ -120,7 +120,52 @@ pnpm --filter @guru/web test:rust-g04ae-analysis-journey
 pnpm --filter @guru/web test:rust-g04ae-analysis-pair
 ```
 
-## Remaining Gate 4 slices
+## G04Af: Search and exact Direct reports
 
-G04Af ports the Search workspace and exact Direct report links. G04Ag covers
-confirmed business and its links to customers and economic limits.
+The Search workspace presents saved report revisions, campaign selection, XLSX
+preview and confirmation, report levels and pagination, campaign goals, gallery
+facts, and date-specific economic diagnostics. The exact Direct report route
+uses the campaign, placement, landing, report ID and dates. It can open an
+archived version, retain the saved product selection and report when the
+requested evidence is unavailable.
+
+The paired XLSX journey matched 18 states and 12 real import requests. Its
+narrow build matched all 52 control pairs in both themes and viewports. The
+integrated paired journey verified current, archived and unavailable exact
+report routes with the real API, including dismissing a report and restoring the
+saved product. The report matrix exercises partial API facts, pagination,
+confirmed zero values, and the economic limits of the selected saved version.
+
+## G04Ag: confirmed business and finance
+
+Search and РСЯ share the same report selection in the ledger and finance. The
+ledger records verified leads, orders, items, payments, refunds, costs and
+customer links with optimistic version checks. It preserves unsaved fields when
+the operator cancels a report change. Finance reads the selected report and
+opens its corresponding ledger. Report scope, acquisition and sold-product
+totals follow the same selection used by the read-only Gate 6 report.
+
+The integrated
+[standalone build](https://github.com/asyncfinkd/guru/actions/runs/51930395797)
+matched the paired API journeys for Search and РСЯ. The РСЯ journey verifies 15
+sequential ledger updates and a separate profit confirmation. The Search journey
+verifies a write, a refreshed lead count and a retained finance selection after
+opening the report again. Both run against one isolated API.
+
+The
+[follow-up standalone build](https://github.com/asyncfinkd/guru/actions/runs/51932904484)
+`007fe36fd51c-my49gvbn-efc0575a` matched all 24 full-card Search report pairs
+and all 28 Gate 4 business and exact-report pairs. The latter cover company
+finance, product ledger edits, the customer link form, current Search deep
+links, and archived РСЯ deep links. Both matrices compare matching visible
+state, repeatable React references and exact pixels across light and dark themes
+at 1440 and 390 CSS pixels.
+
+```sh
+pnpm --filter @guru/web test:rust-g04af-search-controls-journey
+pnpm --filter @guru/web test:rust-g04af-search-controls-pair
+pnpm --filter @guru/web test:rust-g04af-search-reports-pair
+pnpm --filter @guru/web test:rust-g04af-exact-journey
+pnpm --filter @guru/web test:rust-g04ag-business-journey
+pnpm --filter @guru/web test:rust-g04ag-business-pair
+```

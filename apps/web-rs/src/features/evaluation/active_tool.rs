@@ -1,8 +1,13 @@
 //! The active tool of Gate 4: one tool at a time shows its full card. Port of
 //! `active-tool.ts`. The choice is a view preference of this browser.
 
-use guru_contracts::{EvaluationCatalog, EvaluationTool, EvaluationToolView};
+use std::borrow::Cow;
+
+use guru_contracts::{EvaluationCatalog, EvaluationTool, EvaluationToolView, Uuid};
+use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
+
+use crate::queries::ExactDirectReportParams;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -85,6 +90,74 @@ pub fn report_fact_view(hash: &str) -> Option<ActiveView> {
     Some(ActiveView::of(object, tool))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExactReportTarget {
+    pub view: ActiveView,
+    pub product: Option<Uuid>,
+    pub params: Option<ExactDirectReportParams>,
+    pub start: String,
+    pub end: String,
+}
+
+fn decode_exact_part(part: &str) -> Option<Cow<'_, str>> {
+    if part.is_empty()
+        || part.bytes().enumerate().any(|(index, byte)| {
+            byte == b'%'
+                && !part
+                    .as_bytes()
+                    .get(index + 1..index + 3)
+                    .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+        })
+    {
+        return None;
+    }
+    percent_decode_str(part).decode_utf8().ok()
+}
+
+pub fn exact_report_target(hash: &str) -> Option<ExactReportTarget> {
+    let parts = hash
+        .strip_prefix(REPORT_FACT)?
+        .split('/')
+        .collect::<Vec<_>>();
+    let [_, _, "report", campaign, page, report, start, end] = parts.as_slice() else {
+        return None;
+    };
+    let view = report_fact_view(hash)?;
+    let placement = view.tool;
+    if !matches!(
+        placement,
+        EvaluationTool::YandexSearch | EvaluationTool::YandexRsya
+    ) {
+        return None;
+    }
+    let product = view.product_id.parse().ok();
+    let report = decode_exact_part(report)?;
+    let campaign = decode_exact_part(campaign)?;
+    let page_key = decode_exact_part(page)?.into_owned();
+    let start = decode_exact_part(start)?.into_owned();
+    let end = decode_exact_part(end)?.into_owned();
+    let params = (|| {
+        if view.scope == Level::Product && product.is_none() {
+            return None;
+        }
+        Some(ExactDirectReportParams {
+            report: report.parse().ok()?,
+            campaign: campaign.parse().ok()?,
+            placement,
+            page_key,
+            start: start.parse().ok()?,
+            end: end.parse().ok()?,
+        })
+    })();
+    Some(ExactReportTarget {
+        view,
+        product,
+        params,
+        start,
+        end,
+    })
+}
+
 pub fn recommendation_iteration_id(hash: &str) -> Option<&str> {
     let mut parts = hash.strip_prefix(REPORT_FACT)?.split('/').skip(2);
     (parts.next()? == "iteration").then_some(())?;
@@ -134,8 +207,41 @@ mod tests {
     use EvaluationTool::{GoogleAnalytics, YandexMetrika, YandexRsya, YandexSearch};
     use guru_contracts::{
         EvaluationCategory, EvaluationCategoryView, EvaluationPlatform, EvaluationPlatformView,
-        Uuid,
     };
+
+    #[test]
+    fn exact_report_keeps_report_campaign_product_page_and_dates() {
+        let product = Uuid::from_u128(10);
+        let campaign = Uuid::from_u128(12);
+        let report = Uuid::from_u128(14);
+        let prefix = format!("g4-report-fact/yandex_search/{product}");
+        let valid = format!(
+            "{prefix}/report/{campaign}/product%3A%D0%9F%2Fpage/{report}/2026-04-01/2026-04-30"
+        );
+        let target = exact_report_target(&valid).unwrap();
+        assert_eq!(
+            target.view,
+            ActiveView::product(product.to_string(), YandexSearch)
+        );
+        assert_eq!(target.product, Some(product));
+        let params = target.params.unwrap();
+        assert_eq!(params.campaign, campaign);
+        assert_eq!(params.report, report);
+        assert_eq!(params.page_key, "product:П/page");
+        assert_eq!(params.start.to_string(), "2026-04-01");
+        assert_eq!(params.end.to_string(), "2026-04-30");
+
+        for malformed in [
+            format!("{valid}/extra"),
+            valid.replace("yandex_search", "yandex_organic"),
+            valid.replace("product%3A", "product%GG"),
+        ] {
+            assert!(exact_report_target(&malformed).is_none());
+        }
+        let invalid = exact_report_target(&valid.replace("2026-04-30", "2026-04-31")).unwrap();
+        assert!(invalid.params.is_none());
+        assert_eq!(invalid.end, "2026-04-31");
+    }
 
     fn catalog(
         direct: &[EvaluationTool],

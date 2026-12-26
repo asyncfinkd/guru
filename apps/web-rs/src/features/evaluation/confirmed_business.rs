@@ -1,6 +1,9 @@
 //! Confirmed business cohorts in the read-only Gate 6 report.
 
-use guru_contracts::{BusinessPeriodView, BusinessTarget, Uuid};
+use guru_api_client::ApiError;
+use guru_contracts::{
+    BusinessPeriod, BusinessPeriodView, BusinessTarget, EvalExactDirectReport, Product, Uuid,
+};
 use guru_ui::Alert;
 use leptos::prelude::*;
 
@@ -89,7 +92,7 @@ fn option_label(period: &BusinessPeriodView) -> String {
     )
 }
 
-fn period_key(target: &BusinessTarget) -> String {
+pub(super) fn period_key(target: &BusinessTarget) -> String {
     format!(
         "{}:{}:{}:{}",
         target.campaign_id,
@@ -142,11 +145,108 @@ pub fn PeriodIdentity(period: BusinessPeriodView) -> impl IntoView {
 }
 
 #[derive(Clone, PartialEq, Default)]
-struct Periods {
+pub(super) struct Periods {
     options: Vec<(BusinessTarget, String)>,
-    current: Option<BusinessPeriodView>,
-    anchor: Option<String>,
-    unavailable: bool,
+    pub current: Option<BusinessPeriodView>,
+    pub anchor: Option<String>,
+    pub unavailable: bool,
+    pub has_options: bool,
+    pub locked: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct SharedPeriods {
+    pub(super) periods: Memo<Periods>,
+    pub(super) period: Memo<Option<BusinessPeriod>>,
+    pub(super) failure: Memo<Option<ApiError>>,
+    pub(super) loaded: Memo<bool>,
+    selected: RwSignal<Option<PickedPeriod>>,
+    scope: Signal<BusinessScope>,
+    fragment: Signal<String>,
+}
+
+impl SharedPeriods {
+    pub(super) fn clear_selection(self) {
+        self.selected.set(None);
+    }
+}
+
+#[derive(Clone, PartialEq)]
+struct PickedPeriod {
+    scope: BusinessScope,
+    fragment: String,
+    target: BusinessTarget,
+}
+
+pub(super) fn catalog_products(queries: &ApiQueries, project: Uuid) -> Memo<Vec<Product>> {
+    let cache = queries.cache;
+    let catalog = queries
+        .catalog
+        .observe(move || cache.project_key(Some(project)));
+    Memo::new(move |_| {
+        catalog
+            .data()
+            .map(|catalog| catalog.products)
+            .unwrap_or_default()
+    })
+}
+
+pub(super) fn shared_periods(
+    query: QueryView<Vec<BusinessPeriodView>>,
+    scope: Signal<BusinessScope>,
+    fragment: Signal<String>,
+    exact: Signal<Option<EvalExactDirectReport>>,
+) -> SharedPeriods {
+    let selected = RwSignal::new(None::<PickedPeriod>);
+    let failure = Memo::new(move |_| query.failure());
+    let loaded = Memo::new(move |_| {
+        query
+            .value
+            .with(|record| record.as_ref().is_some_and(|record| record.data.is_some()))
+    });
+    let periods = Memo::new(move |_| {
+        let scope = scope.get();
+        let fragment = fragment.get();
+        let exact = exact.get();
+        let selected = selected
+            .get()
+            .filter(|picked| picked.scope == scope && picked.fragment == fragment);
+        query.value.with(|record| {
+            let Some(data) = record.as_ref().and_then(|record| record.data.as_ref()) else {
+                return Periods::default();
+            };
+            let selection = scope.select(
+                data,
+                &fragment,
+                exact.as_ref(),
+                selected.as_ref().map(|picked| &picked.target),
+            );
+            Periods {
+                has_options: !selection.periods.is_empty(),
+                options: selection
+                    .periods
+                    .into_iter()
+                    .map(|period| (period.period.context.target.clone(), option_label(period)))
+                    .collect(),
+                current: selection.current.cloned(),
+                anchor: selection.anchor,
+                unavailable: selection.unavailable,
+                locked: selection.locked,
+            }
+        })
+    });
+    let period = Memo::new(move |_| {
+        periods.with(|periods| periods.current.as_ref().map(|period| period.period.clone()))
+    });
+    SharedPeriods {
+        periods,
+        period,
+        failure,
+        loaded,
+        selected,
+        scope,
+        fragment,
+    }
 }
 
 #[component]
@@ -159,49 +259,23 @@ pub fn ConfirmedBusiness(
         Ok(queries) => queries,
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
     };
-    let cache = queries.cache;
-    let catalog = queries
-        .catalog
-        .observe(move || cache.project_key(Some(project)));
-    let products = Memo::new(move |_| {
-        catalog
-            .data()
-            .map(|catalog| catalog.products)
-            .unwrap_or_default()
-    });
-    let selected = RwSignal::new(None::<BusinessTarget>);
-    let failure = Memo::new(move |_| query.failure());
-    let loaded = Memo::new(move |_| {
-        query
-            .value
-            .with(|record| record.as_ref().is_some_and(|record| record.data.is_some()))
-    });
-    let periods = Memo::new(move |_| {
-        let scope = BusinessScope {
+    let products = catalog_products(&queries, project);
+    let selection = shared_periods(
+        query,
+        Signal::derive(move || BusinessScope {
             product,
             ..Default::default()
-        };
-        let selected = selected.get();
-        query.value.with(|record| {
-            let Some(data) = record.as_ref().and_then(|record| record.data.as_ref()) else {
-                return Periods::default();
-            };
-            let selection = scope.select(data, "", None, selected.as_ref());
-            Periods {
-                options: selection
-                    .periods
-                    .into_iter()
-                    .map(|period| (period.period.context.target.clone(), option_label(period)))
-                    .collect(),
-                current: selection.current.cloned(),
-                anchor: selection.anchor,
-                unavailable: selection.unavailable,
-            }
-        })
-    });
-    let period = Memo::new(move |_| {
-        periods.with(|periods| periods.current.as_ref().map(|period| period.period.clone()))
-    });
+        }),
+        Signal::derive(String::new),
+        Signal::derive(|| None),
+    );
+    let SharedPeriods {
+        periods,
+        period,
+        failure,
+        loaded,
+        ..
+    } = selection;
     let visible = Memo::new(move |_| periods.with(|periods| periods.current.is_some()));
     (move || {
         if let Some(error) = failure.get() {
@@ -220,7 +294,7 @@ pub fn ConfirmedBusiness(
                 <Show when=move || periods.with(|periods| periods.unavailable)>
                     <p role="status" class="text-status-work">{business_text("linkedUnavailable")}</p>
                 </Show>
-                <PeriodPicker periods selected />
+                <PeriodPicker selection />
                 <Show when=move || visible.get()>
                     {move || periods.with(|periods| periods.current.clone()).map(|period| {
                         let attribution = &period.period.context.attribution;
@@ -246,10 +320,17 @@ pub fn ConfirmedBusiness(
 }
 
 #[component]
-fn PeriodPicker(
-    periods: Memo<Periods>,
-    selected: RwSignal<Option<BusinessTarget>>,
+pub(super) fn PeriodPicker(
+    selection: SharedPeriods,
+    #[prop(optional)] confirm_change: Option<Callback<(), bool>>,
 ) -> impl IntoView {
+    let SharedPeriods {
+        periods,
+        selected,
+        scope,
+        fragment,
+        ..
+    } = selection;
     view! {
         <Show when=move || periods.with(|periods| !periods.options.is_empty())>
             <label class="flex min-w-0 flex-col gap-1 text-xs">
@@ -257,10 +338,19 @@ fn PeriodPicker(
                 <select
                     class="rounded border border-line bg-surface px-2 py-1 text-sm min-w-0 w-full"
                     prop:value=move || periods.with(|periods| periods.current.as_ref().map(|current| period_key(&current.period.context.target)).unwrap_or_default())
+                    disabled=move || periods.with(|periods| periods.locked)
                     on:change=move |event| {
-                        let key = event_target_value(&event);
-                        let target = periods.with(|periods| periods.options.iter().find(|(target, _)| period_key(target) == key).map(|(target, _)| target.clone()));
-                        selected.set(target);
+                        let select = event_target::<web_sys::HtmlSelectElement>(&event);
+                        let value = select.value();
+                        let (current, target) = periods.with(|periods| (
+                            periods.current.as_ref().map(|current| period_key(&current.period.context.target)).unwrap_or_default(),
+                            periods.options.iter().find(|(target, _)| period_key(target) == value).map(|(target, _)| target.clone()),
+                        ));
+                        if value == current || target.is_none() || confirm_change.is_some_and(|confirm| !confirm.run(())) {
+                            select.set_value(&current);
+                            return;
+                        }
+                        selected.set(target.map(|target| PickedPeriod { scope: scope.get_untracked(), fragment: fragment.get_untracked(), target }));
                     }
                 >
                     <Show when=move || periods.with(|periods| periods.current.is_none())>

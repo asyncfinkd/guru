@@ -1,11 +1,12 @@
 //! The card of the active tool. Port of `active-card.tsx`.
 
-use guru_contracts::EvaluationTool;
+use guru_contracts::{EvalExactDirectReport, EvaluationTool};
 use guru_ui::Alert;
 use leptos::prelude::*;
 
 use super::analysis_blocks::AnalysisBlocks;
 use super::approved::ApprovedComparisons;
+use super::business_workspace::rsya_business_blocks;
 use super::ecommerce_facts::EcommerceEvidence;
 use super::export_guide::Place;
 use super::guide_panel::GuidePanel;
@@ -21,7 +22,12 @@ use crate::i18n::{t, ta};
 use crate::queries::use_api_queries;
 
 #[component]
-pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
+pub fn ActiveCard(
+    tools: Tools,
+    tool: EvaluationTool,
+    place: Place,
+    #[prop(optional)] exact: Option<EvalExactDirectReport>,
+) -> impl IntoView {
     let queries = match use_api_queries() {
         Ok(queries) => queries,
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
@@ -82,6 +88,22 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
             own.map(|own| own.source).collect::<Vec<_>>()
         })
     });
+    let body = if tool == EvaluationTool::YandexRsya {
+        let exact = StoredValue::new(exact.clone());
+        rsya_business_blocks(
+            tools.project,
+            tools.product,
+            data,
+            Signal::derive(move || exact.get_value()),
+        )
+    } else {
+        Callback::new(|_| None)
+    };
+    if exact.is_some() {
+        return view! {
+            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data exact=true body />
+        }.into_any();
+    }
     view! {
         <section class="flex flex-col gap-3">
             <GuidePanel tool place scope=tools.guide_scope() />
@@ -95,7 +117,7 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
                     ta("evaluation.active.gate3Source", &[("title", &name("title")), ("service", &name("service"))])
                 }</p>
             </For>
-            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data />
+            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data body=body />
         </section>
         <section class="flex flex-col gap-3">
             <h4 class="text-sm font-semibold">{t("evaluation.active.facts.title")}</h4>

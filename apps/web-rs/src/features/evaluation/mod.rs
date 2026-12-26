@@ -13,19 +13,13 @@ mod analysis_table;
 mod approved;
 #[cfg(target_arch = "wasm32")]
 mod ecommerce_facts;
+#[cfg(target_arch = "wasm32")]
+pub mod exact_direct_report;
 pub mod export_guide;
 #[cfg(target_arch = "wasm32")]
 pub mod format;
 #[cfg(target_arch = "wasm32")]
 mod guide_panel;
-
-#[cfg(target_arch = "wasm32")]
-mod business_history;
-#[cfg(target_arch = "wasm32")]
-pub mod business_outcomes;
-pub mod business_selection;
-#[cfg(target_arch = "wasm32")]
-pub mod confirmed_business;
 
 #[cfg(target_arch = "wasm32")]
 mod import_flow;
@@ -52,6 +46,35 @@ mod registry;
 #[cfg(target_arch = "wasm32")]
 mod registry_landings;
 #[cfg(target_arch = "wasm32")]
+mod search_controls;
+#[cfg(target_arch = "wasm32")]
+mod search_facts;
+#[cfg(target_arch = "wasm32")]
+mod search_import;
+#[cfg(target_arch = "wasm32")]
+mod search_reports;
+#[cfg(target_arch = "wasm32")]
+mod search_workspace;
+#[cfg(target_arch = "wasm32")]
 mod tool_groups;
+
+#[cfg(target_arch = "wasm32")]
+mod business_history;
+pub mod business_ledger;
+#[cfg(target_arch = "wasm32")]
+pub mod business_outcomes;
+pub mod business_selection;
+#[cfg(target_arch = "wasm32")]
+pub mod confirmed_business;
+
+#[cfg(target_arch = "wasm32")]
+pub mod business_editor;
+#[cfg(target_arch = "wasm32")]
+mod business_forms;
+#[cfg(target_arch = "wasm32")]
+pub mod business_workspace;
+
+#[cfg(target_arch = "wasm32")]
+mod customer_link;
 #[cfg(target_arch = "wasm32")]
 mod webmaster_facts;

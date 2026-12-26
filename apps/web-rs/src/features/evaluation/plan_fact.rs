@@ -294,7 +294,7 @@ pub fn FactCard(o: EvalObservationView, tool: EvaluationTool) -> impl IntoView {
     let goals = o
         .direct_api
         .unwrap_or_default()
-        .then(|| direct_goal_facts(&o));
+        .then(|| direct_goal_facts(&o, false));
     let metric_table = metric_table(&o, false);
     view! {
         <article class=CARD data-evaluation-fact=o.campaign_id.to_string()>
@@ -374,7 +374,10 @@ pub(super) fn metric_table(o: &EvalObservationView, with_plan: bool) -> impl Int
     }
 }
 
-fn direct_goal_facts(o: &EvalObservationView) -> impl IntoView + use<> {
+pub(super) fn direct_goal_facts(
+    o: &EvalObservationView,
+    show_campaign: bool,
+) -> impl IntoView + use<> {
     let goal = o.selected_goal.as_ref();
     let source = goal.map_or_else(
         || t("evaluation.directGoal.noSelection"),
@@ -404,6 +407,11 @@ fn direct_goal_facts(o: &EvalObservationView) -> impl IntoView + use<> {
     ];
     view! {
         <section class="flex flex-col gap-1 rounded-md border border-line p-2 text-xs">
+            {show_campaign.then(|| view! {
+                <h5 class="font-medium">
+                    {o.campaign.clone()}{" · "}{fmt_date(Some(o.period_start))}{" —"}{" "}{fmt_date(Some(o.period_end))}
+                </h5>
+            })}
             <p class="font-medium">{t("evaluation.directGoal.title")}</p>
             <p>{source}</p>
             <dl class="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -479,7 +487,7 @@ fn CompareCard(observation: Memo<EvalObservationView>) -> impl IntoView {
         <div class=CARD data-evaluation-observation=campaign>
             {move || observation.with(partial_period)}
             {move || observation.with(|o| metric_table(o, true))}
-            {move || observation.with(|o| o.selected_goal.is_some().then(|| direct_goal_facts(o)))}
+            {move || observation.with(|o| o.selected_goal.is_some().then(|| direct_goal_facts(o, false)))}
             <Disclosure preference=dynamics class_name=DISCLOSURE>
                 <summary class=SUMMARY>{compare("dynamics", &[])}</summary>
                 <div class="flex flex-col gap-1 border-t border-line px-3 py-2">

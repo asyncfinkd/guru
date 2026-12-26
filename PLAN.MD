@@ -306,7 +306,7 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G03Bg Company Search and РСЯ groups.
     - [x] G03Bh Company launch, plan and shared budget, and the links to every
           paid tool. [Company ads evidence](docs/migration/rust-g03b-ads-ui.md).
-  - [ ] G04 Evaluation / Gate 4, metrics, imports, period comparisons and facts.
+  - [x] G04 Evaluation / Gate 4, metrics, imports, period comparisons and facts.
     - [x] G04Aa The 17 typed operations, shared queries and their refreshes.
           [Evidence](docs/migration/rust-g04a-evaluation-contracts.md).
     - [x] G04Ab Gate 4 page with its tool groups, product picker, the active
@@ -319,8 +319,13 @@ this document provides the technical requirements and acceptance criteria.
           [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
     - [x] G04Ae Campaign registry with its landings, iteration journal and
           comparisons. [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
-    - [ ] G04Af Search workspace and the exact Direct report link.
-    - [ ] G04Ag Confirmed business with customer links and economic limits.
+    - [x] G04Af Search workspace and the exact Direct report link. The paired
+          checks cover XLSX, historical reports and economic limits.
+          [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
+    - [x] G04Ag Confirmed business with customer links and economic limits. Both
+          placements share their selected report with finance and passed real
+          API writes and full-page comparisons.
+          [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
       - [ ] G04Ag.1 Shared cohort selection and read-only report summary, in
             progress on `migration/g04-confirmed-business`. The editable
             business and finance panels follow on the same selection model.
@@ -345,7 +350,7 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G05Ag Read-only confirmed business in the forecast inputs and the Act
           stage, using G04Ag and verified in the integrated Gate 5 pairs.
           [Evidence](docs/migration/rust-g05b-forecast-ui.md).
-  - [ ] G06 Reports / Gate 6, report views, period attribution and exports.
+  - [x] G06 Reports / Gate 6, report views, period attribution and exports.
     - [x] G06a The 10 typed operations with the site image and health probes,
           shared queries and their refreshes.
           [Evidence](docs/migration/rust-g06a-report-contracts.md).
@@ -360,22 +365,21 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G06e «Динамика результатов» and «План, прогноз и факт» with goal
           intervals and linked changes. G04 and G05 also use the page facts.
           [Evidence](docs/migration/rust-g06-reports-ui.md).
-    - [ ] G06f «Эффективность и факторы», around the confirmed business of
-          G04Ag, and pairs of the complete page.
-  - [ ] X01 Navigator and Passport complete.
-    - [ ] X01a Navigator: goal route, both quick routes, «Не хватает:» panels,
+    - [x] G06f «Эффективность и факторы», with confirmed business results. All
+          28 full-page visual and UI-state pairs match. The paired real API
+          journey reads the correct confirmed results without browser writes.
+          [Evidence](docs/migration/rust-g06-reports-ui.md).
+  - [x] X01 Navigator and Passport complete.
+    - [x] X01a Navigator: goal route, both quick routes, «Не хватает:» panels,
           product sidebar lists and deep links.
           [Status](docs/migration/navigator.md).
       - [x] X01a.1 All views and lists; targets on the ported Gate 0 and Gate 1
             (company demand, Unit Economics) blocks.
-      - [ ] X01a.2 Check remaining real-page Navigator targets. Gate 1 product
-            comparison, Gate 2 landing, Metrika and VK cards, Gate 3 paid cards,
-            Gate 4 report scopes and РСЯ import, Gate 5 overview and Aladdin
-            recommendations, and Gate 6 journals and product comparison are
-            covered in [the Navigator evidence](docs/migration/navigator.md).
-            Gate 5 awareness now opens its real controls in both scopes. Gate 4
-            Search workspace and finance, and Gate 6 efficiency follow their
-            porting slices.
+      - [x] X01a.2 Verified real-page Navigator targets through Gates 1–6,
+            including the Search XLSX chooser, company and product finance, the
+            5A awareness stage, and the confirmed efficiency report. The matched
+            journeys also check focus and saved product selection.
+            [Evidence](docs/migration/navigator.md).
     - [x] X01b Passport page (`features/passport`): company, assortment,
           metrics, Yandex sources and the Direct import; journey and exact
           paired screenshots. [Evidence](docs/migration/passport.md).

@@ -118,6 +118,10 @@ pub struct BusinessSelection<'a> {
 }
 
 impl BusinessScope {
+    pub fn linked_campaign(self, fragment: &str) -> Option<Uuid> {
+        RequestedPeriod::from_fragment(self, fragment).map(|request| request.campaign)
+    }
+
     pub fn select<'a>(
         self,
         all: &'a [BusinessPeriodView],

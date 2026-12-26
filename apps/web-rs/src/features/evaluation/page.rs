@@ -1,19 +1,23 @@
 //! The Gate 4 page: the tool groups of the company, then of the selected
 //! product. One tool of either is active and shows its full card. Port of
-//! `gate4-page.tsx`; links to one exact report of «Директ» are not ported yet.
+//! `gate4-page.tsx`.
 
 use std::time::Duration;
 
-use guru_contracts::{EvaluationTool, EvaluationTools, GateDefinition, Product, Uuid};
+use guru_contracts::{EvaluationTool, EvaluationTools, GateDefinition, GateSlug, Product, Uuid};
 use guru_ui::{Alert, DisclosurePreference, Skeleton, disclosure_preference};
 use leptos::prelude::*;
-use leptos_router::hooks::use_location;
+use leptos_router::{
+    NavigateOptions,
+    hooks::{use_location, use_navigate},
+};
 use serde::{Deserialize, Serialize};
 
 use super::active_tool::{
-    ActiveView, Level, direct_registry_view, recommendation_iteration_id, report_fact_view,
-    resolve_active,
+    ActiveView, Level, direct_registry_view, exact_report_target, recommendation_iteration_id,
+    report_fact_view, resolve_active,
 };
+use super::exact_direct_report::{ExactDirectReportUnavailable, observe_exact_report};
 use super::links::{direct_registry_hash, report_fact_hash};
 use super::picker::EvaluationPicker;
 use super::tool_groups::{ToolGroups, Tools};
@@ -21,7 +25,7 @@ use crate::features::gates::GateHeader;
 use crate::features::navigator::open_target::reveal_target;
 use crate::features::navigator::targets::escape;
 use crate::features::starting_point::company::error_message;
-use crate::features::traffic::latest;
+use crate::features::traffic::{latest, ui::gate_path};
 use crate::forms::product_selection::use_selection_mutations;
 use crate::i18n::t;
 use crate::queries::use_api_queries;
@@ -53,12 +57,44 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     let saving = Memo::new(move |_| saving?.with_value(|latest| latest.get()));
     let selection = Memo::new(move |_| saving.get().or_else(|| saved.data()));
     let pending = Memo::new(move |_| saving.with(Option::is_none) && saved.is_pending());
-    let selected = Memo::new(move |_| {
+    let saved_product = Memo::new(move |_| {
         let id = selection.get()?.product_id?;
         let products = catalog.data()?.products;
         products.iter().any(|own| own.id == id).then_some(id)
     });
 
+    let location = use_location().hash;
+    let hash = move || location.with(|hash| hash.trim_start_matches('#').to_owned());
+    let exact = Memo::new(move |_| exact_report_target(&hash()));
+    let exact_query = observe_exact_report(&queries, project, exact);
+    let exact_report = Memo::new(move |_| {
+        if exact.with(Option::is_none)
+            || exact_query.fetching.get()
+            || exact_query.failure().is_some()
+        {
+            return None;
+        }
+        exact_query.data()
+    });
+    let target_product =
+        Memo::new(move |_| exact_report.with(|report| report.as_ref()?.page.product_id));
+    let selected = Memo::new(move |_| target_product.get().or_else(|| saved_product.get()));
+    let exact_open =
+        Memo::new(move |_| exact.with(Option::is_none) || exact_report.with(Option::is_some));
+    let navigate = StoredValue::new_local(use_navigate());
+    let dismiss = Callback::new(move |()| {
+        if exact.with_untracked(Option::is_some) {
+            navigate.with_value(|navigate| {
+                navigate(
+                    &gate_path(project, GateSlug::Evaluation),
+                    NavigateOptions {
+                        replace: true,
+                        ..Default::default()
+                    },
+                )
+            });
+        }
+    });
     let tools = queries
         .evaluation_tools
         .observe(move || cache.company_product_key(Some(project), selected.get()));
@@ -82,15 +118,19 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         }
     });
 
-    let location = use_location().hash;
-    let hash = move || location.with(|hash| hash.trim_start_matches('#').to_owned());
     // The tool that a link opened: shown without changing the choice.
     let linked = RwSignal::new({
         let hash = untrack(hash);
-        report_fact_view(&hash).or_else(|| direct_registry_view(&hash))
+        exact_report_target(&hash)
+            .is_none()
+            .then(|| report_fact_view(&hash).or_else(|| direct_registry_view(&hash)))
+            .flatten()
     });
     let target = Memo::new(move |_| {
-        let view = linked.get()?;
+        let view = match exact.get() {
+            Some(target) if exact_report.with(Option::is_some) => target.view,
+            _ => linked.get()?,
+        };
         let own = selected.get().map(|id| id.to_string());
         (view.scope == Level::Company || own.as_ref() == Some(&view.product_id)).then_some(view)
     });
@@ -136,6 +176,9 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     });
     Effect::new(move |_| {
         let hash = hash();
+        if !exact_open.get() {
+            return;
+        }
         let own = selected.get().map(|id| id.to_string());
         let Some(source) = report_fact_view(&hash) else {
             return;
@@ -162,16 +205,18 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
 
     let own_name = Signal::derive(move || own.data().map(|own| own.name).unwrap_or_default());
     let select = Callback::new(move |view: ActiveView| {
-        let shut = active.with_untracked(|active| active.as_ref() == Some(&view));
+        let selected = selected.get_untracked();
+        let same = active.with_untracked(|active| active.as_ref() == Some(&view));
         let next = Choice {
-            closed: shut && !closed.get_untracked(),
+            closed: exact.with_untracked(Option::is_none) && same && !closed.get_untracked(),
             view: view.clone(),
         };
         linked.set(None);
+        dismiss.run(());
         scope.set(view.scope);
         match view.scope {
             Level::Company => company.set(next),
-            Level::Product => product(selected.get_untracked()).set(next),
+            Level::Product => product(selected).set(next),
         }
     });
     let groups = move |object: Option<Uuid>, name: Signal<String>| {
@@ -198,7 +243,9 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                         let active = active.get()?;
                         (active == view_of(active.tool)).then_some(active.tool)
                     }),
-                    open: Signal::derive(move || !closed.get()),
+                    open: Signal::derive(move || !closed.get() && exact_open.get()),
+                    exact: exact_report,
+                    exact_hash: Signal::derive(hash),
                     select: Callback::new(move |tool| select.run(view_of(tool))),
                     reveal: Callback::new(move |tool| linked.set(Some(view_of(tool)))),
                 };
@@ -228,13 +275,21 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     view! {
         <div class="flex flex-col gap-10">
             <GateHeader gate project />
+            {move || exact.get().and_then(|target| {
+                if target.params.is_some() && (exact_query.fetching.get() || exact_query.is_pending()) {
+                    return Some(view! { <p role="status" class="text-sm text-ink-muted">{te("exactReport.loading")}</p> }.into_any());
+                }
+                (target.params.is_none() || exact_query.failure().is_some()).then(|| view! {
+                    <ExactDirectReportUnavailable project target selected=saved_product.get() />
+                }.into_any())
+            })}
             <section data-gate-scope="company">
                 {heading("company")}
                 {groups(None, own_name)}
             </section>
             <section data-gate-scope="product">
                 {heading("product")}
-                <EvaluationPicker project catalog selection pending children=of_product />
+                <EvaluationPicker project catalog selection pending target=target_product on_choose=dismiss children=of_product />
             </section>
         </div>
     }
