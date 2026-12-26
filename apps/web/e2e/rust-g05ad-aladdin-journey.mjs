@@ -118,22 +118,39 @@ async function journey(origin) {
     observed[name] = [await look(), read()];
   };
   const posts = '**/aladdin/*';
-  const refuse = () =>
-    page.route(
+  const refuse = async (control) => {
+    let release;
+    const pending = new Promise((resolve) => (release = resolve));
+    await page.route(
       posts,
-      (route) =>
-        route.fulfill({
+      async (route) => {
+        await pending;
+        await route.fulfill({
           status: 422,
           json: { error: { code: 'validation', message: 'Уже изменилось.' } },
-        }),
+        });
+      },
       { times: 1 },
     );
+    const button = await control.elementHandle();
+    try {
+      await control.click();
+      // Let Chromium apply the disabled button's native focus transition before
+      // the write returns. An immediate response can straddle a render frame.
+      await page.waitForFunction(
+        (node) => node.disabled && document.activeElement === document.body,
+        button,
+      );
+    } finally {
+      release();
+      await button.dispose();
+    }
+  };
 
   await visit();
   observed.start = await look();
   await step('reset', () => reset.click());
-  await refuse();
-  await step('resetRefused', () => reset.click());
+  await step('resetRefused', () => refuse(reset));
   let release;
   const held = new Promise((resolve) => (release = resolve));
   await page.route(
@@ -219,8 +236,7 @@ async function journey(origin) {
     await refresh();
   });
   const accept = evidence.locator('div > button').first();
-  await refuse();
-  await step('acceptRefused', () => accept.click());
+  await step('acceptRefused', () => refuse(accept));
   await confirmed();
   await step('accept', async () => {
     state.accepted = true;
@@ -280,12 +296,14 @@ try {
   console.log(JSON.stringify({ react, rust }, null, 2));
   // The reference itself must show the behavior these steps look for.
   assert.match(react.resetRefused[0].text[1], /Уже изменилось/);
+  assert.match(react.resetRefused[0].focus, / BODY$/);
   assert(react.held.buttons.some(([, disabled]) => disabled));
   assert(react.refreshed[0].open.every(Boolean));
   assert.match(react.refreshed[0].values[0][1], /вариант 2/);
   assert.match(react.refreshed[0].focus, /SELECT/);
   assert.match(react.otherFact[0].focus, /BODY/);
   assert.match(react.acceptRefused[0].text[0], /Уже изменилось/);
+  assert.match(react.acceptRefused[0].focus, / BODY$/);
   assert.equal(react.accept[0].values.length, 1);
   assert.equal(react.linked[0].values.length, 0);
   assert.equal(react.failed, 'Нет ответа.');

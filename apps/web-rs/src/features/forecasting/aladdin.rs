@@ -8,7 +8,7 @@ use guru_contracts::{
     QueryLandingStatus,
 };
 use guru_ui::{Alert, Skeleton, StatusKind, StatusPill};
-use leptos::{html, prelude::*};
+use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::adjusted::{format_change, format_value};
@@ -28,33 +28,6 @@ use crate::queries::{CompanyProductKey, use_api_queries};
 
 fn tl(key: &str) -> String {
     t(&format!("forecasting.aladdin.{key}"))
-}
-
-pub(super) fn restore_focus_after_refusal(save: Save) -> (NodeRef<html::Button>, impl Fn() + Copy) {
-    let button = NodeRef::<html::Button>::new();
-    let was_focused = StoredValue::new(false);
-    let remember =
-        move || {
-            was_focused.set_value(button.get_untracked().is_some_and(|button| {
-                document().active_element().as_ref() == Some(button.as_ref())
-            }));
-        };
-    Effect::new(move |_| {
-        if save.error.with(Option::is_some)
-            && was_focused.get_value()
-            && document()
-                .active_element()
-                .is_some_and(|element| element.tag_name() == "BODY")
-            && let Some(button) = button.get_untracked()
-        {
-            // Disabling a focused button during the request moves focus to the body.
-            // If the request fails, return focus so the user can retry in place.
-            let options = web_sys::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = button.focus_with_options(&options);
-        }
-    });
-    (button, remember)
 }
 
 /// «Подтвердить» (`body`) or «Сброс подтверждений».
@@ -164,7 +137,6 @@ fn Forecast(
 
 #[component]
 fn Recommendations(scope: ForecastScope, data: Memo<CompanyAladdin>, reset: Save) -> impl IntoView {
-    let (reset_button, remember_focus) = restore_focus_after_refusal(reset);
     let own = scope.product.is_some();
     let command = Memo::new(move |_| {
         data.with(|data| {
@@ -221,11 +193,8 @@ fn Recommendations(scope: ForecastScope, data: Memo<CompanyAladdin>, reset: Save
         <div id="command-recommendations" class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center gap-3">
                 <h2 class="text-lg font-semibold">{tl("recommendationsTitle")}</h2>
-                <button type="button" node_ref=reset_button disabled=move || reset.pending.get()
-                    on:click=move |_| {
-                        remember_focus();
-                        confirm_or_reset(scope, reset, None);
-                    }
+                <button type="button" disabled=move || reset.pending.get()
+                    on:click=move |_| confirm_or_reset(scope, reset, None)
                     class="rounded-lg border border-line bg-surface px-3 py-1 text-sm">
                     {tl("reset")}
                 </button>

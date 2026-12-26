@@ -8,7 +8,7 @@ use guru_contracts::{
 };
 use leptos::{ev::SubmitEvent, html, prelude::*};
 
-use super::aladdin::{confirm_or_reset, restore_focus_after_refusal};
+use super::aladdin::confirm_or_reset;
 use super::links::TargetLink;
 use super::page::ForecastScope;
 use super::priority_evidence::{alternatives, context, decision, decisive, tp};
@@ -43,7 +43,6 @@ pub fn PriorityDetails(
     priority: Memo<PriorityAction>,
 ) -> impl IntoView {
     let action = Save::new(scope.project);
-    let (accept_button, remember_focus) = restore_focus_after_refusal(action);
     let choice = Memo::new(move |_| priority.with(|priority| priority.choice.clone()));
     let advice = Memo::new(move |_| {
         let lifecycle = choice.with(|choice| {
@@ -86,7 +85,6 @@ pub fn PriorityDetails(
     let can_confirm = Memo::new(move |_| priority.with(|priority| priority.can_confirm));
     let accepted = Memo::new(move |_| priority.with(|priority| priority.accepted));
     let accept = move |_| {
-        remember_focus();
         let id = priority.with_untracked(|priority| priority.id.clone());
         let body = AladdinConfirmInput {
             id,
@@ -110,7 +108,7 @@ pub fn PriorityDetails(
             <p>{review}</p>
             <div class="flex flex-wrap items-center gap-3">
                 <Show when=move || can_confirm.get()>
-                    <button type="button" node_ref=accept_button disabled=move || action.pending.get() on:click=accept
+                    <button type="button" disabled=move || action.pending.get() on:click=accept
                         class="rounded-lg border border-line px-3 py-1.5">
                         {tp("accept", &[])}
                     </button>
