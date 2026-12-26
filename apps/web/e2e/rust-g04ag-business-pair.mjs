@@ -37,21 +37,24 @@ async function openWorkspace(page, { scopeName, tool, target }) {
 // Every case only edits local fields. Reuse its persisted report so the
 // visible report IDs and confirmation dates are identical in both captures.
 const projects = new Map();
-function seed(context, origin, { tool }) {
-  if (!projects.has(tool)) {
+function seed(context, origin, { tool, customer }) {
+  const key = `${tool}:${customer ? 'customer' : 'ordinary'}`;
+  if (!projects.has(key)) {
     const call = (...args) => api(context, origin, ...args);
     projects.set(
-      tool,
+      key,
       (async () => {
         const { root } = await seedProject(
           call,
           'Ателье подтверждённых результатов',
         );
+        if (customer)
+          await call(root + '/segments', 'POST', { name: 'Покупатели ателье' });
         return { root, ...(await seedBusiness(call, root, tool)) };
       })(),
     );
   }
-  return projects.get(tool);
+  return projects.get(key);
 }
 
 const scenarios = [
