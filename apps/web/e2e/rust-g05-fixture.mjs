@@ -6,9 +6,37 @@
 export const UNPORTED = [
   // «Подтверждённый бизнес» of Gate 4.
   '#command-inputs > details > :not(summary)',
-  '#forecast-details-funnel > div',
-  '#learning-loop',
+  '#stage-act > details > :not(summary)',
 ].join(', ');
+
+export async function refuseAladdinWrite(page, path, control) {
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  await page.route(
+    path,
+    async (route) => {
+      await pending;
+      await route.fulfill({
+        status: 422,
+        json: { error: { code: 'validation', message: 'Уже изменилось.' } },
+      });
+    },
+    { times: 1 },
+  );
+  const button = await control.elementHandle();
+  try {
+    await control.click();
+    // Let Chromium apply the disabled button's native focus transition before
+    // the write returns. An immediate response can straddle a render frame.
+    await page.waitForFunction(
+      (node) => node.disabled && document.activeElement === document.body,
+      button,
+    );
+  } finally {
+    release();
+    await button.dispose();
+  }
+}
 
 const id = (n) => `0198f000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const CAMPAIGN = id(1);
@@ -611,3 +639,240 @@ export const organicLanding = () => {
     url: 'https://atelier.example.com/',
   };
 };
+
+/** Measured facts of the plan for the stages of the funnel. */
+export function measuredPlan() {
+  const fact = (metric, value, unit, change = {}) => ({
+    checked_at: '2026-12-10T09:00:00Z',
+    indirect: false,
+    metric,
+    period: { start: '2026-12-01', end: '2026-12-08' },
+    previous: null,
+    previous_period: null,
+    unit,
+    value,
+    ...change,
+  });
+  const previous = (value) => ({
+    previous: value,
+    previous_period: { start: '2026-11-17', end: '2026-11-30' },
+  });
+  return current(
+    {},
+    {
+      funnel_measurements: [
+        fact('impressions', '12500', 'count', previous('9800')),
+        fact('spend', '29999.5', 'rub'),
+        fact('clicks', '480', 'count', { indirect: true }),
+        fact('ctr', '3.84', 'percent', previous('4.1')),
+        fact('leads', '4', 'count', previous('4')),
+        fact('sales', '2', 'count', { indirect: true, ...previous('3') }),
+      ],
+    },
+  );
+}
+
+/** Stage items with facts, and a stage without items. */
+export function funnelFacts(data) {
+  const [aware, appeal, ask, , advocate] = data.stages;
+  for (const [index, entry] of aware.entries.entries())
+    Object.assign(entry, {
+      ready: index % 2 === 0,
+      fact:
+        index < 2
+          ? {
+              certainty: index ? 'conflict' : 'confirmed',
+              items: ['Платья на заказ', 'Казань'],
+            }
+          : null,
+    });
+  appeal.complete = true;
+  for (const entry of appeal.entries) entry.ready = true;
+  ask.entries = [];
+  advocate.complete = true;
+}
+
+export const visits = (change = {}) => ({
+  cart_visits: 1240,
+  counter_id: '12345678',
+  detail_visits: 15300,
+  end: '2026-12-08',
+  incomplete: false,
+  item_id: null,
+  item_ids: ['dress-1', 'dress-2'],
+  purchase_visits: null,
+  sampled: false,
+  start: '2026-12-01',
+  time_zone: 'Europe/Moscow',
+  ...change,
+});
+
+/** A product's own week with a lead goal: its forecast can be fixed. */
+export async function plannedProduct(call, root, product, name) {
+  const forecast = `${root}/forecast/products/${product}`;
+  const set = (key, value) => call(forecast + '/period', 'PUT', { key, value });
+  const { today } = await set('duration', '7');
+  const { timing } = await set('change', today);
+  await call(
+    `${root}/products/${product}/goal`,
+    'PUT',
+    {
+      metric: 'leads',
+      start: timing.after.start,
+      end: timing.after.end,
+      target: '40',
+      budget: '5000',
+      allowed_cost: '300',
+    },
+    0,
+  );
+  return { name, product };
+}
+
+export const fixLearning = (call, root, product) =>
+  call(`${root}/forecast/products/${product}/learning/lock`, 'POST', {
+    decision_plan: 'Запустить поиск, затем РСЯ',
+    hypotheses: ['5 000', '10 000', '2,5', '3', '', '900'],
+  });
+
+const rate = (mean) => ({
+  a: 3,
+  b: 97,
+  k: 12,
+  mean,
+  n: 480,
+  p10: mean / 2,
+  p90: mean * 1.6,
+  prior: 0.03,
+  weight: 100,
+});
+
+/** A finished cycle with every kind of diagnosis step. */
+export const reviewed =
+  (decision, change = {}) =>
+  (data) => {
+    const [view] = data.locks;
+    view.ended = true;
+    view.facts = [4800, 9500, 0.031, 0.0045, null, 45000];
+    view.journal = [
+      {
+        created_at: '2026-12-09T10:00:00Z',
+        entry: {
+          bounce: 41.5,
+          clicks: 295,
+          date: '2026-12-08',
+          external: 'Праздники',
+          goal_ok: 'yes',
+          impressions: 9500,
+          launch_date: '2026-12-02',
+          leads: 2,
+          moderation: 'no',
+          note: 'Сменили заголовок',
+          publications: 3,
+          revenue: 45000,
+          sales: 1,
+          spend: 4800.5,
+          test_lead_ok: null,
+        },
+        id: id(60),
+      },
+    ];
+    const link = (name, status, value) => ({
+      kind: 'link',
+      high: 0.05,
+      link: name,
+      low: 0.02,
+      status,
+      value,
+    });
+    view.review = {
+      decision,
+      diagnosis: {
+        broken_link: 'site_conversion',
+        clicks_needed: 700,
+        miss: 'link',
+        outcome: 'miss',
+        steps: [
+          { kind: 'data', reason: 'confirmed', status: 'ok' },
+          { kind: 'fact' },
+          { kind: 'result', above: true },
+          {
+            kind: 'execution',
+            budget: 5000,
+            moderation_failed: false,
+            spent: 2100,
+            status: 'problem',
+          },
+          {
+            kind: 'volume',
+            chance: 0.42,
+            clicks: 295,
+            leads: 2,
+            p: 0.03,
+            status: 'problem',
+          },
+          { kind: 'bounce', bounce: 41.5 },
+          link('ctr', 'ok', 0.031),
+          link('site_conversion', 'problem', 0.0045),
+          link('sale_conversion', 'nodata', null),
+          { kind: 'external', status: 'unconfirmed', text: 'Праздники' },
+        ],
+      },
+      fact: {
+        clicks: 295,
+        impressions: 9500,
+        leads: 2,
+        revenue: 45000,
+        sales: 1,
+        spend: 4800.5,
+      },
+      journal: view.journal[0].entry,
+      update: {
+        coverage: { hits: 2, total: 5 },
+        rates: [
+          { link: 'ctr', update: rate(0.031) },
+          { link: 'site_conversion', update: rate(0.0087) },
+        ],
+        sources: { aladdin: 1, hypothesis: 2 },
+      },
+      ...change,
+    };
+    data.knowledge = [
+      {
+        calibration: 1.25,
+        channel: 'Яндекс Директ',
+        cycles: 3,
+        hits: 2,
+        misses: [
+          { count: 2, miss: 'link' },
+          { count: 1, miss: 'external' },
+        ],
+        niche: 'Свадебные платья',
+        norms: { ctr: 0.031, sale_conversion: null, site_conversion: 0.0087 },
+        total: 5,
+        weights: { aladdin: 0.4, hypothesis: 0.6 },
+      },
+    ];
+  };
+
+/** The candidates of an approved plan with two campaigns. */
+export const captured = (change = {}) => ({
+  block: null,
+  campaigns: [
+    {
+      account: 'atelier',
+      external_id: '7123456',
+      id: CAMPAIGN,
+      name: 'Свадебные платья · поиск',
+    },
+    {
+      account: 'atelier',
+      external_id: '7123457',
+      id: id(6),
+      name: 'Вечерние платья · РСЯ',
+    },
+  ],
+  candidate: { revision: 'r1', snapshot: lock(1).snapshot },
+  locks: [],
+  ...change,
+});

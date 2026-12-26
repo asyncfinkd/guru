@@ -14,7 +14,7 @@ use crate::features::starting_point::company::error_message;
 use crate::i18n::{Options, t, translate};
 use crate::queries::{CampaignForecastKey, use_api_queries};
 
-fn lock(key: &str, args: &[(&str, &str)]) -> String {
+pub(super) fn lock(key: &str, args: &[(&str, &str)]) -> String {
     translate(
         &format!("forecasting.campaignLock.{key}"),
         Options {
@@ -34,7 +34,7 @@ fn period(value: &ReportFactPeriod) -> String {
 
 /// A locked forecast never changes.
 #[component]
-fn CampaignSnapshot(snapshot: CampaignForecastSnapshot, scope: ForecastScope) -> impl IntoView {
+pub fn CampaignSnapshot(snapshot: CampaignForecastSnapshot, scope: ForecastScope) -> impl IntoView {
     let place = snapshot.scope;
     let tool = t(&format!("evaluation.tools.{}.label", place.tool.as_str()));
     let goal = snapshot.goal.and_then(|goal| {

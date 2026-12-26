@@ -26,6 +26,77 @@ fn foundation_source(field: AladdinFoundationField) -> FunnelSource {
     }
 }
 
+/// What to do; `scope` is «компании» or the product's name.
+pub fn action(kind: &Rec, scope: &str) -> String {
+    let own = |args: &[(&str, &str)]| {
+        ta(
+            &format!("forecasting.aladdin.rec.{}.action", name(kind)),
+            args,
+        )
+    };
+    match kind {
+        Rec::SetPeriod { .. } | Rec::ArticleDate { .. } => own(&[]),
+        Rec::SetGoal { deadline, .. } => {
+            let deadline = deadline.as_deref().filter(|date| !date.is_empty());
+            let deadline = deadline.map(|date| format!(" {}", day(date).unwrap_or_default()));
+            own(&[
+                ("scope", scope),
+                ("deadline", &deadline.unwrap_or_default()),
+            ])
+        }
+        Rec::LoadMeasurements { change, days, .. } => own(&[
+            ("scope", scope),
+            ("days", &days.to_string()),
+            ("change", &day(change).unwrap_or_default()),
+        ]),
+        Rec::MeasureOutcome { before, leads, .. } => {
+            let fields = if *leads { "leads" } else { "sales" };
+            own(&[
+                ("scope", scope),
+                (
+                    "fields",
+                    &t(&format!("forecasting.aladdin.rec.measure_outcome.{fields}")),
+                ),
+                ("before", &range(before)),
+            ])
+        }
+        Rec::SetBudget { after } => own(&[("range", &range(after))]),
+        Rec::Foundation { field } => {
+            let source = foundation_source(*field).as_str();
+            let what = format!("forecasting.aladdin.rec.foundation.{}.what", field.as_str());
+            own(&[
+                (
+                    "label",
+                    &t(&format!("forecasting.funnel.source.{source}.label")),
+                ),
+                ("what", &t(&what)),
+            ])
+        }
+    }
+}
+
+/// What it changes: a guidance has no numeric effect.
+pub fn effect(kind: &Rec) -> String {
+    match kind {
+        Rec::ArticleDate { .. } | Rec::Foundation { .. } => {
+            t(&format!("forecasting.aladdin.rec.{}.effect", name(kind)))
+        }
+        _ => t("forecasting.aladdin.guidanceEffect"),
+    }
+}
+
+fn name(kind: &Rec) -> &'static str {
+    match kind {
+        Rec::SetPeriod { .. } => "set_period",
+        Rec::SetGoal { .. } => "set_goal",
+        Rec::LoadMeasurements { .. } => "load_measurements",
+        Rec::MeasureOutcome { .. } => "measure_outcome",
+        Rec::ArticleDate { .. } => "article_date",
+        Rec::SetBudget { .. } => "set_budget",
+        Rec::Foundation { .. } => "foundation",
+    }
+}
+
 pub fn basis(kind: &Rec) -> String {
     let own =
         |name: &str, args: &[(&str, &str)]| ta(&format!("forecasting.aladdin.rec.{name}"), args);
