@@ -111,7 +111,7 @@ fn picked(event: &leptos::ev::Event, room: usize) -> Vec<web_sys::File> {
 pub fn RsyaImages(
     project: Uuid,
     ad: Memo<AdImages>,
-    checks: Memo<Vec<RsyaImageView>>,
+    checks: Memo<Vec<Option<RsyaImageView>>>,
     /// An edit of the group that may start later.
     ready: Callback<(), Option<ReadyEdit>>,
 ) -> impl IntoView {
@@ -216,7 +216,8 @@ pub fn RsyaImages(
         let image = kept(move || {
             ad.with(|ad| key.with_value(|key| ad.images.iter().find(|of| of.id == *key).cloned()))
         });
-        let check = Memo::new(move |_| checks.with(|checks| checks.get(at.get()).cloned()));
+        let check =
+            Memo::new(move |_| checks.with(|checks| checks.get(at.get()).cloned().flatten()));
         let name = Memo::new(move |_| image.with(|image| image.name.clone()));
         let url = Memo::new(move |_| image.with(|image| image.url.clone()));
         let linked = Memo::new(move |_| image.with(|image| image.link));

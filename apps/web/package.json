@@ -75,6 +75,8 @@
     "test:rust-g03bf-rsya-launch-pair": "node e2e/rust-g03bf-rsya-launch-pair.mjs",
     "test:rust-g03bg-company-groups-journey": "node e2e/rust-g03bg-company-groups-journey.mjs",
     "test:rust-g03bg-company-groups-pair": "node e2e/rust-g03bg-company-groups-pair.mjs",
+    "test:rust-g03bh-company-launch-journey": "node e2e/rust-g03bh-company-launch-journey.mjs",
+    "test:rust-g03bh-company-launch-pair": "node e2e/rust-g03bh-company-launch-pair.mjs",
     "test:ui-visual": "node e2e/ui-visual/compare.mjs",
     "test:rust-product-selection": "node e2e/rust-product-selection.mjs",
     "test:rust-browser-drafts": "node e2e/rust-browser-drafts.mjs",
