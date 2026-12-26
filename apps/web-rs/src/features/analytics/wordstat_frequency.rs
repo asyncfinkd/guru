@@ -56,8 +56,9 @@ pub fn FrequencyReadout(
                 ],
             );
             let o = frequency.observation;
+            let description = thresholds.clone();
             view! {
-                <p title=thresholds.clone()>
+                <p title=description>
                     {o.query_type}" · "{o.received_on.to_string()}" ·"{" "}{thresholds}
                 </p>
             }

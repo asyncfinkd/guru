@@ -47,3 +47,87 @@ are in [the contracts](rust-g03b-ads-contracts.md).
   G03Ag.
 - All of them ran on one fast build (LTO off, 16 codegen units) that also held
   G03Bc to G03Be: 1649 s, peak memory 7329 MB, WASM 25,181,981 bytes.
+
+## G03Bc «Яндекс Директ / Поиск · Продукт/Услуга»: audience and groups
+
+| React                                                       | Leptos                                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `product-paid-tools.tsx`: `SearchCard`, `Audience`          | `search.rs`, which has all writes of the card                                     |
+| `paid-tools-step.tsx`                                       | `paid_step.rs`                                                                    |
+| `search-groups.tsx`                                         | `search_groups.rs`, `search_editor.rs`, `search_phrases.rs`, `search_forecast.rs` |
+| `search-summary.tsx`                                        | `search_summary.rs`                                                               |
+| `direct-search-group.tsx` and the gallery of a Direct group | `search_direct.rs`, `direct_gallery.rs`                                           |
+| The text of an ad with its length; the number formats       | `draft_field.rs`, `tool_numbers.rs`                                               |
+
+- **Every write** answers with all paid tools of the product. The answer
+  replaces the shared query; the product's visualization is read again.
+- **Groups:** one editor is open at a time, and it is remembered with its step.
+  A new group opens at once. A fixed group is shown but cannot be edited.
+- **Rows without an id** (ads and quick links) keep their field while its text
+  is saved. Callouts are told apart by their text, repeated ones by their
+  occurrence.
+- **What Direct knows of a group** is read once the editor opens. A failed
+  refresh keeps the last facts and shows the error.
+
+## G03Bd «Яндекс Директ / Поиск · Продукт/Услуга»: launch and approved plan
+
+| React                                                    | Leptos                                                               |
+| -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `search-launch.tsx`: the checklist and its groups        | `search_launch.rs`, `search_launch_group.rs`                         |
+| `search-launch.tsx`: `SearchPlanStep`                    | `search_plan.rs`                                                     |
+| `order-limit-plan.tsx`                                   | `order_limit.rs`                                                     |
+| `direct-launch-status.tsx`, `DirectGalleryPlacements`    | `direct_status.rs`                                                   |
+| `direct-strategy-summary.tsx`                            | `direct_strategy.rs`                                                 |
+| `direct-ad-links.tsx` and the comparison of an ad        | `direct_links.rs`, `direct_comparison.rs`                            |
+| `evaluation/approved-comparison.tsx`: the campaign field | `approved_campaign.rs`                                               |
+| `lead-economic-limits.tsx` for one placement             | `features/lead_economic_limits.rs`, now with an optional `placement` |
+
+- **Checks:** a box shows the saved state until the answer comes. A refused one
+  is not ticked.
+- **The plan** cannot be approved with an unsaved period or while another write
+  of the card is running. A refused approval reads the block again, because the
+  forecast may have changed.
+- **Links to ads** are read when their block opens. Other ads or another address
+  in GURU are another question to Direct. A failed reading marks the shown
+  result as outdated, and this is remembered.
+
+## G03Be «Яндекс Директ / РСЯ · Продукт/Услуга»: groups
+
+| React                                                 | Leptos             |
+| ----------------------------------------------------- | ------------------ |
+| `rsya-card.tsx`, `rsya-query.ts`: the product's saves | `rsya.rs`          |
+| `rsya-groups.tsx`, `rsya-competitor-sites.tsx`        | `rsya_groups.rs`   |
+| `rsya-audience.tsx`: `RsyaAudienceFields`             | `rsya_audience.rs` |
+| `rsya-ads.tsx`, `adIssue`                             | `rsya_ads.rs`      |
+| `rsya-images.tsx`, `uploadAdImage`, `measureLink`     | `rsya_images.rs`   |
+
+- **Opening the card by hand** starts its first group. Restoring or revealing
+  the card does not. When only РСЯ is shown in its row, the card opens with the
+  row.
+- **The audience** is a draft until its button saves it. Empty key phrases mean
+  «switched off», absent ones mean «not chosen».
+- **Callouts and quick links** can have empty rows that only the page knows. A
+  text typed into one stores it.
+- **Pictures** are uploaded as they are (JPG, PNG or GIF up to 900 KB) and
+  measured in the browser. Several files are added one after another, because
+  every edit reads the stored group. A link that does not load is saved with an
+  unknown size.
+- A link with a broken `%` sequence is not added. React also reports «URI
+  malformed» to the console; Leptos does not.
+
+## G03Bf «Яндекс Директ / РСЯ · Продукт/Услуга»: launch and plan
+
+| React                                                    | Leptos                 |
+| -------------------------------------------------------- | ---------------------- |
+| `rsya-launch.tsx`: `RsyaLaunchStep`                      | `rsya_launch.rs`       |
+| `rsya-launch.tsx`: `LaunchGroup`; the audience's summary | `rsya_launch_group.rs` |
+| `rsya-strategy.tsx`                                      | `rsya_strategy.rs`     |
+| `rsya-plan.tsx`                                          | `rsya_plan.rs`         |
+
+- The state of the campaigns, the strategy, the links to ads and the campaign of
+  Gate 4 are the components of G03Bd with the РСЯ placement.
+- **The plan's form** starts from the approved version, or from the start day of
+  the campaign. Another version or start day starts it anew. It cannot be
+  approved while another write of the card is running.
+- «Открыть шаг 2» opens the goal step of Gate 2, which the page there brings
+  into view.
