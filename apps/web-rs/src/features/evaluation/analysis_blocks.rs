@@ -6,7 +6,10 @@ use guru_contracts::{
 use guru_ui::Disclosure;
 use leptos::prelude::*;
 
+use super::analysis_readouts::{self, BridgeImportHistory};
+use super::journal::JournalBody;
 use super::links::{direct_registry_hash, page_fact_hash};
+use super::registry::RegistryBody;
 use crate::features::starting_point::company::StatusPill;
 use crate::i18n::{t, ta};
 
@@ -64,9 +67,9 @@ pub fn AnalysisBlocks(
                 children=move |(index, block)| {
                     let key = block.as_str();
                     let id = match block {
-                        EvaluationBlock::Registry => direct_registry_hash(product),
-                        EvaluationBlock::Finance if direct => page_fact_hash(tool, product, "finance"),
-                        _ => String::new(),
+                        EvaluationBlock::Registry => Some(direct_registry_hash(product)),
+                        EvaluationBlock::Finance if direct => Some(page_fact_hash(tool, product, "finance")),
+                        _ => None,
                     };
                     let status = Signal::derive(move || catalog.with(|catalog| {
                         catalog.blocks.iter().find(|row| row.block == block)
@@ -78,7 +81,7 @@ pub fn AnalysisBlocks(
                         ("scope", scope),
                     ]));
                     view! {
-                        <Disclosure preference=format!("analysis:{key}") id=id
+                        <Disclosure preference=format!("analysis:{key}") attr:id=id
                             class_name="rounded-lg border border-line" attr:data-evaluation-block=key>
                             <summary class="cursor-pointer px-4 py-3">
                                 <span class="flex flex-col gap-0.5">
@@ -102,12 +105,22 @@ pub fn AnalysisBlocks(
 }
 
 fn block_body(
-    _project: Uuid,
-    _product: Option<Uuid>,
-    _block: EvaluationBlock,
-    _catalog: Memo<EvaluationCatalog>,
-    _data: Data,
-    _direct: bool,
+    project: Uuid,
+    product: Option<Uuid>,
+    block: EvaluationBlock,
+    catalog: Memo<EvaluationCatalog>,
+    data: Data,
+    direct: bool,
 ) -> AnyView {
-    ().into_any()
+    match block {
+        EvaluationBlock::Registry => view! { <RegistryBody project data /> }.into_any(),
+        EvaluationBlock::Journal => view! { <JournalBody project product data /> }.into_any(),
+        EvaluationBlock::Setup => analysis_readouts::setup(data).into_any(),
+        EvaluationBlock::Input => analysis_readouts::input(data).into_any(),
+        EvaluationBlock::Ad => analysis_readouts::advertising(data).into_any(),
+        EvaluationBlock::Bridge => view! { <BridgeImportHistory data direct /> }.into_any(),
+        EvaluationBlock::Finance => analysis_readouts::finance(data, catalog).into_any(),
+        EvaluationBlock::Compare => analysis_readouts::comparisons(data, direct).into_any(),
+        EvaluationBlock::Decision => analysis_readouts::decision(data).into_any(),
+    }
 }
