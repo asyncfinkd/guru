@@ -37,17 +37,25 @@ users now share `features/lead_economic_limits.rs`.
 
 ## Not verified yet
 
-Targets on pages that are not ported: the other Gate 1 blocks and Gates 2–6. The
-journey opens one product step in each of Gates 2–5 and compares the route, the
-stored state and the sidebar; whether the block opens and takes the focus has to
-be checked with each page. Gate 6 addresses are covered by native tests only.
-The two passport steps are checked on the real page by the X01b journey
-([passport.md](passport.md)).
+The remaining Gate 1 and Gate 2 blocks, Gate 3 campaign blocks, Gate 4 and Gate
+5 targets, and the remaining Gate 6 sections still need destination checks. For
+the Gate 3 РСЯ, Gate 4 finance and Gate 5 awareness steps, the current journey
+compares the route, the stored state and the sidebar. The two passport steps are
+checked on the real page by the X01b journey ([passport.md](passport.md)).
 
 Gate 2 company services: the G02a journey opens three of them and one missing
 step of each on the real page, with the focus inside
 ([rust-g02-traffic-ui.md](rust-g02-traffic-ui.md)). Its other blocks follow with
 their slices.
+
+## Verified destinations (2026-12-26)
+
+The behavior journey additionally checks that focus moves into the actual Gate 1
+product demand, Gate 2 product lead check, and Gate 3 product message blocks. It
+also opens the actual company and product «Журнал и выводы» sections from the
+Calendar and Reporting goal route. The product case selects a different catalog
+product and checks the saved selection through the API. Only the goal-route
+prerequisites are marked complete in the browser fixture.
 
 ## Reproduction
 

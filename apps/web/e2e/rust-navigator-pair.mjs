@@ -555,7 +555,13 @@ async function runBehavior(key) {
         '#analytics-company-demand',
       ],
       ['Gate 1 product', 'analytics:unit-economics', '#unit-economics-block'],
-      ['Gate 2', 'traffic-readiness:product-lead'],
+      ['Gate 1 demand', 'analytics:product-demand', '#product-demand-block'],
+      ['Gate 2', 'traffic-readiness:product-lead', '#g2-product-lead'],
+      [
+        'Gate 3 message',
+        'implementation:product-message',
+        '#g4-product-message',
+      ],
       ['Gate 3', 'implementation:direct-rsya'],
       ['Gate 4', 'evaluation:finance'],
       ['Gate 5', 'forecasting:aware'],
@@ -576,6 +582,34 @@ async function runBehavior(key) {
       await page.waitForURL(`**${gate(project, slug)}*`);
       if (target) await focusInside(target);
       await record(name, { ported: Boolean(target) });
+    }
+
+    // Completing the prerequisite steps exposes the Gate 6 journal in each
+    // goal route. The destination itself loads from the isolated API.
+    await patched(page, finishRoutes);
+    for (const [productId, index] of [
+      [null, 2],
+      [project.mug, 3],
+    ]) {
+      await page.evaluate(
+        ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+        [storageKey(project), goalState('calendar', productId, index)],
+      );
+      await goto('unknown');
+      await notFound(page);
+      await stepLink.click({ timeout: 60000 });
+      await page.waitForURL(`**${gate(project, 'reports')}*`);
+      const scope = productId ? 'product' : 'company';
+      await focusInside(`#report-${scope}-journal`);
+      await page.locator(`#report-${scope}-journal[open]`).waitFor();
+      if (productId) {
+        const selection = await context.request.get(
+          new URL(`/api/projects/${project.id}/product-selection`, api).href,
+        );
+        assert(selection.ok(), await selection.text());
+        assert.equal((await selection.json()).product_id, productId);
+      }
+      await record(`Gate 6 ${scope} journal`);
     }
 
     const disclosures = await page.evaluate(() =>
