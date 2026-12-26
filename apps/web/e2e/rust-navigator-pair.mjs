@@ -562,9 +562,19 @@ async function runBehavior(key) {
         'implementation:product-message',
         '#g4-product-message',
       ],
-      ['Gate 3', 'implementation:direct-rsya'],
-      ['Gate 4', 'evaluation:finance'],
-      ['Gate 5', 'forecasting:aware'],
+      ...[
+        'direct-search',
+        'direct-rsya',
+        'direct-master',
+        'vk-target',
+        'vk-retargeting',
+      ].map((tool) => [
+        `Gate 3 ${tool}`,
+        `implementation:${tool}`,
+        `#g4-product-${tool}`,
+      ]),
+      ['Gate 4 finance', 'evaluation:finance'],
+      ['Gate 5 awareness', 'forecasting:aware'],
     ]) {
       await page.evaluate(
         ([key, id, step, company]) => {
@@ -584,32 +594,111 @@ async function runBehavior(key) {
       await record(name, { ported: Boolean(target) });
     }
 
-    // Completing the prerequisite steps exposes the Gate 6 journal in each
-    // goal route. The destination itself loads from the isolated API.
+    // Only the route prerequisites are synthetic. Each destination and the
+    // selected product come from the isolated API and the mounted gate page.
     await patched(page, finishRoutes);
-    for (const [productId, index] of [
-      [null, 2],
-      [project.mug, 3],
-    ]) {
+    async function openGoalStep({ goal, productId, index, slug, target }) {
       await page.evaluate(
         ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
-        [storageKey(project), goalState('calendar', productId, index)],
+        [storageKey(project), goalState(goal, productId, index)],
       );
       await goto('unknown');
       await notFound(page);
       await stepLink.click({ timeout: 60000 });
-      await page.waitForURL(`**${gate(project, 'reports')}*`);
-      const scope = productId ? 'product' : 'company';
-      await focusInside(`#report-${scope}-journal`);
-      await page.locator(`#report-${scope}-journal[open]`).waitFor();
-      if (productId) {
-        const selection = await context.request.get(
-          new URL(`/api/projects/${project.id}/product-selection`, api).href,
-        );
-        assert(selection.ok(), await selection.text());
-        assert.equal((await selection.json()).product_id, productId);
+      await page.waitForURL(`**${gate(project, slug)}*`);
+      await focusInside(target);
+    }
+    async function checkProductSelection(productId) {
+      const selection = await context.request.get(
+        new URL(`/api/projects/${project.id}/product-selection`, api).href,
+      );
+      assert(selection.ok(), await selection.text());
+      assert.equal((await selection.json()).product_id, productId);
+    }
+
+    const companyEvaluation = 'section[data-gate-scope="company"]';
+    const productEvaluation = 'section[data-gate-scope="product"]';
+    const rsya = `${productEvaluation} [data-evaluation-tool="yandex_rsya"]`;
+    for (const [name, goal, productId, index, target] of [
+      ['company import scope', 'results', null, 0, companyEvaluation],
+      ['product import scope', 'results', project.mug, 2, productEvaluation],
+      ['product РСЯ report import', 'rsya', project.mug, 4, rsya],
+      [
+        'product Search card',
+        'direct',
+        project.mug,
+        7,
+        `${productEvaluation} [data-evaluation-tool="yandex_search"]`,
+      ],
+    ]) {
+      await openGoalStep({
+        goal,
+        productId,
+        index,
+        target,
+        slug: 'evaluation',
+      });
+      if (productId) await checkProductSelection(productId);
+      await record(`Gate 4 ${name}`);
+      if (target === rsya) {
+        const chooser = page.waitForEvent('filechooser');
+        await page
+          .locator(rsya)
+          .getByRole('button', { name: 'Импортировать отчёт', exact: true })
+          .click();
+        await chooser;
       }
-      await record(`Gate 6 ${scope} journal`);
+    }
+
+    for (const [name, goal, productId, index, target] of [
+      ['product overview', 'strategy', project.mug, 5, '#summary'],
+      [
+        'company Aladdin recommendations',
+        'optimization',
+        null,
+        1,
+        '#command-recommendations',
+      ],
+      [
+        'product Aladdin recommendations',
+        'direct',
+        project.mug,
+        5,
+        '#command-recommendations',
+      ],
+    ]) {
+      await openGoalStep({
+        goal,
+        productId,
+        index,
+        target,
+        slug: 'forecasting',
+      });
+      const object = page.getByLabel('Объект анализа', { exact: true });
+      assert.equal(
+        await object.locator('option:checked').innerText(),
+        productId ? 'Кружка' : 'Компания',
+      );
+      await record(`Gate 5 ${name}`);
+    }
+
+    for (const [name, productId, index, report] of [
+      ['product comparison', project.mug, 2, 'comparison'],
+      ['company journal', null, 2, 'journal'],
+      ['product journal', project.mug, 3, 'journal'],
+    ]) {
+      const scope = productId ? 'product' : 'company';
+      const target = `#report-${scope}-${report}`;
+      await openGoalStep({
+        goal: 'calendar',
+        productId,
+        index,
+        target,
+        slug: 'reports',
+      });
+      await page.locator(`${target}[open]`).waitFor();
+      if (productId) await checkProductSelection(productId);
+      await record(`Gate 6 ${name}`);
     }
 
     const disclosures = await page.evaluate(() =>
