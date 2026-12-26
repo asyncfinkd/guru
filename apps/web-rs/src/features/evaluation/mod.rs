@@ -13,3 +13,13 @@ pub mod business_outcomes;
 pub mod business_selection;
 #[cfg(target_arch = "wasm32")]
 pub mod confirmed_business;
+
+#[cfg(target_arch = "wasm32")]
+pub mod business_editor;
+#[cfg(target_arch = "wasm32")]
+mod business_forms;
+#[cfg(target_arch = "wasm32")]
+pub mod business_workspace;
+
+#[cfg(target_arch = "wasm32")]
+mod customer_link;

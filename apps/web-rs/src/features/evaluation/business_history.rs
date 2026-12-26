@@ -10,11 +10,11 @@ use super::format::fmt;
 
 const FIELD: &str = "rounded border border-line bg-surface px-2 py-1 text-sm";
 
-fn record_key(record: &BusinessRevision) -> String {
+pub(super) fn record_key(record: &BusinessRevision) -> String {
     format!("{}:{}", record.lead.source.as_str(), record.lead.lead_id)
 }
 
-fn record_title(record: &BusinessRevision) -> String {
+pub(super) fn record_title(record: &BusinessRevision) -> String {
     let lead = &record.lead;
     let outcome = if lead.record_kind == BusinessRecordKind::DirectOrder {
         business_text("directOrder")

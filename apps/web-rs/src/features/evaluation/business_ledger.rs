@@ -92,6 +92,18 @@ impl CostCategory {
         }
     }
 
+    pub fn amount(self, costs: &BusinessCosts) -> Option<&str> {
+        match self {
+            Self::Goods => costs.goods.as_deref(),
+            Self::Packaging => costs.packaging.as_deref(),
+            Self::Commission => costs.commission.as_deref(),
+            Self::SellerShipping => costs.seller_shipping.as_deref(),
+            Self::Fixed => costs.fixed.as_deref(),
+            Self::Taxes => costs.taxes.as_deref(),
+            Self::Other => costs.other.as_deref(),
+        }
+    }
+
     fn write(self, costs: &mut BusinessCosts, amount: Option<String>) {
         *match self {
             Self::Goods => &mut costs.goods,
