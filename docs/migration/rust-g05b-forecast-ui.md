@@ -57,7 +57,21 @@ of Gate 6 also show.
   of showing the previous result.
 - «Подтверждённый бизнес» opens empty: it is a block of Gate 4 (G04Ag).
 
+## G05Ad: «Прогноз Aladdin» and «Рекомендации Aladdin»
+
+`aladdin.rs` has both blocks and «После корректировок», `current_forecast.rs`
+the forecast of the approved plan with its evidence, `priority_card.rs` and
+`priority_evidence.rs` the recommended action, its alternatives and history.
+
+- The recommended action is shown only with the plan, goal and fact it was
+  computed from.
+- «Сброс подтверждений», «Подтвердить» and the link to a recorded change answer
+  with the whole block; the sidebar is read again.
+- Open disclosures, the chosen change and the focus stay during a refresh.
+- React's `PriorityActionCard` is only used with `detailsOnly`, so only that
+  form is ported; the action itself is in the overview.
+
 ## Not ported yet
 
-The Aladdin forecast with its recommendations (G05Ad), «Маркетинговая воронка
-5A» (G05Ae) and «Цикл обучения» with the campaign lock (G05Af).
+«Маркетинговая воронка 5A» (G05Ae) with each stage's recommendations and «Цикл
+обучения» with the campaign lock (G05Af).
