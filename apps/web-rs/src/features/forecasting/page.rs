@@ -34,7 +34,7 @@ pub struct ForecastScope {
 }
 
 /// The products by their primary category, those without one last.
-fn groups(catalog: &Catalog) -> Vec<(String, Vec<Product>)> {
+pub(crate) fn groups(catalog: &Catalog, rest: String) -> Vec<(String, Vec<Product>)> {
     let of = |category: Option<Uuid>| {
         let own = |product: &&Product| product.primary_category_id == category;
         catalog.products.iter().filter(own).cloned().collect()
@@ -43,9 +43,8 @@ fn groups(catalog: &Catalog) -> Vec<(String, Vec<Product>)> {
         .categories
         .iter()
         .map(|category| (category.name.clone(), of(Some(category.id))));
-    let rest = (t("startingPoint.catalog.noCategory"), of(None));
     named
-        .chain([rest])
+        .chain([(rest, of(None))])
         .filter(|(_, products): &(String, Vec<Product>)| !products.is_empty())
         .collect()
 }
@@ -124,7 +123,13 @@ pub fn ForecastingGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             ));
         }
     };
-    let options = Memo::new(move |_| catalog.data().as_ref().map(groups).unwrap_or_default());
+    let options = Memo::new(move |_| {
+        let rest = t("startingPoint.catalog.noCategory");
+        catalog
+            .data()
+            .map(|catalog| groups(&catalog, rest))
+            .unwrap_or_default()
+    });
     let select = NodeRef::<html::Select>::new();
     let selected = move || object.get().map(|id| id.to_string()).unwrap_or_default();
     use_controlled_select(select, selected.into());
