@@ -79,14 +79,15 @@ pub fn ProjectsRoute() -> impl IntoView {
 #[component]
 pub fn ProjectLayout() -> impl IntoView {
     let params = use_params_map();
-    #[cfg(all(target_arch = "wasm32", feature = "split-release"))]
-    let shell = deferred_page(load_project_shell);
-    #[cfg(not(all(target_arch = "wasm32", feature = "split-release")))]
-    let shell = view! { <shell::ProjectShell /> };
     view! {
         <AuthGuard>
             <div class="contents" data-project-id=move || params.read().get("projectId")>
-                {shell}
+                {
+                    #[cfg(all(target_arch = "wasm32", feature = "split-release"))]
+                    { deferred_page(load_project_shell) }
+                    #[cfg(not(all(target_arch = "wasm32", feature = "split-release")))]
+                    { view! { <shell::ProjectShell /> } }
+                }
             </div>
         </AuthGuard>
     }
