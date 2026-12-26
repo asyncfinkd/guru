@@ -13,11 +13,11 @@ use leptos_router::{
 use serde::{Deserialize, Serialize};
 
 use super::active_tool::{
-    ActiveView, Level, direct_registry_view, exact_report_target, recommendation_iteration_id,
-    report_fact_view, resolve_active,
+    ActiveView, Level, direct_registry_view, exact_report_target, lists,
+    recommendation_iteration_id, report_fact_view, resolve_active,
 };
 use super::exact_direct_report::{ExactDirectReportUnavailable, observe_exact_report};
-use super::links::{direct_registry_hash, report_fact_hash};
+use super::links::{direct_registry_hash, report_fact_hash, webmaster_monitoring_hash};
 use super::picker::EvaluationPicker;
 use super::tool_groups::{ToolGroups, Tools};
 use crate::features::gates::GateHeader;
@@ -118,13 +118,14 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     });
 
     // The tool that a link opened: shown without changing the choice.
-    let linked = RwSignal::new({
-        let hash = untrack(hash);
-        exact_report_target(&hash)
+    let linked_view = |hash: &str| {
+        exact_report_target(hash)
             .is_none()
-            .then(|| report_fact_view(&hash).or_else(|| direct_registry_view(&hash)))
+            .then(|| report_fact_view(hash).or_else(|| direct_registry_view(hash)))
             .flatten()
-    });
+    };
+    let linked = RwSignal::new(linked_view(&untrack(hash)));
+    Effect::watch(hash, move |hash, _, _| linked.set(linked_view(hash)), false);
     let target = Memo::new(move |_| {
         let view = match exact.get() {
             Some(target) if exact_report.with(Option::is_some) => target.view,
@@ -133,7 +134,23 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         let own = selected.get().map(|id| id.to_string());
         (view.scope == Level::Company || own.as_ref() == Some(&view.product_id)).then_some(view)
     });
+    let monitoring = Memo::new(move |_| {
+        hash() == webmaster_monitoring_hash()
+            && target.with(|view| {
+                view.as_ref() == Some(&ActiveView::company(EvaluationTool::YandexOrganic))
+            })
+    });
+    let monitoring_unavailable = Memo::new(move |_| {
+        monitoring.get()
+            && data.with(|data| {
+                data.as_ref()
+                    .is_some_and(|tools| !lists(&tools.company, EvaluationTool::YandexOrganic))
+            })
+    });
     let active = Memo::new(move |_| {
+        if monitoring_unavailable.get() {
+            return None;
+        }
         let own = selected.get().map(|id| id.to_string());
         let wanted = target
             .get()
@@ -191,6 +208,16 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             source.tool.as_str(),
             object.as_deref().unwrap_or("company")
         );
+        if hash == webmaster_monitoring_hash() {
+            if monitoring.get() && tools_ready.get() && !monitoring_unavailable.get() {
+                reveal_target(
+                    "#g4-wm-title".to_owned(),
+                    Some(format!("#{}", escape(&parent))),
+                    Duration::from_secs(6),
+                );
+            }
+            return;
+        }
         let aim = match recommendation_iteration_id(&hash) {
             Some(id) => format!("evaluation-iteration-{id}"),
             None => hash,
@@ -274,6 +301,9 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     view! {
         <div class="flex flex-col gap-10">
             <GateHeader gate project />
+            {move || monitoring_unavailable.get().then(|| view! {
+                <Alert>{te("webmaster.monitoringUnavailable")}</Alert>
+            })}
             {move || exact.get().and_then(|target| {
                 if target.params.is_some() && (exact_query.fetching.get() || exact_query.is_pending()) {
                     return Some(view! { <p role="status" class="text-sm text-ink-muted">{te("exactReport.loading")}</p> }.into_any());
