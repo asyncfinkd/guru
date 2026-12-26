@@ -93,6 +93,14 @@ async function journey(browser, origin) {
 
     await step('nonXlsx', () => pick(unknownFile));
     assert.equal(bodies.length, 0);
+    await step('unreadableWorkbook', () =>
+      pick({ ...unknownFile, name: 'corrupt.xlsx' }),
+    );
+    assert.match(
+      steps.unreadableWorkbook.alerts.join(' '),
+      /Не удалось прочитать файл/,
+    );
+    assert.equal(bodies.length, 0);
     await step(
       'wrongTemplate',
       () => pick(searchXlsx('3000'), 'queries'),
@@ -201,6 +209,13 @@ async function journey(browser, origin) {
       'queries',
     );
     assert.deepEqual(steps.productWrongTemplate, steps.wrongTemplate);
+    await step('productPreview', () => pick(searchXlsx('3300')));
+    assert.equal(steps.productPreview.saveDisabled, true);
+    assert.equal(steps.productPreview.checks[0], false);
+    await step('productCancelled', () =>
+      preview().getByRole('button', { name: 'Отменить' }).click(),
+    );
+    assert.equal(steps.productCancelled.preview, null);
     assert.deepEqual(errors, [], origin);
     return { steps, bodies };
   } finally {
