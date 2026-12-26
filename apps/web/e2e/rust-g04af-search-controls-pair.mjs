@@ -25,7 +25,7 @@ const panel = (page, scope = 'company', kind = 'search') =>
   scopeOf(page, scope)
     .card('yandex_search')
     .locator(`[data-search-panel=${kind}]`);
-const open = async ({ page }, scope, kind) => {
+const open = async ({ page }, scope = 'company', kind) => {
   const current = scopeOf(page, scope);
   await current.platform('yandex').click();
   await current.direct.click();
