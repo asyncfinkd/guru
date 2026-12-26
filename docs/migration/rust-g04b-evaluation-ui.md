@@ -99,8 +99,28 @@ state and repeated reference captures. The build used `web-release` with LTO
 disabled and 16 codegen units for local verification. The paired journey and
 foundation smoke passed against the same isolated API.
 
+## G04Ae: campaign registry and change journal
+
+The active card renders the scoped analytical disclosures, the campaign registry
+with its four filters, and Direct landing confirmation at campaign, group, and
+ad level. The change journal shows imported structure events and supports
+creating, editing, and deleting iterations. The comparison disclosures show the
+current and previous report windows, evidence, and measured change.
+
+The local optimized build `93d8800e8dd0-my47e8ob-27612aec` matched all 32
+full-page pairs in light and dark themes at 1440 and 390 CSS pixels. The pairs
+cover the company analytical readouts, landing choices and ambiguity, journal
+editing and comparison, plus the product iteration form. The build used
+`web-release` with LTO disabled and 16 codegen units. The paired browser journey
+confirmed a landing and verified iteration creation, editing, reload, and
+deletion against an isolated API. Foundation smoke passed.
+
+```sh
+pnpm --filter @guru/web test:rust-g04ae-analysis-journey
+pnpm --filter @guru/web test:rust-g04ae-analysis-pair
+```
+
 ## Remaining Gate 4 slices
 
-G04Ae covers the campaign registry and iteration journal. G04Af ports the Search
-workspace and exact Direct report links. G04Ag covers confirmed business and its
-links to customers and economic limits.
+G04Af ports the Search workspace and exact Direct report links. G04Ag covers
+confirmed business and its links to customers and economic limits.

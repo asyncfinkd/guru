@@ -8,6 +8,10 @@ fn scope(product: Option<Uuid>) -> String {
     product.map_or_else(|| "company".to_owned(), |id| id.to_string())
 }
 
+pub fn direct_registry_hash(product: Option<Uuid>) -> String {
+    format!("g4-direct-ad-registry-{}", scope(product))
+}
+
 pub fn report_fact_hash(tool: EvaluationTool, product: Option<Uuid>) -> String {
     format!("g4-report-fact/{}/{}", tool.as_str(), scope(product))
 }

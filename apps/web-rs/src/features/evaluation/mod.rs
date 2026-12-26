@@ -4,6 +4,12 @@
 mod active_card;
 pub mod active_tool;
 #[cfg(target_arch = "wasm32")]
+mod analysis_blocks;
+#[cfg(target_arch = "wasm32")]
+mod analysis_readouts;
+#[cfg(target_arch = "wasm32")]
+mod analysis_table;
+#[cfg(target_arch = "wasm32")]
 mod approved;
 #[cfg(target_arch = "wasm32")]
 mod ecommerce_facts;
@@ -29,6 +35,10 @@ mod import_form;
 mod import_history;
 pub mod import_text;
 #[cfg(target_arch = "wasm32")]
+mod iteration_comparisons;
+#[cfg(target_arch = "wasm32")]
+mod journal;
+#[cfg(target_arch = "wasm32")]
 mod landing_facts;
 pub mod links;
 #[cfg(target_arch = "wasm32")]
@@ -37,6 +47,10 @@ pub mod page;
 mod picker;
 #[cfg(target_arch = "wasm32")]
 mod plan_fact;
+#[cfg(target_arch = "wasm32")]
+mod registry;
+#[cfg(target_arch = "wasm32")]
+mod registry_landings;
 #[cfg(target_arch = "wasm32")]
 mod tool_groups;
 #[cfg(target_arch = "wasm32")]
