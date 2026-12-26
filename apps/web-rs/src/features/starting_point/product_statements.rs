@@ -27,6 +27,13 @@ enum Record {
 }
 
 impl Record {
+    fn source_detail(self) -> &'static str {
+        match self {
+            Self::Positioning => "positioning",
+            Self::Usp => "usp",
+        }
+    }
+
     fn fields(self) -> &'static [&'static str] {
         match self {
             Self::Positioning => POSITIONING_FIELDS,
@@ -290,23 +297,17 @@ fn RecordForm(
     let content = match kind {
         Record::Positioning => view! {
             <div class="flex flex-col gap-4">{fields.iter().map(|key| field(key)).collect_view()}</div>
-            <p class="text-xs text-ink-faint">{kind.product("example")}</p>
         }
         .into_any(),
         Record::Usp => view! {
             <div class="flex flex-col gap-4">
-                {fields.iter().map(|&key| view! {
-                    <div class="flex flex-col gap-2">
-                        {field(key)}
-                        {(key == "unified").then(|| view! { <p class="text-xs text-ink-faint">{kind.company("example")}</p> })}
-                    </div>
-                }).collect_view()}
+                {fields.iter().map(|key| field(key)).collect_view()}
             </div>
         }
         .into_any(),
     };
     view! {
-        <section class="flex flex-col gap-4">
+        <section id=super::gate::source_anchor("product", kind.source_detail()) class="flex flex-col gap-4">
             <div class="flex items-start justify-between gap-2">
                 <div>
                     <strong class="text-sm">{kind.product("title")}</strong>
@@ -487,7 +488,7 @@ fn DescriptionForm(
         Memo::new(move |_| filled.get() && (dirty.get() || server.with(|s| s.needs_approval)));
     let no_sources = Memo::new(move |_| server.with(|s| s.sources.is_empty()));
     view! {
-        <section class="flex flex-col gap-3">
+        <section id=super::gate::source_anchor("product", "description") class="flex flex-col gap-3">
             <div class="flex items-start justify-between gap-2">
                 <div>
                     <strong class="text-sm">{td("title")}</strong>

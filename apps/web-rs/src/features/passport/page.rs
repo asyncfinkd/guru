@@ -13,6 +13,7 @@ use super::{
     assortment::AssortmentSection, company::CompanySection, metrics::MetricsSection,
     sources::SourcesSection,
 };
+use crate::features::navigator::open_target::{id_selector, reveal_target};
 use crate::i18n::t;
 use crate::queries::{ApiQueries, ProjectKey};
 use crate::routes::sidebar_anchors::{StepAnchor, reveal};
@@ -23,8 +24,15 @@ const DIRECT_CARD: &str = "passport-source-direct";
 pub fn PassportPage(project: Uuid) -> impl IntoView {
     let hash = use_location().hash;
     Effect::new(move |_| {
-        if hash.get().trim_start_matches('#') == DIRECT_CARD {
+        let hash = hash.get();
+        let anchor = hash.trim_start_matches('#');
+        if anchor == DIRECT_CARD {
             reveal(StepAnchor::new(DIRECT_CARD), Duration::from_secs(5));
+        } else if anchor
+            .strip_prefix("passport-product-")
+            .is_some_and(|id| id.parse::<Uuid>().is_ok())
+        {
+            reveal_target(id_selector(anchor), None, Duration::from_secs(6));
         }
     });
     view! {

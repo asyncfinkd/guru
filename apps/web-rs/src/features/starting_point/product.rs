@@ -211,7 +211,8 @@ fn JtbdEntry(
         });
     };
     view! {
-        <article class="relative flex flex-col gap-4 rounded-lg border border-line p-4">
+        <article id=super::gate::source_anchor("product", &format!("jtbd-{id}"))
+            class="relative flex flex-col gap-4 rounded-lg border border-line p-4">
             <Button variant=ButtonVariant::Ghost class_name="!absolute top-2 right-2 !h-7 !px-2" attr:aria-label=tj("remove") on:click=remove>"×"</Button>
             {move || error.with(|e| e.as_ref().is_some_and(is_conflict)).then(|| view! { <Alert>{tj("conflict")}</Alert> })}
             {JTBD_FIELDS.iter().map(|&key| view! {
@@ -225,7 +226,6 @@ fn JtbdEntry(
             <div class="flex flex-col gap-1 rounded-md bg-canvas p-3">
                 <small class="text-xs text-ink-muted">{tj("sentence")}</small>
                 <small class="text-xs text-ink-faint">{tj("template")}</small>
-                <span class="text-xs text-ink-faint">{tj("example")}</span>
                 <strong class="text-sm">{move || sentence.get()}</strong>
             </div>
         </article>
@@ -451,7 +451,7 @@ fn ChosenSegments(
         }
     };
     view! {
-        <section class="flex flex-col gap-4">
+        <section id=super::gate::source_anchor("product", "segments") class="flex flex-col gap-4">
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <strong class="text-sm">{tps("title")}</strong>

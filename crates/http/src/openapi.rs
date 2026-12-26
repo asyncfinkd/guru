@@ -26,7 +26,7 @@ use crate::routes::{direct_import, product_ecommerce, yandex};
         company_rsya::get_company_rsya, company_rsya::create_company_rsya_group, company_rsya::update_company_rsya_group,
         company_search::get_company_search, company_search::create_company_search_group, company_search::update_company_search_group,
         health::healthz, health::readyz,
-        gates::list_gates, gates::get_sidebar,
+        gates::list_gates, gates::get_sidebar, gates::get_gate_product_readiness,
         auth::register, auth::login, auth::logout, auth::me,
         projects::list_projects, projects::create_project, projects::get_project, projects::update_project,
         sp::get_profile, sp::save_profile, sp::get_catalog, sp::get_status,

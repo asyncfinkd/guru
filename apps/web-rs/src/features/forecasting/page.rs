@@ -2,12 +2,15 @@
 
 use std::time::Duration;
 
-use guru_contracts::{Catalog, GateDefinition, Product, ProductSelection, Uuid};
+use guru_contracts::{Catalog, GateDefinition, GateSlug, Product, ProductSelection, Uuid};
 use guru_ui::{
     Alert, Disclosure, DisclosureScope, Skeleton, disclosure_preference, use_controlled_select,
 };
-use leptos::{ev, html, prelude::*};
-use leptos_router::hooks::use_location;
+use leptos::{html, prelude::*};
+use leptos_router::{
+    NavigateOptions,
+    hooks::{use_location, use_navigate, use_query_map},
+};
 
 use super::command::CompanyCommand;
 use super::funnel::CompanyFunnel;
@@ -16,12 +19,12 @@ use super::learning::LearningLoop;
 use super::market_boundary::MarketForecastBoundary;
 use super::overview::ForecastOverview;
 use super::sources::ForecastSources;
+use super::targets::forecast_product;
 use crate::features::gates::{GateExports, WorkflowGroup};
-use crate::features::navigator::open_target::{
-    PRODUCT_SELECTION_EVENT, peek_navigator_forecast_product, take_navigator_forecast_product,
-};
+use crate::features::navigator::targets::FORECAST_PRODUCT_QUERY;
 use crate::features::starting_point::company::error_message;
-use crate::forms::product_selection::use_selection_mutations;
+use crate::features::traffic::ui::gate_path;
+use crate::forms::product_selection::{SelectionSaveError, use_selection_mutations};
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
 use crate::routes::sidebar_anchors::{StepAnchor, reveal};
@@ -61,32 +64,29 @@ pub fn ForecastingGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         .catalog
         .observe(move || cache.project_key(Some(project)));
     let remembered = disclosure_preference::<Option<String>>(Some("forecast-object"));
-    let targeted = RwSignal::new(peek_navigator_forecast_product());
-    take_navigator_forecast_product();
-    // The navigator opens a product step of Gate 5 while the page is shown.
-    let taken = window_event_listener(
-        ev::Custom::<web_sys::Event>::new(PRODUCT_SELECTION_EVENT),
-        {
-            move |_| {
-                if let Some(id) = take_navigator_forecast_product() {
-                    targeted.set(Some(id));
-                }
-            }
-        },
-    );
-    on_cleanup(move || taken.remove());
+    let query = use_query_map();
+    let targeted = Memo::new(move |_| query.with(|query| query.get(FORECAST_PRODUCT_QUERY)));
+    let target_unavailable = Memo::new(move |_| {
+        targeted.with(|target| {
+            let Some(target) = target else { return false };
+            let target = target.parse::<Uuid>().ok();
+            catalog.data().is_some_and(|catalog| {
+                !catalog
+                    .products
+                    .iter()
+                    .any(|product| Some(product.id) == target)
+            })
+        })
+    });
 
     let product = Memo::new({
         let remembered = remembered.clone();
         move |_| {
-            let id = targeted
-                .get()
-                .map(|id| id.to_string())
-                .or_else(|| remembered.get().flatten())?;
             let products = catalog.data()?.products;
-            products
-                .into_iter()
-                .find(|product| product.id.to_string() == id)
+            let target = targeted.get().and_then(|id| id.parse().ok());
+            let saved = remembered.get().flatten().and_then(|id| id.parse().ok());
+            let id = forecast_product(target, saved, |id| products.iter().any(|p| p.id == id))?;
+            products.into_iter().find(|product| product.id == id)
         }
     });
     let object = Memo::new(move |_| product.with(|product| product.as_ref().map(|p| p.id)));
@@ -95,6 +95,8 @@ pub fn ForecastingGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
     let pending = Memo::new(move |_| catalog.is_pending());
 
     let hash = use_location().hash;
+    let navigate = StoredValue::new_local(use_navigate());
+    let save_error = RwSignal::new(None::<String>);
     Effect::new(move |_| {
         object.track();
         let hash = hash.with(|hash| hash.trim_start_matches('#').to_owned());
@@ -108,20 +110,46 @@ pub fn ForecastingGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             let mut products = catalog.products.into_iter();
             products.find(|product| product.id.to_string() == value)
         });
-        targeted.set(None);
+        save_error.set(None);
         remembered.set(next.as_ref().map(|product| product.id.to_string()));
+        // A manual choice replaces the URL override and is the ordinary default.
+        if targeted.with_untracked(Option::is_some) {
+            let mut path = gate_path(project, GateSlug::Forecasting);
+            hash.with_untracked(|hash| {
+                if !hash.is_empty() {
+                    path.push('#');
+                    path.push_str(hash.trim_start_matches('#'));
+                }
+            });
+            navigate.with_value(|navigate| {
+                navigate(
+                    &path,
+                    NavigateOptions {
+                        replace: true,
+                        ..Default::default()
+                    },
+                )
+            });
+        }
         // The product is also the shared selection of the other gates, so
         // «Источник» opens its blocks.
         if let (Some(next), Some(key)) = (next, cache.project_key(Some(project))) {
             let category = next.primary_category_id;
-            drop(mutations.save(
+            let saved = mutations.save(
                 key,
                 ProductSelection {
                     category_id: category,
                     uncategorized: category.is_none(),
                     product_id: Some(next.id),
                 },
-            ));
+            );
+            leptos::task::spawn_local(async move {
+                if let Err(SelectionSaveError::Api(error)) = saved.await
+                    && object.try_get_untracked() == Some(Some(next.id))
+                {
+                    save_error.try_set(Some(error_message(&error)));
+                }
+            });
         }
     };
     let options = Memo::new(move |_| {
@@ -168,6 +196,8 @@ pub fn ForecastingGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                 </label>
             </header>
             {move || failure.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
+            {move || target_unavailable.get().then(|| view! { <Alert>{t("forecasting.scope.unavailable")}</Alert> })}
+            {move || save_error.get().map(|message| view! { <Alert>{message}</Alert> })}
             <Show when=move || !pending.get() fallback=|| view! { <Skeleton class_name="h-48" /> }>
                 // Another object starts new forms.
                 <For each=move || [object.get()] key=|product| *product let:product>

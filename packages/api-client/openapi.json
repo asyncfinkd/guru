@@ -4834,6 +4834,66 @@
         }
       }
     },
+    "/api/projects/{id}/gates/{gate}/product-readiness": {
+      "get": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "A gate's product readiness for the project catalog, independent of the current selection.",
+        "operationId": "get_gate_product_readiness",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GateSlug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GateProductReadiness"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/goals": {
       "get": {
         "tags": [
@@ -43139,7 +43199,7 @@
         "properties": {
           "final_count": {
             "type": "integer",
-            "description": "Final keywords linked to it (Gate 1, not built yet: 0).",
+            "description": "Phrases assigned to this JTBD in Gate 1 product demand.",
             "minimum": 0
           },
           "id": {
@@ -43681,6 +43741,29 @@
           "title": {
             "type": "string",
             "description": "Russian title shown in the UI."
+          }
+        }
+      },
+      "GateProductReadiness": {
+        "type": "object",
+        "required": [
+          "product_id"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlockStatus",
+                "description": "Absent when the gate could not compute readiness for this product."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -51614,6 +51697,12 @@
           "current_days"
         ],
         "properties": {
+          "attempt_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "baseline_days": {
             "type": "integer",
             "format": "int64"
@@ -51621,6 +51710,13 @@
           "current_days": {
             "type": "integer",
             "format": "int64"
+          },
+          "last_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest Webmaster request for this exact URL, if its outcome is known."
           },
           "last_success_at": {
             "type": [
@@ -51872,6 +51968,16 @@
           "site": {
             "type": "string",
             "description": "The project site («Сайт проекта»); empty when not set."
+          },
+          "webmaster_refresh": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PassportWebmasterRefresh"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -51952,6 +52058,33 @@
           "fall",
           "same"
         ]
+      },
+      "PassportWebmasterRefresh": {
+        "type": "object",
+        "required": [
+          "site",
+          "pages"
+        ],
+        "properties": {
+          "page_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pages": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "site_issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "PhraseInput": {
         "type": "object",

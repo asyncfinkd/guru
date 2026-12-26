@@ -5,6 +5,17 @@ use guru_contracts::{
     GateSlug, Uuid,
 };
 
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(super) fn forecast_product(
+    target: Option<Uuid>,
+    remembered: Option<Uuid>,
+    available: impl Fn(Uuid) -> bool,
+) -> Option<Uuid> {
+    target
+        .filter(|&id| available(id))
+        .or_else(|| remembered.filter(|&id| available(id)))
+}
+
 /// A gate page with its anchor, or the project passport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -117,6 +128,15 @@ pub fn goal_target(product: bool) -> Target {
     })
 }
 
+pub(super) fn approved_plan_source(product: bool) -> Target {
+    let anchor = if product {
+        "g4-product-paid-tools"
+    } else {
+        "g4-company-tools"
+    };
+    Target::at(GateSlug::Implementation, anchor)
+}
+
 /// Where a recommendation is fixed.
 pub fn rec_target(kind: &Rec, product: bool) -> Target {
     match kind {
@@ -224,6 +244,27 @@ pub fn forecast_sources(
 mod tests {
     use super::*;
     use guru_contracts::{AladdinFoundationField, FunnelEntry};
+
+    #[test]
+    fn a_valid_target_overrides_remembered_scope_without_selecting_a_foreign_product() {
+        let goat = Uuid::from_u128(1);
+        let hat = Uuid::from_u128(2);
+        let foreign = Uuid::from_u128(3);
+        let available = |id| id == goat || id == hat;
+        assert_eq!(
+            forecast_product(Some(goat), Some(hat), available),
+            Some(goat)
+        );
+        assert_eq!(forecast_product(Some(hat), None, available), Some(hat));
+        assert_eq!(forecast_product(None, Some(hat), available), Some(hat));
+        assert_eq!(
+            forecast_product(Some(foreign), Some(goat), available),
+            Some(goat)
+        );
+        assert_eq!(forecast_product(Some(foreign), None, available), None);
+        assert_eq!(forecast_product(None, Some(foreign), available), None);
+        assert_eq!(forecast_product(None, None, available), None);
+    }
 
     fn aladdin() -> CompanyAladdin {
         serde_json::from_value(serde_json::json!({

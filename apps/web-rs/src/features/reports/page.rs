@@ -1,6 +1,6 @@
 //! The Gate 6 page: the company's report and the same report for the selected product.
 
-use guru_contracts::{BlockStatus, GateDefinition, Product, Uuid};
+use guru_contracts::{GateDefinition, Product, Uuid};
 use leptos::prelude::*;
 
 use super::baseline::ReportBaselineBlock;
@@ -32,8 +32,6 @@ pub fn ReportsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                 <h2 class="text-lg font-semibold">{t("reports.product")}</h2>
                 {key.map(|key| view! {
                     <ProductPicker project=key
-                        readiness=Callback::new(|_| BlockStatus::NotStarted)
-                        suffix=Callback::new(|_| String::new())
                         children=Callback::new(move |(selected, _)| product_report(project, selected, label)) />
                 })}
             </section>

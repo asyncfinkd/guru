@@ -1,6 +1,6 @@
 //! The Gate 3 page: the company section and the section of the selected product.
 
-use guru_contracts::{BlockStatus, GateDefinition, PlanPriority, Product, Uuid};
+use guru_contracts::{GateDefinition, GateSlug, PlanPriority, Product, Uuid};
 use leptos::prelude::*;
 
 use super::calendar::MarketingCalendarBlock;
@@ -8,7 +8,7 @@ use super::message::{MessageBlock, Scope};
 use super::plan::ContentPlanBlock;
 use super::visualization::VisualizationBlock;
 use crate::features::gates::{GateHeader, WorkflowGroup};
-use crate::features::product_picker::ui::ProductPicker;
+use crate::features::product_picker::ui::GateProductPicker;
 use crate::i18n::t;
 use crate::queries::use_api_queries;
 
@@ -48,9 +48,7 @@ pub fn ImplementationGate(gate: GateDefinition, project: Uuid) -> impl IntoView 
             <section>
                 <SectionHeading title="implementation.product" lead="implementation.productLead" />
                 {key.map(|key| view! {
-                    <ProductPicker project=key
-                        readiness=Callback::new(|_| BlockStatus::NotStarted)
-                        suffix=Callback::new(|_| String::new())
+                    <GateProductPicker project=key gate=GateSlug::Implementation
                         children=Callback::new(move |(selected, _)| product_blocks(project, selected)) />
                 })}
             </section>

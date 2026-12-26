@@ -886,6 +886,94 @@ async fn sidebar_gate_lists(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn gate_product_readiness_uses_each_products_own_units(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}");
+    let c = Some(cookie.as_str());
+    let add = |name, continuum| {
+        let (app, uri) = (&app, format!("{base}/products"));
+        async move {
+            let r = call(
+                app,
+                "POST",
+                &uri,
+                c,
+                Some(json!({ "name": name, "continuum": continuum })),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let product = add("Product", "pure_product").await;
+    let service = add("Service", "pure_service").await;
+    let get = |gate| {
+        let (app, uri) = (&app, format!("{base}/gates/{gate}/product-readiness"));
+        async move {
+            let r = call(app, "GET", &uri, c, None, None).await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            let rows = r.body.as_array().unwrap().clone();
+            assert_eq!(rows.len(), 2);
+            rows
+        }
+    };
+    let status = |rows: &[Value], id: &str| {
+        rows.iter().find(|row| row["product_id"] == id).unwrap()["status"].clone()
+    };
+    let before = get("analytics").await;
+    assert_eq!(status(&before, &product), "not_started");
+    assert_eq!(status(&before, &service), "not_started");
+
+    let added = call(
+        &app,
+        "POST",
+        &format!("{base}/site-audit/product-pages/{product}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let after = get("analytics").await;
+    assert_eq!(status(&after, &product), "in_progress");
+    assert_eq!(status(&after, &service), "not_started");
+
+    let _ = get("traffic-readiness").await;
+    let before = get("implementation").await;
+    assert_eq!(status(&before, &service), "not_started");
+    let message = format!("{base}/products/{service}/implementation/message");
+    for (op, payload) in [
+        (
+            "variant",
+            json!({ "stage": "consider", "variant": 0, "text": "Test message" }),
+        ),
+        ("choice", json!({ "stage": "consider", "variant": 0 })),
+    ] {
+        let saved = call(
+            &app,
+            "PUT",
+            &format!("{message}/{op}"),
+            c,
+            Some(payload),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    }
+    let after = get("implementation").await;
+    assert_eq!(status(&after, &service), "in_progress");
+    assert_eq!(status(&after, &product), status(&before, &product));
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let uri = format!("{base}/gates/analytics/product-readiness");
+    let hidden = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+}
+
 /// docs/domain/01-gates-0-2.md «Цель проекта и ограничения».
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn project_goals_lifecycle(pool: PgPool) {
@@ -2236,6 +2324,45 @@ async fn product_jtbd_and_status(pool: PgPool) {
         product_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
         "in_progress"
     );
+    let selection_uri = format!("/api/projects/{project}/product-selection");
+    let sidebar_uri = format!("/api/projects/{project}/sidebar");
+    for (product_id, expected_status, expected_progress) in [
+        (None, "not_started", 6),
+        (Some(product_id.as_str()), "in_progress", 11),
+        (None, "not_started", 6),
+    ] {
+        let saved = call(
+            &app,
+            "PUT",
+            &selection_uri,
+            c,
+            Some(json!({ "uncategorized": true, "product_id": product_id })),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        let page = call(&app, "GET", &status_uri, c, None, None).await;
+        let sidebar = call(&app, "GET", &sidebar_uri, c, None, None).await;
+        assert_eq!(page.status, StatusCode::OK, "{:?}", page.body);
+        assert_eq!(sidebar.status, StatusCode::OK, "{:?}", sidebar.body);
+        let blocks = page.body["blocks"].as_array().unwrap();
+        let product = blocks
+            .iter()
+            .find(|block| block["key"] == "product")
+            .unwrap();
+        assert_eq!(product["status"], expected_status);
+        assert_eq!(page.body["progress"], expected_progress);
+        assert_eq!(sidebar.body[0]["progress"], expected_progress);
+        assert_eq!(sidebar.body[0]["blocks"], 9);
+        assert_eq!(
+            blocks
+                .iter()
+                .filter(|block| block["counted"] == true)
+                .count(),
+            9
+        );
+    }
+
     let r = call(&app, "PATCH", &item_uri, c, Some(json!({})), Some("1")).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(r.body["error"]["details"]["current"]["version"], 2);
@@ -7075,6 +7202,8 @@ async fn product_demand_workspace(pool: PgPool) {
     .await;
     let product = r.body["id"].as_str().unwrap().to_owned();
     let uri = format!("{base}/products/{product}/demand");
+    let foundation_uri = format!("{base}/products/{product}/foundation");
+    let foundation = || call(&app, "GET", &foundation_uri, c, None, None);
 
     // Nothing yet.
     let r = call(&app, "GET", &uri, c, None, None).await;
@@ -7093,6 +7222,9 @@ async fn product_demand_workspace(pool: PgPool) {
         r.body["selections"][0]["benchmarks"][0]["title"],
         "Недостаточно данных для CTR"
     );
+    let summary = foundation().await;
+    assert_eq!(summary.status, StatusCode::OK, "{:?}", summary.body);
+    assert_eq!(summary.body["jtbd"], json!([]));
 
     // A confirmed Gate 0 phrase and the main JTBD; the phrase shares «маргарит» with the product name → JTBD №1.
     let keywords = format!("{base}/products/{product}/keywords");
@@ -7138,6 +7270,7 @@ async fn product_demand_workspace(pool: PgPool) {
     );
     assert_eq!(r.body["counts"]["primary"], 1);
     assert_eq!(r.body["jtbd"][0]["number"], 1);
+    assert_eq!(foundation().await.body["jtbd"][0]["final_count"], 1);
 
     // A metric stores the phrase; all six → the third block is ready.
     let key = "пицца москва";
@@ -7234,6 +7367,22 @@ async fn product_demand_workspace(pool: PgPool) {
         format!("additional:{extra}")
     );
     assert_eq!(r.body["counts"][format!("additional:{extra}")], 1);
+    let summary = foundation().await;
+    assert_eq!(summary.body["jtbd"].as_array().unwrap().len(), 1);
+    assert_eq!(summary.body["jtbd"][0]["id"], main);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/jtbd/{extra}"),
+        c,
+        Some(json!({"situation": "днём", "desired_action": "пообедать", "result": "успеть"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let summary = foundation().await;
+    assert_eq!(summary.body["jtbd"][1]["id"], extra);
+    assert_eq!(summary.body["jtbd"][1]["final_count"], 1);
     assert_eq!(
         assign(
             key,
@@ -7245,6 +7394,7 @@ async fn product_demand_workspace(pool: PgPool) {
     );
     let r = assign("маргарита с доставкой", json!("pending")).await;
     assert_eq!(r.body["phrases"][0]["bucket"], "pending");
+    assert_eq!(foundation().await.body["jtbd"][0]["final_count"], 0);
     let r = assign("маргарита с доставкой", Value::Null).await;
     assert_eq!(r.body["phrases"][0]["bucket"], "primary");
     // Removing the JTBD sends its phrases out of JTBD.
@@ -7259,6 +7409,7 @@ async fn product_demand_workspace(pool: PgPool) {
     .await;
     let r = call(&app, "GET", &uri, c, None, None).await;
     assert_eq!(r.body["phrases"][1]["bucket"], "pending");
+    assert_eq!(foundation().await.body["jtbd"].as_array().unwrap().len(), 1);
     let r = call(
         &app,
         "PUT",
@@ -7288,6 +7439,75 @@ async fn product_demand_workspace(pool: PgPool) {
     .await;
     assert_eq!(r.body["rows"][0]["phrase"], "пицца москва");
     assert_eq!(r.body["rows"][0]["values"][0], "100");
+
+    for number in 1..=10 {
+        let r = add(&format!("маргарита вариант {number}")).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = add("доставка роллов").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["counts"]["all"], 13);
+    assert_eq!(r.body["counts"]["outside"], 2);
+    assert_eq!(r.body["counts"]["primary"], 11);
+    let summary = foundation().await;
+    assert_eq!(summary.status, StatusCode::OK, "{:?}", summary.body);
+    assert_eq!(
+        summary.body["jtbd"][0]["final_count"],
+        r.body["counts"]["primary"]
+    );
+
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Овощной салат", "primary_category_id": pizza})),
+        None,
+    )
+    .await;
+    let salad = r.body["id"].as_str().unwrap();
+    let salad_jtbd = call(
+        &app,
+        "POST",
+        &format!("{base}/products/{salad}/jtbd"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let salad_id = salad_jtbd.body["id"].as_str().unwrap();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/jtbd/{salad_id}"),
+        c,
+        Some(json!({"situation": "днём", "desired_action": "пообедать", "result": "успеть"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}/products/{salad}/foundation"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["jtbd"][0]["final_count"], 0);
+    let other_cookie = register(&app, "other@example.com").await;
+    let r = call(
+        &app,
+        "GET",
+        &foundation_uri,
+        Some(&other_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     let other = "00000000-0000-0000-0000-000000000001";
     let r = call(
@@ -10641,6 +10861,306 @@ async fn traffic_readiness_product_vk(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(vk(&r.body)["status"], "not_needed");
+}
+
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn passport_webmaster_refresh_preserves_facts_and_scopes_page_errors(pool: PgPool) {
+    use chrono::{Days, Utc};
+    use guru_db::{oauth_accounts, users};
+    use guru_domain::{passport_metrics::control_day, yandex::Source};
+    use guru_http::jobs::passport_fetch::{PassportFetch, WEBMASTER};
+    use guru_integrations::secrets::{TokenCipher, aad};
+    use guru_jobs::{Handler, Outcome};
+    use std::{
+        sync::atomic::{AtomicBool, Ordering},
+        time::Duration,
+    };
+    use uuid::Uuid;
+    use wiremock::{
+        Mock, MockServer, Request, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    let stub = MockServer::start().await;
+    let state = yandex_state(pool.clone(), &stub.uri(), Vec::new());
+    let app = guru_http::router(state.clone());
+    let (cookie, project) =
+        yandex_project(&app, "wm-passport@example.test", "https://shop.example").await;
+    let c = Some(cookie.as_str());
+    let p = format!("/api/projects/{project}");
+    let project_id = Uuid::parse_str(&project).unwrap();
+    let user = users::find_by_email(&pool, "wm-passport@example.test")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let create = |path: &str, body| {
+        let endpoint = format!("{p}/{path}");
+        let app = &app;
+        async move {
+            let response = call(app, "POST", &endpoint, c, Some(body), None).await;
+            assert_eq!(response.status, StatusCode::CREATED, "{:?}", response.body);
+            response.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let category = create("categories", json!({"name":"Шапки"})).await;
+    let goods = create(
+        "products",
+        json!({"name":"Коза","continuum":"pure_product"}),
+    )
+    .await;
+    let service = create(
+        "products",
+        json!({"name":"Ремонт","continuum":"pure_service"}),
+    )
+    .await;
+    let saved = call(&app, "PUT", &format!("{p}/marketing-system"), c, Some(json!({
+        "platform":{
+            "categories":{(category.clone()):"https://shop.example/catalog"},
+            "products":{(goods.clone()):"https://shop.example/koza",(service.clone()):"https://shop.example/service"}
+        }, "infra":[], "channels":[]
+    })), Some("0")).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+
+    let now = control_day(Utc::now());
+    let date = |days| (now - Days::new(days)).to_string();
+    let period_url = format!("{p}/passport-metrics/period");
+    for scope in [
+        String::new(),
+        format!("category:{category}"),
+        goods.clone(),
+        service.clone(),
+    ] {
+        for (key, value) in [("change", date(5)), ("duration", "7".into())] {
+            let period = call(
+                &app,
+                "PUT",
+                &period_url,
+                c,
+                Some(json!({ "scope": scope, "key": key, "value": value })),
+                None,
+            )
+            .await;
+            assert_eq!(period.status, StatusCode::OK, "{:?}", period.body);
+        }
+    }
+
+    let grant = Uuid::new_v4();
+    let cipher = TokenCipher::from_base64(YANDEX_KEY).unwrap();
+    oauth_accounts::replace(
+        &pool,
+        &oauth_accounts::NewGrant {
+            id: grant,
+            project_id,
+            connected_by: user,
+            source: "webmaster",
+            client_id: "test-client",
+            account_id: "555",
+            login: "owner",
+            role: "",
+            representative: "",
+            scopes: "webmaster:hostinfo webmaster:verify",
+            access_token: &cipher.seal("token", &aad(grant.as_bytes(), "access")),
+            refresh_token: &cipher.seal("refresh", &aad(grant.as_bytes(), "refresh")),
+            expires_at: Utc::now() + chrono::Duration::hours(1),
+        },
+    )
+    .await
+    .unwrap();
+    oauth_accounts::bind_resource(
+        &pool,
+        grant,
+        &oauth_accounts::Binding {
+            resource_id: "https:shop.example:443",
+            owner: "555",
+            target: "https://shop.example/",
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let host = "/v4/user/555/hosts/https%3Ashop.example%3A443";
+    let site_history: Vec<_> = (1..=12)
+        .map(|d| json!({"date":date(d),"value":329}))
+        .collect();
+    let site_clicks: Vec<_> = (1..=12)
+        .map(|d| json!({"date":date(d),"value":27}))
+        .collect();
+    Mock::given(method("GET"))
+        .and(path(format!("{host}/search-queries/all/history")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "indicators":{"TOTAL_SHOWS":site_history,"TOTAL_CLICKS":site_clicks}
+        })))
+        .mount(&stub)
+        .await;
+    let broke = std::sync::Arc::new(AtomicBool::new(false));
+    let provider_broke = broke.clone();
+    let page_day = date(3);
+    Mock::given(method("POST"))
+        .and(path(format!("{host}/query-analytics/list")))
+        .respond_with(move |request: &Request| {
+            let body: Value = request.body_json().unwrap();
+            let url = body["filters"]["text_filters"][0]["value"]
+                .as_str()
+                .unwrap();
+            if body["text_indicator"] != "URL" {
+                return ResponseTemplate::new(200)
+                    .set_body_json(json!({"count":0,"text_indicator_to_statistics":[]}));
+            }
+            if url.ends_with("/koza") && provider_broke.load(Ordering::SeqCst) {
+                return ResponseTemplate::new(503)
+                    .set_body_json(json!({"error_code":"SERVICE_UNAVAILABLE"}));
+            }
+            if url.ends_with("/catalog") {
+                return ResponseTemplate::new(404)
+                    .set_body_json(json!({"error_code":"HOST_NOT_INDEXED"}));
+            }
+            let shows = if url.ends_with("/service") { 0 } else { 23 };
+            ResponseTemplate::new(200).set_body_json(json!({
+                "count":1,"text_indicator_to_statistics":[{
+                    "text_indicator":{"type":"URL","value":url}, "statistics":[
+                        {"date":page_day,"field":"IMPRESSIONS","value":shows},
+                        {"date":page_day,"field":"CLICKS","value":0}
+                    ]
+                }]
+            }))
+        })
+        .mount(&stub)
+        .await;
+
+    let base = format!("{p}/passport-metrics");
+    let fetch_url = format!("{base}/fetch");
+    let handler = PassportFetch {
+        state,
+        source: Source::Webmaster,
+    };
+    let refresh = || async {
+        let response = call(
+            &app,
+            "POST",
+            &fetch_url,
+            c,
+            Some(json!({"source":"webmaster"})),
+            None,
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::ACCEPTED, "{:?}", response.body);
+        let job = guru_jobs::claim(&pool, &[WEBMASTER.into()], Duration::from_secs(30))
+            .await
+            .unwrap()
+            .unwrap();
+        let Outcome::Done(result) = handler.run(&job).await.unwrap() else {
+            panic!("refresh did not finish")
+        };
+        assert!(guru_jobs::finish(&pool, &job, &result).await.unwrap());
+        let reply = call(&app, "GET", &base, c, None, None).await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+        reply.body
+    };
+    let organics = |view: &Value, scope: &str, field| {
+        view["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["scope"] == scope)
+            .unwrap()[field]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["provider"] == "webmaster")
+            .unwrap()
+            .clone()
+    };
+    let before = refresh().await;
+    let first_good = organics(&before, &goods, "source_coverage");
+    let first_site = before["company"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["metric"] == "organic_clicks")
+        .unwrap()["right"]["value"]
+        .clone();
+    assert_eq!(first_site, 108.0, "site clicks across four days");
+    assert!(first_good["last_success_at"].is_string());
+    assert_eq!(
+        organics(&before, &format!("category:{category}"), "source_coverage")["attempt_issue"],
+        "no_statistics"
+    );
+    assert_eq!(organics(&before, &service, "rows")["right"]["value"], 0.0);
+
+    broke.store(true, Ordering::SeqCst);
+    let partial = refresh().await;
+    assert_eq!(partial["sources"]["webmaster_refresh"]["site"], "updated");
+    assert_eq!(partial["sources"]["webmaster_refresh"]["pages"], "failed");
+    assert_eq!(
+        partial["sources"]["webmaster_refresh"]["page_issue"],
+        "api_unavailable"
+    );
+    let failed = organics(&partial, &goods, "source_coverage");
+    assert_eq!(failed["attempt_issue"], "api_unavailable");
+    assert_ne!(failed["last_attempt_at"], first_good["last_attempt_at"]);
+    assert_eq!(failed["last_success_at"], first_good["last_success_at"]);
+    assert_eq!(failed["current_days"], first_good["current_days"]);
+    assert_eq!(
+        organics(&partial, &goods, "rows")["right"],
+        organics(&before, &goods, "rows")["right"]
+    );
+    assert_eq!(
+        organics(&partial, &format!("category:{category}"), "source_coverage")["attempt_issue"],
+        "no_statistics"
+    );
+    assert!(organics(&partial, &service, "source_coverage")["attempt_issue"].is_null());
+    assert_eq!(organics(&partial, &service, "rows")["right"]["value"], 0.0);
+    assert_eq!(
+        partial["company"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["metric"] == "organic_clicks")
+            .unwrap()["right"]["value"],
+        first_site
+    );
+
+    let moved = call(
+        &app, "PUT", &format!("{p}/marketing-system"), c,
+        Some(json!({
+            "platform":{
+                "categories":{(category.clone()):"https://shop.example/catalog"},
+                "products":{(goods.clone()):"https://shop.example/koza?variant=other",(service.clone()):"https://shop.example/service"}
+            }, "infra":[], "channels":[]
+        })),
+        Some("1"),
+    ).await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    let after_move = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(
+        organics(&after_move.body, &goods, "source_coverage")["attempt_issue"],
+        "page_organic_not_checked"
+    );
+    assert!(organics(&after_move.body, &goods, "rows")["right"].is_null());
+    let restored = call(
+        &app, "PUT", &format!("{p}/marketing-system"), c,
+        Some(json!({
+            "platform":{
+                "categories":{(category.clone()):"https://shop.example/catalog"},
+                "products":{(goods.clone()):"https://shop.example/koza",(service.clone()):"https://shop.example/service"}
+            }, "infra":[], "channels":[]
+        })),
+        Some("2"),
+    ).await;
+    assert_eq!(restored.status, StatusCode::OK, "{:?}", restored.body);
+
+    broke.store(false, Ordering::SeqCst);
+    let recovered = refresh().await;
+    assert_eq!(
+        recovered["sources"]["webmaster_refresh"]["pages"],
+        "updated"
+    );
+    let recovered_days = organics(&recovered, &goods, "source_coverage");
+    assert!(recovered_days["attempt_issue"].is_null());
+    assert_eq!(recovered_days["current_days"], first_good["current_days"]);
+    assert_eq!(organics(&recovered, &goods, "rows")["right"]["value"], 23.0);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
@@ -17349,8 +17869,12 @@ fn yandex_app(pool: PgPool, stub: &str) -> Router {
 }
 
 fn yandex_app_with_origins(pool: PgPool, stub: &str, cors_origins: Vec<String>) -> Router {
+    guru_http::router(yandex_state(pool, stub, cors_origins))
+}
+
+fn yandex_state(pool: PgPool, stub: &str, cors_origins: Vec<String>) -> guru_http::AppState {
     use guru_integrations::yandex::{Endpoints, OAuthApp, Yandex, YandexConfig};
-    guru_http::router(guru_http::AppState {
+    guru_http::AppState {
         pool,
         integrations: guru_http::Integrations {
             yandex: Yandex::new(YandexConfig {
@@ -17373,7 +17897,7 @@ fn yandex_app_with_origins(pool: PgPool, stub: &str, cors_origins: Vec<String>) 
             cookie_secure: false,
             cors_origins,
         },
-    })
+    }
 }
 
 async fn yandex_project(app: &Router, email: &str, website: &str) -> (String, String) {
@@ -22414,7 +22938,7 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     let stub = MockServer::start().await;
     let app = yandex_app(pool.clone(), &stub.uri());
     let email = "wm-recrawl@example.com";
-    let (cookie, project) = yandex_project(&app, email, "https://pizza.test").await;
+    let (cookie, project) = yandex_project(&app, email, "https://pizza.example.org").await;
     let c = Some(cookie.as_str());
     let user_id = users::find_by_email(&pool, email)
         .await
@@ -22423,8 +22947,8 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
         .id;
     let project_id = Uuid::parse_str(&project).unwrap();
     let p = format!("/api/projects/{project}");
-    let url = "https://pizza.test/koza";
-    let other_url = "https://pizza.test/hat";
+    let url = "https://pizza.example.org/koza";
+    let other_url = "https://pizza.example.org/hat";
     let mut products = Vec::new();
     for name in ["Коза", "Шапка Коза"] {
         products.push(
@@ -22483,14 +23007,14 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     )
     .await
     .unwrap();
-    let host = "https:pizza.test:443";
+    let host = "https:pizza.example.org:443";
     oauth_accounts::bind_resource(
         &pool,
         grant_id,
         &oauth_accounts::Binding {
             resource_id: host,
             owner: "555",
-            target: "https://pizza.test/",
+            target: "https://pizza.example.org/",
             ..Default::default()
         },
     )
@@ -22560,7 +23084,7 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     );
     assert!(stub.received_requests().await.unwrap().is_empty());
 
-    let queue = "/v4/user/555/hosts/https%3Apizza.test%3A443/recrawl/queue";
+    let queue = "/v4/user/555/hosts/https%3Apizza.example.org%3A443/recrawl/queue";
     Mock::given(method("GET"))
         .and(path(format!("{queue}/{task_id}")))
         .and(header("Authorization", "OAuth wm-token"))
@@ -22584,6 +23108,64 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     let r = call(&app, "GET", &base, c, None, None).await;
     assert_eq!(r.body["yandex"]["webmaster_recrawl"]["status"], "done");
     assert_eq!(r.body["yandex"]["indexed"], "no");
+    assert_eq!(stub.received_requests().await.unwrap().len(), 1);
+
+    // Independent saved evidence: a finished recrawl and a confirmed index can
+    // coexist with an inconclusive technical check of the same URL.
+    let at = chrono::Utc::now();
+    guru_db::webmaster_checks::upsert(
+        &pool, project_id, "product_index", at, &json!({
+            "site":"https://pizza.example.org/", "host_id":host,
+            "attempted":[url, other_url], "verified":[url, other_url],
+            "confirmed":{
+                (url):{"indexed":"yes","source":"important_pages","checked_at":at,"exclusion_reason":null},
+                (other_url):{"indexed":"no","source":"important_pages","checked_at":at,"exclusion_reason":"NO_INDEX"}
+            }
+        }),
+    ).await.unwrap();
+    product_yandex::save_webmaster_check(
+        &pool,
+        project_id,
+        product_id,
+        &json!({
+            "target":"https://pizza.example.org/", "checked_at":at,
+            "page":{"input":url,"url":url,"name":"","code":null,"available":false,
+                "issues":["timeout"],"rule":"","canonical":"","result":"unknown"}
+        }),
+    )
+    .await
+    .unwrap();
+    let timed_out = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(timed_out.status, StatusCode::OK, "{:?}", timed_out.body);
+    let yandex = &timed_out.body["yandex"];
+    assert_eq!(yandex["webmaster_recrawl"]["status"], "done");
+    assert_eq!(yandex["webmaster_index"]["evidence"]["indexed"], "yes");
+    assert_eq!(yandex["webmaster_technical"]["result"], "unknown");
+    assert_eq!(yandex["webmaster_technical"]["issues"], json!(["timeout"]));
+    let step = yandex["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|service| service["id"] == "product-yandex-webmaster")
+        .unwrap();
+    assert_eq!(step["steps"][0]["can_confirm"], false);
+
+    let other = call(
+        &app,
+        "GET",
+        &format!("{p}/products/{other_id}/traffic-readiness"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(other.body["url"], other_url);
+    assert_eq!(
+        other.body["yandex"]["webmaster_index"]["evidence"]["indexed"],
+        "no"
+    );
+    assert!(other.body["yandex"]["webmaster_technical"].is_null());
+    assert!(other.body["yandex"]["webmaster_recrawl"].is_null());
     assert_eq!(stub.received_requests().await.unwrap().len(), 1);
 }
 

@@ -3,7 +3,7 @@
 use chrono::NaiveDate;
 use guru_contracts::{
     ActionChoice, ActionKind, AladdinForecast, CompanyForecast, CurrentForecast,
-    ForecastBottleneck, GateSlug, PriorityAction, Uuid,
+    ForecastBottleneck, ForecastCampaignPlan, GateSlug, PassportTiming, PriorityAction, Uuid,
 };
 
 use super::priority_target::{priority_target, same_current_evidence};
@@ -75,7 +75,8 @@ fn action_link(kind: ActionKind) -> &'static str {
     use ActionKind as K;
     match kind {
         K::SetGoal => "openGoal",
-        K::SetPeriod | K::SelectPlan => "openPeriod",
+        K::SetPeriod => "openPeriod",
+        K::SelectPlan => "choosePlan",
         K::VerifyBudget
         | K::ReviewSearchGroup
         | K::CompareFormats
@@ -128,6 +129,7 @@ pub struct Overview {
     pub action: String,
     pub basis: Vec<String>,
     pub open: String,
+    pub focus_plan_picker: bool,
     pub review_on: Option<NaiveDate>,
     pub target: Target,
 }
@@ -171,6 +173,21 @@ fn decisive(choice: &ActionChoice) -> Option<&guru_contracts::ActionEvidence> {
     choice.evidence.get(usize::try_from(choice.decisive?).ok()?)
 }
 
+fn has_compatible_plan(timing: &PassportTiming, plans: &[ForecastCampaignPlan]) -> bool {
+    let Some(period) = timing.after.as_ref().filter(|_| timing.planned) else {
+        return false;
+    };
+    let (Ok(start), Ok(end)) = (
+        period.start.parse::<NaiveDate>(),
+        period.end.parse::<NaiveDate>(),
+    ) else {
+        return false;
+    };
+    plans
+        .iter()
+        .any(|plan| plan.period.start == start && plan.period.end == end)
+}
+
 pub fn overview(
     data: &CompanyForecast,
     priority: Option<&PriorityAction>,
@@ -182,6 +199,11 @@ pub fn overview(
     let tool = choice.is_some_and(|choice| choice.kind == ActionKind::ReviewTool);
     // Without a goal only a disabled tool is more urgent.
     let goal_missing = !data.goal.valid && !tool;
+    let select_plan =
+        !goal_missing && choice.is_some_and(|choice| choice.kind == ActionKind::SelectPlan);
+    let focus_plan_picker =
+        select_plan && has_compatible_plan(&data.timing, &data.plan_context.plans);
+    let no_plan = select_plan && !focus_plan_picker;
     let (action, open) = match choice {
         _ if goal_missing => ("forecasting.overview.setGoal".into(), "openGoal"),
         Some(choice) => (
@@ -211,9 +233,101 @@ pub fn overview(
         through: estimate.and_then(|estimate| estimate.complete_through),
         forecast: estimate.and_then(|estimate| estimate.projected.clone()),
         action,
-        basis: basis(current, choice, goal_missing),
-        open: format!("forecasting.overview.{open}"),
+        basis: if no_plan {
+            vec!["forecasting.overview.noComparablePlan".into()]
+        } else {
+            basis(current, choice, goal_missing)
+        },
+        open: if no_plan {
+            "forecasting.planContext.sourcePlan".into()
+        } else {
+            format!("forecasting.overview.{open}")
+        },
+        focus_plan_picker,
         review_on: choice.map(|choice| choice.review_on),
         target,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn forecast() -> CompanyForecast {
+        serde_json::from_value(json!({
+            "goal": {"valid": true, "current": true, "missing": [], "metric": "leads", "target": "20"},
+            "inputs": {"campaigns": 0},
+            "plan_context": {"period_source": "manual", "plans": [], "progress": [],
+                "selection_unavailable": false, "plan_period_matches": false, "plan_budget_vat_mismatch": false},
+            "settings": {"change": "2026-12-22", "custom": "8", "duration": "custom"},
+            "timing": {"planned": true, "after": {"start": "2026-12-22", "end": "2026-12-29"},
+                "elapsed": 0, "remaining": 8, "n": 8, "status": "preliminary"},
+            "today": "2026-12-22"
+        }))
+        .unwrap()
+    }
+
+    fn plan(id: u128, tool: &str, start: &str, end: &str) -> ForecastCampaignPlan {
+        serde_json::from_value(json!({
+            "version": Uuid::from_u128(id), "tool": tool, "period": {"start": start, "end": end},
+            "approved_at": "2026-12-06T10:00:00Z", "currency": "RUB", "vat": "without_vat",
+            "page_key": "fixed:home", "page_name": "Главная", "page_url": "https://example.test/"
+        }))
+        .unwrap()
+    }
+
+    fn priority(kind: ActionKind) -> PriorityAction {
+        serde_json::from_value(json!({
+            "id": "test", "can_confirm": false, "accepted": false, "history": [],
+            "choice": {"kind": kind, "stage": "act", "review_on": "2026-12-22",
+                "alternatives": [], "evidence": [], "formats": []}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn select_plan_focuses_the_picker_only_for_a_plan_in_the_active_period() {
+        let priority = priority(ActionKind::SelectPlan);
+        let mut data = forecast();
+        for product in [None, Some(Uuid::from_u128(10))] {
+            let missing = overview(&data, Some(&priority), product);
+            assert!(!missing.focus_plan_picker);
+            assert_eq!(missing.open, "forecasting.planContext.sourcePlan");
+            assert_eq!(missing.basis, ["forecasting.overview.noComparablePlan"]);
+            let hash = if product.is_some() {
+                "g4-product-paid-tools"
+            } else {
+                "g4-company-tools"
+            };
+            assert_eq!(missing.target, Target::at(GateSlug::Implementation, hash));
+        }
+
+        data.plan_context.plans = vec![plan(1, "yandex_search", "2026-12-07", "2026-12-20")];
+        let historical = overview(&data, Some(&priority), Some(Uuid::from_u128(10)));
+        assert!(!historical.focus_plan_picker);
+        assert_eq!(historical.open, "forecasting.planContext.sourcePlan");
+
+        data.plan_context.plans.extend([
+            plan(2, "yandex_search", "2026-12-22", "2026-12-29"),
+            plan(3, "yandex_rsya", "2026-12-22", "2026-12-29"),
+        ]);
+        let selectable = overview(&data, Some(&priority), None);
+        assert!(selectable.focus_plan_picker);
+        assert_eq!(selectable.open, "forecasting.overview.choosePlan");
+        assert_eq!(data.plan_context.plans.len(), 3);
+    }
+
+    #[test]
+    fn set_period_still_opens_the_goal_and_period_block() {
+        let data = forecast();
+        let priority = priority(ActionKind::SetPeriod);
+        let card = overview(&data, Some(&priority), None);
+        assert!(!card.focus_plan_picker);
+        assert_eq!(card.open, "forecasting.overview.openPeriod");
+        assert_eq!(
+            card.target,
+            Target::at(GateSlug::Forecasting, "command-goal")
+        );
     }
 }

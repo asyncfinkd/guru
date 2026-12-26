@@ -86,6 +86,11 @@ pub struct PassportPageSourceCoverage {
     pub baseline_days: i64,
     pub current_days: i64,
     pub last_success_at: Option<String>,
+    /// The latest Webmaster request for this exact URL, if its outcome is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempt_issue: Option<String>,
 }
 
 /// «Подключение источников данных»: what the guides compare against. No source can be connected yet.
@@ -96,6 +101,18 @@ pub struct PassportSources {
     /// «ID счётчика» from Gate 2 «Яндекс Метрика · Компания» («Счётчик проекта»).
     pub counter: String,
     pub note: SourceNote,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webmaster_refresh: Option<PassportWebmasterRefresh>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PassportWebmasterRefresh {
+    pub site: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site_issue: Option<String>,
+    pub pages: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_issue: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -169,11 +186,14 @@ struct Loaded {
     page_goals: HashMap<String, String>,
     page_evidence: HashMap<String, String>,
     pages: HashMap<String, PageState>,
+    webmaster_refresh: Option<PassportWebmasterRefresh>,
 }
 
 struct PageState {
     sources: SourceStates,
     facts: PageFacts,
+    webmaster_attempt_at: Option<String>,
+    webmaster_issue: Option<String>,
 }
 
 fn page_connections(sources: &SourceStates) -> SourceStates {
@@ -299,6 +319,51 @@ async fn auto_fetch(
     Ok(())
 }
 
+/// A Webmaster job can succeed for the site even when it could not import all pages.
+fn webmaster_refresh(job: &ProjectJob, state: &SourceState) -> PassportWebmasterRefresh {
+    let result = job.result.as_ref().map(|result| &result.0);
+    let issue = state.error.clone().or_else(|| state.notice.clone());
+    let site = match job.status.as_str() {
+        "done"
+            if result
+                .is_some_and(|r| r["saved"].as_array().is_some_and(|saved| !saved.is_empty())) =>
+        {
+            "updated"
+        }
+        "done" if result.is_some_and(|r| r["saved"].is_array()) => "no_statistics",
+        "done" if issue.is_none() => "not_checked",
+        "done" | "failed" => "failed",
+        _ => "fetching",
+    };
+    let page_issue = result
+        .and_then(|r| r["page_import_issue"].as_str())
+        .map(str::to_owned);
+    let pages = if page_issue.is_some() {
+        "failed"
+    } else if let Some(result) = result.filter(|_| job.status == "done") {
+        let pages = result
+            .pointer("/page_import_diagnostics/pages")
+            .and_then(|pages| pages.as_object());
+        match pages {
+            Some(pages) if pages.values().any(|page| page["issue"].is_null()) => "updated",
+            Some(pages) if !pages.is_empty() => "no_statistics",
+            Some(_) => "not_checked",
+            None if result["page_imports"].as_u64().unwrap_or_default() > 0 => "updated",
+            None => "unknown",
+        }
+    } else if matches!(job.status.as_str(), "queued" | "running") {
+        "fetching"
+    } else {
+        "unknown"
+    };
+    PassportWebmasterRefresh {
+        site: site.into(),
+        site_issue: issue,
+        pages: pages.into(),
+        page_issue,
+    }
+}
+
 /// The connection state, the newest fetches and the company facts.
 async fn sources(
     state: &AppState,
@@ -306,7 +371,7 @@ async fn sources(
     pid: Uuid,
     connected: &[(Source, Option<String>)],
     goal: Option<&str>,
-) -> ApiResult<(SourceStates, Vec<Slice>, bool)> {
+) -> ApiResult<(SourceStates, Vec<Slice>, bool, Option<ProjectJob>)> {
     let bound = |s: Source| {
         connected
             .iter()
@@ -315,6 +380,7 @@ async fn sources(
     };
     let mut states = SourceStates::default();
     let mut fetching = false;
+    let mut webmaster_job = None;
     for source in [Source::Webmaster, Source::Metrika, Source::Direct] {
         let job = match fetch::kind(source) {
             Some(kind) => guru_db::jobs::latest(&state.pool, user.id, pid, kind).await?,
@@ -325,7 +391,10 @@ async fn sources(
             .as_ref()
             .is_some_and(|j| st.connected && matches!(j.status.as_str(), "queued" | "running"));
         match source {
-            Source::Webmaster => states.webmaster = st,
+            Source::Webmaster => {
+                states.webmaster = st;
+                webmaster_job = job;
+            }
             Source::Metrika => states.metrika = st,
             _ => states.direct = st,
         }
@@ -346,7 +415,7 @@ async fn sources(
                 })
         })
         .collect();
-    Ok((states, slice_of(&current), fetching))
+    Ok((states, slice_of(&current), fetching, webmaster_job))
 }
 
 /// Refresh each configured page independently. A large catalogue does not block the company job.
@@ -465,6 +534,8 @@ async fn load_pages(
     connections: &SourceStates,
     counter: Option<&str>,
     jobs: &HashMap<String, ProjectJob>,
+    webmaster_job: Option<&ProjectJob>,
+    raw_urls: &HashMap<String, &String>,
 ) -> ApiResult<HashMap<String, PageState>> {
     let pool = &state.pool;
     if urls.is_empty() {
@@ -477,6 +548,21 @@ async fn load_pages(
     } else {
         None
     };
+    let diagnostics = webmaster_job
+        .filter(|job| job.status == "done")
+        .and_then(|job| job.result.as_ref())
+        .and_then(|result| result.0.get("page_import_diagnostics"))
+        .and_then(|diagnostics| {
+            serde_json::from_value::<crate::jobs::webmaster_landing::PageImport>(
+                diagnostics.clone(),
+            )
+            .ok()
+        })
+        .filter(|diagnostics| {
+            webmaster
+                .as_ref()
+                .is_some_and(|account| diagnostics.matches(account))
+        });
     let direct = if connections.direct.connected {
         guru_db::oauth_accounts::get(pool, user.id, project, Source::Direct.key()).await?
     } else {
@@ -591,7 +677,36 @@ async fn load_pages(
         {
             sources.direct.notice = Some("page_direct_unavailable".into());
         }
-        pages.insert(id.clone(), PageState { sources, facts });
+        let attempt = diagnostics
+            .as_ref()
+            .and_then(|diagnostics| diagnostics.attempt(&key, raw_urls.get(id)?));
+        let webmaster_issue = attempt
+            .and_then(|attempt| attempt.issue.clone())
+            .or_else(|| {
+                if attempt.is_some()
+                    || !sources.webmaster.connected
+                    || facts.last_success.contains_key(&Provider::Webmaster)
+                {
+                    return None;
+                }
+                match webmaster_job {
+                    None => Some("page_organic_not_checked".into()),
+                    Some(job) if job.status == "done" && diagnostics.is_some() => {
+                        Some("page_organic_not_checked".into())
+                    }
+                    Some(job) if job.status == "done" => Some("page_organic_unknown".into()),
+                    _ => None,
+                }
+            });
+        pages.insert(
+            id.clone(),
+            PageState {
+                sources,
+                facts,
+                webmaster_attempt_at: attempt.map(|attempt| attempt.checked_at.to_rfc3339()),
+                webmaster_issue,
+            },
+        );
     }
     Ok(pages)
 }
@@ -622,8 +737,12 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
                 .iter()
                 .map(|id| (format!("category:{id}"), platform.categories.get(id))),
         );
-    let urls: HashMap<String, String> = candidates
-        .filter_map(|(scope, raw)| Some((scope, domain::landing_url(raw?, &site)?)))
+    let raw_urls: HashMap<String, &String> = candidates
+        .filter_map(|(scope, raw)| Some((scope, raw?)))
+        .collect();
+    let urls: HashMap<String, String> = raw_urls
+        .iter()
+        .filter_map(|(scope, raw)| Some((scope.clone(), domain::landing_url(raw, &site)?)))
         .collect();
     let saved: HashMap<String, Settings> = guru_db::passport_periods::list(pool, user.id, pid)
         .await?
@@ -653,8 +772,12 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         )
         .await?;
     }
-    let (sources, slices, mut fetching) =
+    let (sources, slices, mut fetching, webmaster_job) =
         sources(state, user, pid, &connected, goal.as_deref()).await?;
+    let webmaster_refresh = webmaster_job
+        .as_ref()
+        .filter(|_| sources.webmaster.connected)
+        .map(|job| webmaster_refresh(job, &sources.webmaster));
     let proof_counter = bound_counter.or_else(|| (!counter.is_empty()).then_some(counter.as_str()));
     let (page_goals, page_evidence) =
         page_goals(state, user, pid, &urls, proof_counter, goal.as_deref()).await?;
@@ -676,6 +799,8 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         &sources,
         bound_counter,
         &jobs,
+        webmaster_job.as_ref(),
+        &raw_urls,
     )
     .await?;
     fetching |= guru_db::jobs::latest(pool, user.id, pid, crate::jobs::direct_import::KIND)
@@ -695,6 +820,7 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         page_goals,
         page_evidence,
         pages,
+        webmaster_refresh,
     })
 }
 
@@ -811,6 +937,12 @@ fn scope(l: &Loaded, id: &str, today: NaiveDate) -> PassportScope {
                             .last_success
                             .get(&provider)
                             .map(|at| at.to_rfc3339()),
+                        last_attempt_at: (provider == Provider::Webmaster)
+                            .then(|| page.webmaster_attempt_at.clone())
+                            .flatten(),
+                        attempt_issue: (provider == Provider::Webmaster)
+                            .then(|| page.webmaster_issue.clone())
+                            .flatten(),
                     }
                 })
                 .collect()
@@ -838,6 +970,7 @@ fn view(l: &Loaded, today: NaiveDate) -> PassportMetrics {
             site: l.site.clone(),
             counter: l.counter.clone(),
             note: domain::source_note(&l.site),
+            webmaster_refresh: l.webmaster_refresh.clone(),
         },
         today: today.format("%Y-%m-%d").to_string(),
         company: scope(l, "", today),

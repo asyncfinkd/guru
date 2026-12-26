@@ -5,6 +5,7 @@ use leptos::prelude::*;
 
 use super::analytics::unit_economics_view::number;
 use super::evaluation::format::fmt;
+use super::evaluation::links::{business_fact_hash, report_fact_hash};
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
 
@@ -18,7 +19,32 @@ fn order(key: &str, args: &[(&str, &str)]) -> String {
     )
 }
 
-fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl IntoView> {
+fn source_href(project: Uuid, product: Uuid, period: &BusinessPeriodView, exact: bool) -> String {
+    let target = &period.period.context.target;
+    let hash = if exact {
+        business_fact_hash(
+            target.placement,
+            Some(product),
+            target.campaign_id,
+            &target.page_key,
+            Some(target.report_id),
+        )
+    } else {
+        format!(
+            "{}/finance",
+            report_fact_hash(target.placement, Some(product))
+        )
+    };
+    format!("/projects/{project}/gates/evaluation#{hash}")
+}
+
+fn row(
+    project: Uuid,
+    product: Uuid,
+    period: BusinessPeriodView,
+    exact: bool,
+) -> Option<impl IntoView> {
+    let href = source_href(project, product, &period, exact);
     let economics = period.period.economics?;
     let context = period.period.context;
     let tool = context.target.placement.as_str();
@@ -49,7 +75,7 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
     Some(view! {
         <p class="text-ink-muted">
             <a class="text-brand underline-offset-2 hover:underline"
-                href=format!("/projects/{project}/gates/evaluation#g4-report-fact/{tool}/{product}/finance")>
+                href=href>
                 {t(&format!("evaluation.tools.{tool}.label"))}{" · "}{context.campaign}
             </a>
             {" "}{"· "}{context.period_start.to_string()}{" — "}{context.period_end.to_string()}{" ·"}{" "}
@@ -71,6 +97,9 @@ pub fn LeadEconomicLimits(
     /// Only the periods of this campaign at this placement.
     #[prop(optional)]
     campaign: Option<(EvaluationTool, Uuid)>,
+    /// Inside the Gate 0 goal, show one status when no cohort has a limit.
+    #[prop(optional)]
+    confirmed_only: bool,
 ) -> impl IntoView {
     let Ok(queries) = use_api_queries() else {
         return ().into_any();
@@ -86,7 +115,7 @@ pub fn LeadEconomicLimits(
             .into_iter()
             .filter(|p| {
                 let target = &p.period.context.target;
-                p.period.economics.is_some()
+                (confirmed_only || p.period.economics.is_some())
                     && p.period.context.product_id == Some(product)
                     && placement.is_none_or(|own| own == target.placement)
                     && campaign.is_none_or(|own| own == (target.placement, target.campaign_id))
@@ -97,11 +126,25 @@ pub fn LeadEconomicLimits(
         <div class="space-y-2 text-xs">
             <h4 class="font-medium">{order("allowed_cpl", &[])}</h4>
             {move || {
-                let rows = rows.get();
+                let mut rows = rows.get();
+                let source = confirmed_only.then(|| {
+                    rows.first().map_or_else(
+                        || format!("/projects/{project}/gates/evaluation"),
+                        |period| source_href(project, product, period, true),
+                    )
+                });
+                if confirmed_only {
+                    rows.retain(|p| p.period.economics.as_ref().is_some_and(|e| e.allowed_cpl.is_some()));
+                }
                 if rows.is_empty() {
-                    view! { <p class="text-ink-muted">{order("cohort_unknown", &[])}</p> }.into_any()
+                    view! {
+                        <p class="text-ink-muted">{order("cohort_unknown", &[])}</p>
+                        {source.map(|href| view! {
+                            <a class="text-brand underline-offset-2 hover:underline" href=href>{t("forecasting.planContext.sourceFacts")}</a>
+                        })}
+                    }.into_any()
                 } else {
-                    rows.into_iter().map(|period| row(project, product, period)).collect_view().into_any()
+                    rows.into_iter().map(|period| row(project, product, period, confirmed_only)).collect_view().into_any()
                 }
             }}
         </div>

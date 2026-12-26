@@ -101,12 +101,9 @@ fn Offers(
     };
     view! {
         <div class="flex flex-col gap-4">
-            <div>
-                <strong class="text-sm">{to("title")}</strong>
-                <p class="text-xs text-ink-muted">
-                    {move || ta("startingPoint.offers.count", &[("count", &ids.with(Vec::len).to_string())])}
-                </p>
-            </div>
+            <p class="text-xs text-ink-muted">
+                {move || ta("startingPoint.offers.count", &[("count", &ids.with(Vec::len).to_string())])}
+            </p>
             <For each=move || ids.get() key=|id| *id let:id>
                 <OfferEntry project id offers options archived queries=queries.get_value() />
             </For>
@@ -281,7 +278,6 @@ fn OfferEntry(
                 </div>
                 <div class="flex flex-col gap-2">
                     {area("unified")}
-                    <p class="text-xs text-ink-faint">{to("example")}</p>
                 </div>
                 <div class="flex flex-col gap-4">
                     {OFFER_CTAS.iter().map(|&key| view! {

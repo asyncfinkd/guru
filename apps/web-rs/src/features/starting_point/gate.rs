@@ -1,23 +1,31 @@
 //! The Gate 0 page: header with exports and progress, the company section and the product
 //! section.
 
+use std::time::Duration;
+
 use guru_contracts::{BlockStatus, GateDefinition, Product, StartingPointStatus, Uuid};
 use guru_ui::{Alert, Skeleton};
 use leptos::prelude::*;
+use leptos_router::hooks::use_location;
 
 use super::company::{
-    Block, CompanyBlocksSkeleton, CompanyGroups, SectionHeader, error_message, ta,
+    Block, CompanyBlocksSkeleton, CompanyGroups, SectionHeader, block_anchor, error_message, ta,
 };
 use super::foundation::ProductFoundationPanel;
 use super::product::ProductBlock;
 use super::product_goal::ProductGoalSection;
 use crate::features::gates::{GateHeader, WorkflowGroup};
+use crate::features::navigator::open_target::{id_selector, reveal_target};
 use crate::features::product_picker::ui::{PickerSkeleton, ProductPicker};
 use crate::i18n::t;
 use crate::queries::use_api_queries;
 
 fn tg(key: &str) -> String {
     t(&format!("startingPoint.gate.{key}"))
+}
+
+pub(super) fn source_anchor(parent: &str, detail: &str) -> String {
+    format!("{}--{detail}", block_anchor(parent))
 }
 
 #[component]
@@ -30,16 +38,33 @@ pub fn StartingPointPage(gate: GateDefinition, project: Uuid) -> impl IntoView {
     let status = queries
         .starting_point_status
         .observe(move || cache.project_key(Some(project)));
+    let hash = use_location().hash;
+    Effect::new(move |_| {
+        let hash = hash.get();
+        let anchor = hash.trim_start_matches('#');
+        if let Some((parent, _)) = anchor.split_once("--")
+            && matches!(
+                parent,
+                "gate0-block-product" | "gate0-block-segmentation" | "gate0-block-marketing-system"
+            )
+        {
+            reveal_target(
+                id_selector(anchor),
+                Some(id_selector(parent)),
+                Duration::from_secs(6),
+            );
+        }
+    });
     let failed = Memo::new(move |_| status.error().is_some());
     let loaded = Memo::new(move |_| status.data().is_some());
     let content = move || {
         view! {
             <section>
-                <SectionHeader title=tg("company") lead=tg("companyLead") />
+                <SectionHeader title=tg("company") />
                 <CompanyBlocksSkeleton />
             </section>
             <section>
-                <SectionHeader title=tg("product") lead=tg("productLead") />
+                <SectionHeader title=tg("product") />
                 <PickerSkeleton />
             </section>
         }
@@ -102,10 +127,10 @@ fn ProductSection(project: Uuid, data: Memo<StartingPointStatus>) -> impl IntoVi
     };
     let has_block = Memo::new(move |_| data.with(|d| d.blocks.iter().any(|b| b.key == "product")));
     let readiness =
-        Callback::new(move |product: Product| data.with(|data| status_of(data, product.id)));
+        Callback::new(move |product: Product| Some(data.with(|data| status_of(data, product.id))));
     let suffix = Callback::new(move |product: Product| match readiness.run(product) {
-        BlockStatus::Ready => tg("productReady"),
-        BlockStatus::InProgress => t("startingPoint.status.in_progress"),
+        Some(BlockStatus::Ready) => tg("productReady"),
+        Some(BlockStatus::InProgress) => t("startingPoint.status.in_progress"),
         _ => t("startingPoint.status.not_started"),
     });
     let children = Callback::new(
@@ -119,8 +144,8 @@ fn ProductSection(project: Uuid, data: Memo<StartingPointStatus>) -> impl IntoVi
         has_block.get().then(|| {
             view! {
                 <section>
-                    <SectionHeader title=tg("product") lead=tg("productLead") />
-                    <ProductPicker project=key readiness suffix children />
+                    <SectionHeader title=tg("product") />
+                    <ProductPicker project=key readiness suffix children hide_selection_path=true />
                 </section>
             }
         })
@@ -150,7 +175,8 @@ fn ProductContent(
     let no_products = Memo::new(move |_| products.with(Vec::is_empty));
     view! {
         <div class="mt-2 flex min-w-0 flex-col gap-4">
-            <WorkflowGroup title=t("gates.workflow.baseline") scope="product" label_id="gate0-workflow-product-baseline">
+            {product.map(|product| view! { <ProductFoundationPanel project product hide_product_name=true /> })}
+            <WorkflowGroup title=t("gates.workflow.baseline") scope="product" label_id="gate0-workflow-product-baseline" hide_title=true>
                 <Block key="product" project status>
                     {move || match product {
                         Some(product) => view! { <ProductBlock project product name=name.into() /> }.into_any(),
@@ -163,11 +189,6 @@ fn ProductContent(
                 </Block>
                 {product.map(|product| view! { <ProductGoalSection project product /> })}
             </WorkflowGroup>
-            {product.map(|product| view! {
-                <WorkflowGroup title=t("gates.workflow.audienceOffer") scope="product" label_id="gate0-workflow-product-audienceOffer">
-                    <ProductFoundationPanel project product />
-                </WorkflowGroup>
-            })}
         </div>
     }
 }

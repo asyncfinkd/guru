@@ -24,7 +24,7 @@ use crate::forms::{blur::on_leave, serial_save::js_trim};
 use crate::i18n::{exists, t};
 use crate::queries::{CompanyProductKey, DirectTrackingKey, DirectTrackingParams, use_api_queries};
 
-const INPUT: &str = "w-72 rounded-lg border border-line bg-surface px-2 py-1 text-sm";
+const INPUT: &str = "w-72 max-w-full rounded-lg border border-line bg-surface px-2 py-1 text-sm";
 const COUNTER: &str = "#g2-company-yandex-metrika";
 const GOAL: &str = "#g2-product-yandex-metrika-goal";
 const LEAD: &str = "#g2-product-lead";
@@ -40,7 +40,7 @@ fn source(
         let text = if value.is_empty() { ty("unset") } else { value };
         match href {
             Some(href) => {
-                view! { <a href=href class="underline underline-offset-2">{text}" ↗"</a> }
+                view! { <a href=href class="break-all underline underline-offset-2">{text}" ↗"</a> }
                     .into_any()
             }
             None => view! { <strong>{text}</strong> }.into_any(),
@@ -279,69 +279,91 @@ fn ConversionSources(group: Group, disabled: Signal<bool>) -> impl IntoView {
     }
 }
 
-fn webmaster_issues(page: &WebmasterPageResult) -> Option<AnyView> {
-    let text = |code: &String| {
-        if exists(&format!("traffic.webmaster.issue.{code}")) {
-            return fact_text(&issue_fact(page, code));
-        }
-        let own = format!("traffic.productYandex.technical.issues.{code}");
-        if exists(&own) {
-            t(&own)
-        } else {
-            ty("technical.unknown")
-        }
-    };
-    (!page.issues.is_empty()).then(|| {
+fn webmaster_issue(page: &WebmasterPageResult, code: &str) -> String {
+    let own = format!("traffic.productYandex.technical.issues.{code}");
+    if exists(&own) {
+        t(&own)
+    } else if exists(&format!("traffic.webmaster.issue.{code}")) {
+        fact_text(&issue_fact(page, code))
+    } else {
+        ty("technical.unknown")
+    }
+}
+
+fn webmaster_issues(page: &WebmasterPageResult, skip: usize) -> Option<AnyView> {
+    (page.issues.len() > skip).then(|| {
         let rows = page
             .issues
             .iter()
-            .map(|code| view! { <li>{text(code)}</li> });
+            .skip(skip)
+            .map(|code| view! { <li>{webmaster_issue(page, code)}</li> });
         view! { <ul class="list-disc pl-4 text-xs">{rows.collect_view()}</ul> }.into_any()
     })
 }
 
 #[component]
-fn WebmasterSources(group: Group, disabled: Signal<bool>, needed: Memo<bool>) -> impl IntoView {
+pub(super) fn WebmasterDetails(group: Group) -> impl IntoView {
     let technical = group.pick(|yandex| yandex.webmaster_technical.clone());
+    move || technical.with(|page| webmaster_issues(page.as_ref()?, 1))
+}
+
+fn can_check_technical(verdict: Option<SiteCheckVerdict>) -> bool {
+    matches!(verdict, None | Some(SiteCheckVerdict::Unknown))
+}
+
+#[component]
+fn WebmasterSources(group: Group, disabled: Signal<bool>, needed: Memo<bool>) -> impl IntoView {
+    use SiteCheckVerdict::Passed;
+
+    let technical = group.pick(|yandex| yandex.webmaster_technical.clone());
+    let verdict = Memo::new(move |_| technical.with(|page| page.as_ref().map(|page| page.result)));
     let url = group.url();
-    let verdict = move || {
+    let result = move || {
         technical.with(|page| {
-            let result = page.as_ref().map(|page| page.result.as_str());
-            ty(&format!("technical.{}", result.unwrap_or("not_checked")))
+            if let Some(page) = page
+                && let Some(code) = page.issues.first()
+            {
+                return webmaster_issue(page, code);
+            }
+            ty(&format!(
+                "technical.{}",
+                verdict
+                    .get()
+                    .map_or("not_checked", |result| result.as_str())
+            ))
         })
     };
     let checkable = Memo::new(move |_| {
-        let unknown = technical.with(|page| {
-            page.as_ref()
-                .is_none_or(|page| page.result == SiteCheckVerdict::Unknown)
-        });
-        unknown && !disabled.get() && !url.with(String::is_empty)
+        can_check_technical(verdict.get()) && !url.with(String::is_empty) && needed.get()
     });
     let pending = group.webmaster.pending;
     let index = group.pick(|yandex| yandex.webmaster_index.clone());
-    let automatic = Memo::new(move |_| index.with(Option::is_some));
     let indexed = move || {
-        if automatic.get() {
-            return (move || index.with(|index| index.as_ref().map(index_status))).into_any();
+        if let Some(evidence) = index.with(|index| index.as_ref().map(index_status)) {
+            return evidence;
         }
         index_field(group, disabled)
     };
+    let recrawl_action =
+        Signal::derive(move || verdict.get() == Some(Passed) && !url.with(String::is_empty));
     let note = group.pick(|yandex| yandex.checked_note.clone());
     view! {
         <div class="flex flex-col gap-1">
             {product_url(group)}
-            <p class="text-xs text-ink-muted">{ty("technical.label")}" "{verdict}</p>
-            {move || technical.with(|page| page.as_ref().map(|page| view! {
-                <div class="text-ink-muted">{webmaster_issues(page)}</div>
-            }))}
+            {indexed}
+            <p class="text-xs" role="status"><span class="text-ink-muted">{ty("technical.label")}</span>" "{result}</p>
             {move || checkable.get().then(|| view! {
-                <button type="button" class="self-start rounded-lg border border-line px-3 py-1.5 text-xs"
-                    disabled=pending on:click=move |_| group.check_webmaster()>
-                    {move || ty(if pending.get() { "technical.checking" } else { "technical.check" })}
+                <button type="button" class="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50"
+                    disabled=move || group.busy() || disabled.get()
+                    on:click=move |_| group.check_webmaster()>
+                    {move || ty(match (pending.get(), verdict.get()) {
+                        (true, _) => "technical.checking",
+                        (false, Some(_)) => "technical.retry",
+                        (false, None) => "technical.check",
+                    })}
                 </button>
             })}
-            {move || needed.get().then(|| view! { <Recrawl group /> })}
-            {indexed}
+            {move || needed.get().then(|| view! { <Recrawl group show_action=recrawl_action /> })}
             <label class="flex flex-col gap-1 text-xs">
                 <span class="text-ink-muted">{ty("checkedNote")}</span>
                 {text_field(note, disabled, move |text| group.send_note(text), false)}
@@ -413,9 +435,11 @@ fn index_status(index: &ProductWebmasterIndex) -> AnyView {
     };
     view! {
         <div class="flex flex-col gap-1 text-xs">
-            <span class="text-ink-muted">{ty("indexed")}</span>
-            <strong>{ty(verdict)}</strong>
-            {checked}
+            <p class="flex flex-wrap gap-x-2">
+                <span class="text-ink-muted">{ty("indexed")}</span>
+                <strong>{ty(verdict)}</strong>
+                {checked}
+            </p>
             {reason}
             {state.map(|key| view! { <span>{ty(key)}</span> })}
         </div>
@@ -444,13 +468,13 @@ fn recrawl_error(error: &ApiError) -> AnyView {
         .filter(|body| body.code == "recrawl_page_blocked")
         .and_then(|body| body.details.as_ref()?.get("page"))
         .and_then(|page| serde_json::from_value::<WebmasterPageResult>(page.clone()).ok());
-    view! { <Alert>{text}{blocked.as_ref().and_then(webmaster_issues)}</Alert> }.into_any()
+    view! { <Alert>{text}{blocked.as_ref().and_then(|page| webmaster_issues(page, 0))}</Alert> }
+        .into_any()
 }
 
 #[component]
-fn Recrawl(group: Group) -> impl IntoView {
+fn Recrawl(group: Group, show_action: Signal<bool>) -> impl IntoView {
     let url = group.url();
-    let empty = Memo::new(move |_| url.with(String::is_empty));
     let status = group.pick(|yandex| yandex.webmaster_recrawl.as_ref().map(|task| task.status));
     let queued = move || status.get() == Some(ProductWebmasterRecrawlStatus::Queued);
     let pending = group.recrawl.pending;
@@ -476,18 +500,22 @@ fn Recrawl(group: Group) -> impl IntoView {
             .is_some_and(|sent| sent == url.get());
         group.recrawl.error.get().filter(|_| own)
     };
-    view! {
-        <div class="flex flex-col gap-1 py-1">
-            {move || status.get().map(|status| view! {
-                <p role="status" class="text-xs">{ty(&format!("recrawl.status.{}", status.as_str()))}</p>
-            })}
-            {move || empty.get().then(|| view! {
-                <p class="text-xs text-ink-muted">{ty("recrawl.error.product_url_required")}</p>
-            })}
-            <button type="button"
-                class="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50"
-                disabled=move || group.busy() || empty.get() on:click=act>{label}</button>
-            {move || error().map(|error| recrawl_error(&error))}
-        </div>
+    move || {
+        let status = status.get();
+        let show_action = show_action.get();
+        let failure = error();
+        (status.is_some() || show_action || failure.is_some()).then(|| view! {
+            <div class="flex flex-col gap-1 py-1">
+                {status.map(|status| view! {
+                    <p role="status" class="text-xs">{ty(&format!("recrawl.status.{}", status.as_str()))}</p>
+                })}
+                {show_action.then(|| view! {
+                    <button type="button"
+                        class="self-start rounded-lg border border-line px-3 py-1.5 text-xs disabled:opacity-50"
+                        disabled=move || group.busy() on:click=act>{label}</button>
+                })}
+                {failure.map(|error| recrawl_error(&error))}
+            </div>
+        })
     }
 }

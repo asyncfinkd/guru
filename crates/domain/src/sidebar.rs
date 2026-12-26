@@ -180,31 +180,42 @@ pub fn analytics(a: &Analytics) -> Vec<Unit> {
             Unit::new(format!("site-audit:{}", card.key()), audit_owner(*card), *s)
         }),
     );
-    if let Some(p) = &a.product {
-        match &p.page {
-            ProductPage::CardSections(sections) => units.extend(
-                sections
-                    .iter()
-                    .map(|(k, s)| Unit::new(format!("product-card:{k}"), Owner::Product, *s)),
-            ),
-            ProductPage::Card(s) => units.push(Unit::new("product-card", Owner::Product, *s)),
-            ProductPage::ServicePage(s) => {
-                units.push(Unit::new("service-page", Owner::Product, *s))
-            }
-        }
-        units.push(Unit::new("product-demand", Owner::Product, p.demand));
-        units.push(Unit::new(
-            "product-comparison",
-            Owner::Product,
-            p.comparison,
-        ));
-        units.push(Unit::new(
-            "unit-economics",
-            Owner::Product,
-            p.unit_economics,
-        ));
+    if let Some(product) = &a.product {
+        units.extend(analytics_product_units(product));
     }
     units
+}
+
+pub fn analytics_product_units(product: &AnalyticsProduct) -> Vec<Unit> {
+    let mut units = match &product.page {
+        ProductPage::CardSections(sections) => sections
+            .iter()
+            .map(|(key, status)| Unit::new(format!("product-card:{key}"), Owner::Product, *status))
+            .collect(),
+        ProductPage::Card(status) => vec![Unit::new("product-card", Owner::Product, *status)],
+        ProductPage::ServicePage(status) => {
+            vec![Unit::new("service-page", Owner::Product, *status)]
+        }
+    };
+    units.extend([
+        Unit::new("product-demand", Owner::Product, product.demand),
+        Unit::new("product-comparison", Owner::Product, product.comparison),
+        Unit::new("unit-economics", Owner::Product, product.unit_economics),
+    ]);
+    units
+}
+
+/// A picker can summarize only the product's own counted units.
+pub fn product_readiness(units: &[Unit]) -> Option<BlockStatus> {
+    if units.is_empty() {
+        return None;
+    }
+    Some(match summary(units).progress {
+        100 => BlockStatus::Ready,
+        0 => BlockStatus::NotStarted,
+        _ if units.iter().any(|unit| unit.status == BlockStatus::Problem) => BlockStatus::Problem,
+        _ => BlockStatus::InProgress,
+    })
 }
 
 // ---------- Gate 2 ----------
@@ -353,12 +364,25 @@ pub fn implementation_units(i: &Implementation) -> Vec<Unit> {
             units.push(Unit::new("blog", Owner::Company, i.blog));
         }
     }
-    if let Some(p) = &i.product {
-        units.push(Unit::new("product-message", Owner::Product, p.message));
-        for key in IMPLEMENTATION_CAMPAIGNS {
-            if let Some((_, s)) = p.campaigns.iter().find(|(k, _)| *k == key) {
-                units.push(Unit::new(key, Owner::Product, *s));
-            }
+    if let Some(product) = &i.product {
+        units.extend(implementation_product_units(product));
+    }
+    units
+}
+
+pub fn implementation_product_units(product: &ImplementationProduct) -> Vec<Unit> {
+    let mut units = vec![Unit::new(
+        "product-message",
+        Owner::Product,
+        product.message,
+    )];
+    for key in IMPLEMENTATION_CAMPAIGNS {
+        if let Some((_, status)) = product
+            .campaigns
+            .iter()
+            .find(|(campaign, _)| *campaign == key)
+        {
+            units.push(Unit::new(key, Owner::Product, *status));
         }
     }
     units
@@ -466,6 +490,31 @@ mod tests {
                 progress: 0
             }
         );
+    }
+
+    #[test]
+    fn product_readiness_uses_all_counted_units_for_each_product_type() {
+        let mut product = AnalyticsProduct {
+            page: ProductPage::CardSections(vec![("price", Ready), ("description", Ready)]),
+            demand: Ready,
+            comparison: Ready,
+            unit_economics: NotStarted,
+        };
+        assert_eq!(
+            product_readiness(&analytics_product_units(&product)),
+            Some(InProgress)
+        );
+        product.unit_economics = Ready;
+        assert_eq!(
+            product_readiness(&analytics_product_units(&product)),
+            Some(Ready)
+        );
+        product.page = ProductPage::ServicePage(NotRequired);
+        assert_eq!(
+            product_readiness(&analytics_product_units(&product)),
+            Some(Ready)
+        );
+        assert_eq!(product_readiness(&[]), None);
     }
 
     /// 00 «Sidebar block lists»: Gate 0 counts 9 blocks and lists the 7 company blocks (no USP, no «card-7»).

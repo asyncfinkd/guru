@@ -1140,6 +1140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/gates/{gate}/product-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A gate's product readiness for the project catalog, independent of the current selection. */
+        get: operations["get_gate_product_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/goals": {
         parameters: {
             query?: never;
@@ -10214,7 +10231,7 @@ export interface components {
             value: string;
         };
         FoundationJtbd: {
-            /** @description Final keywords linked to it (Gate 1, not built yet: 0). */
+            /** @description Phrases assigned to this JTBD in Gate 1 product demand. */
             final_count: number;
             /** Format: uuid */
             id: string;
@@ -10384,6 +10401,11 @@ export interface components {
             slug: components["schemas"]["GateSlug"];
             /** @description Russian title shown in the UI. */
             title: string;
+        };
+        GateProductReadiness: {
+            /** Format: uuid */
+            product_id: string;
+            status?: components["schemas"]["BlockStatus"] | null;
         };
         /**
          * @description Stable identifier of a gate in the new system.
@@ -12681,10 +12703,13 @@ export interface components {
             today: string;
         };
         PassportPageSourceCoverage: {
+            attempt_issue?: string | null;
             /** Format: int64 */
             baseline_days: number;
             /** Format: int64 */
             current_days: number;
+            /** @description The latest Webmaster request for this exact URL, if its outcome is known. */
+            last_attempt_at?: string | null;
             last_success_at?: string | null;
             provider: components["schemas"]["PassportProvider"];
         };
@@ -12770,6 +12795,7 @@ export interface components {
             note: components["schemas"]["PassportSourceNote"];
             /** @description The project site («Сайт проекта»); empty when not set. */
             site: string;
+            webmaster_refresh?: components["schemas"]["PassportWebmasterRefresh"] | null;
         };
         PassportTiming: {
             after?: components["schemas"]["PassportRange"] | null;
@@ -12792,6 +12818,12 @@ export interface components {
         PassportTone: "good" | "bad" | "neutral";
         /** @enum {string} */
         PassportTrend: "rise" | "fall" | "same";
+        PassportWebmasterRefresh: {
+            page_issue?: string | null;
+            pages: string;
+            site: string;
+            site_issue?: string | null;
+        };
         PhraseInput: {
             key: string;
             /** @description Set the relevance; `""` = «Не оценено». Omit to keep. */
@@ -21226,6 +21258,44 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_gate_product_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                gate: components["schemas"]["GateSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateProductReadiness"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

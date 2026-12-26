@@ -328,7 +328,7 @@ fn CreateProductForm(
     }
 }
 
-fn product_anchor(id: Uuid) -> String {
+pub(crate) fn product_anchor(id: Uuid) -> String {
     format!("passport-product-{id}")
 }
 

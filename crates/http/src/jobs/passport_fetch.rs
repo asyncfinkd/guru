@@ -582,7 +582,13 @@ async fn webmaster(
         super::webmaster_landing::import(state, user, project, acc, host, site, today).await;
     let mut result = site_result?;
     match pages_result {
-        Ok(count) => result["page_imports"] = json!(count),
+        Ok((count, diagnostics, issue)) => {
+            result["page_imports"] = json!(count);
+            result["page_import_diagnostics"] = json!(diagnostics);
+            if let Some(issue) = issue {
+                result["page_import_issue"] = json!(issue);
+            }
+        }
         Err(JobError::Retry { code, .. } | JobError::Fatal { code }) => {
             result["page_import_issue"] = json!(code);
         }

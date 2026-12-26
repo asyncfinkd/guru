@@ -1,7 +1,7 @@
 //! Typed session / project / product query identities.
 use guru_contracts::{
     CalendarRange, CalendarScope, CompanyLaunchPlacement, EcommerceTraffic, EvaluationTool,
-    NaiveDate, PlanPriority, Uuid,
+    GateSlug, NaiveDate, PlanPriority, Uuid,
 };
 use std::{fmt::Debug, hash::Hash};
 
@@ -40,6 +40,7 @@ pub struct CompanyProductKey {
 }
 
 pub type NavigatorKey = CompanyProductKey;
+pub type GateProductReadinessKey = FeatureKey<ProjectKey, GateSlug>;
 pub type LifecycleKey = CompanyProductKey;
 pub type MarketKey = CompanyProductKey;
 /// Canonical and historical report variants are distinct cache entries.
@@ -289,6 +290,7 @@ pub enum QueryFamily {
     Profile,
     Catalog,
     Sidebar,
+    GateProductReadiness,
     ProductSelection,
     Navigator,
     UnitEconomics,

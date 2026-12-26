@@ -7,13 +7,23 @@ use guru_contracts::{
 };
 use guru_ui::{Alert, Disclosure, Skeleton, disclosure_preference};
 use leptos::prelude::*;
+use leptos_router::components::A;
 
 use super::company::{StatusPill, error_message, jump, ta};
+use super::gate::source_anchor;
 use super::offer_history::{history_icon, offer_history};
+use crate::features::passport::product_anchor;
 use crate::i18n::t;
 use crate::queries::use_api_queries;
 
 const K: &str = "startingPoint.foundation";
+
+fn source_href(project: Uuid, parent: &str, detail: &str) -> String {
+    format!(
+        "/projects/{project}/gates/starting-point#{}",
+        source_anchor(parent, detail)
+    )
+}
 
 fn tf(key: &str) -> String {
     t(&format!("{K}.{key}"))
@@ -54,6 +64,12 @@ fn foundation_details(extras: Option<Vec<Extra>>) -> impl IntoView {
     })
 }
 
+#[derive(Clone, PartialEq)]
+enum SourceDetail {
+    Gate0(String),
+    Passport(Uuid),
+}
+
 #[derive(Clone, Default, PartialEq)]
 struct RowData {
     label: String,
@@ -70,13 +86,24 @@ struct RowData {
     history: Option<Vec<OfferVersion>>,
     empty_text: Option<String>,
     target: &'static str,
+    detail: Option<SourceDetail>,
     source: String,
 }
 
 /// One summary row. Its elements stay mounted when a refetch changes the data,
 /// preserving focus, open histories and clicks in progress.
 #[component]
-fn Row(props: Memo<RowData>) -> impl IntoView {
+fn Row(project: Uuid, props: Memo<RowData>) -> impl IntoView {
+    let href = Memo::new(move |_| {
+        props.with(|p| match &p.detail {
+            Some(SourceDetail::Gate0(detail)) => Some(source_href(project, p.target, detail)),
+            Some(SourceDetail::Passport(product)) => Some(format!(
+                "/projects/{project}/passport#{}",
+                product_anchor(*product)
+            )),
+            None => None,
+        })
+    });
     let offer_open = disclosure_preference::<bool>(Some("company-offer-history"));
     let offer_shown = {
         let offer_open = offer_open.clone();
@@ -226,9 +253,19 @@ fn Row(props: Memo<RowData>) -> impl IntoView {
                     Some(label) => view! { <span class="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-faint">{label}</span> }.into_any(),
                     None => view! { <StatusPill status /> }.into_any(),
                 }}
-                <button type="button" class="text-xs font-medium text-brand hover:underline" on:click=move |_| jump(props.with_untracked(|p| p.target))>
-                    "→ "{move || props.with(|p| p.source.clone())}
-                </button>
+                {move || {
+                    let source = move || props.with(|p| p.source.clone());
+                    let class = "text-xs font-medium text-brand hover:underline";
+                    if let Some(href) = href.get() {
+                        view! { <A href attr:class=class>"→ "{source}</A> }.into_any()
+                    } else {
+                        view! {
+                            <button type="button" class=class on:click=move |_| jump(props.with_untracked(|p| p.target))>
+                                "→ "{source}
+                            </button>
+                        }.into_any()
+                    }
+                }}
             </div>
         </article>
     }
@@ -281,7 +318,7 @@ pub fn CompanyFoundationPanel(project: Uuid) -> impl IntoView {
             let data = Memo::new(move |previous: Option<&CompanyFoundation>| {
                 query.data().or_else(|| previous.cloned()).expect("mounted with data")
             });
-            view! { <Panel data /> }.into_any()
+            view! { <Panel project data /> }.into_any()
         }
     })
     .into_any()
@@ -387,6 +424,7 @@ fn segment_row(data: &CompanyFoundation, id: Option<Uuid>) -> Option<RowData> {
         value: s.value.clone(),
         status: Some(s.status),
         target: "segmentation",
+        detail: Some(SourceDetail::Gate0(id.to_string())),
         source: tf("segmentSource"),
         ..Default::default()
     })
@@ -431,6 +469,7 @@ fn offer_row(data: &CompanyFoundation, id: Option<Uuid>) -> Option<RowData> {
 
 /// Rows keyed by id; an empty list shows one empty row (`None`).
 fn rows<T: Send + Sync + 'static>(
+    project: Uuid,
     data: Memo<T>,
     ids: fn(&T) -> Vec<Uuid>,
     row: fn(&T, Option<Uuid>) -> Option<RowData>,
@@ -445,7 +484,7 @@ fn rows<T: Send + Sync + 'static>(
     });
     view! {
         <For each=move || ids.get() key=|id| *id let:id>
-            <Row props=item_row(data, move |data| row(data, id)) />
+            <Row project props=item_row(data, move |data| row(data, id)) />
         </For>
     }
 }
@@ -472,7 +511,7 @@ fn preview(data: &CompanyFoundation) -> Vec<(String, String)> {
 }
 
 #[component]
-fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
+fn Panel(project: Uuid, data: Memo<CompanyFoundation>) -> impl IntoView {
     let open = disclosure_preference::<bool>(Some("company-foundation"));
     let is_open = {
         let open = open.clone();
@@ -486,7 +525,7 @@ fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
         view! {
             <div class="flex flex-col gap-4">
                 <Step n=1 title=t("startingPoint.blocks.brand-purpose")>
-                    <Row props=item_row(data, |d| Some(RowData {
+                    <Row project props=item_row(data, |d| Some(RowData {
                         label: tf("brand"),
                         value: d.brand_purpose.value.clone(),
                         status: Some(d.brand_purpose.status),
@@ -495,12 +534,12 @@ fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
                         ..Default::default()
                     })) />
                 </Step>
-                <Step n=2 title=tf("goals")>{rows(data, |d| d.goals.iter().map(|g| g.id).collect(), goal_row)}</Step>
+                <Step n=2 title=tf("goals")>{rows(project, data, |d| d.goals.iter().map(|g| g.id).collect(), goal_row)}</Step>
                 <Step n=3 title=t("startingPoint.segments.title")>
-                    {rows(data, |d| d.segments.iter().map(|s| s.id).collect(), segment_row)}
+                    {rows(project, data, |d| d.segments.iter().map(|s| s.id).collect(), segment_row)}
                 </Step>
                 <Step n=4 title=t("startingPoint.blocks.positioning")>
-                    <Row props=item_row(data, |d| Some(RowData {
+                    <Row project props=item_row(data, |d| Some(RowData {
                         label: tf("positioning"),
                         value: d.positioning.value.clone(),
                         status: Some(d.positioning.status),
@@ -510,7 +549,7 @@ fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
                     })) />
                 </Step>
                 <Step n=5>
-                    <Row props=item_row(data, |d| Some(RowData {
+                    <Row project props=item_row(data, |d| Some(RowData {
                         label: t("startingPoint.blocks.usp"),
                         value: d.usp.value.clone(),
                         status: Some(d.usp.status),
@@ -521,7 +560,7 @@ fn Panel(data: Memo<CompanyFoundation>) -> impl IntoView {
                     })) />
                 </Step>
                 <Step n=6 title=t("startingPoint.blocks.offer")>
-                    {rows(data, |d| d.offers.iter().map(|o| o.id).collect(), offer_row)}
+                    {rows(project, data, |d| d.offers.iter().map(|o| o.id).collect(), offer_row)}
                 </Step>
                 <Step n=7 title=t("startingPoint.blocks.keyword-foundation")>
                     <Disclosure preference="company-foundation:Panel" class_name="rounded-lg border border-line px-3 py-2">
@@ -597,7 +636,11 @@ fn filled<const N: usize>(items: [(String, &String); N]) -> Vec<Extra> {
 /// «Стратегическая основа · Продукт/Услуга»: a read-only summary of the
 /// selected product's strategy.
 #[component]
-pub fn ProductFoundationPanel(project: Uuid, product: Uuid) -> impl IntoView {
+pub fn ProductFoundationPanel(
+    project: Uuid,
+    product: Uuid,
+    #[prop(optional)] hide_product_name: bool,
+) -> impl IntoView {
     let queries = match use_api_queries() {
         Ok(queries) => queries,
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
@@ -623,7 +666,7 @@ pub fn ProductFoundationPanel(project: Uuid, product: Uuid) -> impl IntoView {
             let data = Memo::new(move |previous: Option<&ProductFoundation>| {
                 query.data().or_else(|| previous.cloned()).expect("mounted with data")
             });
-            view! { <ProductPanel data /> }.into_any()
+            view! { <ProductPanel project product data hide_product_name /> }.into_any()
         }
     })
     .into_any()
@@ -634,6 +677,7 @@ fn product_segment_row(data: &ProductFoundation, id: Option<Uuid>) -> Option<Row
         return Some(RowData {
             label: tp("steps.segment"),
             target: "product",
+            detail: Some(SourceDetail::Gate0("segments".into())),
             source: tp("sources.product"),
             ..Default::default()
         });
@@ -655,6 +699,7 @@ fn product_segment_row(data: &ProductFoundation, id: Option<Uuid>) -> Option<Row
             (tp("behavior"), &s.behavior),
         ]),
         target: "segmentation",
+        detail: Some(SourceDetail::Gate0(id.to_string())),
         source: tp("sources.segment"),
         ..Default::default()
     })
@@ -662,11 +707,13 @@ fn product_segment_row(data: &ProductFoundation, id: Option<Uuid>) -> Option<Row
 
 /// A step with one value and one source block.
 fn value_row(
+    project: Uuid,
     data: Memo<ProductFoundation>,
     step: &'static str,
     value: fn(&ProductFoundation) -> &FoundationValue,
     target: &'static str,
     source: &'static str,
+    detail: SourceDetail,
 ) -> impl IntoView {
     let props = item_row(data, move |data| {
         let value = value(data);
@@ -675,14 +722,15 @@ fn value_row(
             value: value.value.clone(),
             status: Some(value.status),
             target,
+            detail: Some(detail.clone()),
             source: tp(&format!("sources.{source}")),
             ..Default::default()
         })
     });
-    view! { <Row props /> }
+    view! { <Row project props /> }
 }
 
-fn intent_row(data: &ProductFoundation) -> Option<RowData> {
+fn intent_row(data: &ProductFoundation, product: Uuid) -> Option<RowData> {
     let intent = &data.intent;
     let names: Vec<_> = intent
         .secondary
@@ -695,6 +743,7 @@ fn intent_row(data: &ProductFoundation) -> Option<RowData> {
         status: Some(intent.status),
         extras: (!names.is_empty()).then(|| vec![extra(tp("secondary"), names.join(" · "))]),
         target: "marketing-system",
+        detail: Some(SourceDetail::Gate0(product.to_string())),
         source: tp("sources.platform"),
         ..Default::default()
     })
@@ -713,6 +762,7 @@ fn product_offer_row(data: &ProductFoundation) -> Option<RowData> {
             (tf("cta.alternative"), &offer.cta_alternative),
         ]),
         target: "product",
+        detail: Some(SourceDetail::Gate0("offers".into())),
         source: tp("sources.product"),
         ..Default::default()
     })
@@ -730,6 +780,7 @@ fn product_positioning_row(data: &ProductFoundation) -> Option<RowData> {
         value: positioning.value.clone(),
         status: Some(positioning.status),
         target,
+        detail: (!positioning.inherited).then(|| SourceDetail::Gate0("positioning".into())),
         source: tp(&format!("sources.{source}")),
         ..Default::default()
     })
@@ -758,7 +809,7 @@ fn product_preview(data: &ProductFoundation) -> Vec<(String, String)> {
 }
 
 #[component]
-fn JtbdDetails(id: Uuid, data: Memo<ProductFoundation>) -> impl IntoView {
+fn JtbdDetails(project: Uuid, id: Uuid, data: Memo<ProductFoundation>) -> impl IntoView {
     let item = Memo::new(move |previous: Option<&Option<(usize, FoundationJtbd)>>| {
         data.with(|d| {
             let (i, j) = d.jtbd.iter().enumerate().find(|(_, j)| j.id == id)?;
@@ -780,18 +831,24 @@ fn JtbdDetails(id: Uuid, data: Memo<ProductFoundation>) -> impl IntoView {
                 </span>
                 <strong class="text-sm">{read(|_, j| j.text.clone())}</strong>
                 <span class="text-xs text-ink-muted">
-                    {read(|_, j| ta(&format!("{P}.finalCount"), &[("count", &j.final_count.to_string())]))}
+                    {read(|_, j| ta(&format!("{P}.jtbdCount"), &[("count", &j.final_count.to_string())]))}
                 </span>
             </summary>
-            <button type="button" class="mt-2 text-xs font-medium text-brand hover:underline" on:click=move |_| jump("product")>
+            <A href=source_href(project, "product", &format!("jtbd-{id}"))
+                attr:class="mt-2 text-xs font-medium text-brand hover:underline">
                 "→ "{tp("openJtbd")}
-            </button>
+            </A>
         </Disclosure>
     }
 }
 
 #[component]
-fn ProductPanel(data: Memo<ProductFoundation>) -> impl IntoView {
+fn ProductPanel(
+    project: Uuid,
+    product: Uuid,
+    data: Memo<ProductFoundation>,
+    hide_product_name: bool,
+) -> impl IntoView {
     let open = disclosure_preference::<bool>(Some("product-foundation"));
     let is_open = {
         let open = open.clone();
@@ -800,23 +857,21 @@ fn ProductPanel(data: Memo<ProductFoundation>) -> impl IntoView {
     let shown = Memo::new(move |_| is_open.get());
     let preview = Memo::new(move |_| data.with(product_preview));
     let jtbd = Memo::new(move |_| data.with(|d| d.jtbd.iter().map(|j| j.id).collect::<Vec<_>>()));
-    let no_final = Memo::new(move |_| data.with(|d| d.jtbd.iter().all(|j| j.final_count == 0)));
     let details = move || {
         view! {
             <div class="flex flex-col gap-4">
                 <Step n=1 title=tp("steps.jtbd")>
                     {move || jtbd.with(Vec::is_empty).then(|| view! { <p class="text-xs text-ink-muted">{tp("choosePrimary")}</p> })}
-                    <For each=move || jtbd.get() key=|id| *id let:id><JtbdDetails id data /></For>
-                    {move || no_final.get().then(|| view! { <p class="text-xs text-ink-muted">{tp("noFinal")}</p> })}
+                    <For each=move || jtbd.get() key=|id| *id let:id><JtbdDetails project id data /></For>
                 </Step>
-                <Step n=2>{rows(data, |d| d.segments.iter().map(|s| s.id).collect(), product_segment_row)}</Step>
-                <Step n=3><Row props=item_row(data, intent_row) /></Step>
-                <Step n=4>{value_row(data, "usp", |d| &d.usp, "product", "product")}</Step>
-                <Step n=5><Row props=item_row(data, product_offer_row) /></Step>
-                <Step n=6>{value_row(data, "name", |d| &d.name, "basic-info", "passport")}</Step>
-                <Step n=7>{value_row(data, "description", |d| &d.description, "product", "description")}</Step>
-                <Step n=8>{value_row(data, "landing", |d| &d.landing, "marketing-system", "platform")}</Step>
-                <Step n=9><Row props=item_row(data, product_positioning_row) /></Step>
+                <Step n=2>{rows(project, data, |d| d.segments.iter().map(|s| s.id).collect(), product_segment_row)}</Step>
+                <Step n=3><Row project props=item_row(data, move |d| intent_row(d, product)) /></Step>
+                <Step n=4>{value_row(project, data, "usp", |d| &d.usp, "product", "product", SourceDetail::Gate0("usp".into()))}</Step>
+                <Step n=5><Row project props=item_row(data, product_offer_row) /></Step>
+                <Step n=6>{value_row(project, data, "name", |d| &d.name, "", "passport", SourceDetail::Passport(product))}</Step>
+                <Step n=7>{value_row(project, data, "description", |d| &d.description, "product", "description", SourceDetail::Gate0("description".into()))}</Step>
+                <Step n=8>{value_row(project, data, "landing", |d| &d.landing, "marketing-system", "platform", SourceDetail::Gate0(product.to_string()))}</Step>
+                <Step n=9><Row project props=item_row(data, product_positioning_row) /></Step>
             </div>
         }
     };
@@ -824,7 +879,7 @@ fn ProductPanel(data: Memo<ProductFoundation>) -> impl IntoView {
         <section id="gate0-product-foundation" class="flex flex-col gap-3 rounded-xl border border-line bg-surface px-5 py-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <strong class="text-sm">{tp("title")}</strong>
-                <small class="text-xs text-ink-muted">{move || data.with(|d| d.product_name.clone())}</small>
+                {(!hide_product_name).then(|| view! { <small class="text-xs text-ink-muted">{move || data.with(|d| d.product_name.clone())}</small> })}
             </div>
             {move || {
                 let rows = preview.get();

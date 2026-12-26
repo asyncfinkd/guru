@@ -360,7 +360,7 @@ fn CatalogPage(
         ("font-medium", "types.category")
     };
     view! {
-        <tr>
+        <tr id=product.map(|id| super::gate::source_anchor("marketing-system", &id.to_string()))>
             <td class=format!("{CELL} {indent}")>
                 <A href=format!("/projects/{}/passport", pages.form.project)
                     attr:class="text-sm underline-offset-2 hover:underline">

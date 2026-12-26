@@ -23,7 +23,7 @@ SELECTED = {
     "create_category", "rename_category", "delete_category", "create_product",
     "update_product", "delete_product", "get_product_selection",
     "save_product_selection", "get_product_unit_economics",
-    "save_product_unit_economics", "get_sidebar", "get_unit_economics",
+    "save_product_unit_economics", "get_sidebar", "get_gate_product_readiness", "get_unit_economics",
     "get_profile", "save_profile", "get_navigator",
     "get_product_foundation", "get_lifecycle", "get_business",
     "get_journal", "add_journal_task", "export_gate", "export_project",

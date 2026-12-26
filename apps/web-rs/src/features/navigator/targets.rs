@@ -32,6 +32,29 @@ pub struct NavTarget {
     pub product: Option<Uuid>,
 }
 
+pub const FORECAST_PRODUCT_QUERY: &str = "product";
+
+impl NavTarget {
+    pub fn href(&self, project: Uuid, validated_product: Option<Uuid>) -> String {
+        match self.page {
+            TargetPage::Passport => format!("/projects/{project}/passport"),
+            TargetPage::Gate(gate) => {
+                let mut path = format!("/projects/{project}/gates/{}", gate.as_str());
+                if gate == GateSlug::Forecasting
+                    && let Some(product) = validated_product
+                {
+                    path.push_str(&format!("?{FORECAST_PRODUCT_QUERY}={product}"));
+                }
+                if let Some(hash) = &self.hash {
+                    path.push('#');
+                    path.push_str(hash);
+                }
+                path
+            }
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn escape(id: &str) -> String {
     web_sys::css::escape(id)
@@ -384,6 +407,25 @@ mod tests {
 
     fn target(gate: GateSlug, key: &str, level: Level) -> NavTarget {
         nav_target(gate, key, level, Some(P1)).unwrap_or_else(|| panic!("{gate:?} {key}"))
+    }
+
+    #[test]
+    fn only_a_validated_forecast_product_is_preserved_in_the_route() {
+        let project = Uuid::from_u128(3);
+        let mut link = target(Forecasting, "forecast", Product);
+        link.hash = Some("summary".into());
+        assert_eq!(
+            link.href(project, Some(P1)),
+            format!("/projects/{project}/gates/forecasting?product={P1}#summary")
+        );
+        assert_eq!(
+            link.href(project, None),
+            format!("/projects/{project}/gates/forecasting#summary")
+        );
+        assert_eq!(
+            target(Implementation, "plan", Product).href(project, Some(P1)),
+            format!("/projects/{project}/gates/implementation")
+        );
     }
 
     #[test]
