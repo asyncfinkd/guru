@@ -124,10 +124,11 @@ pub fn BusinessLedgerEditor(
         let Some(period) = period.get_untracked() else {
             return;
         };
-        let (version, target) = current.get_untracked().map_or_else(
-            || (0, period.context.target),
-            |record| (record.version, record.target),
-        );
+        let (version, target) = current
+            .get_untracked()
+            .map_or((0, period.context.target), |record| {
+                (record.version, record.target)
+            });
         pending.set(true);
         saved.set(false);
         error.set(None);
