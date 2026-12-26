@@ -714,7 +714,14 @@ pub fn assess(
         }
         let mut candidates: Vec<(&Slice, f64)> = slices
             .iter()
-            .filter(|s| sources.of(s.provider).is_some_and(|st| st.connected))
+            .filter(|s| match (row.provider, s.provider) {
+                (Provider::Business, Provider::Business) => true,
+                (Provider::Calculated, Provider::Business) => {
+                    matches!(row.metric, Metric::Romi | Metric::Drr)
+                }
+                (Provider::Business, _) => false,
+                (_, provider) => sources.of(provider).is_some_and(|st| st.connected),
+            })
             .filter_map(|s| {
                 s.metrics
                     .iter()

@@ -95,6 +95,100 @@ impl BusinessOrder {
             .sum()
     }
 
+    fn first_payment_date(&self) -> Option<NaiveDate> {
+        self.payments
+            .iter()
+            .filter(|payment| payment.amount > Decimal::ZERO)
+            .map(|payment| payment.date)
+            .min()
+    }
+
+    pub fn financial_event_dates(&self) -> impl Iterator<Item = NaiveDate> + '_ {
+        self.payments.iter().flat_map(|payment| {
+            std::iter::once(payment.date).chain(payment.refunds.iter().map(|refund| refund.date))
+        })
+    }
+
+    /// Confirmed order count and dated net cash for a Passport comparison window.
+    /// A mixed order can be allocated only when the ledger proves the net amount
+    /// at both ends. A refund or later payment cannot create a second sale.
+    pub fn passport_outcome(
+        &self,
+        start: NaiveDate,
+        end: NaiveDate,
+        sold_products: Option<&BTreeSet<Uuid>>,
+    ) -> Option<(Option<u64>, Option<Decimal>)> {
+        if !self
+            .financial_event_dates()
+            .any(|day| (start..=end).contains(&day))
+        {
+            return None;
+        }
+        if let Some(products) = sold_products {
+            if !self.items_complete {
+                return Some((None, None));
+            }
+            if !self
+                .items
+                .iter()
+                .any(|item| products.contains(&item.product_id))
+            {
+                return None;
+            }
+        }
+        let at = |includes: &dyn Fn(NaiveDate) -> bool| {
+            let mut order = self.clone();
+            order.payments.retain(|payment| includes(payment.date));
+            for payment in &mut order.payments {
+                payment.refunds.retain(|refund| includes(refund.date));
+            }
+            order
+        };
+        let before = at(&|day| day < start);
+        let after = at(&|day| day <= end);
+        let paid = after.net_received() > Decimal::ZERO;
+        let sales = if self.status == OrderStatus::Cancelled && paid {
+            None
+        } else {
+            Some(u64::from(
+                paid && self
+                    .first_payment_date()
+                    .is_some_and(|day| (start..=end).contains(&day)),
+            ))
+        };
+        let amount = |order: &Self| match sold_products {
+            None => Some(order.net_received()),
+            Some(_) if order.net_received().is_zero() => Some(Decimal::ZERO),
+            Some(products) => {
+                let selected: BTreeSet<_> = order
+                    .items
+                    .iter()
+                    .map(|item| item.product_id)
+                    .filter(|id| products.contains(id))
+                    .collect();
+                if order
+                    .items
+                    .iter()
+                    .all(|item| products.contains(&item.product_id))
+                {
+                    Some(order.net_received())
+                } else {
+                    selected.into_iter().try_fold(Decimal::ZERO, |total, id| {
+                        Some(total + order.product_received(id)?)
+                    })
+                }
+            }
+        };
+        let revenue = if sold_products.is_some() && self.status == OrderStatus::Cancelled && paid {
+            None
+        } else {
+            amount(&after)
+                .zip(amount(&before))
+                .map(|(after, before)| after - before)
+        };
+        Some((sales, revenue))
+    }
+
     fn is_paid(&self) -> bool {
         self.status == OrderStatus::Confirmed && self.net_received() > Decimal::ZERO
     }
@@ -344,14 +438,7 @@ impl BusinessLead {
             })
             .map(|order| {
                 let paid_date = (order.status == OrderStatus::Confirmed)
-                    .then(|| {
-                        order
-                            .payments
-                            .iter()
-                            .filter(|payment| payment.amount > Decimal::ZERO)
-                            .map(|payment| payment.date)
-                            .min()
-                    })
+                    .then(|| order.first_payment_date())
                     .flatten();
                 let received = paid_date.and_then(|_| {
                     product.map_or_else(
@@ -435,7 +522,7 @@ impl BusinessLead {
         })
     }
 
-    fn has_confirmed_outcome(&self) -> bool {
+    pub fn has_confirmed_outcome(&self) -> bool {
         self.record_kind == BusinessRecordKind::DirectOrder
             || self.qualification == Qualification::Qualified
     }

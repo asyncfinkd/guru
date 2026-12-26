@@ -249,6 +249,54 @@ fn stored(row: db::Revision) -> ApiResult<(BusinessContext, BusinessRevision)> {
     Ok((context, revision))
 }
 
+/// The latest confirmed revision of each ledger record, independent of report identity.
+pub(super) async fn latest_records(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+) -> ApiResult<Vec<(BusinessContext, BusinessRevision)>> {
+    db::latest(&state.pool, user.id, project)
+        .await?
+        .into_iter()
+        .map(stored)
+        .collect()
+}
+
+/// Profit is read only from a closure that still matches the exact canonical
+/// cohort, current ledger revisions and advertising spend used by Gate 4.
+pub(super) async fn passport_closed_periods(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    records: &[(BusinessContext, BusinessRevision)],
+) -> ApiResult<Vec<BusinessPeriod>> {
+    let closures = db::closures(&state.pool, user.id, project).await?;
+    if closures.is_empty() || records.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut result = Vec::new();
+    for (context, spend, _) in available(state, user, project, None).await? {
+        let target = json!(context.target);
+        if !closures.iter().any(|closure| closure.target.0 == target) {
+            continue;
+        }
+        let mut period = period(context, spend, true);
+        period.records = records
+            .iter()
+            .filter(|(context, _)| period.context.same_scope(context))
+            .map(|(_, record)| record.clone())
+            .collect();
+        recalculate(&mut period);
+        if let Some(closure) = current_closure(&period, &closures) {
+            period.net_profit = period_profit(&period, closure.period_costs);
+            if period.net_profit.is_some() {
+                result.push(period);
+            }
+        }
+    }
+    Ok(result)
+}
+
 type AvailablePeriod = (BusinessContext, Option<Decimal>, Option<Decimal>);
 
 async fn available(
@@ -425,8 +473,7 @@ async fn periods_from_data(
             row
         })
         .collect();
-    for row in db::latest(&state.pool, user.id, id).await? {
-        let (context, revision) = stored(row)?;
+    for (context, revision) in latest_records(state, user, id).await? {
         if let Some(period) = periods.iter_mut().find(|p| p.context.same_scope(&context)) {
             period.records.push(revision);
         } else {

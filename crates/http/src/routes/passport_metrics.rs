@@ -4,7 +4,7 @@
 //! the passport queues the daily fetch of each connected source (legacy automatic passport sync); «Обновить»
 //! queues it at once (`POST …/passport-metrics/fetch`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::passport_business::Ledger;
 use super::passport_page_facts::{self as page_facts, Facts as PageFacts};
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -173,6 +174,8 @@ struct Loaded {
     saved: HashMap<String, Settings>,
     categories: Vec<Uuid>,
     products: Vec<Uuid>,
+    category_products: HashMap<Uuid, BTreeSet<Uuid>>,
+    business: Ledger,
     /// Canonical landing URL by scope.
     urls: HashMap<String, String>,
     /// The connection and fetch state of the sources (company scope).
@@ -724,11 +727,22 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         .into_iter()
         .map(|c| c.id)
         .collect();
-    let products: Vec<Uuid> = guru_db::catalog::list_products(pool, user.id, pid)
-        .await?
-        .into_iter()
-        .map(|p| p.id)
-        .collect();
+    let catalog_products = guru_db::catalog::list_products(pool, user.id, pid).await?;
+    let products: Vec<Uuid> = catalog_products.iter().map(|p| p.id).collect();
+    let mut category_products = HashMap::<Uuid, BTreeSet<Uuid>>::new();
+    for product in catalog_products {
+        for category in product
+            .primary_category_id
+            .into_iter()
+            .chain(product.additional_category_ids)
+        {
+            category_products
+                .entry(category)
+                .or_default()
+                .insert(product.id);
+        }
+    }
+    let business = Ledger::load(state, user, pid).await?;
     let candidates = products
         .iter()
         .map(|id| (id.to_string(), platform.products.get(id)))
@@ -812,6 +826,8 @@ async fn load(state: &AppState, user: &CurrentUser, pid: Uuid, sync: bool) -> Ap
         saved,
         categories,
         products,
+        category_products,
+        business,
         urls,
         sources,
         slices,
@@ -907,7 +923,23 @@ fn scope(l: &Loaded, id: &str, today: NaiveDate) -> PassportScope {
     } else {
         &l.slices
     };
-    let a = assessment::assess(&mut rows, &timing, today, slices, goal, &sources, page);
+    let selected_products = page.then(|| {
+        if let Some(category) = id.strip_prefix("category:") {
+            category
+                .parse::<Uuid>()
+                .ok()
+                .and_then(|id| l.category_products.get(&id))
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            id.parse::<Uuid>().into_iter().collect()
+        }
+    });
+    let business = l
+        .business
+        .slices(&timing, today, selected_products.as_ref());
+    let all: Vec<_> = slices.iter().cloned().chain(business).collect();
+    let a = assessment::assess(&mut rows, &timing, today, &all, goal, &sources, page);
     let source_coverage = page_state
         .map(|page| {
             [Provider::Metrika, Provider::Webmaster, Provider::Direct]
