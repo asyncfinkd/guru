@@ -136,3 +136,25 @@ are in [the contracts](rust-g03b-ads-contracts.md).
   approved while another write of the card is running.
 - «Открыть шаг 2» opens the goal step of Gate 2, which the page there brings
   into view.
+
+## G03Bg Company Search and РСЯ groups
+
+`company_search.rs` groups confirmed phrases by intent and opens the editor for
+one group at a time. `company_groups_model.rs` builds the available and assigned
+phrase choices. `company_rsya.rs` edits the segment, landing page, interests and
+offer. Both cards use `group_budget.rs` to show the calculated estimates.
+
+## G03Bh Company launch and plan
+
+`company_launch.rs` selects one company Search or РСЯ group and opens its
+preparation settings. The company launch draft uses the shared РСЯ image fields
+and retains the selected preview. It reads a comparison for the selected landing
+from Gate 2 and uses the existing Direct state, strategy and ad-link components.
+`company_paid_plan.rs` shows the plan, shared budget and approved versions for
+the selected group.
+
+The paired browser scripts cover the company group editors and launch states at
+1440 and 390 pixels in both themes. The journeys exercise group selection,
+launch draft saves, refused versions, Direct facts, plan approvals and the links
+back to the paid tools. Stage 3 verification remains open until both suites
+pass.
