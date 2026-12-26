@@ -184,3 +184,26 @@ export function searchXlsx(spend, name = 'search.XLSX') {
     buffer: xlsx([rows], ['Отчёт']),
   };
 }
+
+/** Search registry choices from a shared multi-campaign API report. */
+export const searchCampaignIds = [
+  '0198f000-0000-7000-8000-000000000001',
+  '0198f000-0000-7000-8000-000000000002',
+  '0198f000-0000-7000-8000-000000000003',
+];
+export const searchCampaignSources = (report = {}) =>
+  searchCampaignIds.map((id, index) => ({
+    id: '0198f000-0000-7000-8000-000000000004',
+    created_at: '2026-12-01T08:30:00Z',
+    file_name: 'API Директа',
+    period_start: '2026-11-01',
+    period_end: '2026-11-14',
+    requested_period_end: '2026-11-14',
+    ...report,
+    account_id: 'coffee-shop',
+    campaign_id: String(701 + index),
+    campaign_name: index === 1 ? '' : `Кампания ${index + 1}`,
+    from_api: true,
+    registry_campaign_id: id,
+    superseded: index === 2,
+  }));

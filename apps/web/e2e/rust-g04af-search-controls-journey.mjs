@@ -4,7 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { openGate0, origins, register } from './rust-g00-gate0-page.mjs';
 import { seedProducts } from './rust-g02-fixture.mjs';
-import { scopeOf, searchXlsx, unknownFile } from './rust-g04-fixture.mjs';
+import {
+  scopeOf,
+  searchCampaignIds,
+  searchCampaignSources,
+  searchXlsx,
+  unknownFile,
+} from './rust-g04-fixture.mjs';
 
 const account = {
   email: `g04af-search-${randomUUID()}@example.com`,
@@ -12,22 +18,6 @@ const account = {
   password: randomUUID(),
 };
 const IMPORT = 'Импортировать отчёт';
-
-const campaignIds = [
-  '0198f000-0000-7000-8000-000000000001',
-  '0198f000-0000-7000-8000-000000000002',
-  '0198f000-0000-7000-8000-000000000003',
-];
-const campaignSources = (report) =>
-  campaignIds.map((id, index) => ({
-    ...report,
-    account_id: 'coffee-shop',
-    campaign_id: String(701 + index),
-    campaign_name: index === 1 ? '' : `Кампания ${index + 1}`,
-    from_api: true,
-    registry_campaign_id: id,
-    superseded: index === 2,
-  }));
 
 async function journey(browser, origin) {
   const { context, page, errors, api, root, quiet } = await openGate0(
@@ -170,7 +160,7 @@ async function journey(browser, origin) {
       const json = await response.json();
       const source = json.search.find((panel) => panel.current)?.current.import;
       if (source) {
-        const [first, second, superseded] = campaignSources(source);
+        const [first, second, superseded] = searchCampaignSources(source);
         for (const own of json.search) {
           own.imports = [...own.imports, first, second, superseded];
         }
@@ -197,8 +187,8 @@ async function journey(browser, origin) {
     assert.equal(await chooser.inputValue(), 'latest');
     await pick(searchXlsx('3200'));
     await preview().waitFor();
-    await chooser.selectOption(campaignIds[1]);
-    assert.equal(await chooser.inputValue(), campaignIds[1]);
+    await chooser.selectOption(searchCampaignIds[1]);
+    assert.equal(await chooser.inputValue(), searchCampaignIds[1]);
     await preview().waitFor({ state: 'hidden' });
     await chooser.selectOption('latest');
     await quiet();
