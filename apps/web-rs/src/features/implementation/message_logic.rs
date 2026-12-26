@@ -1,5 +1,5 @@
-//! «Логика формирования + Проверка и источники». Port of `message-logic.tsx`:
-//! the facts of a message with their sources and the review of 10 questions.
+//! «Логика формирования + Проверка и источники». The facts of a message with their sources and
+//! the review of 10 questions.
 
 use guru_contracts::{
     MessageFact, MessageFactId, MessageLogic, MessageReview, MessageReviewVerdict, MessageStep,
@@ -65,7 +65,7 @@ where
 #[component]
 pub fn MessageLogicPanel(scope: Scope) -> impl IntoView {
     let summary = ViewFn::from(|| view! { <summary class=SUMMARY>{tm("logic")}</summary> });
-    // React gives this block no name, so it is not remembered.
+    // The disclosure has no key, so its open state is not persisted.
     view! {
         <LazyDetails storage_key="" class_name=BOX body_class=PANEL summary>
             <Body scope />
@@ -343,7 +343,7 @@ fn step_row(scope: Scope, step: MessageStep) -> AnyView {
     .into_any()
 }
 
-/// «Смысловая основа и согласование» without a draft, as in React.
+/// «Смысловая основа и согласование» without a draft.
 #[component]
 fn Decision(scope: Scope, data: Memo<MessageLogic>) -> impl IntoView {
     let intent = Memo::new(move |_| {

@@ -1,6 +1,5 @@
-//! Gate 0 «Цель проекта и ограничения · Компания». Port of `project-goal.tsx`:
-//! up to three goals with serial blur saves, primary/archive/restore, and the
-//! company economics.
+//! Gate 0 «Цель проекта и ограничения · Компания». Up to three goals with serial blur saves,
+//! primary/archive/restore, and the company economics.
 
 use chrono::NaiveDate;
 use guru_api_client::ApiError;
@@ -46,7 +45,7 @@ pub(crate) fn act<F>(
     });
 }
 
-/// React sends `primary` and `archive` without `unwrap`: an error response is
+/// For `primary` and `archive`, an error response is
 /// not shown, only the refresh follows; a failed transport still is an error.
 pub(crate) fn response_ignored(result: Result<(), ApiError>) -> Result<(), ApiError> {
     result.or_else(|error| match error.status() {

@@ -147,13 +147,13 @@ fn PickerContent(
     let change_category = Callback::new(move |value: String| {
         filter.set(ProductFilter::All);
         let choice = choose_category(&catalog.get_untracked(), CategoryChoice::from_value(&value));
-        // Like React `mutate`: the save is queued synchronously; the result is
+        // Queue the save synchronously. The result is
         // reflected through the shared selection state.
         mutations.with_value(|mutations| drop(mutations.save(project, choice)));
     });
     let change_product = Callback::new(move |value: String| {
         let choice = product_choice(category.get_untracked(), value.parse::<Uuid>().ok());
-        // Like React `mutate`: the save is queued synchronously; the result is
+        // Queue the save synchronously. The result is
         // reflected through the shared selection state.
         mutations.with_value(|mutations| drop(mutations.save(project, choice)));
     });

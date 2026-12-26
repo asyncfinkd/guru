@@ -1,6 +1,5 @@
-//! Gate 1 «Целевая аудитория · Компания» (docs/domain/01-gates-0-2.md): the
-//! portraits, their link to Gate 0 segments and the approval of offer wordings.
-//! Port of `analytics/target-audience.tsx` and its card in `gate1-page.tsx`.
+//! Gate 1 «Целевая аудитория · Компания» (docs/domain/01-gates-0-2.md): the portraits, their link
+//! to Gate 0 segments and the approval of offer wordings.
 
 use std::{future::Future, time::Duration};
 
@@ -87,7 +86,7 @@ pub fn AudienceCard(project: Uuid) -> impl IntoView {
     .into_any()
 }
 
-/// What React keeps in the block itself: it survives a failed read, which
+/// Local state survives a failed read, which
 /// replaces the block with an alert.
 #[derive(Clone, Copy)]
 struct Editor {
@@ -278,7 +277,7 @@ fn TargetAudienceBlock(project: Uuid) -> impl IntoView {
 }
 
 /// Bring the chosen portrait into view once, after the router's scroll reset
-/// and the blocks above have settled. As in React this also happens after the
+/// and the blocks above have settled. This also happens after the
 /// first tab the user picks, not only when arriving from Gate 0.
 fn scroll_once(
     active: RwSignal<Option<String>>,
@@ -394,7 +393,7 @@ fn Block(editor: Editor, data: Data, panel: NodeRef<html::Article>) -> impl Into
                     {tu("add")}
                 </button>
             </nav>
-            // React's `key`: another portrait gets a new panel.
+            // Changing the portrait remounts the panel.
             <For each=move || active.get() key=|id| *id let:id>
                 <Panel editor data id node=panel />
             </For>

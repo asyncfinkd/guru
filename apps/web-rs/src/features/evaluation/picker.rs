@@ -1,5 +1,5 @@
-//! «Для какого продукта / услуги оцениваем трафик?». Port of
-//! `evaluation-picker.tsx`: the choice is the project's shared selection.
+//! «Для какого продукта / услуги оцениваем трафик?». The choice is the project's shared
+//! selection.
 
 use guru_contracts::{Catalog, Product, ProductSelection, Uuid};
 use guru_ui::{Alert, DisclosureScope, SelectField, Skeleton};

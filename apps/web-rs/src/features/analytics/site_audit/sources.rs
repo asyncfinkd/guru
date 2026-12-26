@@ -1,5 +1,4 @@
-//! Queries of a product's page picked from «Семантика и спрос». Port of
-//! `LinkNote` and `SourcePicker` in `site-audit-semantics.tsx`.
+//! Queries of a product's page picked from «Семантика и спрос».
 
 use guru_contracts::{
     PageSemanticSources, Relevance, SemanticLinkState, SemanticLinkStatus, SemanticOffer,

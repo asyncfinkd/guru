@@ -560,8 +560,8 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
     pub fn invalidate_exact(&self, key: &K) -> bool {
         self.cache.key_current(key) && self.cache.client.invalidate_query(self.scope(), key)
     }
-    /// A failed read is never fresh: React reads it again when an observer
-    /// mounts or the window gets the focus. leptos-fetch would keep the error
+    /// A failed read is never fresh: retry it when an observer
+    /// mounts or the window gets focus. leptos-fetch would keep the error
     /// for the whole stale time. A read which is already running is kept.
     fn refresh_stale(&self, key: &K, fetching: Signal<bool>) -> bool {
         let always = self.policy.reads_on_mount();
@@ -573,7 +573,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
         }
         stale
     }
-    /// React `refetchInterval`: while `active` holds for the shown data, reads it
+    /// While `active` holds for the shown data, read it
     /// again `every` interval after the last answer, but not in a hidden tab.
     #[cfg(target_arch = "wasm32")]
     pub fn poll(&self, view: QueryView<T>, key: K, every: Duration, active: fn(&T) -> bool) {
@@ -600,7 +600,7 @@ impl<K: QueryKey, T: Clone + Debug + 'static> TypedQuery<K, T> {
             }
         });
     }
-    /// React's `enabled: false`: shows what `refetch` has read, reads nothing itself.
+    /// Observe the last manual refresh without starting a read.
     pub fn watch(&self, keyer: impl Fn() -> Option<K> + 'static) -> QueryView<T> {
         let cache = self.cache;
         let keyer = Rc::new(move || {
@@ -706,14 +706,13 @@ impl<T: Clone + 'static> QueryView<T> {
     pub fn error(self) -> Option<ApiError> {
         self.value.get().and_then(|record| record.error)
     }
-    /// React's `isError`: a query without data drops its error while it is read
-    /// again and is loading once more.
+    /// A query without data hides its error while a retry is loading.
     pub fn failure(self) -> Option<ApiError> {
         let record = self.value.get()?;
         let error = record.error?;
         (record.data.is_some() || !self.fetching.get()).then_some(error)
     }
-    /// React's `isPending` of an enabled query.
+    /// Whether an enabled query is waiting for its initial result.
     pub fn is_pending(self) -> bool {
         self.data().is_none() && self.failure().is_none()
     }

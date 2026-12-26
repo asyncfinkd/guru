@@ -1,5 +1,5 @@
-//! One direction of the plan: the table of its formats and activities, and the
-//! planned activities. Port of `content-plan-direction.tsx`.
+//! One direction of the plan: the table of its formats and activities, and the planned
+//! activities.
 
 use std::collections::BTreeMap;
 

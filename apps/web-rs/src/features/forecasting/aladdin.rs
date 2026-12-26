@@ -1,7 +1,6 @@
-//! «Прогноз Aladdin» and «Рекомендации Aladdin» with «После корректировок ·
-//! совместная модель» (docs/domain/02-gates-3-5.md «Прогноз и рекомендации
-//! Aladdin · Компания», «Прогноз · Продукт/Услуга»). Port of
-//! `CompanyAladdinParts` in `company-aladdin.tsx`.
+//! «Прогноз Aladdin» and «Рекомендации Aladdin» with «После корректировок · совместная модель»
+//! (docs/domain/02-gates-3-5.md «Прогноз и рекомендации Aladdin · Компания», «Прогноз ·
+//! Продукт/Услуга»).
 
 use guru_contracts::{
     AdjustedStatus, AladdinConfirmInput, CompanyAladdin, CurrentForecast, GateSlug,

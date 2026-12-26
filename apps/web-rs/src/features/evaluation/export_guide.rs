@@ -1,5 +1,5 @@
-//! «Как выгрузить и импортировать отчёт»: the reports a tool's guide describes
-//! and the text of each. Port of `export-guide.ts`.
+//! «Как выгрузить и импортировать отчёт»: the reports a tool's guide describes and the text of
+//! each.
 
 use guru_contracts::{EvaluationCategory, EvaluationPlatform, EvaluationTool};
 

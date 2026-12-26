@@ -555,7 +555,7 @@ def operation(path, method, op):
             params[key] = f"&{field}.to_string()" if ty == "Uuid" else f"{field}.as_str()"
         elif param["in"] == "query":
             if key == "include_archived" and ty == "bool" and not param["required"]:
-                # The existing React UI always sends a boolean.
+                # The UI always sends a boolean.
                 args.append(f"{key}: bool")
                 queries.append(f'url.query_pairs_mut().append_pair("{key}", if {key} {{ "true" }} else {{ "false" }});')
             elif key == "product_id" and ty in ("Uuid", "Option<Uuid>") and not param["required"]:
@@ -569,7 +569,7 @@ def operation(path, method, op):
                 args.append(f"{key}: &str")
                 queries.append(f'url.query_pairs_mut().append_pair("{key}", {key});')
             elif key == "name" and ty == "String" and op["operationId"] in BINARY_BODIES:
-                # The uploaded file's name; the React UI always sends it.
+                # The UI always sends the uploaded file's name.
                 args.append("name: &str")
                 queries.append('url.query_pairs_mut().append_pair("name", name);')
             elif key in VIEW_QUERIES.get(op["operationId"], ()) and not param["required"]:

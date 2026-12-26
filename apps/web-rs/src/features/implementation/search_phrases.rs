@@ -1,6 +1,4 @@
-//! The phrases of a Search ad group: filters, the table, exclusions and the
-//! copy button. Port of `SearchGroupPhrases` and `PhraseMovement` in
-//! `search-groups.tsx`, `search-copy-phrases.tsx` and `WordstatFilters`.
+//! The phrases of a Search ad group: filters, the table, exclusions and the copy button.
 
 use std::time::Duration;
 
@@ -167,7 +165,7 @@ pub fn Phrases(
             })}
             {overpaid}
             <Excluded search data preference=format!("search-phrases:{id}") />
-            // Other phrases start the button anew, as React's `key`.
+            // Other phrases start the button anew.
             <For each=move || [own.get()] key=Clone::clone let:phrases><CopyPhrases phrases /></For>
         </Section>
     }

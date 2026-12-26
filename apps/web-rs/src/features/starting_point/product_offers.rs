@@ -1,6 +1,5 @@
-//! «Оффер и CTA · Продукт/Услуга». Port of `ProductOffersSection` and
-//! `CtaPicker` in `product-offers.tsx`: up to three offers, each with its own
-//! CTA, which can be copied from the saved ones.
+//! «Оффер и CTA · Продукт/Услуга». Up to three offers, each with its own CTA, which can be copied
+//! from the saved ones.
 
 use guru_api_client::ApiError;
 use guru_contracts::{ProductOffer, Uuid};
@@ -371,7 +370,7 @@ fn CtaPicker(
         &[("title", &to(&format!("fields.{}", role.field())))],
     );
     let search_id = format!("cta-search-{offer}-{}", role.field());
-    // React `autoFocus`: focused with the mount, not a frame later, so that the
+    // Focus on mount so the
     // first key or blur is not lost.
     let focus_id = search_id.clone();
     Effect::new(move |_| {

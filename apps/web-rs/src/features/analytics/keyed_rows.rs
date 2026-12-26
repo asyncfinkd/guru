@@ -1,7 +1,6 @@
-//! Row order of an editable table, as React keeps it. A saved value can sort
-//! its row elsewhere while another cell of the table has the focus or a button
-//! is being pressed. React then moves only the rows that go behind an earlier
-//! one, ignores the blur that the move causes and gives the focus back.
+//! Row order of an editable table. A saved value can move its row while another
+//! cell has focus or while a button is pressed. Move only rows that follow an
+//! already placed row, ignore the blur caused by the move, and restore focus.
 //!
 //! `<For>` over [`KeyedRows::mounted`] therefore only adds and removes rows;
 //! their order is applied here.
@@ -73,7 +72,7 @@ impl KeyedRows {
     }
 }
 
-/// Put sibling rows into `order`, moving the rows that React would move.
+/// Put sibling rows into `order`, moving only rows that follow an already placed sibling.
 fn place(order: &[web_sys::Element]) {
     let Some(parent) = order.first().and_then(|row| row.parent_node()) else {
         return;

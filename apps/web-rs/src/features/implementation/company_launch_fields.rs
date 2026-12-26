@@ -1,6 +1,4 @@
-//! The fields of a company's launch: the ad, its page and the parameters of the
-//! campaign. Port of `LaunchCreativeFields` and the media in
-//! `company-launch.tsx`.
+//! The fields of a company's launch: the ad, its page and the parameters of the campaign.
 
 use futures::channel::oneshot;
 use guru_contracts::{

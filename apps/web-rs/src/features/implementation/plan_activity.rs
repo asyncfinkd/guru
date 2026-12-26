@@ -1,4 +1,4 @@
-//! A planned activity. Port of `content-plan-activity.tsx`.
+//! A planned activity.
 
 use guru_contracts::{
     ActivityCreativeInput, PlanActivityDateInput, PlanActivityKind, PlanActivityView,
@@ -166,7 +166,7 @@ pub(super) fn PlanActivityCard(
                     <p>{label}" · "{platforms}" · "<span>{status}</span></p>
                     <label class="flex flex-col gap-1 self-start">
                         <span class="text-xs text-ink-muted">{tp("date")}</span>
-                        // A read day starts a new input, as React's `key`.
+                        // A read day starts a new input.
                         <For each=move || [day.get()] key=|day| *day let:day>
                             <input type="date" class=FIELD value=day.map(|day| day.to_string()).unwrap_or_default()
                                 on:input=set_date />

@@ -1,5 +1,4 @@
 //! Project passport: company, assortment, Yandex sources and project metrics.
-//! Port of `apps/web/src/features/passport`.
 
 pub mod catalog_groups;
 pub mod model;

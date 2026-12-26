@@ -1,5 +1,4 @@
-//! «Блог · Компания»: the articles of the content plan. Port of
-//! `company-blog.tsx`.
+//! «Блог · Компания»: the articles of the content plan.
 
 use guru_api_client::ApiError;
 use guru_contracts::{BlogEdit, CompanyBlog, Uuid};

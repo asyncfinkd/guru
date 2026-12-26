@@ -1,5 +1,5 @@
-//! «Цели посещения страниц»: goals of the bound Metrika counter, created after a
-//! preview and tested by marked visits. Port of `metrika-page-goals.tsx`.
+//! «Цели посещения страниц»: goals of the bound Metrika counter, created after a preview and
+//! tested by marked visits.
 
 use guru_api_client::ApiError;
 use guru_contracts::{
@@ -174,7 +174,7 @@ impl Goals {
     }
 }
 
-/// React's awaited `onSettled`: the request stays pending until the list is read.
+/// Keep the operation pending until the list refresh completes.
 async fn read_again(queries: &ApiQueries, project: Uuid) {
     if let Some(key) = queries.cache.project_key(Some(project)) {
         queries.metrika_page_goals.refetch(key).await;

@@ -1,6 +1,5 @@
-//! Which journal sections are open, per project: closed by default and
-//! remembered. «+ Новая задача» of the sidebar opens «Новые» from any page.
-//! Port of `journal-open.ts`.
+//! Which journal sections are open, per project: closed by default and remembered. «+ Новая
+//! задача» of the sidebar opens «Новые» from any page.
 
 use guru_contracts::JournalSection;
 use leptos::prelude::*;

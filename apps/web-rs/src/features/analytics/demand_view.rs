@@ -1,5 +1,4 @@
-//! View helpers of «Спрос · Компания». Port of `analytics/demand-view.ts`.
-//! Pure, no IO.
+//! View helpers of «Спрос · Компания». Pure, no IO.
 
 use guru_contracts::DemandRow;
 
@@ -102,7 +101,7 @@ pub fn demand_file_name(project_name: &str, project_id: &str) -> String {
     )
 }
 
-/// The cases of `demand-view.test.ts`.
+/// Company demand view cases.
 /// Places of the rows of `KeyedRows`: the previous keys without the removed ones. New keys take the removed places
 /// and then the end: `<For>` never moves a row for such a change.
 pub fn slots(previous: &[String], order: &[String]) -> Vec<String> {

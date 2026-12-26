@@ -1,4 +1,4 @@
-//! The printable page of «PDF» and the files of «CSV». Port of `print.ts`.
+//! The printable page of «PDF» and the files of «CSV».
 
 fn escape(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());

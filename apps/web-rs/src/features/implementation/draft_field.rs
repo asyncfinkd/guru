@@ -1,12 +1,11 @@
 //! The controlled text of an ad: its label with «N/max» and a save on blur.
-//! Port of `Blur` in `search-groups.tsx`.
 
 use leptos::prelude::*;
 
 use super::tool_fields::INPUT;
 use crate::forms::blur::on_leave;
 
-/// Another saved value starts the field anew, as React's `key`.
+/// Another saved value starts the field anew.
 #[component]
 pub fn DraftField(
     #[prop(into)] value: Signal<String>,

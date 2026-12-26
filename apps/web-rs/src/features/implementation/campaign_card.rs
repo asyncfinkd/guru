@@ -1,5 +1,4 @@
-//! The campaign card of «Мастер кампаний» and of «Таргет · VK Реклама». Port of
-//! `master-card.tsx` and `vk-target.tsx`.
+//! The campaign card of «Мастер кампаний» and of «Таргет · VK Реклама».
 
 use guru_contracts::{MasterCampaignField, MasterCampaignLabel, Uuid};
 use guru_ui::{Alert, Disclosure};

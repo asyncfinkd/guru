@@ -9,7 +9,7 @@
     />
     <title>ГУРУ</title>
     <script>
-      // Match the React reference's first-paint theme and local storage key.
+      // Apply the saved theme before the first paint.
       try {
         var theme = localStorage.getItem('guru:theme');
         if (theme === 'light' || theme === 'dark')

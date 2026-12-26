@@ -1,5 +1,4 @@
-//! «Как сделать»: the written guide of a step and the Direct access proof from
-//! the passport. Port of `markdown-guide.tsx` and `direct-passport-evidence.tsx`.
+//! «Как сделать»: the written guide of a step and the Direct access proof from the passport.
 
 use guru_contracts::{DirectPassport, DirectPassportStatus, Uuid};
 use guru_ui::{Alert, Skeleton};

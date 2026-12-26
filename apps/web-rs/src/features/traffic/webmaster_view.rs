@@ -1,5 +1,5 @@
-//! Pure rules of «Яндекс Вебмастер · Компания». Port of `webmaster-view.ts`:
-//! texts are i18n keys, their values come beside them.
+//! Pure rules of «Яндекс Вебмастер · Компания». Texts are i18n keys, their values come beside
+//! them.
 
 use std::fmt::Write as _;
 

@@ -1,4 +1,4 @@
-//! A numbered step of a paid tool. Port of `paid-tools-step.tsx`.
+//! A numbered step of a paid tool.
 
 use guru_ui::{DisclosureScope, disclosure_preference};
 use leptos::prelude::*;

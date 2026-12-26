@@ -1,5 +1,4 @@
-//! The checklist of one Search group. Port of `LaunchGroup` in
-//! `search-launch.tsx`.
+//! The checklist of one Search group.
 
 use guru_contracts::{
     CompanyLaunchPlacement, SearchBuild, SearchGroupView, SearchLaunch, SearchPhraseSlot, Uuid,

@@ -95,7 +95,7 @@ fn Fields(screen: Screen, entry: Memo<ProductDemandJtbd>) -> impl IntoView {
             situation,
         };
         let api = editor.queries.get_value().api();
-        // Two parts saved at once carry the same version, as in React: the
+        // Two parts saved at once carry the same version: the
         // second one is refused.
         let request = async move {
             api.update_jtbd(editor.project, id, entry.version, &body)

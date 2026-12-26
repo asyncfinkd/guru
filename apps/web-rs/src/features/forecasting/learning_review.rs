@@ -1,6 +1,4 @@
-//! What a finished cycle showed: the diagnosis, the updated rates and the
-//! decision. Port of `stepText`, `decisionText` and `ReviewPart` in
-//! `learning-loop.tsx`.
+//! What a finished cycle showed: the diagnosis, the updated rates and the decision.
 
 use guru_contracts::{
     LearningDecision, LearningLink, LearningOutcome, LearningReview, LearningStep,

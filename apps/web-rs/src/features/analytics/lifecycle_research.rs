@@ -1,6 +1,5 @@
-//! «Жизненный цикл» research of the company or a product: sourced research per
-//! segment and job with its follow-ups and forecast. Port of
-//! `LifecycleResearchBlock` in `customer-lifecycle.tsx`.
+//! «Жизненный цикл» research of the company or a product: sourced research per segment and job
+//! with its follow-ups and forecast.
 
 use guru_api_client::ApiError;
 use guru_contracts::{
@@ -80,7 +79,7 @@ fn days(value: &str) -> Result<u32, ApiError> {
     }
 }
 
-/// React refuses a half-filled pair itself, with the generic error as well.
+/// A half-filled pair is refused with the generic error.
 fn range(form: &FormValues, name: &str) -> Result<Option<DayRange>, ApiError> {
     match (
         form.optional(&format!("{name}.min")),
@@ -363,9 +362,9 @@ fn Entry(
     });
     view! {
         <details class="space-y-3">
-            // Separate text nodes as in React: the browser shapes each on its own.
+            // Use separate text nodes because the browser shapes each on its own.
             <summary>{move || segment.get()}{" "}{"· "}{move || trigger.get()}</summary>
-            // A saved version starts a new form, as React's `key`. A closure
+            // A saved version starts a new form. A closure
             // would rebuild the same elements with the old texts.
             <For each=move || [version.get()] key=|version| *version let:_version>
                 <ResearchForm project product data entry=entry.get_untracked() />

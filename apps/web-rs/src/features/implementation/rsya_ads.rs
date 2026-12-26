@@ -1,5 +1,5 @@
-//! «Объявление N» of a РСЯ group: headings, texts, images, the button, callouts
-//! and sitelinks of one combinatorial ad. Port of `rsya-ads.tsx`.
+//! «Объявление N» of a РСЯ group: headings, texts, images, the button, callouts and sitelinks of
+//! one combinatorial ad.
 
 use guru_contracts::{
     BlockStatus, ProductPaidTools, RsyaAdIssue, RsyaAdList, RsyaAdView, RsyaCta, RsyaGroupEdit,

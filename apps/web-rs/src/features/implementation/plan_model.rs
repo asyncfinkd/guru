@@ -1,5 +1,4 @@
-//! Pure rules of the content plan (React `content-plan-query.ts` and
-//! `content-plan-direction.tsx`).
+//! Pure rules for content plan queries and directions.
 
 use chrono::Datelike;
 use guru_contracts::{

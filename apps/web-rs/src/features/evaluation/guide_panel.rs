@@ -1,4 +1,4 @@
-//! «Как выгрузить и импортировать отчёт». Port of `guide-panel.tsx`.
+//! «Как выгрузить и импортировать отчёт».
 
 use guru_contracts::EvaluationTool;
 use guru_ui::Disclosure;

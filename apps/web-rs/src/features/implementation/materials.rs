@@ -1,5 +1,4 @@
-//! «Версии утверждённого креатива»: the materials prepared for the plan. Port of
-//! `creative-materials.tsx`.
+//! «Версии утверждённого креатива»: the materials prepared for the plan.
 
 use guru_contracts::{ApprovedCreative, MaterialInput, MaterialPlan, MaterialView, Uuid};
 use guru_ui::{Alert, Button, Skeleton};
@@ -27,7 +26,7 @@ pub fn CreativeMaterials(scope: Scope) -> impl IntoView {
     });
     let data = Memo::new(move |_| query.data());
     let error = Memo::new(move |_| query.error());
-    // React shows only the error, also when an earlier answer is known.
+    // Show the error even when cached data is available.
     let failed = Memo::new(move |_| error.with(Option::is_some));
     let loaded = Memo::new(move |_| data.with(Option::is_some));
     let list = move || {
@@ -148,7 +147,7 @@ fn MaterialCard(
     view! {
         <details id=format!("creative-material-{id}") class="rounded-lg border border-line p-3">
             <summary class="cursor-pointer">
-                // The same text nodes as in React: the glyphs are placed for each.
+                // The browser shapes glyphs separately in each text node.
                 <strong>{headline}</strong>{" ·"}{" "}{row}{" ·"}{" "}{platform}{" "}{"· "}{date}{" · "}{status}{stage_title}
                 {move || stale.get().then(|| view! { <span class="text-status-problem">" · "{tc("stale")}</span> })}
             </summary>

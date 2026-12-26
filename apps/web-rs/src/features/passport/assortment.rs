@@ -1,4 +1,4 @@
-//! Passport «Ассортимент». Port of `AssortmentSection` and its forms.
+//! Passport «Ассортимент».
 
 use std::{collections::HashSet, future::Future};
 
@@ -159,7 +159,7 @@ fn Assortment(
     }
 }
 
-/// The create forms: React's `autoFocus` puts the cursor into the name.
+/// The create forms focus the name input when mounted.
 #[component]
 fn FormShell(on_submit: Callback<()>, children: Children) -> impl IntoView {
     let form = NodeRef::<html::Form>::new();
@@ -478,7 +478,7 @@ fn SaveStatus(state: RwSignal<SaveState>, editing: RwSignal<bool>) -> impl IntoV
     }
 }
 
-/// Deletes an entry; as in React, a refused request only refreshes the page.
+/// Deletes an entry. A refused request only refreshes the page.
 fn delete_entry<F: Future<Output = Result<(), ApiError>> + 'static>(
     scope: Scope,
     question: &str,

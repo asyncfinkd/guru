@@ -1,5 +1,4 @@
-//! Links to the sources of Gate 5. Port of `target-link.tsx` and
-//! `priority-source-link.tsx`.
+//! Links to the sources of Gate 5.
 
 use guru_contracts::{GateSlug, Uuid};
 use leptos::prelude::*;

@@ -1,9 +1,7 @@
-//! The active goal route and the two quick routes of the navigator (React
-//! `navigator-route.tsx`, `navigator-quick.tsx`, `navigator-missing.tsx`).
+//! The active goal route and the two quick routes of the navigator.
 //!
 //! The controls stay mounted while the viewed step or the data behind them
-//! changes, so the focused button keeps its focus. Text is split into the same
-//! text nodes as in React, because the browser shapes each node on its own.
+//! changes, so the focused button keeps its focus. Keep distinct text nodes because the browser shapes each node on its own.
 
 use guru_contracts::{
     GateSlug, Navigator, NavigatorMissing, NavigatorMissingNote, NavigatorPath, NavigatorPathStep,
@@ -229,7 +227,7 @@ pub fn GoalRoute(context: RouteContext) -> impl IntoView {
             Goal::Ready(_) => Shown::Ready,
         })
     });
-    // Like the React state, kept while the panel shows a goal route.
+    // Keep the source gate while the panel shows a goal route.
     let source_gate = RwSignal::new(None::<GateSlug>);
     let gates = Gates::load();
     let open = context.opener();

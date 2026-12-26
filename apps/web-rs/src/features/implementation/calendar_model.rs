@@ -1,5 +1,4 @@
-//! Pure rules of the marketing calendar (React `marketing-calendar-format.ts`,
-//! `marketing-calendar-query.ts` and `marketing-calendar-cards-model.ts`).
+//! Pure formatting, query, and card rules for the marketing calendar.
 
 use chrono::{DateTime, Datelike, Months, Utc};
 use guru_api_client::ApiError;
@@ -95,7 +94,7 @@ pub fn card_key(card: &CalendarCard) -> String {
     format!("{id}:{date}")
 }
 
-/// What the browser remembers of a project's calendar, as React writes it.
+/// Persisted browser preferences for a project's calendar.
 #[derive(Serialize)]
 struct Stored<'a> {
     scope: CalendarScope,

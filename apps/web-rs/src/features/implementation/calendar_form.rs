@@ -1,5 +1,4 @@
-//! «Добавить действие» and «Редактировать мероприятие». Port of `EventForm` in
-//! `marketing-calendar-cards.tsx`.
+//! «Добавить действие» and «Редактировать мероприятие».
 
 use guru_contracts::{CalendarEventCard, CalendarEventInput, CalendarEventType, Uuid};
 use guru_ui::{Button, Disclosure, SelectField, TextAreaField, TextField};

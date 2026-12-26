@@ -1,5 +1,5 @@
-//! «Платные инструменты компании» and «Яндекс Директ / Поиск · Компания»: the
-//! groups of each intent. Port of `company-search.tsx`.
+//! «Платные инструменты компании» and «Яндекс Директ / Поиск · Компания»: the groups of each
+//! intent.
 
 use std::collections::HashSet;
 

@@ -1,5 +1,4 @@
-//! «Рекомендации Aladdin» and «После корректировок · Изменение» of one 5A
-//! stage. Port of `StageAladdin` in `company-aladdin.tsx`.
+//! «Рекомендации Aladdin» and «После корректировок · Изменение» of one 5A stage.
 
 use guru_contracts::{
     AdjustedChange, AdjustedRow, AdjustedUnit, AladdinConfirmInput, AladdinItem, FunnelMetric,

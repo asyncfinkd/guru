@@ -1,4 +1,4 @@
-//! Pure rules of «Юридическая защита». Port of `legal-view.ts`.
+//! Pure rules of «Юридическая защита».
 
 use guru_contracts::{
     Jurisdiction, LegalPageView, LegalSection, LegalStep, LegalStepKind, PageState, StepState,

@@ -1,5 +1,5 @@
-//! Read-only `LifecycleSummary` from `customer-lifecycle.tsx`, shown under the
-//! Unit Economics calculator. The form is in `lifecycle_research.rs`.
+//! Read-only lifecycle summary shown under the Unit Economics
+//! calculator. The form is in `lifecycle_research.rs`.
 
 use guru_contracts::{Distribution, LifecycleEntry, LifecycleMeasurement, LifecycleView, Uuid};
 use guru_ui::{Alert, Skeleton};

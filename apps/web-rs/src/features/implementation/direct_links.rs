@@ -1,5 +1,4 @@
-//! «Связь с объявлением Директа»: which ad of Direct is this ad of GURU. Port of
-//! `direct-ad-links.tsx`.
+//! «Связь с объявлением Директа»: which ad of Direct is this ad of GURU.
 
 use guru_contracts::{
     CompanyLaunchPlacement, DirectAdCandidate, DirectAdLinkInput, DirectAdLinkReason,

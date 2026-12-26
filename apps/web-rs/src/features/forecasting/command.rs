@@ -1,6 +1,6 @@
 //! «Цель и период» and «Исходные показатели» of the company or a product
-//! (docs/domain/02-gates-3-5.md «Цель и период · Исходные показатели»). Port of
-//! `company-command.tsx`. Only the period controls write.
+//! (docs/domain/02-gates-3-5.md «Цель и период · Исходные показатели»). Only the period controls
+//! write.
 
 use std::time::Duration;
 
@@ -226,7 +226,6 @@ fn track(timing: &PassportTiming) -> Option<AnyView> {
 }
 
 /// «Сохранённая цель: …» or «Для проверки достижения цели укажите …».
-/// Two texts, as in React.
 fn goal_note(goal: &ForecastGoal, last_day: Option<&str>) -> (String, Option<String>) {
     if let (true, Some(target)) = (goal.valid, goal.target.as_deref()) {
         let deadline = goal.deadline.map(|date| date.to_string());
@@ -252,8 +251,7 @@ fn goal_note(goal: &ForecastGoal, last_day: Option<&str>) -> (String, Option<Str
     (tf("goal.need", &[("fields", &fields)]), None)
 }
 
-/// Opens the metric of the company's primary goal. Port of
-/// `starting-point/company-goal-metric-link.tsx`.
+/// Opens the metric of the company's primary goal.
 #[component]
 fn CompanyGoalMetricLink(project: Uuid) -> impl IntoView {
     const PARENT: &str = "#gate0-block-project-goal";
@@ -323,7 +321,7 @@ fn PeriodControls(scope: ForecastScope, data: Memo<CompanyForecast>) -> impl Int
                     <span class="text-ink-muted">{tf("period.change", &[])}</span>
                     // Saved on blur: a date field reports valid partial years
                     // (0002…) while the year is being typed. Another saved value
-                    // starts a new field, as React's `key`.
+                    // starts a new field.
                     <For each=move || [change.get()] key=|value| value.clone() let:value>
                         <input type="date" aria-label=tf("period.change", &[]) class=DATE value=value.clone()
                             disabled=move || busy.get()

@@ -1,5 +1,4 @@
-//! «Прогноз и факт»: the locked campaign forecasts. Port of `ForecastHistory`
-//! in `forecast-sources.tsx` and of `CampaignSnapshot`.
+//! «Прогноз и факт»: the locked campaign forecasts.
 
 use guru_contracts::{CampaignForecastSnapshot, GateSlug, ReportFactPeriod};
 use guru_ui::{Alert, Card, Skeleton};

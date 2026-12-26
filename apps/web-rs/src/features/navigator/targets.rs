@@ -1,6 +1,4 @@
-//! Step addresses and labels of the navigator (React `navigator-anchors.ts`,
-//! `navigator-missing-model.ts`, `navigator-quick-model.ts`,
-//! `navigator-route-model.ts` and `unit-title.ts`; docs/domain/05-navigator.md).
+//! Step addresses and labels of the navigator. See docs/domain/05-navigator.md.
 
 use guru_contracts::{
     BlockStatus, GateSlug, NavigatorMissingItem, NavigatorMissingKind, NavigatorPath,
@@ -221,7 +219,7 @@ pub fn missing_target(
         }
         _ => None,
     };
-    // React checks for empty strings as well.
+    // Treat empty labels as unnamed.
     let named = match item.kind {
         NavigatorMissingKind::Field => item.field.as_deref(),
         _ => item.step.as_deref(),

@@ -211,8 +211,8 @@ pub fn RegisterRoute() -> impl IntoView {
     view! { <RegisterPage action=action /> }
 }
 
-// Preserve the default React router error boundary used by a failed session
-// load. The framework's disclosure is English in the existing application.
+// Show the session-load failure in the router error boundary. The details
+// disclosure uses the existing English text.
 #[component]
 fn SessionRouteError(error: ApiError) -> impl IntoView {
     let expanded = RwSignal::new(false);

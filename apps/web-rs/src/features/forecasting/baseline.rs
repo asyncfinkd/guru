@@ -1,4 +1,4 @@
-//! «Исходные факты». Port of `baseline-facts.tsx`.
+//! «Исходные факты».
 
 use guru_contracts::{ForecastBaseline, ForecastBaselineStatus, GateSlug, Uuid};
 use leptos::prelude::*;

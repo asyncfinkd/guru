@@ -1,6 +1,5 @@
-//! «5. Стратегия» of РСЯ: what to paste into Direct, how it is counted, the
-//! volume check and the checks before launch; and «12г. Запрет показов». Port of
-//! `rsya-strategy.tsx`.
+//! «5. Стратегия» of РСЯ: what to paste into Direct, how it is counted, the volume check and the
+//! checks before launch; and «12г. Запрет показов».
 
 use guru_contracts::{
     BlockStatus, GateSlug, RsyaBudgetStatus, RsyaBuild, RsyaField, RsyaLaunch, RsyaPlacementField,

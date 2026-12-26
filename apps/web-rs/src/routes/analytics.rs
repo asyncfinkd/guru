@@ -1,7 +1,7 @@
-//! Gate 1 «Аналитика» (React `features/analytics/gate1-page.tsx`).
+//! Gate 1 «Аналитика».
 //!
 //! The blocks of the company, the product picker and the blocks of the selected
-//! product, in the order of the React page.
+//! product, in that order.
 
 use guru_contracts::{BlockStatus, GateDefinition, Uuid};
 use leptos::prelude::*;
@@ -90,7 +90,7 @@ fn product_blocks(project: Uuid, selected: Signal<Option<guru_contracts::Product
         let name = selected.with(|product| product.as_ref().map(|p| p.name.clone()));
         name.or_else(|| previous.cloned()).unwrap_or_default()
     });
-    // Another product starts new forms, as React's `key`. A closure would rebuild
+    // Each product needs fresh forms. A closure would reuse
     // the same elements and keep the texts of the previous one.
     view! {
         <For each=move || product.get() key=|product| *product let:product>

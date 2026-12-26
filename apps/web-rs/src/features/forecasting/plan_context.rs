@@ -1,5 +1,4 @@
-//! The plan behind the period and the progress towards the goal. Port of
-//! `forecast-plan-context.tsx`.
+//! The plan behind the period and the progress towards the goal.
 
 use guru_contracts::{
     EvaluationTool, ForecastBudgetPace, ForecastIntervalProgress, ForecastPeriodSource,
@@ -30,7 +29,7 @@ fn tool_label(tool: EvaluationTool) -> String {
 }
 
 /// The source of the period and the choice of an approved plan. The choice is
-/// the saved one until another has been saved, as a controlled field in React.
+/// the saved one until another has been saved.
 #[component]
 pub fn PeriodSource(
     #[prop(into)] context: Signal<ForecastPlanContext>,

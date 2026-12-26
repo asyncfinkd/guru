@@ -1,6 +1,5 @@
-//! Gate 1 «Спрос · Компания» (docs/domain/01-gates-0-2.md): the company
-//! keywords with six metrics and the confirmed Wordstat frequency, CSV export,
-//! file import and totals. Port of `analytics/company-demand.tsx`.
+//! Gate 1 «Спрос · Компания» (docs/domain/01-gates-0-2.md): the company keywords with six metrics
+//! and the confirmed Wordstat frequency, CSV export, file import and totals.
 
 use std::{collections::HashMap, future::Future};
 
@@ -41,7 +40,7 @@ fn td_args(key: &str, args: &[(&str, &str)]) -> String {
     ta(&format!("analytics.demand.{key}"), args)
 }
 
-/// What React keeps in the block itself: it survives a failed read, which
+/// Local state survives a failed read, which
 /// replaces the content with an alert.
 #[derive(Clone, Copy)]
 struct Block {

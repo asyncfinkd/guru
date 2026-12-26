@@ -211,7 +211,7 @@ fn LinkForm(
 }
 
 /// A text edited in place: focused at once, saved on blur when it changed. As
-/// React's `defaultValue`, the text leaves the caret at its start.
+/// Initialize the text with the caret at its start.
 #[component]
 pub(super) fn BlurEditor(
     value: Memo<String>,
@@ -238,7 +238,7 @@ pub(super) fn BlurEditor(
     }
 }
 
-/// React's `autoFocus`.
+/// Focus the input on mount.
 pub(super) fn focus_on_mount(node: NodeRef<html::Textarea>) {
     Effect::new(move |_| {
         if let Some(node) = node.get() {

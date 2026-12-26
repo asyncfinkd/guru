@@ -1,5 +1,4 @@
-//! The cards of the calendar: an event of the project or an occasion of the
-//! catalogue. Port of `marketing-calendar-cards.tsx`.
+//! The cards of the calendar: an event of the project or an occasion of the catalogue.
 
 use guru_contracts::{
     CalendarAction, CalendarActionInput, CalendarCard, CalendarDecision, CalendarEventCard,

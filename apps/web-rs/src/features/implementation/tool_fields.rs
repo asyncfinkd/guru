@@ -18,7 +18,7 @@ pub const MUTED: &str = "text-xs text-ink-muted";
 /// The value and the text of an option.
 pub type Choice = (String, String);
 
-/// `starting-point/status-pill.tsx` with a label of its own.
+/// A status indicator with an optional label override.
 #[component]
 pub fn ToolPill(
     #[prop(into)] status: Signal<BlockStatus>,
@@ -31,7 +31,7 @@ pub fn ToolPill(
     }
 }
 
-/// React's controlled `select`: it keeps the saved value until an answer brings
+/// The controlled select keeps the saved value until an answer brings
 /// another one.
 #[component]
 pub fn Pick(
@@ -73,7 +73,7 @@ pub enum Leave {
 }
 
 /// An uncontrolled field, saved when the user leaves it with another text. As
-/// with React's `key`, another saved value starts a new field.
+/// a different saved value starts a new field.
 #[component]
 pub fn LeaveField(
     kind: Leave,

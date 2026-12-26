@@ -1,5 +1,4 @@
-//! «План РСЯ на период»: its period and budget, what an approval lacks and the
-//! approved version. Port of `rsya-plan.tsx`.
+//! «План РСЯ на период»: its period and budget, what an approval lacks and the approved version.
 
 use guru_contracts::{
     EvaluationTool, RsyaPlanApprovalInput, RsyaPlanDates, RsyaPlanSnapshot, RsyaPlanView,

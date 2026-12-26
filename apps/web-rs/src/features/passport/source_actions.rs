@@ -1,4 +1,4 @@
-//! What the Yandex source cards do. Port of `usePassportSourceActions`.
+//! What the Yandex source cards do.
 
 use std::{collections::HashMap, future::Future};
 

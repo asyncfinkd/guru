@@ -1,5 +1,4 @@
-//! The product photo of a search or landing card. Port of
-//! `analytics/product-comparison-photo.tsx`.
+//! The product photo of a search or landing card.
 
 use super::*;
 use crate::features::analytics::site_audit::view::image_src;

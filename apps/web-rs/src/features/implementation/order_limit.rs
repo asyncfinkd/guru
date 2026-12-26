@@ -1,5 +1,4 @@
-//! The allowed cost of an order beside the plan of a period. Port of
-//! `order-limit-plan.tsx`.
+//! The allowed cost of an order beside the plan of a period.
 
 use guru_contracts::{EvaluationTool, NaiveDate, OrderEconomicSource, ProductGoalMetric, Uuid};
 use leptos::prelude::*;

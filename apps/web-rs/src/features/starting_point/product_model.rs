@@ -1,7 +1,5 @@
 //! Pure parts of the Gate 0 product path: the business goal draft, «Из
-//! существующих» CTA choices and keyword overlaps. Port of the helpers in
-//! `apps/web/src/features/starting-point/product-goal.tsx`, `cta-choices.ts`
-//! and `keywords.tsx`.
+//! существующих» CTA choices and keyword overlaps.
 
 use crate::forms::serial_save::{decimal_or_null, js_trim, or_null};
 use chrono::{Datelike, NaiveDate};
@@ -387,7 +385,7 @@ mod tests {
         );
     }
 
-    /// The case of `cta-choices.test.ts`.
+    /// Choices use the approved company and product wording.
     #[test]
     fn cta_choices_order_same_product_others_by_name_then_company() {
         let id = Uuid::from_u128;

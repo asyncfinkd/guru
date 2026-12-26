@@ -1,5 +1,4 @@
-//! The approved plan of a company's ad group, with the budget that several
-//! campaigns can share. Port of `company-paid-plan.tsx`.
+//! The approved plan of a company's ad group, with the budget that several campaigns can share.
 
 use guru_contracts::{
     CompanyLaunch, CompanyPlanApproval, CompanyPlanVatMode, CompanyPlanVersion, CompanyPlanView,

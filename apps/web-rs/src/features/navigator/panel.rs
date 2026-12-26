@@ -1,4 +1,4 @@
-//! «Навигатор» in the project sidebar (React `features/navigator/navigator-panel.tsx`):
+//! «Навигатор» in the project sidebar:
 //! the route selection form and «Быстрые маршруты». The active goal route and the
 //! two quick routes are in `routes.rs`.
 
@@ -164,7 +164,7 @@ mod ui {
             let store = store.clone();
             Callback::new(move |change: Box<dyn FnOnce(&mut NavigatorState)>| store.update(change))
         };
-        // Like React's keyed scope: another view, product or goal mounts the area
+        // Changing the view, product or goal mounts the area
         // again; editing the form or moving along a route keeps its controls
         // mounted and focused. Only a keyed row replaces the elements: a view of the
         // same type is rebuilt in place.

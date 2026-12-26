@@ -1,5 +1,4 @@
-//! «Выберите показатель»: the way from another page to the metric of the main
-//! goal. Port of `company-goal-metric-link.tsx`.
+//! «Выберите показатель»: the way from another page to the metric of the main goal.
 
 use std::time::Duration;
 

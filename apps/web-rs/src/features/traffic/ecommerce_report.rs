@@ -1,5 +1,4 @@
-//! The visits of Metrika's Ecommerce events for the confirmed items of a
-//! product. Port of `EcommerceEvidence` in `ecommerce-evidence.tsx`.
+//! The visits of Metrika's Ecommerce events for the confirmed items of a product.
 
 use chrono::NaiveDate;
 use guru_contracts::{EcommerceTraffic, EcommerceVisitTotals, GateSlug, Uuid};

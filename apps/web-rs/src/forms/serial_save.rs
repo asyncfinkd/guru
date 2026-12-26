@@ -1,6 +1,4 @@
-//! Serial blur-save primitives shared by the Gate 0 forms. Port of
-//! `apps/web/src/lib/autosave.ts` (`useSerial`, `isConflict`, `orNull`,
-//! `decimalOrNull`, `SaveState`) and `starting-point/field-error.ts`.
+//! Serial blur-save primitives shared by the Gate 0 forms.
 //!
 //! Each form keeps its draft, the last saved draft and the server version.
 //! On blur an unchanged draft is ignored; otherwise the request is queued so
@@ -51,7 +49,7 @@ pub fn or_null(value: &str) -> Option<String> {
 }
 
 /// `decimalOrNull`: «1 500,5» → «1500.5»; empty → null. Only the first comma
-/// is replaced, like the React `String.replace`; the server validates the rest.
+/// is replaced. The server validates the rest.
 pub fn decimal_or_null(value: &str) -> Option<String> {
     let compact: String = value.chars().filter(|c| !js_space(*c)).collect();
     or_null(&compact.replacen(',', ".", 1))
@@ -107,7 +105,7 @@ mod browser {
 
     /// `useSerial`: runs saves one after another. A task's body runs only when
     /// the previous one has finished, so it reads the latest saved version.
-    /// The queue outlives its form, like the React promise chain: a save queued
+    /// The queue outlives its form: a save queued
     /// by the blur that navigates away is still sent. Tasks therefore must hold
     /// what they need (`ArcRwSignal`), not handles owned by the form.
     #[derive(Clone, Copy)]

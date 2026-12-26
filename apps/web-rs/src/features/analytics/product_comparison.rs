@@ -1,6 +1,5 @@
-//! Gate 1 «Сравнение проектов · Продукт/Услуга» (docs/domain/01-gates-0-2.md):
-//! the search guide over the product's phrases, the found competitors and the
-//! criteria. Port of `analytics/product-comparison.tsx`.
+//! Gate 1 «Сравнение проектов · Продукт/Услуга» (docs/domain/01-gates-0-2.md): the search guide
+//! over the product's phrases, the found competitors and the criteria.
 
 use std::{future::Future, time::Duration};
 
@@ -136,7 +135,7 @@ struct Undo {
     name: String,
 }
 
-/// What React keeps in the block itself: it survives a failed read, which
+/// Local state survives a failed read, which
 /// replaces the block with an alert.
 #[derive(Clone, Copy)]
 struct Editor {

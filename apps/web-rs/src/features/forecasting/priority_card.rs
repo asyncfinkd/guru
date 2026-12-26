@@ -1,6 +1,5 @@
-//! The recommended action with its evidence, alternatives and history. Port of
-//! `priority-action.tsx`: React only shows its `detailsOnly` form, the action
-//! itself is in the overview.
+//! Details of the recommended action, its evidence, alternatives and history.
+//! The action itself appears in the overview.
 
 use guru_contracts::{
     AcceptedAction, AladdinConfirmInput, CurrentForecast, EvidenceSource, GateSlug,

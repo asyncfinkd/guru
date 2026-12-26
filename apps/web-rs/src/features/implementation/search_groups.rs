@@ -1,5 +1,4 @@
-//! «JTBD и группы»: the JTBD cards with their ad groups. Port of
-//! `SearchGroupsStep`, `JtbdCard` and `GroupCard` in `search-groups.tsx`.
+//! «JTBD и группы»: the JTBD cards with their ad groups.
 
 use guru_contracts::{SearchBuild, SearchGroupView, SearchJtbdView, Uuid};
 use guru_ui::{Disclosure, disclosure_preference};

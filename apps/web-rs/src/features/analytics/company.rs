@@ -1,6 +1,5 @@
-//! Gate 1 «Компания», the group «Спрос и аудитория». Port of the company part
-//! of `gate1-page.tsx`: the company foundation, «Спрос · Компания», market
-//! assessment, the comparison, the audience and lifecycle research.
+//! Gate 1 «Компания», the group «Спрос и аудитория». The company foundation, «Спрос · Компания»,
+//! market assessment, the comparison, the audience and lifecycle research.
 
 use guru_contracts::Uuid;
 use leptos::prelude::*;

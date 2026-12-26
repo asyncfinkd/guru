@@ -1,4 +1,4 @@
-//! «Единый креатив». Port of `creative-editor.tsx`.
+//! «Единый креатив».
 
 use guru_contracts::{
     CreativeApproval, CreativeContent, CreativeMediaKind, CreativeView, MessageStageView,

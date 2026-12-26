@@ -1,7 +1,6 @@
-//! Passport «Подключение источников данных»: Yandex OAuth per source, the project
-//! resource found and bound through the API, «Проверить права», «Авторизовать
-//! заново», «Отключить». Wordstat uses the server Cloud key and runs no request
-//! from here. Port of `passport-sources.tsx`.
+//! Passport «Подключение источников данных»: Yandex OAuth per source, the project resource found
+//! and bound through the API, «Проверить права», «Авторизовать заново», «Отключить». Wordstat
+//! uses the server Cloud key and runs no request from here.
 
 use std::time::Duration;
 

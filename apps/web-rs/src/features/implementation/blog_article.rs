@@ -1,5 +1,4 @@
 //! One article as a page with inline fields, its settings and its products.
-//! Port of `blog-article.tsx`.
 
 use guru_contracts::{
     BlogArticle, BlogArticleField, BlogBlock, BlogBlockField, BlogBlockKind, BlogEdit, BlogFaqPart,

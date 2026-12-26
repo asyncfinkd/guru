@@ -1,5 +1,4 @@
-//! What the editors of the company's ad groups offer to choose. Port of the
-//! plain parts of `company-search.tsx` and `company-rsya.tsx`.
+//! What the editors of the company's ad groups offer to choose.
 
 use guru_contracts::{
     CompanyRsya, CompanySearchGroup, CompanySearchIntent, CompanySearchMove, CompanySearchPhrase,

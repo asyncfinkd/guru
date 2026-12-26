@@ -1,5 +1,5 @@
-//! The «VK Реклама» row of the product's paid tools: the paid-social workspace
-//! and the campaign card. Port of `vk-row.tsx` and `vk-query.ts`.
+//! The «VK Реклама» row of the product's paid tools: the paid-social workspace and the campaign
+//! card.
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{

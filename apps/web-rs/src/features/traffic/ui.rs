@@ -1,5 +1,4 @@
-//! Shared parts of Gate 2. Port of `traffic-ui.tsx`, `related-settings.tsx` and
-//! `retired-cards.tsx`.
+//! Shared parts of Gate 2.
 
 use guru_contracts::{GateSlug, ServiceLink, ServiceStatus, TrafficRelatedRow, Uuid};
 use guru_ui::Disclosure;

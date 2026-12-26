@@ -19,16 +19,14 @@ guru/
 │  ├─ ui/                  Shared Leptos components
 │  └─ jobs/                background job runner (Postgres-backed queue)
 ├─ packages/
-│  ├─ api-client/          TS types + fetch client generated from OpenAPI (never hand-written)
+│  ├─ api-client/          TypeScript API consumer SDK generated from OpenAPI
 │  └─ content/             Static methodology content: gate/card definitions, Metrika/Webmaster guides (.md), seasons, cliché list
 ├─ db/
 │  └─ migrations/          sqlx migrations (SQL, forward-only)
 ├─ docs/                   This folder
-├─ legacy/                 Frozen old app. Read-only reference. Never import from it.
 ├─ Cargo.toml              Cargo workspace
 ├─ package.json            pnpm workspace root
 ├─ pnpm-workspace.yaml
-├─ turbo.json
 ├─ docker-compose.yml      postgres (minio, mailpit added when needed)
 ├─ .github/workflows/      ci.yml
 └─ justfile                task runner (just dev, just test, just migrate …)
@@ -104,16 +102,14 @@ latest stable − 2.
 ## Frontend — Rust
 
 `apps/web-rs` (`guru-web`) is the Leptos CSR application. It shares the Axum
-API's wire contract and the Russian locale. Use the
-[pinned historical React reference](DEPLOY.md#historical-react-reference) for
-migration-era browser tests and rollback checks.
-[The migration plan](../PLAN.MD) tracks acceptance criteria.
+API's wire contract and the Russian locale. [The migration plan](../PLAN.MD)
+tracks acceptance criteria.
 
 | Concern        | Rust frontend                                                                                                                                               |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Framework      | Leptos 0.8.23 CSR and leptos_router 0.8.17, pinned with `Cargo.lock`                                                                                        |
 | Build          | Rust stable with `wasm32-unknown-unknown`, Trunk 0.22.3, Tailwind CLI 4.3.5                                                                                 |
-| Routing        | `guru_web::router::AppRouter`, canonical route components in `apps/web-rs/src/routes`, same project and gate URLs as React                                  |
+| Routing        | `guru_web::router::AppRouter`, canonical project and gate routes in `apps/web-rs/src/routes`                                                                |
 | Configuration  | `guru_web::AppConfig` via Leptos context; local requests use browser origin and the Trunk proxy; `GURU_WEB_API_ORIGIN` configures the production API origin |
 | Styles         | Shared design tokens, with explicit Tailwind sources for the Rust app and UI crate                                                                          |
 | Build identity | Trunk generates a unique build ID per build, shared by the compiled WASM and `/version.json`                                                                |
@@ -132,9 +128,8 @@ GURU_API_URL=http://127.0.0.1:58137 node scripts/trunk.mjs serve --port 5187
 ```
 
 This wrapper configures `/api/` and `/healthz` proxies for the local API. Plain
-`trunk serve` uses the default local API at `127.0.0.1:8080`. Use an isolated
-API/database as documented below; the two frontends can run on separate ports.
-For a production-style static artifact:
+`trunk serve` uses the default local API at `127.0.0.1:8080`. Build a static
+artifact for the production API origin with the following command.
 
 ```bash
 GURU_WEB_API_ORIGIN=https://guru-api.shamiladze.com node scripts/trunk.mjs build
@@ -166,11 +161,6 @@ on PRs and pushes to `main`. It retains the static build, size metrics, and
 logs. On pushes to `main`, it publishes the verified build configured with the
 production API origin. The API and OpenAPI contract jobs validate the server and
 generated clients independently.
-
-Historical browser journeys across Gates 0–6, Gate 1 autosave, and the
-[paired visual harness](migration/rust-visual-harness.md) live in the pinned
-checkout. Run those commands from that worktree against a disposable API and
-database. The archived reports record what was checked during migration.
 
 ### Rules
 

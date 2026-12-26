@@ -1,5 +1,4 @@
-//! What «Точка отсчёта» writes besides the server's texts. Port of the helpers
-//! of `report-baseline.tsx`.
+//! What «Точка отсчёта» writes besides the server's texts.
 
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 

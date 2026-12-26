@@ -1,5 +1,5 @@
-//! Gate 0 «Продукт, сегмент и задача клиента · Продукт/Услуга». Port of
-//! `product.tsx`: the block composition, JTBD and the chosen company segments.
+//! Gate 0 «Продукт, сегмент и задача клиента · Продукт/Услуга». The block composition, JTBD and
+//! the chosen company segments.
 
 use std::collections::HashMap;
 
@@ -144,7 +144,7 @@ fn JtbdEntry(
     let initial = jtbd.get_untracked();
     let draft = RwSignal::new(Draft::from_value(JTBD_FIELDS, initial.as_ref()));
     let saved = RwSignal::new(draft.get_untracked());
-    // Follows this form's own saves only, as in React.
+    // Follows this form's own saves only.
     let sentence = RwSignal::new(
         initial
             .as_ref()

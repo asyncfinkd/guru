@@ -1,6 +1,6 @@
-//! «Яндекс Вебмастер · Компания»: the connection, three sections of steps, the
-//! page report and the recrawl. Port of `webmaster-block.tsx`. 1.1 / 1.2 follow
-//! the Webmaster API read, else the user's observation; the rest the crawl.
+//! «Яндекс Вебмастер · Компания»: the connection, three sections of steps, the page report and
+//! the recrawl. 1.1 / 1.2 follow the Webmaster API read, else the user's observation; the rest
+//! the crawl.
 
 use guru_api_client::ApiError;
 use guru_contracts::{
@@ -238,7 +238,7 @@ fn Connection(block: Block) -> impl IntoView {
             || {},
         );
     };
-    // React's `onSettled`: also a refused check reads the page again, and the
+    // Refresh the page even if the check is refused. The
     // button waits for it.
     let pending = RwSignal::new(false);
     let outcome = RwSignal::new(None::<Result<(), ApiError>>);

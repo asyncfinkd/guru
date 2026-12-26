@@ -84,7 +84,7 @@ crates/http         axum routes, errors, OpenAPI
 crates/integrations Yandex OAuth + APIs, site and legal-page checks
 crates/jobs         background job runner
 crates/auth         passwords, session tokens
-packages/api-client generated TS client (do not edit schema.d.ts)
+packages/api-client generated TypeScript SDK for API consumers
 packages/content    Russian UI strings and methodology content
 ```
 
@@ -108,10 +108,9 @@ Run `cargo test --workspace` with a disposable `DATABASE_URL`. Release tooling
 has [local Python tests](docs/DEPLOY.md#release-verification). After changing an
 endpoint, run `pnpm gen` to update the OpenAPI contract and generated clients.
 
-The verified Rust build publishes automatically from `main`. The pinned React
-reference, historical browser tests, and retained rollback release are
-documented in [docs/DEPLOY.md](docs/DEPLOY.md#historical-react-reference). The
-migration checklist is in [PLAN.MD](PLAN.MD).
+The verified Rust build publishes automatically from `main`. See
+[docs/DEPLOY.md](docs/DEPLOY.md) for deployment and rollback and
+[PLAN.MD](PLAN.MD) for the migration checklist.
 
 ## Documentation
 

@@ -1,5 +1,4 @@
-//! The editor of a Search ad group. Port of `GroupEditor` and
-//! `SearchGroupReadiness` in `search-groups.tsx`.
+//! The editor of a Search ad group.
 
 use guru_contracts::{
     CompanyLaunchPlacement, SearchAdField, SearchBuild, SearchContentEdit, SearchGroupView,

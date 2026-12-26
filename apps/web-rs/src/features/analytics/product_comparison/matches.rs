@@ -103,7 +103,7 @@ fn Match(
             </div>
         }
     };
-    // React keeps the button in the middle when it leaves the question, so
+    // Keep the button centered when it leaves the question, so
     // «Отмена» keeps the focus as «Критерии сравнения».
     let actions = view! {
         <div class=move || if confirm.get() {

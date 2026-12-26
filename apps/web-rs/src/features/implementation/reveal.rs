@@ -1,5 +1,4 @@
-//! Links between the plan, its visualization and the Gate 0 platforms. Port of
-//! `content-plan-reveal.ts` and `executor-reveal.ts`.
+//! Links between the plan, its visualization and the Gate 0 platforms.
 
 use std::time::Duration;
 

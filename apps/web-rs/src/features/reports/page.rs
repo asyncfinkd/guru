@@ -1,5 +1,4 @@
-//! The Gate 6 page: the company's report and the same report for the selected
-//! product. Port of `gate6-page.tsx`.
+//! The Gate 6 page: the company's report and the same report for the selected product.
 
 use guru_contracts::{BlockStatus, GateDefinition, Product, Uuid};
 use leptos::prelude::*;
@@ -48,7 +47,7 @@ fn product_report(
     gate_label: StoredValue<String>,
 ) -> AnyView {
     let product = Memo::new(move |_| selected.with(|product| product.as_ref().map(|p| p.id)));
-    // Another product starts a new report, as React's `key`.
+    // Another product starts a new report.
     view! {
         <For each=move || product.get() key=|product| *product let:product>
             <div class="mt-2 flex flex-col gap-4">

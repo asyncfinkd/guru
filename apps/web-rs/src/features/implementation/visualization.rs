@@ -1,5 +1,4 @@
-//! «Визуализация идей контент-плана» of the company or a product. Port of
-//! `content-plan-visualization.tsx`.
+//! «Визуализация идей контент-плана» of the company or a product.
 
 use guru_contracts::{
     ContentPlan, NaiveDate, PlanCampaignCoverage, PlanPriority, PlanRow, PlanSummaryRowView,
@@ -39,7 +38,7 @@ pub(super) fn tv_count(key: &str, count: usize) -> String {
 }
 
 /// The data of a query, also while the one of another view is being read
-/// (React `keepPreviousData`).
+/// Keep the previous data visible.
 pub(super) fn shown<T: Clone + PartialEq + Send + Sync + 'static>(
     query: QueryView<T>,
 ) -> Memo<Option<T>> {

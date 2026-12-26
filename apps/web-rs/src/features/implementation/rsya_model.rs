@@ -1,5 +1,4 @@
-//! The plain rules of the РСЯ launch. Port of the helpers in `rsya-launch.tsx`
-//! and `rsya-plan.tsx`.
+//! The plain rules of the РСЯ launch.
 
 use crate::forms::serial_save::js_trim;
 

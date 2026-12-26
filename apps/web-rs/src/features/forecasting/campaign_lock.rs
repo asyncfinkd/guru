@@ -1,5 +1,4 @@
-//! Fixes the forecast of an approved campaign before its launch. Port of
-//! `CampaignForecastCapture` in `campaign-forecast-lock.tsx`.
+//! Fixes the forecast of an approved campaign before its launch.
 
 use guru_contracts::{
     CampaignForecastCandidate, CampaignForecastInput, CampaignForecasts, ForecastCampaignBinding,
@@ -117,7 +116,7 @@ fn Capture(
     }
 }
 
-/// As in React, the save stays pending until the shown locks have come.
+/// Keep the save pending until the locks have refreshed.
 fn fix(
     scope: ForecastScope,
     save: Save,

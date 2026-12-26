@@ -1,6 +1,5 @@
-//! Gate 0 «УТП · Компания», an optional block. Port of `usp.tsx`: four parts
-//! and the unified wording saved serially on blur, «Удалить УТП» and the list
-//! of saved variants.
+//! Gate 0 «УТП · Компания», an optional block. Four parts and the unified wording saved serially
+//! on blur, «Удалить УТП» and the list of saved variants.
 
 use guru_contracts::{CompanyUsp, UspState, Uuid};
 use guru_ui::{Alert, Button, ButtonVariant, Disclosure, TextAreaField, confirm};

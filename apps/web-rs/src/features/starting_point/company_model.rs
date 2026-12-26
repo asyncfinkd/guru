@@ -1,7 +1,5 @@
 //! Pure parts of the Gate 0 company forms: text drafts and request bodies,
-//! the segment chip visibility rule, and display texts. Port of the helpers in
-//! `apps/web/src/features/starting-point/{project-goal,brand-purpose,
-//! positioning,usp,segmentation}.tsx` and `segment-visibility.ts`.
+//! the segment chip visibility rule, and display text.
 
 use crate::forms::serial_save::{decimal_or_null, or_null};
 use guru_contracts::{UspVariant, Uuid};
@@ -60,7 +58,7 @@ pub const MAX_OFFERS: usize = 5;
 pub const MAX_GOALS: usize = 3;
 pub const MAX_SEGMENTS: usize = 5;
 
-/// The text of every field, as the React `toDraft` functions build it.
+/// The draft text of every field.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft(Vec<(&'static str, String)>);
 

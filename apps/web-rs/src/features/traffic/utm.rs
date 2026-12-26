@@ -1,4 +1,4 @@
-//! The check of an advertising URL and its UTM marks. Port of `product-utm.tsx`.
+//! The check of an advertising URL and its UTM marks.
 
 use guru_contracts::ProductUtmCheck;
 use leptos::prelude::*;

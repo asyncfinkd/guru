@@ -1,4 +1,4 @@
-//! Gate 2 «Готовность к трафику» (React `features/traffic`).
+//! Gate 2 «Готовность к трафику».
 
 #[cfg(target_arch = "wasm32")]
 mod direct_tracking;

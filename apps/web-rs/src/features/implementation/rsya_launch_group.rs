@@ -1,6 +1,4 @@
-//! «Шаг 2 · Группа N» of РСЯ and its «Шаг 3 · Объявление N». Port of
-//! `LaunchGroup` in `rsya-launch.tsx` and of `RsyaAudienceConditions` in
-//! `rsya-audience.tsx`.
+//! «Шаг 2 · Группа N» of РСЯ and its «Шаг 3 · Объявление N».
 
 use guru_contracts::{RsyaAudience, RsyaBuild, RsyaLaunchAd, RsyaLaunchGroup, Uuid};
 use guru_ui::Disclosure;

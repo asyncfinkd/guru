@@ -17,8 +17,7 @@ Context for humans and AI agents working on the rewrite. Read in this order.
 ## Project planning
 
 - [Issue prioritization](PROJECTS.md)
-- [Rust frontend migration — execution stages and handoffs](../PLAN.MD)
-- [Paired React/Rust visual verification harness](migration/rust-visual-harness.md)
+- [Rust application status and release checklist](../PLAN.MD)
 
 ## Rules for AI agents
 

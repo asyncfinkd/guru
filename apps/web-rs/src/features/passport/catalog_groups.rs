@@ -1,4 +1,4 @@
-//! Passport «Ассортимент» groups. Port of `passport/catalog-groups.ts`.
+//! Passport «Ассортимент» groups.
 
 use guru_contracts::{Category, Product, Uuid};
 

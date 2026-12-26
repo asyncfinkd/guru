@@ -1,6 +1,5 @@
-//! Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md): the
-//! guide through the search phrases, the found competitors, the relevance of
-//! the phrases and the columns. Port of `analytics/company-comparison.tsx`.
+//! Gate 1 «Сравнение проектов · Компания» (docs/domain/01-gates-0-2.md): the guide through the
+//! search phrases, the found competitors, the relevance of the phrases and the columns.
 
 use std::{collections::HashMap, future::Future, time::Duration};
 
@@ -94,7 +93,7 @@ struct Draft {
     kind: Option<Kind>,
 }
 
-/// What React keeps in the editor itself: it survives a failed read, which
+/// Local editor state survives a failed read, which
 /// replaces the content with an alert.
 #[derive(Clone, Copy)]
 struct Editor {
@@ -474,7 +473,7 @@ fn Comparison(editor: Editor, unrated: RwSignal<u32>, data: Data) -> impl IntoVi
                     .unwrap_or_default()
             });
             let domain_errors = RwSignal::new(HashMap::<Uuid, String>::new());
-            // React's `Disclosure` starts its content again under another name.
+            // Changing the disclosure name remounts its content.
             view! {
                 <For each=move || [key.get()] key=|key| key.clone() let:key>
                     <Matches editor data phrase=key domain_errors />

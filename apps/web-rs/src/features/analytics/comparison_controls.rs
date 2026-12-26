@@ -73,7 +73,7 @@ pub fn RelevanceSelect(
     }
 }
 
-/// The browser has already moved the mark of a radio group; React moves it back.
+/// Restore the previous radio selection after the browser changes it.
 pub fn restore_radios(
     group: &web_sys::Element,
     checked: impl Fn(usize, &web_sys::HtmlInputElement) -> bool,

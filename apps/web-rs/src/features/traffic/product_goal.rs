@@ -1,6 +1,5 @@
-//! Метрика «Существующая цель компании»: the product goal is picked from the
-//! active goals of the counter bound in the passport. Port of `ProductGoal` in
-//! `product-yandex.tsx` and of `product-metrika-goal-details.tsx`.
+//! Метрика «Существующая цель компании»: the product goal is picked from the active goals of the
+//! counter bound in the passport.
 
 use guru_api_client::ApiError;
 use guru_contracts::{MetrikaGoalList, MetrikaGoalOption, ProductYandexGoalInput};

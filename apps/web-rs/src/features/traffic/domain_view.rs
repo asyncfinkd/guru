@@ -1,5 +1,4 @@
-//! Pure rules of «Домен и HTTPS» and «Сверка страницы». Port of `domain-view.ts`
-//! and the raw check as `JSON.stringify` prints it.
+//! Pure rules of «Домен и HTTPS» and «Сверка страницы».
 
 use chrono::{DateTime, Utc};
 use guru_contracts::{
@@ -60,8 +59,7 @@ pub fn issue_messages(check: &SiteCheckObservation) -> Vec<String> {
     })
 }
 
-/// A part of the check with its keys in the order of the API answer, which React
-/// prints as received; the generated types sort them.
+/// Print the keys in the order received from the API because the generated types sort them.
 struct Ordered<'a, T>(&'a T);
 
 fn ordered<T>(items: &[T]) -> Vec<Ordered<'_, T>> {

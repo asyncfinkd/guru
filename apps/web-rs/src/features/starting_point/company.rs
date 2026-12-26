@@ -1,7 +1,4 @@
-//! Gate 0 «Компания» section. Port of `CompanySection`, `Block`, `BasicInfo`
-//! and `SectionHeader` in `gate0-page.tsx`, `LazyDetails`, `StatusPill` and the
-//! company skeletons. Classes, elements and strings
-//! follow the React reference.
+//! Gate 0 «Компания» section. Classes, elements and strings preserve the shared design tokens.
 
 use guru_api_client::ApiError;
 use guru_contracts::{BlockStatus, StartingPointStatus, Uuid};
@@ -39,7 +36,7 @@ pub(crate) fn pill_classes(status: BlockStatus) -> &'static str {
     }
 }
 
-/// `starting-point/status-pill.tsx`.
+/// A localized status indicator.
 #[component]
 pub(crate) fn StatusPill(#[prop(into)] status: Signal<BlockStatus>) -> impl IntoView {
     view! {
@@ -301,7 +298,7 @@ fn BasicInfo(project: Uuid) -> impl IntoView {
     .into_any()
 }
 
-// Placeholders that match the loaded blocks 1:1 (`skeletons.tsx`).
+// Placeholders that match the loaded blocks.
 
 #[component]
 pub(super) fn Loading(class_name: &'static str, children: Children) -> impl IntoView {

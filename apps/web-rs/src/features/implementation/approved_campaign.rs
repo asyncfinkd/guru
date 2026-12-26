@@ -1,6 +1,5 @@
-//! «Кампания Gate 4 для сравнения»: the registry campaign that an approved
-//! version is compared with. Port of `ApprovedCampaignLink` in
-//! `evaluation/approved-comparison.tsx`.
+//! «Кампания Gate 4 для сравнения»: the registry campaign that an approved version is compared
+//! with.
 
 use guru_contracts::{EvalPlanLinkInput, EvaluationTool, Uuid};
 use guru_ui::{Alert, Disclosure, use_controlled_select};
@@ -146,7 +145,7 @@ fn Campaigns(
         .into_any()
     };
     let refused = move || {
-        // React never shows the server's own text for this save.
+        // Use the generic localized message for this save failure.
         let error = save.error.get();
         error.map(|_| view! { <Alert>{t("errors.generic")}</Alert> })
     };

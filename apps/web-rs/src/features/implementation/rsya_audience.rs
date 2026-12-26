@@ -1,5 +1,4 @@
-//! The audience conditions of a РСЯ group. Port of `RsyaAudienceFields` in
-//! `rsya-audience.tsx`.
+//! The audience conditions of a РСЯ group.
 
 use guru_contracts::RsyaAudience;
 use leptos::prelude::*;

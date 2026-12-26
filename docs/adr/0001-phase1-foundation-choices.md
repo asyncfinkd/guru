@@ -30,14 +30,11 @@ were simplified or deferred to keep the foundation small and testable.
 6. **OpenAPI via `utoipa` derive with explicit `paths(...)`** (not
    `utoipa-axum`). The TS client is generated with `openapi-typescript` +
    `openapi-fetch`. CI fails when generated files are stale.
-7. **Deferred until needed:** MinIO in compose (Phase 2 media), Zustand, React
-   Hook Form + Zod, Radix, Prettier, knip, `cargo deny`, rate limiting with
-   `governor` (before public deployment).
-8. **Versions:** pinned to known-good majors (Vite 6, Vitest 3, React 19,
-   TanStack Router 1, axum 0.8, sqlx 0.8). Newer majors exist; upgrade
+7. **Deferred at Phase 1:** MinIO in compose (Phase 2 media) and rate limiting
+   with `governor` (before public deployment).
+8. **Versions:** pin framework and database client versions. Upgrade
    deliberately in a separate PR.
-9. **pnpm 12** needs explicit approval for install scripts; only `esbuild` is
-   allowed (`allowBuilds` in `pnpm-workspace.yaml`).
+9. **pnpm 12** installs the tooling used by the API contract package.
 
 ## Consequences
 

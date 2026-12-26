@@ -1,5 +1,4 @@
-//! «Как предоставить доступ» and «Подробности» of a source card. Port of
-//! `passport-source-panels.tsx` and `passport-webmaster-summary.tsx`.
+//! «Как предоставить доступ» and «Подробности» of a source card.
 
 use guru_contracts::{
     DirectImportStatus, YandexConnectionState, YandexGuideNote, YandexSource, YandexSourceView,

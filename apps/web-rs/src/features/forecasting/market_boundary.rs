@@ -1,5 +1,4 @@
-//! The market limits of the forecast. Port of `MarketForecastBoundary` in
-//! `analytics/market-assessment.tsx`.
+//! The market limits of the forecast.
 
 use guru_contracts::{
     CurrentForecast, GateSlug, MarketAssessment, MarketEstimate, MarketShare, MarketView,

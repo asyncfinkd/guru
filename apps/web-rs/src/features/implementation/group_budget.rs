@@ -1,5 +1,4 @@
-//! The forecast of a company's Search group or campaign. Port of
-//! `search-group-budget.tsx`.
+//! The forecast of a company's Search group or campaign.
 
 use guru_contracts::SearchAssessment;
 use leptos::prelude::*;

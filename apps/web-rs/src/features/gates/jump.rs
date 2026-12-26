@@ -1,4 +1,4 @@
-//! «→ Gate 0 · …» links (React `starting-point/company-foundation-model.ts`).
+//! «→ Gate 0 · …» links.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 

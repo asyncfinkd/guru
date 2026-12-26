@@ -112,10 +112,9 @@ jobs:
           python3 apps/web-rs/scripts/asset-metrics.py | tee "$log_dir/assets.json"
           python3 deploy/rust-web-release.py prepare apps/web-rs/dist "$RUNNER_TEMP/rust-web-prepared"
           python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" publish "$RUNNER_TEMP/rust-web-prepared"
+          python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" status |
+            jq --exit-status --arg expected "$GURU_BUILD_ID" '.current == $expected and .previous == null'
           cmp apps/web-rs/dist/version.json "$RUNNER_TEMP/rust-web-publication/guru-rust/version.json"
-          python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" rollback react
-          test ! -f "$RUNNER_TEMP/rust-web-publication/guru-rust/index.html"
-          python3 deploy/rust-web-release.py --root "$RUNNER_TEMP/rust-web-publication" rollback
           cmp apps/web-rs/dist/index.html "$RUNNER_TEMP/rust-web-publication/guru-rust/index.html"
           python3 apps/web-rs/scripts/serve-static.py --port 5188 > "$log_dir/static.log" 2>&1 &
           static_pid=$!

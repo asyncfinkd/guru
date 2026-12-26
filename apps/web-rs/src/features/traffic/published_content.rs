@@ -1,5 +1,4 @@
 //! «Сверка страницы»: the published page against the confirmed Gate 1 version.
-//! Port of `published-content.tsx`.
 
 use guru_contracts::{ContentObservation, FieldResult, GateSlug, Uuid, Verdict};
 use guru_ui::{Alert, Button, ButtonVariant};

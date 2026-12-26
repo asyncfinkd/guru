@@ -1,5 +1,5 @@
-//! «Действия календаря»: the planned actions and the confirmed ones, each with
-//! its day of the calendar. Port of `CalendarActions` of `report-sections.tsx`.
+//! «Действия календаря»: the planned actions and the confirmed ones, each with its day of the
+//! calendar.
 
 use std::time::Duration;
 

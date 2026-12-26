@@ -138,7 +138,7 @@ pub struct AdGroup {
 }
 
 /// What Gate 3 knows of one ad group, the company's or a product's. A refresh can
-/// reach a single group, as React's key prefix does.
+/// reach a single group.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AdGroupKey<P> {
     pub scope: CompanyProductKey,
@@ -375,21 +375,21 @@ pub enum QueryFamily {
 }
 
 impl QueryFamily {
-    /// The reads that share React's `['project', id, 'yandex', …]` key prefix.
+    /// The related Yandex source, import and Webmaster queries.
     pub const YANDEX: [Self; 3] = [
         Self::YandexSources,
         Self::DirectImport,
         Self::WebmasterSummary,
     ];
-    /// The reads under React's `['project', id, 'traffic-readiness', …]` prefix.
+    /// The related traffic readiness queries.
     pub const TRAFFIC: [Self; 2] = [Self::TrafficReadiness, Self::CompanyPageTraffic];
-    /// The reads under React's `[…, 'implementation', 'plan', …]` prefix of one plan.
+    /// The read families for an implementation plan.
     pub const PLAN: [Self; 3] = [
         Self::ContentPlan,
         Self::Visualization,
         Self::CreativeMaterials,
     ];
-    /// The reads under React's `['project', id, 'evaluation', …]` prefix.
+    /// The related evaluation queries.
     pub const EVALUATION: [Self; 6] = [
         Self::EvaluationTools,
         Self::EvaluationData,
@@ -398,7 +398,7 @@ impl QueryFamily {
         Self::CampaignLandings,
         Self::SearchReport,
     ];
-    /// The reads under React's `['project', id, 'forecast', …]` prefix.
+    /// The related forecast queries.
     pub const FORECAST: [Self; 5] = [
         Self::Forecast,
         Self::ForecastFunnel,

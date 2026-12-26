@@ -1,5 +1,4 @@
-//! Pieces of the company page cards drawn as the site the visitor sees. Port of
-//! `site-audit-company.tsx` and `SiteFrame` in `site-audit-site.tsx`.
+//! Pieces of the company page cards drawn as the site the visitor sees.
 
 use guru_contracts::{
     AuditCard, CategoryDescriptionInput, CategoryMoveInput, HomeCategory, MoveDirection, Uuid,

@@ -71,7 +71,7 @@ pub fn Skeleton(#[prop(optional, into)] class_name: TextProp) -> impl IntoView {
     }
 }
 
-/// Shared styling of the React status pill and traffic service pill. The caller
+/// Shared styling of the status pill and traffic service pill. The caller
 /// supplies the existing localized label, since the two vocabularies differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatusKind {

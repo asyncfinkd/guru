@@ -1,4 +1,4 @@
-//! The measured results of pages. Port of `report-page-facts.tsx`.
+//! The measured results of pages.
 
 use guru_contracts::{
     GateSlug, ReportFactMetric, ReportFactSource, ReportMetricValue, ReportPageFact, Uuid,

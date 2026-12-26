@@ -1,5 +1,4 @@
-//! The links of the learning chain and their values. Port of
-//! `learning-format.ts`.
+//! The links of the learning chain and their values.
 
 use guru_contracts::{LearningBand, LearningLink};
 

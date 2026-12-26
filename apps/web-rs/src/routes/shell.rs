@@ -1,4 +1,4 @@
-//! The project shell (React `routes/project-layout.tsx`): header, sidebar with
+//! The project shell: header, sidebar with
 //! quick task, passport link, navigator and gate list, and the routed main area.
 
 use guru_contracts::{BlockStatus, GateDefinition, GateSlug, SidebarGate, Uuid};
@@ -219,7 +219,7 @@ pub fn ProjectShell() -> impl IntoView {
     let cache = queries.cache;
     let me = queries.me.observe(move || Some(cache.auth_epoch()));
     // Memoized as one value: gate navigation and background refetches must keep
-    // the mounted shell (open composer text, mobile toggle, focus), as in React.
+    // the mounted shell (open composer text, mobile toggle, focus).
     let identity = Memo::new(move |_| {
         let project_id = params.read().get("projectId").unwrap_or_default();
         let key = cache.project_key(project_id.parse::<Uuid>().ok());

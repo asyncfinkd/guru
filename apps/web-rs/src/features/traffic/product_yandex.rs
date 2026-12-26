@@ -1,5 +1,5 @@
-//! «Яндекс · Продукт/Услуга»: Метрика, Вебмастер and Директ of the chosen
-//! product, each step confirmed against its sources. Port of `product-yandex.tsx`.
+//! «Яндекс · Продукт/Услуга»: Метрика, Вебмастер and Директ of the chosen product, each step
+//! confirmed against its sources.
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{

@@ -1,4 +1,4 @@
-//! `fmt`, `fmtDate` and `fmtDateTime` of `import-api.ts`.
+//! Number, date, and timestamp formatting for report imports.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use wasm_bindgen::JsValue;

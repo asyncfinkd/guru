@@ -184,7 +184,7 @@ pub(super) fn Controls(
 }
 
 /// «Импорт CSV/XLS/XLSX с метриками»: the server reads the rows by its rules
-/// for the open tab. Port of `product-demand-import.tsx`.
+/// for the open tab.
 #[component]
 fn MetricsImport(screen: Screen, last: Signal<Option<ProductDemandImport>>) -> impl IntoView {
     let Screen { editor, filter, .. } = screen;

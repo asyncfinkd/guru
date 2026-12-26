@@ -419,8 +419,8 @@ service). Domain: `crates/domain::implementation_tools`. API:
   `gate0-extra`) goes to Gate 0, opens «Текущее состояние маркетинговой
   системы», brings the «Портфолио / кейсы» row to the centre, highlights it for
   ~4 s and focuses its URL field; without such a page it brings the block into
-  view (`apps/web/src/features/implementation/executor-reveal.ts`). Note: legacy
-  aims at the row's status field, which hand-added rows do not render on live
+  view (`apps/web-rs/src/features/implementation/reveal.rs`). Note: legacy aims
+  at the row's status field, which hand-added rows do not render on live
   2.3.526, so live itself only opens the card; the rewrite focuses the row as
   the legacy code intends.
 - Not ported: legacy saved implementations from the old Gate 3 5A map
@@ -1459,9 +1459,9 @@ company-only spend counted only at company level.
 Ported 2026-12-06 (`crates/domain/src/evaluation_card.rs`, the `blocks` /
 `finance_checks` / `first_tool` / `gate3_sources` of each catalogue in
 `GET /api/projects/{id}/evaluation/tools`,
-`apps/web/src/features/evaluation/active-tool.ts`, `active-card.tsx`,
-`analysis-blocks.tsx`). Legacy `g5EvalView`, `g5EvalActivateInstrument`,
-`g5EvalToolHtml`, `g5SearchWorkspace`, `renderGate5Finance`, `g5FinanceChecks`.
+`apps/web-rs/src/features/evaluation/`). Legacy `g5EvalView`,
+`g5EvalActivateInstrument`, `g5EvalToolHtml`, `g5SearchWorkspace`,
+`renderGate5Finance`, `g5FinanceChecks`.
 
 - **Selection** (verified on live 2026-12-06): exactly one tool of either scope
   is active. Clicking a tool's header makes it the active one and opens its card
@@ -1580,7 +1580,7 @@ Ported 2026-12-06 (`crates/domain/src/evaluation_card.rs`, the `blocks` /
 Ported 2026-12-06 (`crates/domain/src/evaluation_plan.rs`,
 `crates/db/src/evaluation_plans.rs`,
 `crates/http/src/routes/evaluation_plans.rs`, `evaluation_data.rs`,
-`apps/web/src/features/evaluation/plan-fact.tsx`). Legacy `g5EvalPlan`,
+`apps/web-rs/src/features/evaluation/plan_fact.rs`). Legacy `g5EvalPlan`,
 `g5EvalCard`, `g5EvalDeviation`, `g5EvalFinance`, `g5EvalDynamics`,
 `g5EvalTotals`, `g5EvalActivities`.
 
@@ -1685,8 +1685,8 @@ Ported 2026-12-06 (`crates/domain/src/evaluation_plan.rs`,
 ### Change journal (live 2.3.526)
 
 Ported 2026-12-06 (`crates/domain/src/evaluation_iteration.rs`, table
-`evaluation_iterations`, `apps/web/src/features/evaluation/journal.tsx`). Legacy
-`renderGate5Journal`, `G5_CHANGE_LEVELS`, `G5_CHANGE_STATUSES`,
+`evaluation_iterations`, `apps/web-rs/src/features/evaluation/journal.rs`).
+Legacy `renderGate5Journal`, `G5_CHANGE_LEVELS`, `G5_CHANGE_STATUSES`,
 `G5_TARGET_METRICS`.
 
 - Columns: Дата события · Кампания · Тип · Уровень · Было · Стало · Событие ·
@@ -1773,9 +1773,9 @@ Statuses use the selected scope's data (company or `product_id`).
 ### Tool catalogue
 
 Ported 2026-12-06 (`crates/domain/src/evaluation_tools.rs`,
-`GET /api/projects/{id}/evaluation/tools`, `apps/web/src/features/evaluation`).
-Legacy `G5_EVAL_TOOLS`, `g5EvalCatalog`, `g5EvalPlatforms`, `g5EvalToolHtml`,
-`g5EvalExportGuideBody`.
+`GET /api/projects/{id}/evaluation/tools`,
+`apps/web-rs/src/features/evaluation`). Legacy `G5_EVAL_TOOLS`, `g5EvalCatalog`,
+`g5EvalPlatforms`, `g5EvalToolHtml`, `g5EvalExportGuideBody`.
 
 - **Catalogue order:** yandex_metrika, google_analytics, yandex_search,
   yandex_rsya, yandex_organic, google_search, google_display, google_organic,
@@ -2250,7 +2250,7 @@ Legacy `gate8-workbench.js` `gsfV14Command` / `gsfV14Period` / `g8StrictGoalV3`.
 The page opens with a selector «Объект анализа» (Компания / products by
 category); the company view is described here. Rewrite:
 `crates/domain/src/forecasting.rs`, `GET /api/projects/{id}/forecast/company`,
-`PUT …/forecast/company/period`, `apps/web/src/features/forecasting`.
+`PUT …/forecast/company/period`, `apps/web-rs/src/features/forecasting`.
 
 **Forecast period** (its own setting per scope, legacy
 `gate8Forecast.companyForecast.forecastPeriodV14 = {change, duration, custom}`;
@@ -2341,7 +2341,7 @@ Legacy `gate3-readonly-5a.js` (`companyStages`, `stageModels`, exposed as
 `guruStrategyScopeAssessment`) read by `gate8-workbench.js` (`gsfV14Evidence`,
 `gsfV14Stages`). Rewrite: `crates/domain/src/forecasting_funnel.rs`,
 `GET /api/projects/{id}/forecast/company/funnel`,
-`apps/web/src/features/forecasting/company-funnel.tsx` (after «Цель и период» /
+`apps/web-rs/src/features/forecasting/funnel.rs` (after «Цель и период» /
 «Исходные показатели»).
 
 Heading «Маркетинговая воронка 5A», note «Подтверждение рекомендации не означает
@@ -2441,7 +2441,7 @@ an AI call** (the name is only a label; «Источники» credits «BlackRo
 Risk»): nothing here was dropped as AI. Rewrite:
 `crates/domain/src/forecasting_aladdin.rs`,
 `GET /api/projects/{id}/forecast/company/aladdin`, `POST …/aladdin/confirm`,
-`POST …/aladdin/reset`, `apps/web/src/features/forecasting/company-aladdin.tsx`
+`POST …/aladdin/reset`, `apps/web-rs/src/features/forecasting/aladdin.rs`
 (inside the command panel after «Исходные показатели», and under every 5A
 stage).
 
@@ -2537,15 +2537,14 @@ Legacy `gate8-workbench.js` `gsfV14Product` (`correction`), `g8ComputeV3`,
 `GET /api/projects/{id}/forecast/company/aladdin` and
 `…/products/{product_id}/aladdin` (schemas `AdjustedForecast`, `AdjustedStage`,
 `AdjustedRow`, `AdjustedChange`, `AdjustedStatus`, `AdjustedUnit`),
-`apps/web/src/features/forecasting/company-aladdin.tsx` (`AfterBody`,
-`StageAladdin`), `adjusted-format.ts`. Live «test» (2026-12-06, no period, no
-goal): the block shows «Недостаточно данных» · Целевой показатель «Недостаточно
-данных» · «Вероятность достижения цели» «Не определена» / «Нет достаточной
-выборки сопоставимых периодов для этой цели.» · «Численный эффект появится при
-подтверждённом изменении бюджета и измеренной эффективности.» + «Задать период
-прогноза»; every stage rail «После корректировок» / «Изменение» lists the stage
-metrics «Недостаточно данных» / «—» and «Для оценки изменения нужен измеренный
-эффект корректировки.» + «Открыть источник».
+`apps/web-rs/src/features/forecasting/adjusted.rs`. Live «test» (2026-12-06, no
+period, no goal): the block shows «Недостаточно данных» · Целевой показатель
+«Недостаточно данных» · «Вероятность достижения цели» «Не определена» / «Нет
+достаточной выборки сопоставимых периодов для этой цели.» · «Численный эффект
+появится при подтверждённом изменении бюджета и измеренной эффективности.» +
+«Задать период прогноза»; every stage rail «После корректировок» / «Изменение»
+lists the stage metrics «Недостаточно данных» / «—» and «Для оценки изменения
+нужен измеренный эффект корректировки.» + «Открыть источник».
 
 - **Scope.** The joint model is the forecast after a supported correction. The
   only supported correction is the **budget ceiling of one product**; the
@@ -2625,8 +2624,8 @@ Legacy `gate8-workbench.js` with a product scope (`gsfV14Model` /
 `forecasting_product.rs`, `forecasting_aladdin.rs` (`product_recommendations`,
 `product_missing`),
 `GET|PUT /api/projects/{id}/forecast/products/{product_id}[/period|/funnel|/aladdin[/confirm|/reset]]`
-(the company response shapes), `apps/web/src/features/forecasting` (`scope.ts`,
-the scope-aware panels).
+(the company response shapes), `apps/web-rs/src/features/forecasting`
+(scope-aware panels).
 
 - **«Объект анализа»** (toolbar select): «Компания», then one optgroup per
   category with its products («Без категории» last; a product is listed under
@@ -2729,7 +2728,7 @@ posteriors and normal quantiles have no exact decimal form),
 `GET /api/projects/{id}/forecast/products/{product_id}/learning`,
 `POST …/learning/lock`, `POST …/learning/{lock_id}/journal`,
 `POST …/learning/{lock_id}/close`,
-`apps/web/src/features/forecasting/learning-loop.tsx`. The company view shows
+`apps/web-rs/src/features/forecasting/learning.rs`. The company view shows
 «Выберите продукт: цикл обучения ведётся по продукту.»
 
 - Method line: «Прогноз фиксируется до запуска по каждому звену и больше не
@@ -2834,9 +2833,9 @@ recommendations, then per stage the checklist «Источник», the rail «�
 источник», the stage recommendations and the after-rail; each with its gate
 («Паспорт проекта» for the passport); last line «gate8-evidence-model-v3.2 ·
 клиентский путь 5A». Rewrite: `forecastSources` in
-`apps/web/src/features/forecasting/targets.ts` (+ test). Differences: the gate
-is the rewrite's («Ворота 3» for the calendar, which live labels Gate 7), and
-targets are the rewrite's pages, so links that share a page and anchor here
+`apps/web-rs/src/features/forecasting/targets.rs` (+ test). Differences: the
+gate is the rewrite's («Ворота 3» for the calendar, which live labels Gate 7),
+and targets are the rewrite's pages, so links that share a page and anchor here
 (e.g. «SMM-стратегия компании» and «Кампании», «CPC» and «Кампании») show once.
 
 ### Product 5A journey (what the sidebar counts for this gate)

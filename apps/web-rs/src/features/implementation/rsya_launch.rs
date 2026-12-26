@@ -1,5 +1,4 @@
-//! «Запуск» of РСЯ: what to set in Direct, the campaign first, then each group
-//! and ad. Port of `RsyaLaunchStep` in `rsya-launch.tsx`.
+//! «Запуск» of РСЯ: what to set in Direct, the campaign first, then each group and ad.
 
 use guru_contracts::{
     CompanyLaunchPlacement, EvaluationTool, ProductPaidTools, RsyaCampaignIssue, RsyaField,

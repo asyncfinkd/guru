@@ -1,5 +1,4 @@
-//! «Яндекс Директ / РСЯ · Продукт/Услуга»: the card with its steps. Port of
-//! `rsya-card.tsx` and of `useRsyaMutations` in `rsya-query.ts`.
+//! «Яндекс Директ / РСЯ · Продукт/Услуга»: the card with its steps.
 
 use futures::channel::oneshot;
 use guru_api_client::{ApiClient, ApiError};

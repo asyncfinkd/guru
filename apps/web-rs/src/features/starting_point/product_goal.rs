@@ -1,6 +1,5 @@
-//! Gate 0 «Бизнес-цель · Продукт/Услуга». Port of `product-goal.tsx`: typing
-//! saves after a pause, choices at once; a version conflict keeps the draft
-//! until the user picks a version. Every plan number comes from the API.
+//! Gate 0 «Бизнес-цель · Продукт/Услуга». Typing saves after a pause, choices at once; a version
+//! conflict keeps the draft until the user picks a version. Every plan number comes from the API.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

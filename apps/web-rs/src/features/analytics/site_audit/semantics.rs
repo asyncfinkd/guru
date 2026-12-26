@@ -1,6 +1,5 @@
-//! «Семантика страницы»: the page's search queries (its SEO «Ключевые слова»).
-//! Port of `PageSemanticsSection` and `ImportDialog` in
-//! `site-audit-semantics.tsx`; picking queries of a product is in `sources.rs`.
+//! «Семантика страницы»: the page's search queries (its SEO «Ключевые слова»). Picking queries of
+//! a product is in `sources.rs`.
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -507,7 +506,7 @@ pub fn PageSemantics(
             })
         });
         let blur = move |event| {
-            // A removed row keeps `editing`, as React ignores its blur.
+            // A removed row keeps `editing` because its removal-triggered blur is ignored.
             on_leave(&event, move |_| {
                 let editor = editor();
                 editor.state.borrow_mut().editing = false;

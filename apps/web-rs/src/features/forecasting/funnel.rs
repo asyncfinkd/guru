@@ -1,7 +1,6 @@
-//! «Маркетинговая воронка 5A» of the company or a product
-//! (docs/domain/02-gates-3-5.md «Маркетинговая воронка 5A · Компания», «Прогноз
-//! · Продукт/Услуга»): per stage the «Текущий прогноз» checklist, the
-//! «Показатели» rail and the recommendations. Port of `company-funnel.tsx`.
+//! «Маркетинговая воронка 5A» of the company or a product (docs/domain/02-gates-3-5.md
+//! «Маркетинговая воронка 5A · Компания», «Прогноз · Продукт/Услуга»): per stage the «Текущий
+//! прогноз» checklist, the «Показатели» rail and the recommendations.
 
 use guru_contracts::{
     AdjustedChange, CurrentForecast, FunnelEntry, FunnelMeasurement, FunnelMetric, FunnelStage,

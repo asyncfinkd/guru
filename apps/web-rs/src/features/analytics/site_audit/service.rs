@@ -1,5 +1,4 @@
-//! «Страница услуги · Продукт/Услуга» of the selected service. Port of
-//! `site-audit-service.tsx`.
+//! «Страница услуги · Продукт/Услуга» of the selected service.
 
 use guru_contracts::{
     BlockStatus, PageNeeded, ServicePageAudit, SiteAudit, SiteAuditFieldInput,
@@ -83,7 +82,7 @@ pub fn ServicePage(product: Uuid) -> impl IntoView {
     };
     let body = move || {
         shown.get().then(|| {
-            // The name is a part of the remembered fold, as in React.
+            // The name is a part of the remembered fold.
             let semantics = move || {
                 view! { <PageSemantics page=format!("service:{product}") name=name.get() product=product /> }
             };

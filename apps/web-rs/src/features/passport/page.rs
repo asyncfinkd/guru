@@ -1,4 +1,4 @@
-//! The passport page and what its sections share. Port of `PassportPage`.
+//! The passport page and what its sections share.
 
 use std::time::Duration;
 
@@ -89,7 +89,7 @@ pub(super) fn short_time(iso: &str) -> String {
     locale_string(iso, "ru", &[("dateStyle", "short"), ("timeStyle", "short")])
 }
 
-/// `time` of `passport-metric-rows-model.ts`.
+/// Format the timestamp in Moscow time.
 pub(super) fn moscow_time(iso: &str) -> String {
     locale_string(
         iso,

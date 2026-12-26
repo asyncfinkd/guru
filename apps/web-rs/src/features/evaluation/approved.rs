@@ -83,7 +83,7 @@ pub fn ApprovedComparisons(
                     }
                 }
                 Err(_) => {
-                    // The React plan-link handler shows the localized generic failure.
+                    // The plan-link handler shows the localized generic failure.
                     error.try_set(Some(t("errors.generic")));
                 }
             }

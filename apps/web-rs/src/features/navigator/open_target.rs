@@ -1,5 +1,4 @@
-//! Deep links to a block of any gate page (React `navigator/use-open-target.ts`
-//! and `revealTarget` of `navigator-anchors.ts`).
+//! Deep links to a block of any gate page.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 

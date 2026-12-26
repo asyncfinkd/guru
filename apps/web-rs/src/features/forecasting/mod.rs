@@ -1,4 +1,4 @@
-//! Gate 5 «Стратегия и прогнозирование» (React `features/forecasting`).
+//! Gate 5 «Стратегия и прогнозирование».
 
 #[cfg(target_arch = "wasm32")]
 mod adjusted;

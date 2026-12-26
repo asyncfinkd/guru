@@ -1,5 +1,4 @@
 //! The draft of a company's launch settings and what its plan was approved for.
-//! Port of the plain parts of `company-launch.tsx` and `company-paid-plan.tsx`.
 
 use guru_contracts::{
     CompanyLaunch, CompanyLaunchImages, CompanyLaunchSettings, CompanyPlanSource, RsyaAdList,

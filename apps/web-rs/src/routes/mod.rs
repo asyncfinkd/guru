@@ -100,7 +100,7 @@ pub fn PassportRoute() -> impl IntoView {
     view! { <FoundationRoute route="passport" /> }
 }
 
-/// React `GatePage`: nothing until the gate list has loaded, then the page of the
+/// Render nothing until the gate list has loaded, then show the page of the
 /// gate, the calendar redirect or the not-found text inside the shell.
 #[component]
 pub fn GateRoute() -> impl IntoView {
@@ -217,7 +217,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
     .into_any()
 }
 
-/// React's root `notFoundComponent`: a public page (no session check), rendered
+/// The public not-found page requires no session check and renders
 /// directly in the root outlet for any path outside the route tree.
 #[component]
 pub fn NotFoundRoute() -> impl IntoView {

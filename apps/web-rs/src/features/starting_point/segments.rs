@@ -1,5 +1,5 @@
-//! Gate 0 «Сегментация · Компания». Port of `segmentation.tsx`: up to five
-//! segments with chip visibility, serial blur saves, primary/delete/restore.
+//! Gate 0 «Сегментация · Компания». Up to five segments with chip visibility, serial blur saves,
+//! primary/delete/restore.
 
 use guru_api_client::ApiError;
 use guru_contracts::{CompanySegment, CompanySegments, Uuid};

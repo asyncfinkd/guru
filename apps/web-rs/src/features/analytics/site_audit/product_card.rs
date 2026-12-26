@@ -1,6 +1,5 @@
-//! «Страница услуги» and «Карточка товара» of the selected product: the card, its
-//! page once added, and the decision. Port of `ServicePageBlock` in
-//! `site-audit-service.tsx` and `ProductCardBlock` in `site-audit-product.tsx`.
+//! «Страница услуги» and «Карточка товара» of the selected product: the card, its page once
+//! added, and the decision.
 
 use guru_contracts::{
     BlockStatus, Decision, ProductCardKind, SiteAudit, SiteAuditDecisionInput, Uuid,

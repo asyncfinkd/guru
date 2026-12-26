@@ -1,4 +1,4 @@
-//! «Каталог (хаб) · Компания». Port of `site-audit-hub.tsx`.
+//! «Каталог (хаб) · Компания».
 
 use std::collections::HashSet;
 

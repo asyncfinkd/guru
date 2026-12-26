@@ -36,7 +36,7 @@ fn fixed_input(input_type: &str, input_mode: Option<&str>) -> bool {
 }
 
 /// Shared layout for labelled fields, including error/hint precedence and
-/// optional hint placement before the label (as in the React text area).
+/// optional hint placement before the label.
 #[component]
 pub fn FieldShell(
     #[prop(into)] id: String,
@@ -165,7 +165,7 @@ pub fn TextField(
     }
 }
 
-/// Write the value only when the input's own differs, as React does. A number
+/// Write the value only when the input's own differs. A number
 /// or date input reports "" while its text is incomplete («1.»); writing ""
 /// back would erase what is being typed.
 fn use_native_value(node: NodeRef<html::Input>, value: TextProp) {
@@ -277,7 +277,7 @@ pub fn SelectField(
 }
 
 /// Native checkbox used by the projects list and other matching controls. Wrap
-/// it in a label as the React callers do, forwarding accessible names as needed.
+/// it in a label, forwarding accessible names as needed.
 #[component]
 pub fn Checkbox(
     #[prop(optional, into)] class_name: TextProp,
@@ -370,7 +370,7 @@ pub fn use_auto_grow(node: NodeRef<html::Textarea>, value: TextProp) {
     on_cleanup(move || observation.set_value(None));
 }
 
-/// React's controlled `<select value>` re-applies the value after every render:
+/// A controlled `<select>` reapplies the value after every render:
 /// when no option matches (for example a filtered-out choice), the first option
 /// is shown. Leptos patches option lists in place, so re-sync after each change.
 #[cfg(target_arch = "wasm32")]

@@ -1,4 +1,4 @@
-//! «Страница блога · Компания». Port of `site-audit-blog.tsx`.
+//! «Страница блога · Компания».
 
 use guru_contracts::{
     AuditCard, BlockStatus, BlogAudit, BlogOptions, BlogSection, FeedMethod, PageNeeded,

@@ -21,7 +21,6 @@ from urllib.parse import unquote, urlsplit
 
 BUILD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 FINGERPRINT = re.compile(r"[-.][0-9a-f]{8,64}(?:_bg)?\.[A-Za-z0-9]+\Z")
-REACT = "react"
 GITHUB_MAIN = "https://github.com/asyncfinkd/guru.git"
 ARCHIVE_LIMIT = 128 * 1024 * 1024
 ARTIFACT_LIMIT = 256 * 1024 * 1024
@@ -46,7 +45,7 @@ def safe_path(name):
 
 
 def build_id(value):
-    require(isinstance(value, str) and BUILD_ID.fullmatch(value) and value != REACT, "Invalid release build ID")
+    require(isinstance(value, str) and BUILD_ID.fullmatch(value), "Invalid release build ID")
     return value
 
 
@@ -224,33 +223,42 @@ class Releases:
         self.manifests.chmod(0o755)
 
     def directory(self, build):
-        return self.releases / (".react-fallback" if build == REACT else build_id(build))
+        return self.releases / build_id(build)
 
     def current(self):
         if self.active.is_symlink():
             target = self.active.resolve()
             require(target.parent == self.releases.resolve(), "Active symlink points outside Rust release storage")
-            if not target.is_dir() or target.name == ".react-fallback":
-                return REACT
-            return build_id(target.name)
+            require(target.is_dir(), "Active Rust release directory is missing")
+            build = build_id(target.name)
+            self.manifest(build, record=False)
+            return build
         if not self.active.exists():
-            return REACT
+            if self.state.is_file():
+                transition = json.loads(self.state.read_text())
+                require(transition["from"] is None, "Active Rust release is missing from an existing deployment")
+            return None
         require(self.active.is_dir(), "Active path is not a directory or release symlink")
-        if not any(self.active.iterdir()):
-            return REACT
         return manifest_for(self.active)["build"]
 
     def previous(self, current):
-        if not self.state.is_file():
+        if current is None or not self.state.is_file():
             return None
         transition = json.loads(self.state.read_text())
         if transition["to"] == current:
-            return transition["from"]
-        if transition["from"] == current:
-            return transition["previous"]
-        return None
+            previous = transition["from"]
+        elif transition["from"] == current:
+            previous = transition["previous"]
+        else:
+            return None
+        if not isinstance(previous, str) or not BUILD_ID.fullmatch(previous):
+            return None
+        directory = self.directory(previous)
+        if directory.is_symlink() or not directory.is_dir():
+            return None
+        return previous
 
-    def manifest(self, build):
+    def manifest(self, build, *, record=True):
         path = self.manifests / f"{build_id(build)}.json"
         directory = self.directory(build)
         if path.is_file():
@@ -258,7 +266,8 @@ class Releases:
         else:
             manifest = manifest_for(directory)
             require(manifest["build"] == build, "Existing release directory does not match build ID")
-            atomic_json(path, manifest)
+            if record:
+                atomic_json(path, manifest)
         require(manifest["build"] == build, "Release manifest does not match directory")
         return manifest
 
@@ -282,16 +291,13 @@ class Releases:
         link = self.base / f".guru-rust-link-{uuid.uuid4().hex}"
         try:
             link.symlink_to(target, target_is_directory=True)
-            if self.active.is_dir() and not self.active.is_symlink():
-                require(not any(self.active.iterdir()), "Active directory must be adopted before switching")
-                self.active.rmdir()
             os.replace(link, self.active)
             sync_directory(self.base)
         finally:
             link.unlink(missing_ok=True)
 
     def adopt_flat(self):
-        if self.active.is_symlink() or not self.active.is_dir() or not any(self.active.iterdir()):
+        if self.active.is_symlink() or not self.active.is_dir():
             return
         manifest = manifest_for(self.active)
         self.install(self.active, manifest)
@@ -308,7 +314,7 @@ class Releases:
     def collect_retained_assets(self):
         assets = {}
         for directory in sorted(self.releases.iterdir()):
-            if not directory.is_dir() or directory.is_symlink() or not BUILD_ID.fullmatch(directory.name) or directory.name == REACT:
+            if not directory.is_dir() or directory.is_symlink() or not BUILD_ID.fullmatch(directory.name):
                 continue
             manifest = self.manifest(directory.name)
             for entry in manifest["assets"]:
@@ -341,16 +347,8 @@ class Releases:
             Path(directory).chmod(0o755)
             sync_directory(Path(directory))
 
-    def activate(self, build):
-        self.adopt_flat()
-        current = self.current()
-        if build != REACT:
-            self.manifest(build)
+    def activate(self, build, current):
         target = self.directory(build)
-        if build == REACT:
-            target.mkdir(exist_ok=True)
-            require(all(fingerprinted(name) for name in files(target)), "React fallback must contain only retained assets")
-            require(not (target / "index.html").exists() and not (target / "version.json").exists(), "React fallback must not contain a Rust entry page")
         self.link_retained_assets(target, self.collect_retained_assets())
         if current == build and self.active.is_symlink():
             return
@@ -362,19 +360,26 @@ class Releases:
     def publish(self, prepared):
         manifest = json.loads((prepared / "manifest.json").read_text())
         verify(prepared / "content", manifest)
+        current = self.current()
+        if current == manifest["build"] and not self.active.is_symlink():
+            require(manifest_for(self.active) == manifest, f"Build ID {current} already has different contents")
         self.adopt_flat()
         retained = self.collect_retained_assets()
         for entry in manifest["assets"]:
             if entry["file"] in retained:
                 require(retained[entry["file"]][1] == entry["sha256"], f"Fingerprint collision: {entry['file']}")
         self.install(prepared / "content", manifest)
-        self.activate(manifest["build"])
+        self.activate(manifest["build"], current)
         return manifest["build"]
 
     def rollback(self, build):
-        target = build or self.previous(self.current())
-        require(target is not None, "No previous activation recorded; select a retained build or react")
-        self.activate(target)
+        current = self.current()
+        require(current is not None, "No active Rust release to roll back")
+        target = build if build is not None else self.previous(current)
+        require(target is not None, "No previous Rust activation recorded; select a retained Rust build")
+        self.manifest(target)
+        self.adopt_flat()
+        self.activate(target, current)
         return target
 
 
@@ -438,6 +443,7 @@ def publish_upload(releases, incoming, commit):
         with (releases.releases / ".publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if deployment.exists() and json.loads(deployment.read_text())["commit"] == commit:
+                require(releases.current() is not None, "Published commit has no active Rust release")
                 return f"Skipped already published commit {commit}"
             if current_main() != commit:
                 return f"Skipped superseded commit {commit}"

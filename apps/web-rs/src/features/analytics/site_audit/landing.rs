@@ -1,5 +1,4 @@
-//! «Лендинг · Компания»: one or more landing pages. Port of
-//! `site-audit-landing.tsx`.
+//! «Лендинг · Компания»: one or more landing pages.
 
 use guru_contracts::{
     AuditCard, CategoryPageNameInput, LandingPageAudit, PageNeeded, SiteAuditFieldInput,

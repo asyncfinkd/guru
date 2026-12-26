@@ -1,5 +1,4 @@
-//! «Итоговая сводка перед запуском» and «План контроля после запуска». Port of
-//! `LaunchSummary` and `ControlPlan` in `search-groups.tsx`.
+//! «Итоговая сводка перед запуском» and «План контроля после запуска».
 
 use guru_contracts::{SearchBuild, SearchRecommendation, SearchScenarioKey};
 use leptos::prelude::*;
