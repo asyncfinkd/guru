@@ -182,7 +182,7 @@
     "eslint": "^9",
     "eslint-plugin-react-hooks": "^5",
     "globals": "^15",
-    "jsdom": "^25",
+    "jsdom": "^27.4.0",
     "playwright": "1.66.0",
     "react-doctor": "0.9.23",
     "tailwindcss": "^4",
