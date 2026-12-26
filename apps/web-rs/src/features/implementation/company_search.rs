@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::company_groups_model::{Choice, choices, moves, usable};
+use super::company_launch::{LaunchGroup, LaunchPanel, PreparationBadge};
 use super::company_rsya::CompanyRsyaCard;
 use super::group_budget::GroupBudget;
 use super::message::kept;
@@ -67,6 +68,14 @@ pub fn CompanyPaidTools(project: Uuid, #[prop(into)] visible: Signal<bool>) -> i
     let data = kept_open(visible, move || query.data());
     let failure = kept_open(visible, move || query.failure());
     let open = RwSignal::new(false);
+    // A failed read does not say which groups there are.
+    let ids = Signal::derive(move || {
+        let known = visible.get() && query.failure().is_none();
+        let data = query.data().filter(|_| known)?;
+        let groups = data.intents.into_iter().flat_map(|of| of.groups);
+        let groups = groups.filter(|group| !group.phrases.is_empty());
+        Some(groups.map(|group| group.id).collect::<Vec<_>>())
+    });
     let waiting = move || open.get() && data.with(Option::is_none) && failure.with(Option::is_none);
     let loaded = Memo::new(move |_| data.with(Option::is_some));
     let body = move || {
@@ -82,7 +91,7 @@ pub fn CompanyPaidTools(project: Uuid, #[prop(into)] visible: Signal<bool>) -> i
                 class_name="rounded-lg border border-line" on_toggle=Callback::new(move |next| open.set(next))>
                 <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 font-medium">
                     <span>{tk("search")}</span>
-                    // G03Bh: how far the preparation of all groups is.
+                    <PreparationBadge project placement=CompanyLaunchPlacement::Search groups=ids />
                 </summary>
                 <div class="flex flex-col gap-3 border-t border-line p-3">
                     <h5 class="font-semibold">{tk("step")}</h5>
@@ -112,6 +121,7 @@ fn Intents(project: Uuid, data: Memo<CompanySearch>) -> impl IntoView {
         })
     };
     let forecast = Memo::new(move |_| data.with(|data| data.forecast.clone()));
+    let groups = Memo::new(move |_| data.with(launch_groups));
     view! {
         {empty}
         <For each=move || intents.get() key=|intent| *intent let:of>
@@ -120,8 +130,32 @@ fn Intents(project: Uuid, data: Memo<CompanySearch>) -> impl IntoView {
             }) />
         </For>
         {move || forecast.get().map(|of| view! { <GroupBudget assessment=of campaign=true /> })}
-        // G03Bh: the launch of these groups.
+        <LaunchPanel project placement=CompanyLaunchPlacement::Search groups />
     }
+}
+
+fn launch_groups(data: &CompanySearch) -> Vec<LaunchGroup> {
+    let intents = data.intents.iter();
+    let groups = intents.flat_map(|of| (1..).zip(&of.groups).map(move |group| (of.intent, group)));
+    let groups = groups.filter(|(_, (_, group))| !group.phrases.is_empty());
+    let groups = groups.map(|(intent, (number, group))| {
+        let intent = t(&format!("startingPoint.intent.names.{}", intent.as_str()));
+        let number = i32::to_string(&number);
+        let own = ta(
+            "implementation.paidTools.groups.group",
+            &[("number", &number)],
+        );
+        let phrases = group.phrases.iter();
+        LaunchGroup {
+            id: group.id,
+            name: format!("{intent} · {own}"),
+            phrases: phrases.map(|phrase| phrase.text.clone()).collect(),
+            segment: String::new(),
+            interests: String::new(),
+            forecast: group.forecast.clone(),
+        }
+    });
+    groups.collect()
 }
 
 #[component]
@@ -148,7 +182,7 @@ fn SourceLink(project: Uuid, keywords: bool) -> impl IntoView {
 #[derive(Clone, PartialEq)]
 enum Editing {
     New,
-    Group(CompanySearchGroup),
+    Group(Box<CompanySearchGroup>),
 }
 
 #[component]
@@ -233,7 +267,7 @@ fn GroupCard(
     let busy = Memo::new(move |_| editing.with(Option::is_some));
     let edit = move || {
         (!own.get()).then(|| {
-            let edit = move |_| editing.set(Some(Editing::Group(group.get_untracked())));
+            let edit = move |_| editing.set(Some(Editing::Group(Box::new(group.get_untracked()))));
             view! {
                 <button type="button" class=format!("{SMALL} ml-auto") disabled=move || busy.get() on:click=edit>
                     {tg("edit")}
@@ -291,7 +325,7 @@ fn DraftEditor(
     };
     let selected = RwSignal::new(first);
     let band = RwSignal::new("all".to_owned());
-    let all = Memo::new(move |_| intent.with(|intent| choices(intent, group.as_ref())));
+    let all = Memo::new(move |_| intent.with(|intent| choices(intent, group.as_deref())));
     let visible = Memo::new(move |_| {
         let band = band.get();
         all.with(|all| {
@@ -420,7 +454,7 @@ fn DraftEditor(
                     <span>{count}</span>
                 </div>
                 <For each=move || visible.get() key=|of| {
-                    let source = of.source.map(|(id, version, number)| (id, version, number));
+                    let source = of.source;
                     (of.phrase.key.clone(), source, serde_json::to_string(&of.phrase).unwrap_or_default())
                 } children=row />
             </fieldset>

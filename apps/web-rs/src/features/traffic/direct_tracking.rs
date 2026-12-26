@@ -71,6 +71,30 @@ pub fn DirectTracking(
     .into_any()
 }
 
+/// The same, read by itself and only shown once there is an answer.
+#[component]
+pub fn TrackingEvidence(project: Uuid, key: Memo<Option<DirectTrackingKey>>) -> impl IntoView {
+    let query = use_api_queries()
+        .ok()?
+        .direct_tracking
+        .observe(move || key.get());
+    let fetching = query.fetching;
+    let failure = Memo::new(move |_| query.failure());
+    let result = Memo::new(move |_| {
+        let data = query.data();
+        data.filter(|_| !fetching.get() && failure.with(Option::is_none))
+    });
+    let shown = Memo::new(move |_| result.with(Option::is_some) || failure.with(Option::is_some));
+    Some(move || {
+        shown.get().then(|| view! {
+            <div class="flex flex-col gap-2 rounded-lg border border-line p-2 text-xs">
+                {move || failure.get().map(|error| view! { <Alert>{failure_text(&error)}</Alert> })}
+                {move || result.with(|result| result.as_ref().map(|result| results(project, true, result)))}
+            </div>
+        })
+    })
+}
+
 fn results(project: Uuid, company: bool, result: &ProductDirectTracking) -> AnyView {
     let state = match result.state {
         ProductDirectTrackingState::Checked => None,

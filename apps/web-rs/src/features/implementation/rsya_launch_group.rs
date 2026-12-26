@@ -71,6 +71,32 @@ fn dont_fill() -> AnyView {
     view! { <span class="text-ink-muted">{row("dontFill")}</span> }.into_any()
 }
 
+/// The audience that a company's group is launched with.
+#[component]
+pub fn AudienceSummary(value: Option<RsyaAudience>, segment: String) -> impl IntoView {
+    let keywords = value.as_ref().and_then(|of| of.keywords.as_deref());
+    let phrases = or(js_trim(keywords.unwrap_or_default()), || {
+        ta(if keywords == Some("") {
+            "phrasesOff"
+        } else {
+            "phrasesUnknown"
+        })
+    });
+    let auto = ta(match value.as_ref().and_then(|of| of.autotargeting) {
+        None => "unknown",
+        Some(true) => "on",
+        Some(false) => "off",
+    });
+    view! {
+        <section class="flex flex-col gap-2 rounded-lg border border-line p-3 text-xs">
+            <h6 class="font-semibold">{ta("prepared")}</h6>
+            <p class="whitespace-pre-line break-words">{ta("keywords")}" ·"{" "}{phrases}</p>
+            <p>{ta("autotargeting")}" ·"{" "}{auto}</p>
+            {conditions(value.as_ref(), &segment)}
+        </section>
+    }
+}
+
 /// Everything of a group that is only read; it is drawn anew when it changes.
 fn rows(data: &RsyaBuild, group: &RsyaLaunchGroup) -> impl IntoView + use<> {
     let launch = &data.launch;
