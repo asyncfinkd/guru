@@ -136,7 +136,7 @@ pub fn PlanSection(
             }
         />
         {move || lines.with(|lines| lines.iter().map(|line| view! {
-            <p class=NOTE data-evaluation-plan-line=line.key.clone()>{line_text(line)}</p>
+            <p class="text-xs" data-evaluation-plan-line=line.key.clone()>{line_text(line)}</p>
         }).collect_view())}
         <A href=gate_path(project, GateSlug::Implementation)
             attr:class="self-start text-xs font-medium underline underline-offset-2">
@@ -441,7 +441,7 @@ pub fn CompareSection(state: Memo<Option<EvalToolData>>) -> impl IntoView {
                     ("profit", &display(row.profit.as_deref(), &row.currency)),
                     ("romi", &display(percent(row.romi.as_deref()).as_deref(), "%")),
                 ]);
-                view! { <p class=NOTE data-evaluation-total="true">
+                view! { <p class="text-xs" data-evaluation-total="true">
                     <strong>{compare("total", &[("tool", &tool_name(tool))])}</strong> {" "} {line}
                 </p> }
             }).collect_view();
@@ -486,13 +486,11 @@ fn CompareCard(observation: Memo<EvalObservationView>) -> impl IntoView {
                     {move || observation.with(|o| match &o.dynamics {
                         None => view! { <p>{compare("dynamicsNone", &[])}</p> }.into_any(),
                         Some(previous) => {
-                            let range = format!(
-                                "{} — {}",
-                                fmt_date(Some(previous.period_start)),
-                                fmt_date(Some(previous.period_end)),
-                            );
                             view! {
-                                <p>{range}</p>
+                                <p>
+                                    {fmt_date(Some(previous.period_start))}{" —"}{" "}
+                                    {fmt_date(Some(previous.period_end))}
+                                </p>
                                 {previous.metrics.iter().map(|metric| view! {
                                     <p>{compare("dynamicsLine", &[
                                         ("metric", &metric_label(metric.metric)),

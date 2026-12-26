@@ -152,15 +152,20 @@ fn ComparisonRow(
     };
     view! {
         <section class="flex flex-col gap-1 rounded-md border border-line p-2 text-xs">
-            <strong>{move || row.with(|row| format!(
-                "{} · {} · № {}",
-                if row.campaign_name.is_empty() { &row.external_id } else { &row.campaign_name },
-                row.account_id, row.external_id,
-            ))}</strong>
-            <span class="text-ink-muted">{move || row.with(|row| format!(
-                "{} — {} · {}",
-                fmt_date(Some(row.period_start)), fmt_date(Some(row.period_end)), row.landing_url,
-            ))}</span>
+            <strong>
+                {move || row.with(|row| if row.campaign_name.is_empty() {
+                    row.external_id.clone()
+                } else {
+                    row.campaign_name.clone()
+                })}
+                {" · "}{move || row.with(|row| row.account_id.clone())}
+                {" · №"}{" "}{move || row.with(|row| row.external_id.clone())}
+            </strong>
+            <span class="text-ink-muted">
+                {move || row.with(|row| fmt_date(Some(row.period_start)))}{" — "}
+                {move || row.with(|row| fmt_date(Some(row.period_end)))}{" ·"}{" "}
+                {move || row.with(|row| row.landing_url.clone())}
+            </span>
             {if link {
                 view! {
                     <Show when=move || has_versions.get()
