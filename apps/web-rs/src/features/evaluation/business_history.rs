@@ -107,26 +107,41 @@ pub fn RecordHistory(
         <ul class="space-y-2">
             {lead.closed_without_sale.then(|| view! { <li>{business_text("closedOutcome")}</li> })}
             {lead.orders.into_iter().map(|order| {
-                let title = format!("{} {} · {} · {}", business_text("order"), order.id, order.date, business_text(&format!("statuses.{}", order.status.as_str())));
+                let date = order.date.to_string();
+                let status = business_text(&format!("statuses.{}", order.status.as_str()));
                 let complete = business_text(if order.items_complete { "itemsComplete" } else { "itemsIncomplete" });
                 view! {
                     <li>
-                        {title}
+                        {business_text("order")}" "{order.id}" · "{date}" ·"{" "}{status}
                         <ul class="space-y-1 pl-4 text-xs text-ink-muted">
                             <li>{complete}</li>
                             {order.items.into_iter().map(|item| {
-                                let payment = item.received.map(|received| format!(" · {} {} {currency}", business_text("received"), fmt(Some(&received)))).unwrap_or_default();
-                                let details = format!("{} · {} · {} · {} {currency}{payment}", item.id,
-                                    product_name(&products, item.product_id), fmt(Some(&item.quantity)), fmt(item.amount.as_deref()));
-                                view! { <li>{details}</li> }
+                                let product = product_name(&products, item.product_id);
+                                let quantity = fmt(Some(&item.quantity));
+                                let amount = fmt(item.amount.as_deref());
+                                let currency = currency.clone();
+                                let received = item.received.map(|received| {
+                                    let currency = currency.clone();
+                                    let received = fmt(Some(&received));
+                                    view! { {" "}"· "{business_text("received")}" "{received}" "{currency} }
+                                });
+                                view! {
+                                    <li>{item.id}" ·"{" "}{product}{" "}"· "{quantity}" ·"{" "}{amount}" "{currency}{received}</li>
+                                }
                             }).collect_view()}
                             {order.payments.into_iter().map(|payment| {
-                                let title = format!("{} {} · {} · {} {currency}", business_text("payment"), payment.id, payment.date, fmt(Some(&payment.amount)));
+                                let date = payment.date.to_string();
+                                let amount = fmt(Some(&payment.amount));
+                                let currency_text = currency.clone();
                                 view! {
                                     <li>
-                                        {title}
-                                        {payment.refunds.into_iter().map(|refund| view! {
-                                            <div class="pl-4">{format!("{} {} · {} · {} {currency}", business_text("refund"), refund.id, refund.date, fmt(Some(&refund.amount)))}</div>
+                                        {business_text("payment")}" "{payment.id}" · "{date}" ·"{" "}{amount}" "{currency_text}
+                                        {payment.refunds.into_iter().map(|refund| {
+                                            let date = refund.date.to_string();
+                                            let amount = fmt(Some(&refund.amount));
+                                            view! {
+                                                <div class="pl-4">{business_text("refund")}" "{refund.id}" · "{date}" ·"{" "}{amount}" "{currency.clone()}</div>
+                                            }
                                         }).collect_view()}
                                     </li>
                                 }
