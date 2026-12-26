@@ -43,8 +43,21 @@ main:
 The approved plan, its recommendation and the locked forecasts are synthetic
 answers of the API in these checks.
 
+## G05Ac: goal, period, inputs and the market limits
+
+`command.rs` has «Цель и период» and «Исходные показатели»; `plan_context.rs`,
+`baseline.rs` and `market_boundary.rs` port the blocks inside and after them.
+`features/reports` starts with the measured results of pages, which the reports
+of Gate 6 also show.
+
+- Only the period writes. One save is pending for all of its controls; the date
+  and the days are saved on blur, and another saved value starts a new field.
+- The approved plan stays the saved one until the server has accepted another.
+- While the forecast is being read again, the market limits wait for it instead
+  of showing the previous result.
+- «Подтверждённый бизнес» opens empty: it is a block of Gate 4 (G04Ag).
+
 ## Not ported yet
 
-The command panel with the market boundary (G05Ac), «Маркетинговая воронка 5A»
-(G05Ad) and «Цикл обучения» with the campaign lock (G05Ae). The first two panels
-open empty until then.
+The Aladdin forecast with its recommendations (G05Ad), «Маркетинговая воронка
+5A» (G05Ae) and «Цикл обучения» with the campaign lock (G05Af).

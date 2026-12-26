@@ -143,6 +143,7 @@ async function journey(origin) {
   await choose('Вечернее платье');
   observed.product = [await look(), read()];
   await page.locator('#forecast-details-inputs > summary').click();
+  await quiet();
   await visit();
   observed.remembered = await look();
   await page.route(
