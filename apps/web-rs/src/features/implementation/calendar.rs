@@ -2,15 +2,20 @@
 //! selected day, the period and the due lists. Port of
 //! `marketing-calendar.tsx`.
 
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use guru_contracts::{
     CalendarDayMarks, CalendarRange, CalendarScope, GateSlug, MarketingCalendar, NaiveDate, Uuid,
 };
 use guru_ui::{Alert, Button, ButtonVariant, Card, Disclosure, SelectField, Skeleton, TextField};
-use leptos::{html, leptos_dom::helpers::set_timeout_with_handle, prelude::*};
+use leptos::{
+    html,
+    leptos_dom::helpers::{set_timeout_with_handle, window_event_listener_untyped},
+    prelude::*,
+};
 use leptos_router::components::A;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, closure::Closure};
+use web_sys::{HtmlElement, ResizeObserver};
 
 use super::calendar_cards::Cards;
 use super::calendar_day::DayPanel;
@@ -139,6 +144,80 @@ impl Calendar {
     }
 }
 
+fn calendar_anchor_active() -> bool {
+    location()
+        .hash()
+        .is_ok_and(|hash| hash.strip_prefix('#') == Some(ANCHOR))
+}
+
+fn reveal_calendar_heading(heading: HtmlElement) {
+    if !calendar_anchor_active() {
+        return;
+    }
+    const INPUT: [&str; 4] = ["pointerdown", "wheel", "touchstart", "keydown"];
+    let stopped = Rc::new(Cell::new(false));
+    let resize_heading = heading.clone();
+    let resized = Closure::<dyn FnMut()>::new(move || {
+        if !calendar_anchor_active()
+            || !document()
+                .active_element()
+                .is_some_and(|active| active.id() == ANCHOR)
+        {
+            return;
+        }
+        let top = resize_heading.get_bounding_client_rect().top();
+        let height = window()
+            .inner_height()
+            .ok()
+            .and_then(|height| height.as_f64());
+        if top < 0.0 || height.is_some_and(|height| top >= height) {
+            resize_heading.scroll_into_view();
+        }
+    });
+    let observer = ResizeObserver::new(resized.as_ref().unchecked_ref()).ok();
+    let input = INPUT.map(|event| {
+        let stopped = stopped.clone();
+        let observer = observer.clone();
+        window_event_listener_untyped(event, move |_| {
+            stopped.set(true);
+            if let Some(observer) = &observer {
+                observer.disconnect();
+            }
+        })
+    });
+    let resize = observer.clone();
+    let timer = set_timeout_with_handle(
+        move || {
+            if !stopped.get() && calendar_anchor_active() && heading.is_connected() {
+                heading.scroll_into_view();
+                focus_without_scroll(&heading);
+                // The blocks above can expand after the initial scroll.
+                if let Some((resize, layout)) =
+                    resize.as_ref().zip(heading.closest("main").ok().flatten())
+                {
+                    resize.observe(&layout);
+                }
+            }
+        },
+        Duration::from_millis(300),
+    )
+    .ok();
+    let watch = StoredValue::new_local((observer, resized));
+    on_cleanup(move || {
+        if let Some(timer) = timer {
+            timer.clear();
+        }
+        for listener in input {
+            listener.remove();
+        }
+        watch.with_value(|(observer, _resized)| {
+            if let Some(observer) = observer {
+                observer.disconnect();
+            }
+        });
+    });
+}
+
 #[component]
 pub fn MarketingCalendarBlock(project: Uuid) -> impl IntoView {
     let queries = match use_api_queries() {
@@ -166,19 +245,7 @@ pub fn MarketingCalendarBlock(project: Uuid) -> impl IntoView {
     let failure = Memo::new(move |_| query.error());
     let loaded = Memo::new(move |_| data.with(Option::is_some));
     let heading = NodeRef::<html::H2>::new();
-    heading.on_load(move |heading| {
-        if location().hash().ok().as_deref() != Some(&format!("#{ANCHOR}")) {
-            return;
-        }
-        // Let the blocks above settle before bringing the calendar into view.
-        let reveal = move || {
-            heading.scroll_into_view();
-            focus_without_scroll(&heading);
-        };
-        if let Ok(timer) = set_timeout_with_handle(reveal, Duration::from_millis(300)) {
-            on_cleanup(move || timer.clear());
-        }
-    });
+    heading.on_load(move |heading| reveal_calendar_heading(heading.unchecked_into()));
     let body = move || {
         loaded.get().then(|| {
             let calendar = Calendar {
