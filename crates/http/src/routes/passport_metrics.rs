@@ -1008,20 +1008,24 @@ pub async fn set_passport_period(
     Path(id): Path<Uuid>,
     Json(input): Json<PassportPeriodInput>,
 ) -> ApiResult<Json<PassportMetrics>> {
-    let mut loaded = load(&state, &user, id, false).await?;
-    let known = input.scope.is_empty()
-        || match input.scope.strip_prefix("category:") {
-            Some(c) => c
-                .parse()
-                .is_ok_and(|c: Uuid| loaded.categories.contains(&c)),
-            None => input
-                .scope
-                .parse()
-                .is_ok_and(|p: Uuid| loaded.products.contains(&p)),
-        };
-    if !known {
-        return Err(ApiError::NotFound);
-    }
+    require_project(&state, &user, id).await?;
+    let scope = if input.scope.is_empty() {
+        stored("")
+    } else if let Some(raw) = input.scope.strip_prefix("category:") {
+        let category: Uuid = raw.parse().map_err(|_| ApiError::NotFound)?;
+        if !guru_db::catalog::list_categories(&state.pool, user.id, id)
+            .await?
+            .iter()
+            .any(|row| row.id == category)
+        {
+            return Err(ApiError::NotFound);
+        }
+        format!("category:{category}")
+    } else {
+        let product: Uuid = input.scope.parse().map_err(|_| ApiError::NotFound)?;
+        super::product_strategy::require_product(&state, &user, id, product).await?;
+        format!("product:{product}")
+    };
     let invalid = |message: &str| ApiError::Validation {
         field: "value",
         message: message.into(),
@@ -1036,27 +1040,17 @@ pub async fn set_passport_period(
     if date_key && !input.value.is_empty() && domain::date(&input.value).is_none() {
         return Err(invalid("expected YYYY-MM-DD"));
     }
-    let key = stored(&input.scope);
-    let before = loaded.saved.get(&key).cloned().unwrap_or_default();
-    let next = domain::apply(&before, input.key, &input.value);
-    if next != before {
-        guru_db::passport_periods::save(
-            &state.pool,
-            id,
-            &guru_db::passport_periods::Row {
-                scope: key.clone(),
-                change: next.change.clone(),
-                duration: next.duration.key().into(),
-                custom: next.custom.clone(),
-                from_date: next.from.clone(),
-                after_date: next.after.clone(),
-            },
-        )
-        .await?;
-        loaded.saved.insert(key, next);
-        // Each configured scope has its own source periods.
-        loaded = load(&state, &user, id, true).await?;
-    }
+    let changed = guru_db::passport_periods::patch(&state.pool, id, &scope, |row| {
+        let next = domain::apply(&settings(row), input.key, &input.value);
+        row.change = next.change;
+        row.duration = next.duration.key().into();
+        row.custom = next.custom;
+        row.from_date = next.from;
+        row.after_date = next.after;
+    })
+    .await?;
+    // Reload after committing so the returned periods and fetch basis reflect stored settings.
+    let loaded = load(&state, &user, id, changed).await?;
     Ok(Json(view(&loaded, today())))
 }
 
