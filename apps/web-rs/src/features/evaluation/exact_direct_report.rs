@@ -25,7 +25,7 @@ pub fn observe_exact_report(
                 project: cache.project_key(Some(project))?,
                 product_id: target.product,
             },
-            params: target.params,
+            params: target.params?,
         })
     })
 }
@@ -129,8 +129,9 @@ pub fn ExactDirectReportUnavailable(
     selected: Option<Uuid>,
 ) -> impl IntoView {
     let product = selected.filter(|_| target.view.scope == Level::Product);
-    let start = fmt_date(Some(target.params.start));
-    let end = fmt_date(Some(target.params.end));
+    let date = |value: &str| value.rsplit('-').collect::<Vec<_>>().join(".");
+    let start = date(&target.start);
+    let end = date(&target.end);
     let tool = target.view.tool;
     view! {
         <section role="status" class="flex min-w-0 flex-col gap-2 rounded-lg border border-line p-4 text-sm">

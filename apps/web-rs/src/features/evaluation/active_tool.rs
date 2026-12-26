@@ -94,7 +94,9 @@ pub fn report_fact_view(hash: &str) -> Option<ActiveView> {
 pub struct ExactReportTarget {
     pub view: ActiveView,
     pub product: Option<Uuid>,
-    pub params: ExactDirectReportParams,
+    pub params: Option<ExactDirectReportParams>,
+    pub start: String,
+    pub end: String,
 }
 
 fn decode_exact_part(part: &str) -> Option<Cow<'_, str>> {
@@ -128,22 +130,31 @@ pub fn exact_report_target(hash: &str) -> Option<ExactReportTarget> {
     ) {
         return None;
     }
-    let product = match view.scope {
-        Level::Company => None,
-        Level::Product => Some(view.product_id.parse().ok()?),
-    };
-    let params = ExactDirectReportParams {
-        report: decode_exact_part(report)?.parse().ok()?,
-        campaign: decode_exact_part(campaign)?.parse().ok()?,
-        placement,
-        page_key: decode_exact_part(page)?.into_owned(),
-        start: decode_exact_part(start)?.parse().ok()?,
-        end: decode_exact_part(end)?.parse().ok()?,
-    };
+    let product = view.product_id.parse().ok();
+    let report = decode_exact_part(report)?;
+    let campaign = decode_exact_part(campaign)?;
+    let page_key = decode_exact_part(page)?.into_owned();
+    let start = decode_exact_part(start)?.into_owned();
+    let end = decode_exact_part(end)?.into_owned();
+    let params = (|| {
+        if view.scope == Level::Product && product.is_none() {
+            return None;
+        }
+        Some(ExactDirectReportParams {
+            report: report.parse().ok()?,
+            campaign: campaign.parse().ok()?,
+            placement,
+            page_key,
+            start: start.parse().ok()?,
+            end: end.parse().ok()?,
+        })
+    })();
     Some(ExactReportTarget {
         view,
         product,
         params,
+        start,
+        end,
     })
 }
 
@@ -213,20 +224,23 @@ mod tests {
             ActiveView::product(product.to_string(), YandexSearch)
         );
         assert_eq!(target.product, Some(product));
-        assert_eq!(target.params.campaign, campaign);
-        assert_eq!(target.params.report, report);
-        assert_eq!(target.params.page_key, "product:П/page");
-        assert_eq!(target.params.start.to_string(), "2026-04-01");
-        assert_eq!(target.params.end.to_string(), "2026-04-30");
+        let params = target.params.unwrap();
+        assert_eq!(params.campaign, campaign);
+        assert_eq!(params.report, report);
+        assert_eq!(params.page_key, "product:П/page");
+        assert_eq!(params.start.to_string(), "2026-04-01");
+        assert_eq!(params.end.to_string(), "2026-04-30");
 
         for malformed in [
             format!("{valid}/extra"),
             valid.replace("yandex_search", "yandex_organic"),
             valid.replace("product%3A", "product%GG"),
-            valid.replace("2026-04-30", "2026-04-31"),
         ] {
             assert!(exact_report_target(&malformed).is_none());
         }
+        let invalid = exact_report_target(&valid.replace("2026-04-30", "2026-04-31")).unwrap();
+        assert!(invalid.params.is_none());
+        assert_eq!(invalid.end, "2026-04-31");
     }
 
     fn catalog(

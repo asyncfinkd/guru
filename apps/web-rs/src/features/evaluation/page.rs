@@ -279,10 +279,10 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         <div class="flex flex-col gap-10">
             <GateHeader gate project />
             {move || exact.get().and_then(|target| {
-                if exact_query.fetching.get() || exact_query.is_pending() {
+                if target.params.is_some() && (exact_query.fetching.get() || exact_query.is_pending()) {
                     return Some(view! { <p role="status" class="text-sm text-ink-muted">{te("exactReport.loading")}</p> }.into_any());
                 }
-                exact_query.failure().map(|_| view! {
+                (target.params.is_none() || exact_query.failure().is_some()).then(|| view! {
                     <ExactDirectReportUnavailable project target selected=saved_product.get() />
                 }.into_any())
             })}
