@@ -116,8 +116,10 @@ this document provides the technical requirements and acceptance criteria.
           including their browser behavior and paired visual states. Complete
           remaining component-specific loading, validation and interaction
           states as their owning features are migrated.
-      - [ ] F04.1d1 New-version overlay, manifest polling, and safe reload after
-            pending saves. In progress on `migration/new-version-overlay`.
+      - [x] F04.1d1 New-version overlay, manifest polling, and safe reload after
+            pending saves. The real browser journey and all eight paired
+            desktop/mobile light/dark states passed in
+            [#425](https://github.com/asyncfinkd/guru/pull/425).
   - [x] F04.2 Russian i18n and compatible interpolation/plurals from the
         existing dictionary, without duplicate translation sources.
     - [x] F04.2a Rust locale adapter and matching reference cases, verified in
@@ -319,6 +321,9 @@ this document provides the technical requirements and acceptance criteria.
           comparisons.
     - [ ] G04Af Search workspace and the exact Direct report link.
     - [ ] G04Ag Confirmed business with customer links and economic limits.
+      - [ ] G04Ag.1 Shared cohort selection and read-only report summary, in
+            progress on `migration/g04-confirmed-business`. The editable
+            business and finance panels follow on the same selection model.
   - [ ] G05 Forecasting / Gate 5, sources, campaign lock, forecasts and
         learning. Includes `starting-point/company-goal-metric-link.tsx`, which
         G06 also uses.
@@ -335,7 +340,7 @@ this document provides the technical requirements and acceptance criteria.
           [Evidence](docs/migration/rust-g05b-forecast-ui.md).
     - [ ] G05Ae «Маркетинговая воронка 5A» with each stage's recommendations.
     - [ ] G05Af «Цикл обучения» with the campaign forecast lock.
-  - [ ] G06 Reports / Gate 6, report views, period attribution and exports.
+  - [x] G06 Reports / Gate 6, report views, period attribution and exports.
     - [x] G06a The 10 typed operations with the site image and health probes,
           shared queries and their refreshes.
           [Evidence](docs/migration/rust-g06a-report-contracts.md).
@@ -350,8 +355,10 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G06e «Динамика результатов» and «План, прогноз и факт» with goal
           intervals and linked changes. G04 and G05 also use the page facts.
           [Evidence](docs/migration/rust-g06-reports-ui.md).
-    - [ ] G06f «Эффективность и факторы», around the confirmed business of
-          G04Ag, and pairs of the complete page.
+    - [x] G06f «Эффективность и факторы», with confirmed business results. All
+          28 full-page visual and UI-state pairs match. The paired real API
+          journey reads the correct confirmed results without browser writes.
+          [Evidence](docs/migration/rust-g06-reports-ui.md).
   - [ ] X01 Navigator and Passport complete.
     - [ ] X01a Navigator: goal route, both quick routes, «Не хватает:» panels,
           product sidebar lists and deep links.
