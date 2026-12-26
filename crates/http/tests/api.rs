@@ -10646,7 +10646,7 @@ async fn traffic_readiness_product_vk(pool: PgPool) {
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn passport_webmaster_refresh_preserves_facts_and_scopes_page_errors(pool: PgPool) {
     use chrono::{Days, Utc};
-    use guru_db::{oauth_accounts, passport_periods, users};
+    use guru_db::{oauth_accounts, users};
     use guru_domain::{passport_metrics::control_day, yandex::Source};
     use guru_http::jobs::passport_fetch::{PassportFetch, WEBMASTER};
     use guru_integrations::secrets::{TokenCipher, aad};
@@ -10704,26 +10704,25 @@ async fn passport_webmaster_refresh_preserves_facts_and_scopes_page_errors(pool:
 
     let now = control_day(Utc::now());
     let date = |days| (now - Days::new(days)).to_string();
+    let period_url = format!("{p}/passport-metrics/period");
     for scope in [
-        "company".into(),
+        String::new(),
         format!("category:{category}"),
-        format!("product:{goods}"),
-        format!("product:{service}"),
+        goods.clone(),
+        service.clone(),
     ] {
-        passport_periods::save(
-            &pool,
-            project_id,
-            &passport_periods::Row {
-                scope,
-                change: date(5),
-                duration: "7".into(),
-                custom: String::new(),
-                from_date: String::new(),
-                after_date: String::new(),
-            },
-        )
-        .await
-        .unwrap();
+        for (key, value) in [("change", date(5)), ("duration", "7".into())] {
+            let period = call(
+                &app,
+                "PUT",
+                &period_url,
+                c,
+                Some(json!({ "scope": scope, "key": key, "value": value })),
+                None,
+            )
+            .await;
+            assert_eq!(period.status, StatusCode::OK, "{:?}", period.body);
+        }
     }
 
     let grant = Uuid::new_v4();
@@ -10862,7 +10861,7 @@ async fn passport_webmaster_refresh_preserves_facts_and_scopes_page_errors(pool:
         .find(|row| row["metric"] == "organic_clicks")
         .unwrap()["right"]["value"]
         .clone();
-    assert!(first_site.as_f64().unwrap() > 0.0);
+    assert_eq!(first_site, 108.0, "site clicks across four days");
     assert!(first_good["last_success_at"].is_string());
     assert_eq!(
         organics(&before, &format!("category:{category}"), "source_coverage")["attempt_issue"],
@@ -22719,7 +22718,7 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     let stub = MockServer::start().await;
     let app = yandex_app(pool.clone(), &stub.uri());
     let email = "wm-recrawl@example.com";
-    let (cookie, project) = yandex_project(&app, email, "https://pizza.test").await;
+    let (cookie, project) = yandex_project(&app, email, "https://pizza.example.org").await;
     let c = Some(cookie.as_str());
     let user_id = users::find_by_email(&pool, email)
         .await
@@ -22728,8 +22727,8 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
         .id;
     let project_id = Uuid::parse_str(&project).unwrap();
     let p = format!("/api/projects/{project}");
-    let url = "https://pizza.test/koza";
-    let other_url = "https://pizza.test/hat";
+    let url = "https://pizza.example.org/koza";
+    let other_url = "https://pizza.example.org/hat";
     let mut products = Vec::new();
     for name in ["Коза", "Шапка Коза"] {
         products.push(
@@ -22788,14 +22787,14 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     )
     .await
     .unwrap();
-    let host = "https:pizza.test:443";
+    let host = "https:pizza.example.org:443";
     oauth_accounts::bind_resource(
         &pool,
         grant_id,
         &oauth_accounts::Binding {
             resource_id: host,
             owner: "555",
-            target: "https://pizza.test/",
+            target: "https://pizza.example.org/",
             ..Default::default()
         },
     )
@@ -22865,7 +22864,7 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     );
     assert!(stub.received_requests().await.unwrap().is_empty());
 
-    let queue = "/v4/user/555/hosts/https%3Apizza.test%3A443/recrawl/queue";
+    let queue = "/v4/user/555/hosts/https%3Apizza.example.org%3A443/recrawl/queue";
     Mock::given(method("GET"))
         .and(path(format!("{queue}/{task_id}")))
         .and(header("Authorization", "OAuth wm-token"))
@@ -22896,7 +22895,7 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     let at = chrono::Utc::now();
     guru_db::webmaster_checks::upsert(
         &pool, project_id, "product_index", at, &json!({
-            "site":"https://pizza.test/", "host_id":host,
+            "site":"https://pizza.example.org/", "host_id":host,
             "attempted":[url, other_url], "verified":[url, other_url],
             "confirmed":{
                 (url):{"indexed":"yes","source":"important_pages","checked_at":at,"exclusion_reason":null},
@@ -22909,7 +22908,7 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
         project_id,
         product_id,
         &json!({
-            "target":"https://pizza.test/", "checked_at":at,
+            "target":"https://pizza.example.org/", "checked_at":at,
             "page":{"input":url,"url":url,"name":"","code":null,"available":false,
                 "issues":["timeout"],"rule":"","canonical":"","result":"unknown"}
         }),
