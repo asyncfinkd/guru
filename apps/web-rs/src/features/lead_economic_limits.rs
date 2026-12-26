@@ -69,6 +69,9 @@ pub fn LeadEconomicLimits(
     /// Only the cohorts of this placement.
     #[prop(optional)]
     placement: Option<EvaluationTool>,
+    /// Only the periods of this campaign at this placement.
+    #[prop(optional)]
+    campaign: Option<(EvaluationTool, Uuid)>,
 ) -> impl IntoView {
     let Ok(queries) = use_api_queries() else {
         return ().into_any();
@@ -83,10 +86,11 @@ pub fn LeadEconomicLimits(
             .unwrap_or_default()
             .into_iter()
             .filter(|p| {
-                let context = &p.period.context;
+                let target = &p.period.context.target;
                 p.period.economics.is_some()
-                    && context.product_id == Some(product)
-                    && placement.is_none_or(|placement| context.target.placement == placement)
+                    && p.period.context.product_id == Some(product)
+                    && placement.is_none_or(|own| own == target.placement)
+                    && campaign.is_none_or(|own| own == (target.placement, target.campaign_id))
             })
             .collect::<Vec<_>>()
     });

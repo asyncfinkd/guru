@@ -136,3 +136,31 @@ are in [the contracts](rust-g03b-ads-contracts.md).
   approved while another write of the card is running.
 - «Открыть шаг 2» opens the goal step of Gate 2, which the page there brings
   into view.
+
+## Product ads verification
+
+The G03Bc browser journey ran against the isolated API with the React reference
+and Rust Web
+[CI release artifact](https://github.com/asyncfinkd/guru/actions/runs/51913935048).
+The Rust build ID was `71677e8ffae3-my433xa1-1eef7e9f`. The local preview mapped
+the artifact's synthetic API origin to the isolated API proxy and served the
+compiled WASM and CSS as built. Foundation smoke passed 12 routes, three
+redirects and four theme states.
+
+| Slice | Browser journey                                                        | Exact React/Rust pairs |
+| ----- | ---------------------------------------------------------------------- | ---------------------- |
+| G03Bc | Normal observations matched. The held-response save regression passed. | 72 (18 states)         |
+| G03Bd | Matched on `0b4f090eddae-my2kpwh4-011af974`.                           | 80 (20 states)         |
+| G03Be | Matched on `0b4f090eddae-my2kpwh4-011af974`.                           | 52 (13 states)         |
+| G03Bf | Matched on `0b4f090eddae-my2kpwh4-011af974`.                           | 52 (13 states)         |
+
+Every capture state ran in light and dark themes at 1440 and 390 pixels. The
+G03Be pairs used the earlier product group build
+`075aff0bed6f-my2b90tj-3dcdf948`. The updated shared Wordstat readout also
+passed four paired desktop and mobile captures of the filled company demand view
+and four of the filled product demand view.
+
+Run the `test:rust-g03bc-search-groups-*`, `test:rust-g03bd-search-launch-*`,
+`test:rust-g03be-rsya-groups-*` and `test:rust-g03bf-rsya-launch-*` scripts in
+`@guru/web` with the local origins and output directory from the
+[visual harness](rust-visual-harness.md).

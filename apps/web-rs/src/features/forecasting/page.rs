@@ -10,7 +10,9 @@ use guru_ui::{
 use leptos::{ev, html, prelude::*};
 use leptos_router::hooks::use_location;
 
+use super::command::CompanyCommand;
 use super::history::ForecastHistory;
+use super::market_boundary::MarketForecastBoundary;
 use super::overview::ForecastOverview;
 use super::sources::ForecastSources;
 use crate::features::gates::{GateExports, WorkflowGroup};
@@ -192,13 +194,14 @@ fn ObjectSection(gate: GateDefinition, scope: ForecastScope) -> impl IntoView {
                     <Disclosure id="forecast-details-inputs" scope_children=false class_name=PANEL>
                         <summary class=SUMMARY>{t("forecasting.command")}</summary>
                         <div class="border-t border-line">
-                            // G05Ac the command panel and the market boundary.
+                            <CompanyCommand scope />
+                            <MarketForecastBoundary scope />
                         </div>
                     </Disclosure>
                     <Disclosure id="forecast-details-funnel" scope_children=false class_name=PANEL>
                         <summary class=SUMMARY>{t("forecasting.funnel.title")}</summary>
                         <div class="border-t border-line p-3">
-                            // G05Ad «Маркетинговая воронка 5A».
+                            // G05Ae «Маркетинговая воронка 5A».
                         </div>
                     </Disclosure>
                 </WorkflowGroup>
@@ -207,7 +210,7 @@ fn ObjectSection(gate: GateDefinition, scope: ForecastScope) -> impl IntoView {
                     <Disclosure id="forecast-details-decisions" scope_children=false class_name=PANEL>
                         <summary class=SUMMARY>{t("forecasting.overview.history")}</summary>
                         <div class="flex min-w-0 flex-col gap-3 border-t border-line p-3">
-                            // G05Ae «Цикл обучения».
+                            // G05Af «Цикл обучения».
                             <ForecastHistory scope />
                             <ForecastSources scope />
                         </div>
