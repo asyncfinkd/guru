@@ -321,6 +321,9 @@ this document provides the technical requirements and acceptance criteria.
       - [ ] G04Ag.1 Shared cohort selection and read-only report summary, in
             progress on `migration/g04-confirmed-business`. The editable
             business and finance panels follow on the same selection model.
+      - [ ] G04Ag.2 Editable ledger and customer links, in progress on
+            `migration/g04-business-ledger`. The ledger operation model covers
+            confirmation, orders, items, payments, refunds and costs.
   - [ ] G05 Forecasting / Gate 5, sources, campaign lock, forecasts and
         learning. Includes `starting-point/company-goal-metric-link.tsx`, which
         G06 also uses.

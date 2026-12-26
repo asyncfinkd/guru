@@ -7,6 +7,7 @@ pub mod links;
 
 #[cfg(target_arch = "wasm32")]
 mod business_history;
+pub mod business_ledger;
 #[cfg(target_arch = "wasm32")]
 pub mod business_outcomes;
 pub mod business_selection;
