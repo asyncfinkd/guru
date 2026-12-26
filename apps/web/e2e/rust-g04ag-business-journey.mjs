@@ -204,6 +204,7 @@ async function journey(browser, origin) {
     const balance = finance.locator(
       `[data-business-report-id="${target.report_id}"]`,
     );
+    await balance.getByText('885 RUB', { exact: true }).waitFor();
     await balance.getByRole('link', { name: /заявк/i }).click();
     await editor.getByText(/journey-refund/).waitFor();
 
