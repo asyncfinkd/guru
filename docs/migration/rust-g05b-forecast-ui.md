@@ -55,7 +55,7 @@ of Gate 6 also show.
 - The approved plan stays the saved one until the server has accepted another.
 - While the forecast is being read again, the market limits wait for it instead
   of showing the previous result.
-- «Подтверждённый бизнес» opens empty: it is a block of Gate 4 (G04Ag).
+- «Подтверждённый бизнес» uses the shared read-only Gate 4 cohort view (G04Ag).
 
 On 2026-12-26, the optimized CI artifact `a20ae03e4f23-my4309ja-f5872ab4` used
 the exact Git tree of [PR #419]. A browser fixture mapped its synthetic API
@@ -116,8 +116,8 @@ also shows.
   initial facts, and again for every kind of traffic. Metrika's refusal is shown
   at once, without retries.
 - The link to the confirmation of the items opens Gate 2 with that product.
-- «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» opens empty: it is
-  a block of Gate 4 (G04Ag).
+- «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» uses the same
+  read-only cohort view as the forecast inputs.
 
 ## G05Af: «Цикл обучения»
 
@@ -130,6 +130,13 @@ knowledge base, `learning_review.rs` the diagnosis and the decision, and
 - Typed hypotheses, journal fields and the note of a closed cycle stay during a
   refresh. A saved journal entry empties its form; the lock form keeps its text.
 
-## Not ported yet
+## G05Ag and X02.2: shared cohorts and complete-page comparisons
 
-«Подтверждённый бизнес» in the inputs and in «Act» (G04Ag).
+The inputs and the Act stage use G04Ag's confirmed-business period query and
+read-only view. The query follows the chosen company or product and reads only
+current variants. Each disclosure keeps its own selected cohort.
+
+`test:rust-g05-complete-page-pair` captures five unmasked Gate 5 page states in
+light and dark at 1440 and 390. The matrix includes the company overview, open
+command, Aladdin, funnel and learning views in both scopes, and the two expanded
+business disclosures with real imported and confirmed business fixture data.

@@ -2,13 +2,6 @@
 // its recommendation and locked forecasts. They need an approved paid plan with
 // imported facts, which a synthetic project does not have.
 
-/** React blocks that the Leptos page does not have yet. */
-export const UNPORTED = [
-  // «Подтверждённый бизнес» of Gate 4.
-  '#command-inputs > details > :not(summary)',
-  '#stage-act > details > :not(summary)',
-].join(', ');
-
 export async function refuseAladdinWrite(page, path, control) {
   let release;
   const pending = new Promise((resolve) => (release = resolve));

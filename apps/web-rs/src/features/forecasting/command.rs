@@ -15,6 +15,7 @@ use leptos_router::components::A;
 
 use super::aladdin::CompanyAladdinParts;
 use super::baseline::baseline_facts;
+use super::business::ForecastBusiness;
 use super::links::{LINK, TargetLink};
 use super::page::ForecastScope;
 use super::plan_context::{PeriodSource, plan_progress};
@@ -470,7 +471,7 @@ fn InputsPart(scope: ForecastScope, data: Memo<CompanyForecast>) -> impl IntoVie
             {move || baseline_facts(scope.project, baseline.get())}
             <Disclosure preference="forecast-confirmed-business">
                 <summary class="cursor-pointer text-accent">{t("evaluation.business.title")}</summary>
-                // G04Ag «Подтверждённый бизнес».
+                <ForecastBusiness project=scope.project product=scope.product />
             </Disclosure>
         </div>
     }

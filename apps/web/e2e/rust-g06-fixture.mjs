@@ -1,4 +1,5 @@
 // Shared fixture of the Gate 6 checks.
+import assert from 'node:assert/strict';
 import { seedProducts } from './rust-g02-fixture.mjs';
 
 export const companyGoal = {
@@ -22,6 +23,168 @@ export const productGoal = {
 export async function seedReport(call, root) {
   const { first, second } = await seedProducts(call, root);
   return { root, first, second };
+}
+
+const landing = 'https://atelier.example.test/';
+const placement = 'yandex_search';
+
+export async function seedConfirmedBusiness(api, root, productId) {
+  const product = productId ?? (await seedProducts(api, root)).first;
+  await api(
+    root + '/marketing-system',
+    'PUT',
+    {
+      platform: {
+        fixed: { catalog: 'https://atelier.example.test/catalog' },
+        products: { [product]: landing },
+      },
+      infra: [],
+      channels: [],
+    },
+    0,
+  );
+  const input = {
+    entry: { tool: placement },
+    file_name: 'search.csv',
+    mode: 'skip',
+    placement_confirmed: false,
+    revision_confirmed: false,
+    sheets: [
+      {
+        name: 'Отчёт',
+        rows: [
+          ['Отчёт: Статистика по кампании · Размещение в поиске'],
+          ['Клиент: ООО Лавка (synthetic-shop)'],
+          ['Период: 01.11.2026 - 14.11.2026'],
+          ['Часовой пояс: Europe/Moscow'],
+          ['Атрибуция: Последний значимый переход'],
+          ['Цель: Заявка'],
+          ['НДС: без НДС'],
+          [
+            'Фильтры отчёта: API Директа, все кампании кабинета, Тип площадки = Поиск',
+          ],
+          [
+            '№ Кампании',
+            'Кампания',
+            '№ Группы',
+            '№ Объявления',
+            'Тип площадки',
+            'Показы',
+            'Клики',
+            'CTR, %',
+            'Расход, ₽',
+            'Конверсии',
+            'CPA',
+          ],
+          [
+            '7123456',
+            'Ателье на поиске',
+            '551',
+            '9001',
+            'Поиск',
+            '1200',
+            '60',
+            '5',
+            '2000',
+            '3',
+            '1000',
+          ],
+          ['Итого', '', '', '', '', '1200', '60', '5', '2000', '3', '1000'],
+        ],
+      },
+    ],
+  };
+  const path = root + '/evaluation';
+  const preview = await api(path + '/imports/preview', 'POST', input);
+  assert.equal(preview.report.rows, 1);
+  const imported = await api(path + '/imports', 'POST', {
+    ...input,
+    meta: { ...preview.report.meta, confirmed: true },
+  });
+  assert.equal(imported.outcome.kind, 'imported');
+  const { registry } = await api(path + '/data');
+  assert.equal(registry.length, 1);
+  await api(
+    `${path}/registry/${registry[0].id}/landings?placement=${placement}`,
+    'PUT',
+    {
+      checked_url: landing,
+      entity_id: '551',
+      level: 'group',
+      page_key: `product:${product}`,
+      same_destination: true,
+    },
+  );
+  const business = `${path}/business?product_id=${product}`;
+  const [unconfirmed] = await api(business);
+  const target = unconfirmed.context.target;
+  assert.equal(target.report_id, imported.import_id);
+  const date = '2026-11-03';
+  const lead = {
+    date,
+    qualification: 'qualified',
+    source: 'crm',
+  };
+  const paid = await api(
+    business,
+    'PUT',
+    {
+      target,
+      lead: {
+        ...lead,
+        lead_id: 'fixture-paid',
+        orders: [
+          {
+            id: 'fixture-order',
+            date,
+            status: 'confirmed',
+            items_complete: true,
+            costs: { goods: '200' },
+            items: [
+              {
+                id: 'fixture-item',
+                product_id: product,
+                quantity: '1',
+                amount: '1500',
+              },
+            ],
+            payments: [
+              {
+                id: 'fixture-payment',
+                date,
+                amount: '1500',
+                refunds: [
+                  { id: 'fixture-refund', date: '2026-11-04', amount: '100' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    0,
+  );
+  assert.equal(paid.version, 1);
+  const closed = await api(
+    business,
+    'PUT',
+    {
+      target,
+      lead: {
+        ...lead,
+        lead_id: 'fixture-closed',
+        orders: [],
+        closed_without_sale: true,
+      },
+    },
+    0,
+  );
+  assert.equal(closed.version, 1);
+  const [confirmed] = await api(business);
+  assert.equal(confirmed.metrics.qualified_leads, 2);
+  assert.equal(confirmed.metrics.paid_orders, 1);
+  assert.equal(confirmed.metrics.refund_events, 1);
+  return { target, product };
 }
 
 export const capture = (call, root, product) =>

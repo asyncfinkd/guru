@@ -50,6 +50,7 @@
     "test:rust-g05ae-funnel-pair": "node e2e/rust-g05ae-funnel-pair.mjs",
     "test:rust-g05af-learning-journey": "node e2e/rust-g05af-learning-journey.mjs",
     "test:rust-g05af-learning-pair": "node e2e/rust-g05af-learning-pair.mjs",
+    "test:rust-g05-complete-page-pair": "node e2e/rust-g05-complete-page-pair.mjs",
     "test:rust-g05ab-page-journey": "node e2e/rust-g05ab-page-journey.mjs",
     "test:rust-g05ab-page-pair": "node e2e/rust-g05ab-page-pair.mjs",
     "test:rust-g06-reports-contract": "node e2e/rust-g06-reports-contract.mjs",
