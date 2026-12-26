@@ -446,6 +446,11 @@ try {
   assert.match(react.conflict[0], /Событие изменилось/);
   assert.equal(react.activity[0], 1);
   assert.equal(react.material[0], 1);
+  assert.deepEqual(react.fromGate[0], [
+    'h2',
+    'Маркетинговый календарь событий',
+    'gates/implementation#marketing-calendar',
+  ]);
   assert.equal(
     react.fromGate[1],
     true,

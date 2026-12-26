@@ -51,6 +51,34 @@ const linkCls = 'text-brand underline-offset-2 hover:underline';
 const cardKey = (c: CalendarCard) =>
   `${c.event?.id ?? c.template?.key}:${c.date ?? ''}`;
 
+function revealCalendarHeading(target: HTMLHeadingElement) {
+  const hash = `#${CALENDAR_ANCHOR}`;
+  if (window.location.hash !== hash) return;
+  const inputEvents = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
+  const observer = new ResizeObserver(() => {
+    if (window.location.hash !== hash || document.activeElement !== target)
+      return;
+    const { top } = target.getBoundingClientRect();
+    if (top < 0 || top >= window.innerHeight)
+      target.scrollIntoView({ block: 'start' });
+  });
+  const timer = window.setTimeout(() => {
+    if (window.location.hash !== hash || !target.isConnected) return;
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+    // The blocks above can expand after the initial scroll.
+    const layout = target.closest('main');
+    if (layout) observer.observe(layout);
+  }, 300);
+  const stop = () => {
+    window.clearTimeout(timer);
+    observer.disconnect();
+    for (const event of inputEvents) window.removeEventListener(event, stop);
+  };
+  for (const event of inputEvents) window.addEventListener(event, stop);
+  return stop;
+}
+
 /**
  * «Маркетинговый календарь событий» (docs/domain/03-calendar-reports-tools.md «Маркетинговый календарь событий»): the
  * quarter grid, the selected day with its form, «План периода» and the due lists, at the bottom of Gate 3.
@@ -61,32 +89,7 @@ export function MarketingCalendarBlock({ projectId }: { projectId: string }) {
   const query = useQuery(calendarQuery(projectId, view));
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const target = heading.current;
-    const hash = `#${CALENDAR_ANCHOR}`;
-    if (!target || window.location.hash !== hash) return;
-    const inputEvents = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
-    const observer = new ResizeObserver(() => {
-      if (window.location.hash !== hash || document.activeElement !== target)
-        return;
-      const { top } = target.getBoundingClientRect();
-      if (top < 0 || top >= window.innerHeight)
-        target.scrollIntoView({ block: 'start' });
-    });
-    const timer = window.setTimeout(() => {
-      if (window.location.hash !== hash || !target.isConnected) return;
-      target.scrollIntoView({ block: 'start' });
-      target.focus({ preventScroll: true });
-      // The blocks above can expand after the initial scroll.
-      const layout = target.closest('main');
-      if (layout) observer.observe(layout);
-    }, 300);
-    const stop = () => {
-      window.clearTimeout(timer);
-      observer.disconnect();
-      for (const event of inputEvents) window.removeEventListener(event, stop);
-    };
-    for (const event of inputEvents) window.addEventListener(event, stop);
-    return stop;
+    if (heading.current) return revealCalendarHeading(heading.current);
   }, []);
   return (
     <Card className='px-6 py-6'>
