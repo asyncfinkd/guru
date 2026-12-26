@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use guru_contracts::{EvaluationTool, EvaluationTools, GateDefinition, Product, Uuid};
 use guru_ui::{Alert, DisclosurePreference, Skeleton, disclosure_preference};
-use leptos::leptos_dom::helpers::request_animation_frame;
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 use serde::{Deserialize, Serialize};
@@ -15,11 +14,11 @@ use super::active_tool::{
     ActiveView, Level, direct_registry_view, recommendation_iteration_id, report_fact_view,
     resolve_active,
 };
-use super::links::report_fact_hash;
+use super::links::{direct_registry_hash, report_fact_hash};
 use super::picker::EvaluationPicker;
 use super::tool_groups::{ToolGroups, Tools};
 use crate::features::gates::GateHeader;
-use crate::features::navigator::open_target::{open_details_around, reveal_target};
+use crate::features::navigator::open_target::reveal_target;
 use crate::features::navigator::targets::escape;
 use crate::features::starting_point::company::error_message;
 use crate::features::traffic::latest;
@@ -129,13 +128,11 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             return;
         }
         let card = report_fact_hash(registry.tool, scope);
-        // React reveals the containing cards when its registry fragment is opened.
-        // The registry body arrives in G04Ae. Reveal the matching tool until then.
-        request_animation_frame(move || {
-            if let Some(card) = document().get_element_by_id(&card) {
-                open_details_around(&card);
-            }
-        });
+        reveal_target(
+            format!("#{}", escape(&direct_registry_hash(scope))),
+            Some(format!("#{}", escape(&card))),
+            Duration::from_secs(6),
+        );
     });
     Effect::new(move |_| {
         let hash = hash();

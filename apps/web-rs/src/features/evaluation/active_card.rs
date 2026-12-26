@@ -4,6 +4,7 @@ use guru_contracts::EvaluationTool;
 use guru_ui::Alert;
 use leptos::prelude::*;
 
+use super::analysis_blocks::AnalysisBlocks;
 use super::approved::ApprovedComparisons;
 use super::ecommerce_facts::EcommerceEvidence;
 use super::export_guide::Place;
@@ -94,6 +95,7 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
                     ta("evaluation.active.gate3Source", &[("title", &name("title")), ("service", &name("service"))])
                 }</p>
             </For>
+            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data />
         </section>
         <section class="flex flex-col gap-3">
             <h4 class="text-sm font-semibold">{t("evaluation.active.facts.title")}</h4>
