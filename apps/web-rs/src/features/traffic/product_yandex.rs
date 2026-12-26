@@ -13,7 +13,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::guide::local_date;
-use super::product_yandex_sources::Sources;
+use super::product_yandex_sources::{Sources, WebmasterDetails};
 use super::save::Save;
 use super::service::latest;
 use super::ui::{Pill, ReadinessGroupSummary, gate_path};
@@ -265,6 +265,7 @@ fn Step(group: Group, service: Memo<ProductYandexService>, id: String) -> impl I
     let anchor = format!("g2-{service_id}-{id}");
     let guide = format!("instructions:{id}");
     let sources = view! { <Sources group service=service_id.clone() step=id.clone() /> };
+    let webmaster = service_id == WEBMASTER;
     let ids = StoredValue::new((service_id, id));
     let position = move |s: &ProductYandexService| {
         ids.with_value(|(_, id)| s.steps.iter().position(|step| step.id == *id))
@@ -293,6 +294,7 @@ fn Step(group: Group, service: Memo<ProductYandexService>, id: String) -> impl I
             <Disclosure preference=guide class_name="text-sm">
                 <summary class="cursor-pointer text-xs font-medium text-ink-muted">{t("traffic.how")}</summary>
                 <Guide service step />
+                {webmaster.then(|| view! { <WebmasterDetails group /> })}
             </Disclosure>
             {sources}
             {move || needed.get().then(|| view! { <Review group step ids /> })}
@@ -397,7 +399,8 @@ fn Review(
             <For each=results key=|result| result.as_str() children=button />
             {checked}
         </div>
-        {move || (!can_confirm.get()).then(|| view! { <MissingHint project=group.project step /> })}
+        {move || (!can_confirm.get() && ids.with_value(|(service, _)| service != WEBMASTER))
+            .then(|| view! { <MissingHint project=group.project step /> })}
     }
 }
 

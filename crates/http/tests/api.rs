@@ -22890,6 +22890,64 @@ async fn product_webmaster_recrawl_refreshes_only_the_saved_product_task(pool: P
     assert_eq!(r.body["yandex"]["webmaster_recrawl"]["status"], "done");
     assert_eq!(r.body["yandex"]["indexed"], "no");
     assert_eq!(stub.received_requests().await.unwrap().len(), 1);
+
+    // Independent saved evidence: a finished recrawl and a confirmed index can
+    // coexist with an inconclusive technical check of the same URL.
+    let at = chrono::Utc::now();
+    guru_db::webmaster_checks::upsert(
+        &pool, project_id, "product_index", at, &json!({
+            "site":"https://pizza.test/", "host_id":host,
+            "attempted":[url, other_url], "verified":[url, other_url],
+            "confirmed":{
+                (url):{"indexed":"yes","source":"important_pages","checked_at":at,"exclusion_reason":null},
+                (other_url):{"indexed":"no","source":"important_pages","checked_at":at,"exclusion_reason":"NO_INDEX"}
+            }
+        }),
+    ).await.unwrap();
+    product_yandex::save_webmaster_check(
+        &pool,
+        project_id,
+        product_id,
+        &json!({
+            "target":"https://pizza.test/", "checked_at":at,
+            "page":{"input":url,"url":url,"name":"","code":null,"available":false,
+                "issues":["timeout"],"rule":"","canonical":"","result":"unknown"}
+        }),
+    )
+    .await
+    .unwrap();
+    let timed_out = call(&app, "GET", &base, c, None, None).await;
+    assert_eq!(timed_out.status, StatusCode::OK, "{:?}", timed_out.body);
+    let yandex = &timed_out.body["yandex"];
+    assert_eq!(yandex["webmaster_recrawl"]["status"], "done");
+    assert_eq!(yandex["webmaster_index"]["evidence"]["indexed"], "yes");
+    assert_eq!(yandex["webmaster_technical"]["result"], "unknown");
+    assert_eq!(yandex["webmaster_technical"]["issues"], json!(["timeout"]));
+    let step = yandex["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|service| service["id"] == "product-yandex-webmaster")
+        .unwrap();
+    assert_eq!(step["steps"][0]["can_confirm"], false);
+
+    let other = call(
+        &app,
+        "GET",
+        &format!("{p}/products/{other_id}/traffic-readiness"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(other.body["url"], other_url);
+    assert_eq!(
+        other.body["yandex"]["webmaster_index"]["evidence"]["indexed"],
+        "no"
+    );
+    assert!(other.body["yandex"]["webmaster_technical"].is_null());
+    assert!(other.body["yandex"]["webmaster_recrawl"].is_null());
+    assert_eq!(stub.received_requests().await.unwrap().len(), 1);
 }
 
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
