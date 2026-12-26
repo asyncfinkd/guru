@@ -10,6 +10,30 @@ export function localVisualOrigin(value) {
   return origin;
 }
 
+/** Load uploaded assets from the signed-in fixture when testing the CI preview. */
+export async function routeStandaloneFixtureImages(page, origin) {
+  const fixture = localVisualOrigin(origin);
+  await page.route(
+    (url) =>
+      url.origin === 'https://guru-api.example.test' &&
+      /^\/api\/projects\/[0-9a-f-]{36}\/site-images\/[0-9a-f-]{36}$/i.test(
+        url.pathname,
+      ),
+    async (route) => {
+      const request = route.request();
+      if (request.method() !== 'GET' || request.resourceType() !== 'image')
+        return route.fallback();
+      const { pathname } = new URL(request.url());
+      const response = await page.context().request.get(
+        new URL(pathname, fixture).href,
+        { maxRedirects: 0 },
+      );
+      assert.equal(response.status(), 200, 'Uploaded fixture image');
+      await route.fulfill({ response });
+    },
+  );
+}
+
 const wasmEvidence = new WeakMap();
 
 /** Capture complete, successful same-origin WASM network responses independently

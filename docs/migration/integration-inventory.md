@@ -100,17 +100,18 @@ The retained standalone build `0730b1ad5e0c-51937369291-1` passed the
 foundation routes and themes, the confirmed Navigator destinations, the Gate 6
 efficiency journey, and the exact Search and confirmed finance journeys in
 Gate 4. The saved Unit Economics journey above also passed on this artifact.
-Gate 5 matched 20 full-page screenshot and browser-state pairs. Firefox 162.0
-and WebKit 27.2 opened all gates on the same build and read the seeded Gate 4
-and Gate 5 finance views with zero browser exceptions or project writes.
+Gate 4 matched 24 Search report and 28 business/finance screenshot and
+browser-state pairs. Gate 5 matched 20 full-page pairs. Firefox 162.0 and
+WebKit 27.2 opened all gates on the same build and read the seeded Gate 4 and
+Gate 5 finance views with zero browser exceptions or project writes.
 [Standalone artifact](https://github.com/asyncfinkd/guru/actions/runs/51937369291)
 
 The Gate 1 full-page company disclosure exposed a missing uploaded photo on
 the standalone preview. The paired test now serves image GETs for the
 synthetic API host from the authenticated loopback fixture. The original image
-URL, response bytes, and generated WASM are preserved. Rechecking the same
-company-open case at 1440 × 900 in light mode matched every RGBA pixel and
-the browser state.
+URL, response bytes, and generated WASM are preserved. The company disclosure,
+product disclosure, and product card cases each matched every RGBA pixel and
+the browser state when repeated at 1440 × 900 in light mode.
 
 The remaining interaction and visual results, release performance measurements,
 and the live activation check are tracked in Stage 4 and Stage 5 of

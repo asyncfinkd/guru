@@ -9,6 +9,7 @@ import {
   captureVisualPage,
   localVisualOrigin,
   openVisualPage,
+  routeStandaloneFixtureImages,
   settleVisualPage,
 } from './visual-browser.mjs';
 import {
@@ -367,6 +368,7 @@ async function runTheme(theme, viewport) {
     context,
     errors: pageErrors,
   } = await openVisualPage(browser, { origin, theme, viewport, fixedTime });
+  if (implementation === 'rust') await routeStandaloneFixtureImages(page, origin);
   const writes = [],
     failedRequests = [];
   page.on('request', (request) => {
