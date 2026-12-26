@@ -23,6 +23,8 @@ pub fn EvaluationPicker(
     catalog: QueryView<Catalog>,
     #[prop(into)] selection: Signal<Option<ProductSelection>>,
     #[prop(into)] pending: Signal<bool>,
+    target: Memo<Option<Uuid>>,
+    on_choose: Callback<()>,
     children: Callback<Option<Memo<Product>>, AnyView>,
 ) -> impl IntoView {
     let failure = Memo::new(move |_| catalog.failure().map(|error| error_message(&error)));
@@ -33,7 +35,7 @@ pub fn EvaluationPicker(
         None if !ready.get() => view! { <Skeleton class_name="h-16" /> }.into_any(),
         None => {
             let catalog = latest(move || known.get());
-            view! { <Choice project catalog selection children /> }.into_any()
+            view! { <Choice project catalog selection target on_choose children /> }.into_any()
         }
     }
 }
@@ -43,6 +45,8 @@ fn Choice(
     project: Uuid,
     catalog: Memo<Catalog>,
     selection: Signal<Option<ProductSelection>>,
+    target: Memo<Option<Uuid>>,
+    on_choose: Callback<()>,
     children: Callback<Option<Memo<Product>>, AnyView>,
 ) -> impl IntoView {
     let (queries, mutations) = match (use_api_queries(), use_selection_mutations()) {
@@ -52,11 +56,12 @@ fn Choice(
     let cache = queries.cache;
     let options = Memo::new(move |_| catalog.with(|catalog| groups(catalog, tp("noCategory"))));
     let selected = Memo::new(move |_| {
-        let id = selection.get()?.product_id?;
+        let id = target.get().or_else(|| selection.get()?.product_id)?;
         catalog.with(|catalog| catalog.products.iter().find(|own| own.id == id).cloned())
     });
     let id = Memo::new(move |_| selected.with(|own| own.as_ref().map(|own| own.id)));
     let choose = Callback::new(move |value: String| {
+        on_choose.run(());
         let product = catalog.with_untracked(|catalog| {
             let mut products = catalog.products.iter();
             products.find(|own| own.id.to_string() == value).cloned()

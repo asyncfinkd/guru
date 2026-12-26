@@ -7,6 +7,8 @@ pub mod active_tool;
 mod approved;
 #[cfg(target_arch = "wasm32")]
 mod ecommerce_facts;
+#[cfg(target_arch = "wasm32")]
+pub mod exact_direct_report;
 pub mod export_guide;
 #[cfg(target_arch = "wasm32")]
 pub mod format;

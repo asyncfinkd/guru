@@ -2,8 +2,8 @@
 //! `tool-groups.tsx`.
 
 use guru_contracts::{
-    EvaluationCatalog, EvaluationImportStatus, EvaluationPlatform, EvaluationTool,
-    EvaluationToolView, GateSlug, Uuid,
+    EvalExactDirectReport, EvaluationCatalog, EvaluationImportStatus, EvaluationPlatform,
+    EvaluationTool, EvaluationToolView, GateSlug, Uuid,
 };
 use guru_ui::{Disclosure, DisclosureScope, StatusKind, StatusPill};
 use leptos::{html, prelude::*};
@@ -11,6 +11,7 @@ use leptos_router::components::A;
 
 use super::active_card::ActiveCard;
 use super::active_tool::{Level, catalog_tools};
+use super::exact_direct_report::ExactDirectReportCard;
 use super::export_guide::{GuideScope, Place, tool_purpose};
 use super::links::report_fact_hash;
 use crate::features::gates::WorkflowGroup;
@@ -34,6 +35,8 @@ pub struct Tools {
     /// The tool of this scope that is active, if any.
     pub active: Signal<Option<EvaluationTool>>,
     pub open: Signal<bool>,
+    pub exact: Memo<Option<EvalExactDirectReport>>,
+    pub exact_hash: Signal<String>,
     pub select: Callback<EvaluationTool>,
     pub reveal: Callback<EvaluationTool>,
 }
@@ -214,12 +217,23 @@ fn ToolCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
 #[component]
 fn Workspace(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
     let monitoring = tool == EvaluationTool::YandexOrganic && tools.product.is_none();
-    (tool != EvaluationTool::YandexSearch).then(|| {
-        view! {
-            {monitoring.then(|| view! { <WebmasterMonitoring project=tools.project /> })}
-            <ActiveCard tools tool place />
+    move || {
+        let exact = tools
+            .exact
+            .get()
+            .filter(|report| report.placement == tool && report.page.product_id == tools.product);
+        if let Some(report) = exact {
+            return view! { <ExactDirectReportCard project=tools.project hash=tools.exact_hash.get() report /> }.into_any();
         }
-    })
+        (tool != EvaluationTool::YandexSearch)
+            .then(|| {
+                view! {
+                    {monitoring.then(|| view! { <WebmasterMonitoring project=tools.project /> })}
+                    <ActiveCard tools tool place />
+                }
+            })
+            .into_any()
+    }
 }
 
 /// «Контроль индексации и позиций»: steps 3.1–3.3 of «Вебмастер». The checks
