@@ -18,6 +18,7 @@ import { ecommerceItems, seedProducts } from './rust-g02-fixture.mjs';
 import {
   UNPORTED,
   measuredPlan,
+  refuseAladdinWrite,
   visits,
   withPlan,
 } from './rust-g05-fixture.mjs';
@@ -150,16 +151,9 @@ async function journey(origin) {
   });
   await visit();
   observed.offered = await look();
-  await page.route(
-    confirms,
-    (route) =>
-      route.fulfill({
-        status: 422,
-        json: { error: { code: 'validation', message: 'Уже изменилось.' } },
-      }),
-    { times: 1 },
+  await step('refused', () =>
+    refuseAladdinWrite(page, confirms, enabled.first()),
   );
-  await step('refused', () => enabled.first().click());
   let release;
   const held = new Promise((resolve) => (release = resolve));
   await page.route(
@@ -257,6 +251,7 @@ try {
   console.log(JSON.stringify({ react, rust }, null, 2));
   // The reference itself must show the behavior these steps look for.
   assert.match(react.refused[0].text, /Уже изменилось/);
+  assert.match(react.refused[0].focus, / BODY$/);
   assert(react.confirmed[0].buttons.some(([, pressed]) => pressed === 'true'));
   assert.match(react.refreshed[0].focus, /BUTTON/);
   assert.match(react.product[0].text, /900/);
