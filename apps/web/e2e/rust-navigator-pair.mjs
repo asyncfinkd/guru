@@ -610,13 +610,22 @@ async function runBehavior(key) {
         `#g4-product-${tool}`,
       ]),
       ['Gate 4 finance', 'evaluation:finance'],
-      ['Gate 5 awareness', 'forecasting:aware'],
+      ['Gate 5 awareness company', 'forecasting:aware', '#stage-aware'],
+      ['Gate 5 awareness product', 'forecasting:aware', '#stage-aware'],
     ]) {
-      await openQuickStep(
-        step,
-        target,
-        name.endsWith('company') ? null : project.vase,
-      );
+      const productId = name.endsWith('company') ? null : project.vase;
+      await openQuickStep(step, target, productId);
+      if (step === 'forecasting:aware') {
+        const funnel = page.locator('#forecast-details-funnel[open]');
+        await funnel.waitFor();
+        const stage = funnel.locator('#stage-aware');
+        await stage
+          .getByRole('heading', { name: 'Рекомендации Aladdin', exact: true })
+          .waitFor();
+        const object = page.getByLabel('Объект анализа', { exact: true });
+        assert.equal(await object.inputValue(), productId ?? '', name);
+        if (productId) await checkProductSelection(productId);
+      }
       await record(name, { ported: Boolean(target) });
     }
 
