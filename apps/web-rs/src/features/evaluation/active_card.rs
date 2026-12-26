@@ -6,6 +6,7 @@ use leptos::prelude::*;
 
 use super::analysis_blocks::AnalysisBlocks;
 use super::approved::ApprovedComparisons;
+use super::business_workspace::rsya_business_blocks;
 use super::ecommerce_facts::EcommerceEvidence;
 use super::export_guide::Place;
 use super::guide_panel::GuidePanel;
@@ -82,6 +83,11 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
             own.map(|own| own.source).collect::<Vec<_>>()
         })
     });
+    let body = if tool == EvaluationTool::YandexRsya {
+        rsya_business_blocks(tools.project, tools.product, data)
+    } else {
+        Callback::new(|_| None)
+    };
     view! {
         <section class="flex flex-col gap-3">
             <GuidePanel tool place scope=tools.guide_scope() />
@@ -95,7 +101,7 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
                     ta("evaluation.active.gate3Source", &[("title", &name("title")), ("service", &name("service"))])
                 }</p>
             </For>
-            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data />
+            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data body=body />
         </section>
         <section class="flex flex-col gap-3">
             <h4 class="text-sm font-semibold">{t("evaluation.active.facts.title")}</h4>

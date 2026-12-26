@@ -40,6 +40,7 @@
     "test:rust-g04ab-page-journey": "node e2e/rust-g04ab-page-journey.mjs",
     "test:rust-g04ab-page-pair": "node e2e/rust-g04ab-page-pair.mjs",
     "test:rust-g04ac-imports-journey": "node e2e/rust-g04ac-imports-journey.mjs",
+    "test:rust-g04ag-business-journey": "node e2e/rust-g04ag-business-journey.mjs",
     "test:rust-g04ac-imports-pair": "node e2e/rust-g04ac-imports-pair.mjs",
     "test:rust-g04ad-plan-facts-journey": "node e2e/rust-g04ad-plan-facts-journey.mjs",
     "test:rust-g04ad-plan-facts-pair": "node e2e/rust-g04ad-plan-facts-pair.mjs",

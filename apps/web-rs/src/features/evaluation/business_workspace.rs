@@ -298,3 +298,98 @@ pub fn ScopedEconomicDiagnostics(
         }.into_any()
     }).into_any()
 }
+
+pub(super) fn rsya_business_blocks(
+    project: Uuid,
+    product: Option<Uuid>,
+    data: Memo<Option<guru_contracts::EvaluationDataView>>,
+) -> Callback<guru_contracts::EvaluationBlock, Option<AnyView>> {
+    use guru_contracts::EvaluationBlock;
+    let location = leptos_router::hooks::use_location();
+    let workspace = BusinessWorkspace::new(
+        project,
+        product,
+        EvaluationTool::YandexRsya,
+        Signal::derive(|| None),
+        location.hash.into(),
+        Signal::derive(|| None),
+    )
+    .map_err(|error| error_message(&error));
+    let workspace = StoredValue::new(workspace);
+    Callback::new(move |block| {
+        if !matches!(block, EvaluationBlock::Bridge | EvaluationBlock::Finance) {
+            return None;
+        }
+        let workspace = match workspace.get_value() {
+            Ok(workspace) => workspace,
+            Err(error) => return Some(view! { <Alert>{error}</Alert> }.into_any()),
+        };
+        Some(match block {
+            EvaluationBlock::Bridge => view! {
+                <BusinessLeads workspace />
+                <BusinessImportHistory data />
+            }
+            .into_any(),
+            EvaluationBlock::Finance => view! { <BusinessFinance workspace /> }.into_any(),
+            _ => unreachable!(),
+        })
+    })
+}
+
+#[component]
+fn BusinessImportHistory(data: Memo<Option<guru_contracts::EvaluationDataView>>) -> impl IntoView {
+    use super::format::{fmt, fmt_date_time};
+    use crate::i18n::{Options, translate_value};
+
+    let columns = translate_value("evaluation.blocks.bridge.columns", Options::default());
+    let columns = columns
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|text| text.as_str().map(str::to_owned))
+        .collect::<Vec<_>>();
+    let count = columns.len();
+    let rows = Memo::new(move |_| {
+        data.with(|data| {
+            data.as_ref()
+                .map(|data| data.bridge.clone())
+                .unwrap_or_default()
+        })
+    });
+    view! {
+        <details class="border-t border-line pt-3">
+            <summary class="cursor-pointer text-xs text-ink-muted">{business_text("fileImportHistory")}</summary>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead><tr class="border-b border-line text-ink-muted uppercase">
+                        {columns.into_iter().map(|column| view! {
+                            <th scope="col" class="px-2 py-1.5 font-medium">{column}</th>
+                        }).collect_view()}
+                    </tr></thead>
+                    <tbody>
+                        <Show when=move || rows.with(Vec::is_empty)>
+                            <tr><td colspan=count class="px-2 py-1.5 text-ink-muted">{t("evaluation.blocks.bridge.empty")}</td></tr>
+                        </Show>
+                        {move || rows.get().into_iter().map(|row| {
+                            let cells = [
+                                fmt_date_time(&row.created_at),
+                                fmt(row.leads.as_deref()),
+                                fmt(row.orders.as_deref()),
+                                fmt(row.lead_to_order.as_deref()),
+                                fmt(row.spend.as_deref()),
+                                fmt(row.cac.as_deref()),
+                                fmt(row.revenue.as_deref()),
+                                row.source,
+                            ];
+                            view! {
+                                <tr class="border-b border-line last:border-0">
+                                    {cells.into_iter().map(|value| view! { <td class="px-2 py-1.5">{value}</td> }).collect_view()}
+                                </tr>
+                            }
+                        }).collect_view()}
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+}
