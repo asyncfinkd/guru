@@ -18,7 +18,6 @@ import {
 } from './rust-g00-gate0-page.mjs';
 import { seedProducts } from './rust-g02-fixture.mjs';
 import {
-  UNPORTED,
   current,
   evidence,
   locks,
@@ -78,8 +77,6 @@ async function journey(origin) {
     await page.goto(origin + root + page5 + hash);
     await object.waitFor({ timeout: 60000 });
     await summary.waitFor();
-    // React's blocks which the candidate does not have yet.
-    await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
     await quiet();
   };
   const look = async () => ({
@@ -93,16 +90,12 @@ async function journey(origin) {
       .evaluateAll((nodes) => nodes.map((node) => node.id)),
     links: await main
       .locator('a')
-      .evaluateAll(
-        (nodes, unported) =>
-          nodes
-            .filter((node) => !node.closest(unported))
-            .map((node) => [
-              node.innerText || node.textContent,
-              node.getAttribute('href'),
-              node.target,
-            ]),
-        UNPORTED,
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [
+          node.innerText || node.textContent,
+          node.getAttribute('href'),
+          node.target,
+        ]),
       ),
     controls: await main
       .locator('#summary button, #history-panel button, #sources-panel button')

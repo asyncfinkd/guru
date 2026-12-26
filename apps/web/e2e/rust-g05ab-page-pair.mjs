@@ -11,7 +11,6 @@ import {
 } from './rust-g00-pair-runner.mjs';
 import { seedProducts, seedProject } from './rust-g02-fixture.mjs';
 import {
-  UNPORTED,
   current,
   evidence,
   format,
@@ -184,7 +183,6 @@ const scenarios = [
 
 await runPairs({
   gate: 'forecasting',
-  unported: UNPORTED,
   seed,
   ready: (page) => page.locator('main header'),
   section: (page) => page.locator('main header').first(),
