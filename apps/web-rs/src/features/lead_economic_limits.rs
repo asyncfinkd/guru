@@ -75,7 +75,7 @@ fn row(
     Some(view! {
         <p class="text-ink-muted">
             <a class="text-brand underline-offset-2 hover:underline"
-                href>
+                href=href>
                 {t(&format!("evaluation.tools.{tool}.label"))}{" · "}{context.campaign}
             </a>
             {" "}{"· "}{context.period_start.to_string()}{" — "}{context.period_end.to_string()}{" ·"}{" "}
@@ -140,7 +140,7 @@ pub fn LeadEconomicLimits(
                     view! {
                         <p class="text-ink-muted">{order("cohort_unknown", &[])}</p>
                         {source.map(|href| view! {
-                            <a class="text-brand underline-offset-2 hover:underline" href>{t("forecasting.planContext.sourceFacts")}</a>
+                            <a class="text-brand underline-offset-2 hover:underline" href=href>{t("forecasting.planContext.sourceFacts")}</a>
                         })}
                     }.into_any()
                 } else {
