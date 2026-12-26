@@ -41,7 +41,7 @@ pub mod rsya_goal;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod save;
 #[cfg(target_arch = "wasm32")]
-mod service;
+pub(crate) mod service;
 #[cfg(target_arch = "wasm32")]
 mod step_editor;
 pub mod step_editor_view;

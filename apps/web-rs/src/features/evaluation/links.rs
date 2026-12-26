@@ -36,6 +36,23 @@ pub fn business_fact_hash(
     )
 }
 
+/// One query of a landing page of «Яндекс Вебмастер».
+pub fn webmaster_query_hash(product: Option<Uuid>, page_key: &str, query: &str) -> String {
+    format!(
+        "{}/{}",
+        page_fact_hash(EvaluationTool::YandexOrganic, product, page_key),
+        encode_component(query)
+    )
+}
+
+pub fn recommendation_iteration_hash(
+    tool: EvaluationTool,
+    product: Option<Uuid>,
+    iteration: Uuid,
+) -> String {
+    format!("{}/iteration/{iteration}", report_fact_hash(tool, product))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,6 +73,14 @@ mod tests {
                 None
             ),
             format!("g4-report-fact/yandex_search/{product}/business/{campaign}/fixed%3Ahome/")
+        );
+        assert_eq!(
+            webmaster_query_hash(None, "fixed:home", "a b"),
+            "g4-report-fact/yandex_organic/company/fixed%3Ahome/a%20b"
+        );
+        assert_eq!(
+            recommendation_iteration_hash(EvaluationTool::YandexSearch, None, campaign),
+            format!("g4-report-fact/yandex_search/company/iteration/{campaign}")
         );
     }
 }

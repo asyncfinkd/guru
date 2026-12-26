@@ -40,6 +40,8 @@
     "test:rust-g05-forecast-contract": "node e2e/rust-g05-forecast-contract.mjs",
     "test:rust-g05ac-command-journey": "node e2e/rust-g05ac-command-journey.mjs",
     "test:rust-g05ac-command-pair": "node e2e/rust-g05ac-command-pair.mjs",
+    "test:rust-g05ad-aladdin-journey": "node e2e/rust-g05ad-aladdin-journey.mjs",
+    "test:rust-g05ad-aladdin-pair": "node e2e/rust-g05ad-aladdin-pair.mjs",
     "test:rust-g05ab-page-journey": "node e2e/rust-g05ab-page-journey.mjs",
     "test:rust-g05ab-page-pair": "node e2e/rust-g05ab-page-pair.mjs",
     "test:rust-g06-reports-contract": "node e2e/rust-g06-reports-contract.mjs",
