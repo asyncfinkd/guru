@@ -344,11 +344,13 @@ fn history_row(
         ],
     );
     let id = item.id.to_string();
+    let file = item.file_name.clone();
+    let archived = item.superseded.then(|| tr("archive"));
     view! {
         <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=id>
             <span class="flex flex-col gap-0.5">
-                <strong class="font-medium">{item.file_name.clone()}</strong>
-                <span class="text-ink-muted">{description}{item.superseded.then(|| tr("archive"))}</span>
+                <strong class="font-medium">{file}</strong>
+                <span class="text-ink-muted">{description}{archived}</span>
             </span>
             <button type="button" class=BUTTON disabled=same on:click=move |_| choose.run(item.clone())>
                 {move || tr(if same() { "opened" } else { "open" })}
