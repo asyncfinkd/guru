@@ -41,9 +41,7 @@ The remaining Gate 1 and Gate 2 destinations still need browser checks. The Gate
 4 Search card can be opened and focused, while its dedicated workspace and exact
 Direct report link remain in G04Af. The Gate 4 finance quick step reaches the
 scope, and its confirmed business and customer destinations remain in G04Ag. The
-Gate 5 awareness quick step remains a route check until the 5A controls are
-ported in G05Ae. The Gate 6 company efficiency destination remains in G06f and
-depends on G04Ag.
+Gate 6 company efficiency destination remains in G06f and depends on G04Ag.
 
 The two passport steps are checked on the real page by the X01b journey
 ([passport.md](passport.md)).
@@ -68,6 +66,13 @@ chooser from the product РСЯ report card. Gate 5 checks the selected product'
 overview and the company and product Aladdin recommendations with the
 corresponding analysis object selected. Gate 6 also opens the actual product
 «План, прогноз и факт» section and checks the saved product selection.
+
+The Gate 5 awareness quick route now focuses the actual stage in both scopes,
+opens «Маркетинговая воронка 5A» and exposes its Aladdin recommendations. The
+product route checks both «Объект анализа» and the shared saved selection. The
+full journey matched 48 states on the merged Gate 5 app build
+`f136b7d633b3-my46p2gb-02d10522` against the same isolated API.
+[Standalone build](https://github.com/asyncfinkd/guru/actions/runs/51924289068)
 
 ## Reproduction
 
