@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { platform, arch, cpus, totalmem } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
 import { chromium } from 'playwright';
@@ -18,7 +18,11 @@ const fixture = JSON.parse(
   await readFile(process.env.GURU_REFERENCE_FIXTURE, 'utf8'),
 );
 const output = process.env.GURU_REFERENCE_OUTPUT;
-const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const dist = process.env.GURU_REFERENCE_DIST
+  ? resolve(process.env.GURU_REFERENCE_DIST)
+  : fileURLToPath(new URL('../dist/', import.meta.url));
+const frontend = process.env.GURU_REFERENCE_FRONTEND ?? 'react';
+assert(['react', 'rust'].includes(frontend));
 const runs = Number(process.env.GURU_REFERENCE_RUNS ?? 3);
 assert(Number.isInteger(runs) && runs >= 1);
 const root = `/projects/${fixture.projectId}`;
@@ -41,7 +45,8 @@ async function bundle(initialRequests) {
     if (
       parsed.origin !== origin.origin ||
       (!parsed.pathname.startsWith('/assets/') &&
-        parsed.pathname !== '/version.json')
+        parsed.pathname !== '/version.json' &&
+        (frontend !== 'rust' || !/\.(?:js|css|wasm)$/.test(parsed.pathname)))
     )
       continue;
     files.add(parsed.pathname.slice(1));
@@ -75,7 +80,7 @@ async function bundle(initialRequests) {
     withFileTypes: true,
   })) {
     if (!entry.isFile() || entry.name === 'manifest.json') continue;
-    const file = join(entry.parentPath, entry.name).slice(dist.length);
+    const file = relative(dist, join(entry.parentPath, entry.name));
     const data = await readFile(join(dist, file));
     inventory.push({
       file,
@@ -89,6 +94,9 @@ async function bundle(initialRequests) {
   const records = inventory.filter((record) => record.initial);
   assert(records.some((record) => record.file.endsWith('.js')));
   assert(records.some((record) => record.file.endsWith('.css')));
+  if (frontend === 'rust') {
+    assert(records.some((record) => record.file.endsWith('.wasm')));
+  }
   const totals = (filter) =>
     Object.fromEntries(
       ['raw', 'gzip', 'brotli'].map((key) => [
@@ -194,6 +202,7 @@ async function memory(page, cdp) {
   const { documents, nodes, jsEventListeners } = await cdp.send(
     'Memory.getDOMCounters',
   );
+  const { backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
   const selected = [
     'JSHeapUsedSize',
     'JSHeapTotalSize',
@@ -209,6 +218,10 @@ async function memory(page, cdp) {
     documents,
     nodes,
     jsEventListeners,
+    backingStorageBytes: backingStorageSize,
+    exportedWasmMemoryBytes: await page.evaluate(
+      () => window.__guruWasmMemoryBytes,
+    ),
     userAgent: await page.evaluate(() => navigator.userAgent),
   };
 }
@@ -343,6 +356,29 @@ async function sample(browser, viewport) {
     deviceScaleFactor: 1,
   });
   try {
+    await ctx.addInitScript(() => {
+      const memories = new Set();
+      for (const method of ['instantiate', 'instantiateStreaming']) {
+        const original = WebAssembly[method];
+        if (!original) continue;
+        WebAssembly[method] = async function (...args) {
+          const result = await original.apply(this, args);
+          for (const entry of Object.values(
+            (result.instance ?? result).exports,
+          )) {
+            if (entry instanceof WebAssembly.Memory) memories.add(entry);
+          }
+          return result;
+        };
+      }
+      Object.defineProperty(window, '__guruWasmMemoryBytes', {
+        get: () =>
+          [...memories].reduce(
+            (sum, memory) => sum + memory.buffer.byteLength,
+            0,
+          ),
+      });
+    });
     const page = await ctx.newPage();
     const observer = observe(page);
     const cdp = await ctx.newCDPSession(page);
@@ -492,6 +528,14 @@ function summarize(samples) {
         afterDenseHeapUsed: median(
           items.map((item) => item.memory.afterRoutesAndTable.JSHeapUsedSize),
         ),
+        afterProjectBackingStorage: median(
+          items.map((item) => item.memory.afterProject.backingStorageBytes),
+        ),
+        afterDenseBackingStorage: median(
+          items.map(
+            (item) => item.memory.afterRoutesAndTable.backingStorageBytes,
+          ),
+        ),
       },
       pageErrors: items
         .flatMap((item) => item.errors)
@@ -511,6 +555,7 @@ const browser = await chromium.launch();
 try {
   const report = {
     generatedAt: new Date().toISOString(),
+    frontend,
     referenceVersion: JSON.parse(
       await readFile(join(dist, 'version.json'), 'utf8'),
     ),
@@ -536,7 +581,7 @@ try {
       input:
         'keydown event timestamp to second requestAnimationFrame, controlled project name field, 10 alternating keys; approximation to presentation, no save/submit',
       memory:
-        'CDP JS heap bytes and DOM counters; not total browser RSS; no forced GC',
+        'CDP JS heap, backing storage, DOM counters, and exported Wasm linear memory capacity measured separately; no forced GC',
       dense:
         'Gate 1 real product-demand grid; search to zero matches and clear search to render all fixture rows, no persisted mutations',
       compression:
