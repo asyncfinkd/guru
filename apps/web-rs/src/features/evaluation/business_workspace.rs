@@ -2,11 +2,15 @@
 
 use chrono::NaiveDate;
 use guru_api_client::ApiError;
-use guru_contracts::{EvalExactDirectReport, EvaluationTool, Product, Uuid};
-use guru_ui::Alert;
+use guru_contracts::{
+    EvalExactDirectReport, EvalSearchImport, EvaluationBlock, EvaluationDataView, EvaluationTool,
+    Product, Uuid,
+};
+use guru_ui::{Alert, Disclosure};
 use leptos::prelude::*;
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
+use super::analysis_readouts::{BridgeImportHistory, decision};
 use super::business_editor::{BusinessDraft, BusinessLedgerEditor, ProfitConfirmation};
 use super::business_history::ReadOnlyEvents;
 use super::business_outcomes::{
@@ -17,6 +21,9 @@ use super::confirmed_business::{
     PeriodIdentity, PeriodPicker, SharedPeriods, business_periods, catalog_products, period_key,
     shared_periods,
 };
+use super::links::page_fact_hash;
+use super::search_workspace::SearchWorkspace;
+use super::tool_groups::Tools;
 use crate::features::analytics::customer_lifecycle::LifecycleSummary;
 use crate::features::starting_point::company::{error_message, ta};
 use crate::i18n::t;
@@ -302,21 +309,41 @@ pub fn ScopedEconomicDiagnostics(
 pub(super) fn rsya_business_blocks(
     project: Uuid,
     product: Option<Uuid>,
-    data: Memo<Option<guru_contracts::EvaluationDataView>>,
-) -> Callback<guru_contracts::EvaluationBlock, Option<AnyView>> {
-    use guru_contracts::EvaluationBlock;
+    data: Memo<Option<EvaluationDataView>>,
+    exact: Signal<Option<EvalExactDirectReport>>,
+) -> Callback<EvaluationBlock, Option<AnyView>> {
     let location = leptos_router::hooks::use_location();
+    let campaign = Signal::derive(move || {
+        exact.with(|report| report.as_ref().map(|report| report.campaign_id))
+    });
     let workspace = BusinessWorkspace::new(
         project,
         product,
         EvaluationTool::YandexRsya,
-        Signal::derive(|| None),
+        campaign,
         location.hash.into(),
-        Signal::derive(|| None),
+        exact,
     )
     .map_err(|error| error_message(&error));
     let workspace = StoredValue::new(workspace);
     Callback::new(move |block| {
+        if block == EvaluationBlock::Decision {
+            return Some(view! {
+                {decision(data)}
+                {move || data.with(|data| data.iter().flat_map(|data| &data.decisions)
+                    .filter(|row| row.placement == EvaluationTool::YandexRsya && row.report_id.is_some())
+                    .map(|row| {
+                        let scope = EconomicScope {
+                            placement: row.placement,
+                            campaign: row.campaign_id.parse().ok(),
+                            report: row.report_id,
+                            start: Some(row.period_start),
+                            end: Some(row.period_end),
+                        };
+                        view! { <ScopedEconomicDiagnostics project product scope=Signal::derive(move || scope) /> }
+                    }).collect_view())}
+            }.into_any());
+        }
         if !matches!(block, EvaluationBlock::Bridge | EvaluationBlock::Finance) {
             return None;
         }
@@ -327,7 +354,7 @@ pub(super) fn rsya_business_blocks(
         Some(match block {
             EvaluationBlock::Bridge => view! {
                 <BusinessLeads workspace />
-                <BusinessImportHistory data />
+                <BridgeImportHistory data direct=true />
             }
             .into_any(),
             EvaluationBlock::Finance => view! { <BusinessFinance workspace /> }.into_any(),
@@ -337,59 +364,88 @@ pub(super) fn rsya_business_blocks(
 }
 
 #[component]
-fn BusinessImportHistory(data: Memo<Option<guru_contracts::EvaluationDataView>>) -> impl IntoView {
-    use super::format::{fmt, fmt_date_time};
-    use crate::i18n::{Options, translate_value};
-
-    let columns = translate_value("evaluation.blocks.bridge.columns", Options::default());
-    let columns = columns
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|text| text.as_str().map(str::to_owned))
-        .collect::<Vec<_>>();
-    let count = columns.len();
-    let rows = Memo::new(move |_| {
-        data.with(|data| {
-            data.as_ref()
-                .map(|data| data.bridge.clone())
-                .unwrap_or_default()
-        })
-    });
+fn SearchBusinessSections(workspace: BusinessWorkspace) -> impl IntoView {
+    let finance = page_fact_hash(EvaluationTool::YandexSearch, workspace.product, "finance");
     view! {
-        <details class="border-t border-line pt-3">
-            <summary class="cursor-pointer text-xs text-ink-muted">{business_text("fileImportHistory")}</summary>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead><tr class="border-b border-line text-ink-muted uppercase">
-                        {columns.into_iter().map(|column| view! {
-                            <th scope="col" class="px-2 py-1.5 font-medium">{column}</th>
-                        }).collect_view()}
-                    </tr></thead>
-                    <tbody>
-                        <Show when=move || rows.with(Vec::is_empty)>
-                            <tr><td colspan=count class="px-2 py-1.5 text-ink-muted">{t("evaluation.blocks.bridge.empty")}</td></tr>
-                        </Show>
-                        {move || rows.get().into_iter().map(|row| {
-                            let cells = [
-                                fmt_date_time(&row.created_at),
-                                fmt(row.leads.as_deref()),
-                                fmt(row.orders.as_deref()),
-                                fmt(row.lead_to_order.as_deref()),
-                                fmt(row.spend.as_deref()),
-                                fmt(row.cac.as_deref()),
-                                fmt(row.revenue.as_deref()),
-                                row.source,
-                            ];
-                            view! {
-                                <tr class="border-b border-line last:border-0">
-                                    {cells.into_iter().map(|value| view! { <td class="px-2 py-1.5">{value}</td> }).collect_view()}
-                                </tr>
-                            }
-                        }).collect_view()}
-                    </tbody>
-                </table>
-            </div>
-        </details>
+        <Disclosure preference="evaluation-search:business" class_name="rounded-lg border border-line">
+            <summary class="cursor-pointer px-3 py-2 text-sm font-medium">{business_text("title")}</summary>
+            <div class="border-t border-line p-3"><BusinessLeads workspace /></div>
+        </Disclosure>
+        <Disclosure id=finance preference="evaluation-search:finance" class_name="rounded-lg border border-line">
+            <summary class="cursor-pointer px-3 py-2 text-sm font-medium">{t("evaluation.blocks.finance.title")}</summary>
+            <div class="border-t border-line p-3"><BusinessFinance workspace /></div>
+        </Disclosure>
     }
+}
+
+#[component]
+pub(super) fn SearchBusinessWorkspace(
+    tools: Tools,
+    #[prop(optional)] report: Option<EvalExactDirectReport>,
+) -> impl IntoView {
+    let project = tools.project;
+    let product = tools.product;
+    let fragment = leptos_router::hooks::use_location().hash.into();
+    let placement = EvaluationTool::YandexSearch;
+    if let Some(report) = report {
+        let campaign_id = report.campaign_id;
+        let report = StoredValue::new(report);
+        let exact = Signal::derive(move || Some(report.get_value()));
+        return match BusinessWorkspace::new(
+            project,
+            product,
+            placement,
+            Signal::derive(move || Some(campaign_id)),
+            fragment,
+            exact,
+        ) {
+            Ok(workspace) => view! {
+                <div class="flex flex-col gap-3" data-evaluation-search-workspace="">
+                    <SearchBusinessSections workspace />
+                </div>
+            }
+            .into_any(),
+            Err(error) => view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
+        };
+    }
+
+    let workspace = StoredValue::new(None::<BusinessWorkspace>);
+    let campaign_content = Callback::new(move |campaign: Memo<Option<Uuid>>| {
+        match BusinessWorkspace::new(
+            project,
+            product,
+            placement,
+            campaign.into(),
+            fragment,
+            Signal::derive(|| None),
+        ) {
+            Ok(current) => {
+                workspace.set_value(Some(current));
+                view! { <SearchBusinessSections workspace=current /> }.into_any()
+            }
+            Err(error) => view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
+        }
+    });
+    let campaign_scope = BusinessScope {
+        product,
+        placement: Some(placement),
+        ..BusinessScope::default()
+    };
+    let linked_campaign =
+        Signal::derive(move || fragment.with(|hash| campaign_scope.linked_campaign(hash)));
+    let can_change = Callback::new(move |()| {
+        workspace.with_value(|workspace| workspace.is_none_or(BusinessWorkspace::confirm_change))
+    });
+    let diagnostics = Callback::new(move |report: EvalSearchImport| {
+        let scope = EconomicScope {
+            placement,
+            campaign: None,
+            report: Some(report.id),
+            start: None,
+            end: None,
+        };
+        view! { <ScopedEconomicDiagnostics project product scope=Signal::derive(move || scope) /> }
+            .into_any()
+    });
+    view! { <SearchWorkspace tools linked_campaign can_change campaign_content diagnostics=Some(diagnostics) /> }.into_any()
 }

@@ -1,6 +1,6 @@
 //! The card of the active tool. Port of `active-card.tsx`.
 
-use guru_contracts::EvaluationTool;
+use guru_contracts::{EvalExactDirectReport, EvaluationTool};
 use guru_ui::Alert;
 use leptos::prelude::*;
 
@@ -22,7 +22,12 @@ use crate::i18n::{t, ta};
 use crate::queries::use_api_queries;
 
 #[component]
-pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
+pub fn ActiveCard(
+    tools: Tools,
+    tool: EvaluationTool,
+    place: Place,
+    #[prop(optional)] exact: Option<EvalExactDirectReport>,
+) -> impl IntoView {
     let queries = match use_api_queries() {
         Ok(queries) => queries,
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
@@ -84,10 +89,21 @@ pub fn ActiveCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl Into
         })
     });
     let body = if tool == EvaluationTool::YandexRsya {
-        rsya_business_blocks(tools.project, tools.product, data)
+        let exact = StoredValue::new(exact.clone());
+        rsya_business_blocks(
+            tools.project,
+            tools.product,
+            data,
+            Signal::derive(move || exact.get_value()),
+        )
     } else {
         Callback::new(|_| None)
     };
+    if exact.is_some() {
+        return view! {
+            <AnalysisBlocks project=tools.project product=tools.product tool catalog=tools.catalog data exact=true body />
+        }.into_any();
+    }
     view! {
         <section class="flex flex-col gap-3">
             <GuidePanel tool place scope=tools.guide_scope() />

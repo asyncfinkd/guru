@@ -11,6 +11,7 @@ use leptos_router::components::A;
 
 use super::active_card::ActiveCard;
 use super::active_tool::{Level, catalog_tools};
+use super::business_workspace::SearchBusinessWorkspace;
 use super::exact_direct_report::ExactDirectReportCard;
 use super::export_guide::{GuideScope, Place, tool_purpose};
 use super::links::report_fact_hash;
@@ -213,7 +214,7 @@ fn ToolCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
     }
 }
 
-/// «Поиск» has its own workspace, which is not ported yet.
+/// The selected tool, or the exact historical report named by the link.
 #[component]
 fn Workspace(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
     let monitoring = tool == EvaluationTool::YandexOrganic && tools.product.is_none();
@@ -223,16 +224,26 @@ fn Workspace(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView 
             .get()
             .filter(|report| report.placement == tool && report.page.product_id == tools.product);
         if let Some(report) = exact {
-            return view! { <ExactDirectReportCard project=tools.project hash=tools.exact_hash.get() report /> }.into_any();
+            let hash = tools.exact_hash.get();
+            let content = if tool == EvaluationTool::YandexSearch {
+                view! { <SearchBusinessWorkspace tools report=report.clone() /> }.into_any()
+            } else {
+                view! { <ActiveCard tools tool place exact=report.clone() /> }.into_any()
+            };
+            return view! {
+                <ExactDirectReportCard project=tools.project hash report />
+                {content}
+            }
+            .into_any();
         }
-        (tool != EvaluationTool::YandexSearch)
-            .then(|| {
-                view! {
-                    {monitoring.then(|| view! { <WebmasterMonitoring project=tools.project /> })}
-                    <ActiveCard tools tool place />
-                }
-            })
-            .into_any()
+        if tool == EvaluationTool::YandexSearch {
+            return view! { <SearchBusinessWorkspace tools /> }.into_any();
+        }
+        view! {
+            {monitoring.then(|| view! { <WebmasterMonitoring project=tools.project /> })}
+            <ActiveCard tools tool place />
+        }
+        .into_any()
     }
 }
 
