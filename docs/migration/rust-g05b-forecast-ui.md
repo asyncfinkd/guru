@@ -103,6 +103,17 @@ also shows.
 - «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» opens empty: it is
   a block of Gate 4 (G04Ag).
 
+## G05Af: «Цикл обучения»
+
+`learning.rs` has the lock form, the fixed forecasts with their journal and the
+knowledge base, `learning_review.rs` the diagnosis and the decision, and
+`campaign_lock.rs` the forecast of an approved campaign.
+
+- The company has only the campaign forecast; the cycles belong to a product.
+- Fixing a campaign forecast stays pending until the locks have been read again.
+- Typed hypotheses, journal fields and the note of a closed cycle stay during a
+  refresh. A saved journal entry empties its form; the lock form keeps its text.
+
 ## Not ported yet
 
-«Цикл обучения» with the campaign lock (G05Af).
+«Подтверждённый бизнес» in the inputs and in «Act» (G04Ag).
