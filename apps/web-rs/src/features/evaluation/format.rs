@@ -34,6 +34,13 @@ pub fn fmt_digits(value: Option<&str>, digits: u8) -> String {
         .unwrap_or_else(|| text.to_owned())
 }
 
+/// A stored ratio is displayed as a percentage.
+pub fn percent(value: Option<&str>) -> Option<String> {
+    value
+        .filter(|value| !value.is_empty())
+        .map(|value| (number(value) * 100.0).to_string())
+}
+
 pub fn fmt_date(date: Option<NaiveDate>) -> String {
     date.map_or_else(|| "—".into(), |date| date.format("%d.%m.%Y").to_string())
 }

@@ -71,9 +71,36 @@ and preserved the WASM and CSS assets.
   loads, Rust can finish the older retry sequence in the background. The active
   scope shows the same error and recovery as React.
 
+## G04Ad: plan and fact
+
+The active card reads observation rows, plan lines, and comparable periods from
+the shared evaluation query. It uses the approved-comparison endpoint for the
+applicable Direct placement and the existing plan-link mutation to confirm or
+clear a campaign's plan. Metrika shows confirmed landing values, Ecommerce
+visits for the selected product and the existing lifecycle summary. Webmaster
+shows coverage, daily totals, and exact query-to-URL evidence with links to the
+source semantics in Gate 1.
+
+The plan-fact journey seeds a Gate 3 campaign card and imports a real RSYA
+report. It compares plan-link confirmation, a refused removal, persistence after
+reload and unlinking against one isolated API. The paired visual fixture covers
+fact and comparison tables, plan links, selected Direct goal data, and Metrika,
+Ecommerce and Webmaster landing results.
+
+```sh
+pnpm --filter @guru/web test:rust-g04ad-plan-facts-journey
+pnpm --filter @guru/web test:rust-g04ad-plan-facts-pair
+```
+
+The optimized local build `a10281df8557-my46l1al-9cd2757e` passed all 28
+full-page pairs in light and dark themes at 1440 and 390 CSS pixels. Each pair
+matched its React reference pixel-for-pixel, with identical browser-visible
+state and repeated reference captures. The build used `web-release` with LTO
+disabled and 16 codegen units for local verification. The paired journey and
+foundation smoke passed against the same isolated API.
+
 ## Remaining Gate 4 slices
 
-G04Ad covers plan, facts and landing metrics. G04Ae covers the campaign registry
-and iteration journal. G04Af ports the Search workspace and exact Direct report
-links. G04Ag covers confirmed business and its links to customers and economic
-limits.
+G04Ae covers the campaign registry and iteration journal. G04Af ports the Search
+workspace and exact Direct report links. G04Ag covers confirmed business and its
+links to customers and economic limits.
