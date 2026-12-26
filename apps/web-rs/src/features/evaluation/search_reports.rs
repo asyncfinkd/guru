@@ -77,7 +77,7 @@ pub fn SearchPanel(
     campaign: Option<Uuid>,
     panel: Memo<Option<EvalSearchPanel>>,
     #[prop(optional)] import_control: Option<Children>,
-    #[prop(optional)] diagnostics: Option<Callback<EvalSearchImport, AnyView>>,
+    #[prop(optional_no_strip)] diagnostics: Option<Callback<EvalSearchImport, AnyView>>,
 ) -> impl IntoView {
     let Ok(queries) = use_api_queries() else {
         return ().into_any();
