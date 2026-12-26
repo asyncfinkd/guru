@@ -256,14 +256,81 @@ async function journey(browser, origin) {
   }
 }
 
+async function searchJourney(browser, origin) {
+  const { context, page, errors, writes, api, root } = await openGate0(
+    browser,
+    origin,
+    account,
+    'Ателье для связи поиска с бизнесом',
+  );
+  try {
+    const { target, product } = await seedBusiness(api, root);
+    const endpoint = root + '/evaluation/business?product_id=' + product;
+    const financeHash = `g4-report-fact/yandex_search/${product}/finance`;
+    const financeUrl = `${origin}${root}/gates/evaluation#${financeHash}`;
+    const finance = page.locator(`details[id="${financeHash}"]`);
+    const matchingReport = `section[data-business-report-id="${target.report_id}"]`;
+    const link = finance
+      .locator(matchingReport)
+      .getByRole('link', { name: 'К заявкам' });
+    await page.goto(financeUrl);
+    const anchor = (await link.getAttribute('href')).slice(1);
+    await link.click();
+    const period = page.locator(
+      `section[id="${anchor}"][data-business-report-id="${target.report_id}"]`,
+    );
+    await period.getByText('Подтвердить заявку или операцию').click();
+    const form = period.locator('form').last();
+    await form.locator('[name=id]').fill('search-journey-lead');
+    await form.locator('[name=date]').fill('2026-11-06');
+    await form.locator('[name=qualification]').selectOption('qualified');
+    await form.getByRole('checkbox').check();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        response.url().endsWith(endpoint),
+    );
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    const confirmed = await saved;
+    assert(confirmed.ok(), await confirmed.text());
+    const record = await confirmed.json();
+    assert.equal(record.version, 1);
+    assert.deepEqual(record.target, target);
+    await period
+      .getByText('Подтверждение сохранено.', { exact: true })
+      .waitFor();
+    await page.goto(financeUrl);
+    await link.waitFor();
+    const paid = (await api(endpoint)).find(
+      (candidate) => candidate.context.target.report_id === target.report_id,
+    );
+    assert(paid);
+    assert.equal(paid.metrics.qualified_leads, 3);
+    assert.equal(
+      paid.records.find((row) => row.lead.lead_id === 'search-journey-lead')
+        .version,
+      1,
+    );
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      writes.map(({ ifMatch, status }) => [Number(ifMatch), status]),
+      [[0, 200]],
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const browser = await chromium.launch();
 try {
   await register(browser, account);
   const react = await journey(browser, origins.react);
   const rust = await journey(browser, origins.rust);
   assert.deepEqual(rust, react);
+  await searchJourney(browser, origins.react);
+  await searchJourney(browser, origins.rust);
   console.log(
-    'РСЯ business and finance workflows persist the same versioned writes and profit confirmation in both frontends.',
+    'Search and РСЯ persist the same business writes and share the selected report with finance in both frontends.',
   );
 } finally {
   await browser.close();

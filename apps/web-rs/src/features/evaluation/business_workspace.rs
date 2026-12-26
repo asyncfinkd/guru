@@ -294,10 +294,12 @@ pub fn ScopedEconomicDiagnostics(
         view! {
             <div class="space-y-2">
                 {rows.into_iter().map(|(context, economics)| {
-                    let description = format!("{} · {} · {} — {}", context.page_url, context.campaign, context.period_start, context.period_end);
                     view! {
                         <div>
-                            <p class="text-xs text-ink-muted">{description}</p>
+                            <p class="text-xs text-ink-muted">
+                                {context.page_url}{" · "}{context.campaign}{" ·"}{" "}
+                                {context.period_start.to_string()}{" — "}{context.period_end.to_string()}
+                            </p>
                             <EconomicDiagnostic economics currency=context.currency />
                         </div>
                     }

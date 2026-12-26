@@ -13,25 +13,35 @@ async function openDetails(details) {
       .click({ position: { x: 5, y: 5 } });
 }
 
-async function openWorkspace(page, { scopeName, tool, target }) {
+async function openWorkspace(page, { scopeName, tool, seeded }) {
+  const { target, product } = seeded;
+  const report = `section[data-business-report-id="${target.report_id}"]`;
+  if (tool === 'yandex_search') {
+    const hash = `g4-report-fact/yandex_search/${scopeName === 'product' ? product : 'company'}/finance`;
+    const finance = page.locator(`details[id="${hash}"]`);
+    await page.goto(new URL(`#${hash}`, page.url()).href);
+    const link = finance
+      .locator(report)
+      .getByRole('link', { name: 'К заявкам' });
+    const anchor = (await link.getAttribute('href')).slice(1);
+    await link.click();
+    const period = page.locator(
+      `section[id="${anchor}"][data-business-report-id="${target.report_id}"]`,
+    );
+    await period.waitFor();
+    return { finance, period };
+  }
   const scope = scopeOf(page, scopeName);
   await scope.platform('yandex').click();
   await scope.direct.click();
   await scope.tool(tool).click();
   const card = scope.card(tool);
-  const search = tool === 'yandex_search';
-  const bridge = search
-    ? card.getByText('Связка с бизнесом', { exact: true }).locator('xpath=..')
-    : card.locator('[data-evaluation-block=bridge]');
-  const finance = search
-    ? card.locator('details[id$="/finance"]')
-    : card.locator('[data-evaluation-block=finance]');
+  const bridge = card.locator('[data-evaluation-block=bridge]');
+  const finance = card.locator('[data-evaluation-block=finance]');
   await openDetails(bridge);
-  const period = bridge.locator(
-    `section[data-business-report-id="${target.report_id}"]`,
-  );
+  const period = bridge.locator(report);
   await period.waitFor();
-  return { bridge, finance, period };
+  return { finance, period };
 }
 
 // Every case only edits local fields. Reuse its persisted report so the
@@ -94,7 +104,7 @@ await runPairs({
     async action({ page, seeded }) {
       const { finance, period } = await openWorkspace(page, {
         ...scenario,
-        target: seeded.target,
+        seeded,
       });
       if (scenario.editor || scenario.customer) {
         const editor = period.locator('details').filter({
