@@ -54,3 +54,5 @@ mod search_import;
 mod search_reports;
 #[cfg(target_arch = "wasm32")]
 mod search_facts;
+#[cfg(target_arch = "wasm32")]
+mod search_workspace;

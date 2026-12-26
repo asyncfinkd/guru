@@ -101,7 +101,8 @@ impl SearchCampaigns {
 }
 
 mod picker {
-    use leptos::prelude::*;
+    use guru_ui::use_controlled_select;
+    use leptos::{html, prelude::*};
 
     use super::{SearchCampaignChoice, SearchCampaigns, Uuid};
     use crate::i18n::t;
@@ -112,59 +113,56 @@ mod picker {
         choice: Memo<Option<SearchCampaignChoice>>,
         on_select: Callback<SearchCampaignChoice>,
     ) -> impl IntoView {
-        let current_value = move || choice.get().unwrap_or_default().value();
-        move || {
-            let campaigns = campaigns.get();
-            let missing = choice
-                .get()
-                .and_then(SearchCampaignChoice::campaign)
-                .filter(|id| !campaigns.options.iter().any(|campaign| campaign.id == *id));
-            if campaigns.options.len() <= 1 && missing.is_none() {
-                return None;
+        let current_value = Memo::new(move |_| choice.get().unwrap_or_default().value());
+        let missing = Memo::new(move |_| {
+            let id = choice.get().and_then(SearchCampaignChoice::campaign)?;
+            campaigns
+                .with(|list| (!list.options.iter().any(|campaign| campaign.id == id)).then_some(id))
+        });
+        let input = NodeRef::<html::Select>::new();
+        use_controlled_select(input, (move || current_value.get()).into());
+        let select = move |event| {
+            let value = event_target_value(&event);
+            // The caller can keep a dirty business editor open.
+            if let Some(input) = input.get_untracked() {
+                input.set_value(&current_value.get_untracked());
             }
-            let options = campaigns
-                .options
-                .into_iter()
-                .map(|campaign| {
-                    let name = if campaign.name.is_empty() {
-                        campaign.campaign_id.clone()
-                    } else {
-                        campaign.name
-                    };
-                    view! {
-                        <option value=campaign.id.to_string()>
-                            {name}" · "{campaign.account_id}" · № "{campaign.campaign_id}
-                        </option>
-                    }
-                })
-                .collect_view();
-            Some(view! {
+            let selected = if value == "latest" {
+                Some(SearchCampaignChoice::Latest)
+            } else {
+                Uuid::parse_str(&value)
+                    .ok()
+                    .map(SearchCampaignChoice::Campaign)
+            };
+            if let Some(selected) = selected {
+                on_select.run(selected);
+            }
+        };
+        view! {
+            <Show when=move || missing.with(Option::is_some) || campaigns.with(|list| list.options.len() > 1)>
                 <label class="flex flex-col gap-1 text-xs font-medium">
                     {t("evaluation.search.apiCampaign")}
-                    <select
-                        class="rounded border border-line bg-surface px-2 py-1"
-                        prop:value=current_value
-                        on:change=move |event| {
-                            let input = event_target::<web_sys::HtmlSelectElement>(&event);
-                            let value = input.value();
-                            let selected = if value == "latest" {
-                                Some(SearchCampaignChoice::Latest)
-                            } else {
-                                Uuid::parse_str(&value).ok().map(SearchCampaignChoice::Campaign)
-                            };
-                            if let Some(selected) = selected {
-                                on_select.run(selected);
-                            }
-                            // The guard may have kept the previous campaign.
-                            input.set_value(&current_value());
-                        }
-                    >
+                    <select class="rounded border border-line bg-surface px-2 py-1"
+                        node_ref=input on:change=select>
                         <option value="latest">{t("evaluation.search.latestReports")}</option>
-                        {missing.map(|id| view! { <option value=id.to_string()>{id.to_string()}</option> })}
-                        {options}
+                        {move || missing.get().map(|id| view! {
+                            <option value=id.to_string()>{id.to_string()}</option>
+                        })}
+                        {move || campaigns.get().options.into_iter().map(|campaign| {
+                            let name = if campaign.name.is_empty() {
+                                campaign.campaign_id.clone()
+                            } else {
+                                campaign.name
+                            };
+                            view! {
+                                <option value=campaign.id.to_string()>
+                                    {name}" · "{campaign.account_id}" · № "{campaign.campaign_id}
+                                </option>
+                            }
+                        }).collect_view()}
                     </select>
                 </label>
-            })
+            </Show>
         }
     }
 }

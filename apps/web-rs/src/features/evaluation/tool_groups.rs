@@ -210,16 +210,17 @@ fn ToolCard(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
     }
 }
 
-/// «Поиск» has its own workspace, which is not ported yet.
 #[component]
 fn Workspace(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView {
+    if tool == EvaluationTool::YandexSearch {
+        return view! { <super::search_workspace::SearchWorkspace tools /> }.into_any();
+    }
     let monitoring = tool == EvaluationTool::YandexOrganic && tools.product.is_none();
-    (tool != EvaluationTool::YandexSearch).then(|| {
-        view! {
-            {monitoring.then(|| view! { <WebmasterMonitoring project=tools.project /> })}
-            <ActiveCard tools tool place />
-        }
-    })
+    view! {
+        {monitoring.then(|| view! { <WebmasterMonitoring project=tools.project /> })}
+        <ActiveCard tools tool place />
+    }
+    .into_any()
 }
 
 /// «Контроль индексации и позиций»: steps 3.1–3.3 of «Вебмастер». The checks

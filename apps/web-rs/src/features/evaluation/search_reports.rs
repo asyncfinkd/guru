@@ -77,7 +77,7 @@ pub fn SearchPanel(
     campaign: Option<Uuid>,
     panel: Memo<Option<EvalSearchPanel>>,
     #[prop(optional)] import_control: Option<Children>,
-    #[prop(optional)] diagnostics: Option<Callback<EvalSearchImport, AnyView>>,
+    #[prop(optional_no_strip)] diagnostics: Option<Callback<EvalSearchImport, AnyView>>,
 ) -> impl IntoView {
     let Ok(queries) = use_api_queries() else {
         return ().into_any();
@@ -269,7 +269,7 @@ fn LoadedReport(
 #[component]
 fn ReportSection(
     name: &'static str,
-    #[prop(optional, into)] id: Option<String>,
+    #[prop(optional_no_strip)] id: Option<String>,
     children: Children,
 ) -> impl IntoView {
     view! {
@@ -333,6 +333,9 @@ fn history_row(
 ) -> impl IntoView {
     let key = import_key(&item);
     let same = move || current.with(|current| import_key(current) == key);
+    let id = item.id.to_string();
+    let file = item.file_name.clone();
+    let archived = item.superseded.then(|| tr("archive"));
     let description = args(
         "historyMeta",
         &[
@@ -344,10 +347,10 @@ fn history_row(
         ],
     );
     view! {
-        <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=item.id.to_string()>
+        <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=id>
             <span class="flex flex-col gap-0.5">
-                <strong class="font-medium">{item.file_name.clone()}</strong>
-                <span class="text-ink-muted">{description}{item.superseded.then(|| tr("archive"))}</span>
+                <strong class="font-medium">{file}</strong>
+                <span class="text-ink-muted">{description}{archived}</span>
             </span>
             <button type="button" class=BUTTON disabled=same on:click=move |_| choose.run(item.clone())>
                 {move || tr(if same() { "opened" } else { "open" })}
