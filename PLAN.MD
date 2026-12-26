@@ -154,7 +154,10 @@ this document provides the technical requirements and acceptance criteria.
           public browser.
     - [ ] Verify actual browser login, navigation with migrated data and
           rollback to the old frontend after F05. Keep the old site available
-          throughout migration.
+          throughout migration. The
+          [isolated browser rollback check](docs/DEPLOY.md#independent-rust-frontend-release)
+          covers login, URL and cookie continuity, the selected product and
+          restoring Rust. Repeat on the accepted production release.
 
 ### Stage 2 — End-to-end vertical slice
 

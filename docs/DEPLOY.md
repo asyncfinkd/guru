@@ -82,6 +82,28 @@ Local release tests use temporary directories and perform no network upload.
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -v
 ```
 
+Run the browser rollback check against a disposable API and temporary release
+store. Build React and Rust with a same-origin API proxy. Serve both on the same
+loopback hostname at separate ports so the test session cookie is shared. Apply
+the Rust nginx snippet to the temporary deployment, pointing its Rust and React
+roots at the temporary release store and local React bundle, and changing the
+React fallback redirect to the local React origin.
+
+```bash
+stage=$(mktemp -d)
+python3 deploy/rust-web-release.py prepare apps/web-rs/dist "$stage/prepared"
+python3 deploy/rust-web-release.py --root "$stage/www" publish "$stage/prepared"
+GURU_ROLLBACK_ROOT="$stage/www" \
+  GURU_ROLLBACK_RUST_ORIGIN=http://127.0.0.1:5188 \
+  GURU_ROLLBACK_REACT_ORIGIN=http://127.0.0.1:5187 \
+  node apps/web/e2e/rust-release-rollback.mjs
+```
+
+The check signs in through Rust, opens a seeded product's Unit Economics block,
+activates the React fallback, and confirms that the same URL, account and
+selected product work on both frontends. It checks retained WASM assets and
+restores the previous Rust release.
+
 ### Новая версия
 
 Every web build gets a unique id (`<commit>-<build time>`, or `GURU_BUILD_ID`),
