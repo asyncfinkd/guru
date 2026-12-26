@@ -5,11 +5,6 @@ const tool = '[data-evaluation-tool]';
 export const UNPORTED = [
   // The Search workspace.
   '[data-evaluation-tool=yandex_search] > div > *',
-  // The imports of the active card with their history.
-  `${tool} section > div:has(> [data-evaluation-file])`,
-  '[data-evaluation-loaded]',
-  '[data-evaluation-extra-import]',
-  `${tool} details[id$="/history"]`,
   // «Аналитические разделы».
   `${tool} section > div[role=group]`,
   // «Фактические результаты», «План и прогноз» and «План, факт и отклонение».
@@ -44,3 +39,100 @@ export const scopeOf = (page, name) => {
     card: (value) => scope.locator(`[data-evaluation-tool=${value}]`),
   };
 };
+
+const HEAD = [
+  '№ Кампании',
+  'Кампания',
+  '№ Группы',
+  '№ Объявления',
+  'Тип площадки',
+  'Показы',
+  'Клики',
+  'CTR, %',
+  'Расход, ₽',
+  'Конверсии',
+  'CPA',
+];
+/** A report of «Мастер отчётов» for one РСЯ campaign, as the browser reads it. */
+export const reportFile = (spend = '3000', change = {}) => {
+  const { head = [], place = 'Сети', name = 'rsya.csv', more = [] } = change;
+  const row = (impressions) =>
+    [impressions, '60', '5', spend, '3', '1000'].map(String);
+  const rows = [
+    ['Отчёт: Статистика по кампании · Сети'],
+    ['Клиент: ООО Лавка (synthetic-shop)'],
+    ['Период: 01.11.2026 - 14.11.2026'],
+    ['Часовой пояс: Europe/Moscow'],
+    ['Атрибуция: Последний значимый переход'],
+    ['Цель: Заявка'],
+    ['НДС: без НДС'],
+    ...head,
+    HEAD,
+    ['7123457', 'Платья в сетях', '551', '9001', place, ...row(1200)],
+    ...more,
+  ];
+  return {
+    name,
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      '\uFEFF' + rows.map((cells) => cells.join(';')).join('\r\n'),
+    ),
+  };
+};
+export const unknownFile = {
+  name: 'notes.txt',
+  mimeType: 'text/plain',
+  buffer: Buffer.from('нет;данных'),
+};
+export const structureFile = {
+  name: 'campaign.xlsx',
+  mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  buffer: Buffer.from('PK'),
+};
+/** What the server reads from a structure of «Директ». */
+export const structureSheets = {
+  rows: [],
+  sheets: [
+    {
+      name: 'Тексты',
+      rows: [
+        ['Номер заказа', '7123457'],
+        ['Тип кампании', 'ЕПК'],
+        ['Валюта', 'RUB'],
+        [
+          'Название кампании',
+          'ID группы',
+          'Название группы',
+          'ID фразы',
+          'Фраза (с минус-словами)',
+          'ID объявления',
+          'Заголовок 1',
+          'Текст объявления',
+          'Ссылка',
+          'Регион',
+        ],
+        ...[1, 2].map((n) => [
+          'Платья в сетях',
+          '551',
+          'Свадебные',
+          '80' + n,
+          'свадебное платье ' + n,
+          '9001',
+          'Платья на заказ',
+          'Примерка в ателье',
+          'https://atelier.example.com/',
+          'Казань',
+        ]),
+      ],
+    },
+  ],
+};
+/** Picks a file in the import of a card, or in the shared one. */
+export const pickFile = (card, file, shared = false) =>
+  card
+    .locator(
+      shared
+        ? '[data-evaluation-extra-import] [data-evaluation-file]'
+        : 'div:has(> [data-evaluation-import]) > [data-evaluation-file]',
+    )
+    .setInputFiles(file);

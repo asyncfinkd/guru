@@ -27,6 +27,8 @@ fn te(key: &str) -> String {
 pub struct Tools {
     pub project: Uuid,
     pub product: Option<Uuid>,
+    /// The product that the page shows.
+    pub selected: Signal<Option<Uuid>>,
     pub name: Signal<String>,
     pub catalog: Memo<EvaluationCatalog>,
     /// The tool of this scope that is active, if any.

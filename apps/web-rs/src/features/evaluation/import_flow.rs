@@ -178,10 +178,7 @@ impl Flow {
     async fn commit(self, queries: ApiQueries, body: EvalImportInput) {
         self.busy.try_set(Some(ti("saving", &[])));
         let project = self.shown.project;
-        let result = queries
-            .api()
-            .commit_evaluation_import(project, &body)
-            .await;
+        let result = queries.api().commit_evaluation_import(project, &body).await;
         match result {
             Ok(result) => {
                 if let Some(key) = queries.cache.project_key(Some(project)) {
@@ -301,7 +298,7 @@ fn outcome(file: &str, result: &EvalImportResult) -> Option<Message> {
 pub fn ImportFlow(
     shown: Shown,
     /// The tool card the import starts from; none for the shared import.
-    #[prop(into)]
+    #[prop(optional)]
     entry: Option<EvaluationTool>,
     /// The control that picks a file.
     trigger: Callback<Trigger, AnyView>,
@@ -350,8 +347,7 @@ pub fn ImportFlow(
         flow.pending
             .with(|pending| pending.as_ref()?.preview.report.clone())
     });
-    let form =
-        Memo::new(move |_| report.with(Option::is_some) && flow.meta.with(Option::is_some));
+    let form = Memo::new(move |_| report.with(Option::is_some) && flow.meta.with(Option::is_some));
     view! {
         <div class="flex flex-col gap-2">
             <input node_ref=input type="file" hidden accept=".xlsx,.xls,.csv,.tsv,.txt"

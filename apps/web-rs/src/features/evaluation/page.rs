@@ -166,6 +166,7 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                 let tools = Tools {
                     project,
                     product: object,
+                    selected: selected.into(),
                     name,
                     catalog: latest(move || data.get().map(part)),
                     active: Signal::derive(move || {

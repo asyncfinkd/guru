@@ -147,7 +147,7 @@ await runPairs({
   gate: 'evaluation',
   unported: UNPORTED,
   seed,
-  ready: (page) => page.locator('main header'),
+  ready: (page) => page.locator('main header').first(),
   section: (page) => page.locator('main header').first(),
   scenarios: scenarios.map((scenario) => ({
     ...scenario,

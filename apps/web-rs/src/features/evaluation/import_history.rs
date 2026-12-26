@@ -34,7 +34,7 @@ pub fn ToolImport(shown: Shown, tool: EvaluationTool) -> impl IntoView {
         }
         .into_any()
     });
-    view! { <ImportFlow shown entry=Some(tool) trigger /> }
+    view! { <ImportFlow shown entry=tool trigger /> }
 }
 
 #[component]
@@ -62,10 +62,7 @@ pub fn LastLoad(data: Data, tool: EvaluationTool) -> impl IntoView {
 #[component]
 pub fn ExtraImport(shown: Shown, data: Data) -> impl IntoView {
     let te = |key: &str| t(&format!("evaluation.active.extraImport.{key}"));
-    let heads = translate_value(
-        "evaluation.active.extraImport.columns",
-        Options::default(),
-    );
+    let heads = translate_value("evaluation.active.extraImport.columns", Options::default());
     let heads: Vec<_> = heads.as_array().into_iter().flatten().collect();
     let heads: Vec<String> = heads
         .into_iter()
@@ -108,7 +105,7 @@ pub fn ExtraImport(shown: Shown, data: Data) -> impl IntoView {
             data-evaluation-extra-import="true">
             <h5 class="text-sm font-semibold">{te("title")}</h5>
             <p class=NOTE>{te("lead")}</p>
-            <ImportFlow shown entry=None::<EvaluationTool> trigger />
+            <ImportFlow shown trigger />
             <p class=NOTE>{te("note")}</p>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
@@ -145,10 +142,7 @@ fn HistoryRow(project: Uuid, row: EvalHistoryItem) -> impl IntoView {
         let Ok(queries) = queries.get_value() else {
             return;
         };
-        if !window()
-            .confirm_with_message(&question)
-            .unwrap_or(false)
-        {
+        if !window().confirm_with_message(&question).unwrap_or(false) {
             return;
         }
         // As in React, a refused removal is not shown.

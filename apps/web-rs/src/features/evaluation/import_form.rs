@@ -238,8 +238,9 @@ fn ReportFields(
     let queries = use_api_queries().ok();
     let tools = queries.as_ref().map(|queries| {
         let cache = queries.cache;
-        let tools = queries.evaluation_tools;
-        tools.observe(move || cache.company_product_key(Some(project), None))
+        queries
+            .evaluation_tools
+            .observe(move || cache.company_product_key(Some(project), None))
     });
     let catalog = queries.as_ref().map(|queries| {
         let cache = queries.cache;
@@ -261,8 +262,11 @@ fn ReportFields(
     });
     let duplicates = Memo::new(move |_| report.with(|report| report.duplicates > 0));
     let direct = Memo::new(move |_| report.with(|report| report.direct.is_some()));
-    let of_product =
-        Memo::new(move |_| fields.meta.with(|meta| meta.scope == EvalImportScope::Product));
+    let of_product = Memo::new(move |_| {
+        fields
+            .meta
+            .with(|meta| meta.scope == EvalImportScope::Product)
+    });
     let date = |date: Option<chrono::NaiveDate>| date.map(|date| date.to_string());
     let repeated = move || {
         let node = NodeRef::<html::Select>::new();

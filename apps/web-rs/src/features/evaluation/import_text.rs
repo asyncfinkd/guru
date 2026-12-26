@@ -164,7 +164,9 @@ mod tests {
             ..failure()
         });
         assert_eq!(messages.len(), 2);
-        let technical = EvalImportParseError::StructureTechnicalId { value: "A-1".into() };
+        let technical = EvalImportParseError::StructureTechnicalId {
+            value: "A-1".into(),
+        };
         let messages = failure_messages(&EvalImportFailure {
             parse: Some(technical),
             ..failure()

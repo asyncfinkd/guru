@@ -8,6 +8,13 @@ pub mod export_guide;
 pub mod format;
 #[cfg(target_arch = "wasm32")]
 mod guide_panel;
+#[cfg(target_arch = "wasm32")]
+mod import_flow;
+#[cfg(target_arch = "wasm32")]
+mod import_form;
+#[cfg(target_arch = "wasm32")]
+mod import_history;
+pub mod import_text;
 pub mod links;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
