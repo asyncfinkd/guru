@@ -34,6 +34,84 @@ impl SaveState {
     }
 }
 
+/// Pending field saves and unresolved failures for one editor.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) struct SaveProgress<K> {
+    pending: Vec<K>,
+    edited: Vec<K>,
+    failures: Vec<(K, ApiError)>,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl<K> Default for SaveProgress<K> {
+    fn default() -> Self {
+        Self {
+            pending: Vec::new(),
+            edited: Vec::new(),
+            failures: Vec::new(),
+        }
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl<K: Copy + Eq> SaveProgress<K> {
+    pub(crate) fn pending(&self, field: K) -> bool {
+        self.pending.contains(&field)
+    }
+
+    pub(crate) fn failed(&self, field: K) -> bool {
+        self.failures.iter().any(|(key, _)| *key == field)
+    }
+
+    pub(crate) fn unconfirmed(&self, field: K) -> bool {
+        self.pending(field) || self.failed(field)
+    }
+
+    pub(crate) fn edit(&mut self, field: K) -> SaveState {
+        if !self.edited.contains(&field) {
+            self.edited.push(field);
+        }
+        self.status()
+    }
+
+    pub(crate) fn confirm_current(&mut self, field: K) -> Option<SaveState> {
+        let index = self.edited.iter().position(|key| *key == field)?;
+        self.edited.remove(index);
+        Some(self.status())
+    }
+
+    pub(crate) fn begin(&mut self, field: K) {
+        self.edited.retain(|key| *key != field);
+        self.pending.push(field);
+    }
+
+    pub(crate) fn finish(&mut self, field: K, result: Result<(), ApiError>) -> SaveState {
+        let index = self
+            .pending
+            .iter()
+            .position(|key| *key == field)
+            .expect("queued save");
+        self.pending.remove(index);
+        self.failures.retain(|(key, _)| *key != field);
+        if let Err(error) = result {
+            self.failures.push((field, error));
+        }
+        self.status()
+    }
+
+    fn status(&self) -> SaveState {
+        if !self.pending.is_empty() {
+            SaveState::Saving
+        } else if let Some((_, error)) = self.failures.last() {
+            SaveState::Error(error.clone())
+        } else if !self.edited.is_empty() {
+            SaveState::Idle
+        } else {
+            SaveState::Saved
+        }
+    }
+}
+
 /// JavaScript `String.prototype.trim` and regular expression `\s` whitespace.
 pub fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
@@ -172,6 +250,35 @@ mod tests {
             })),
             retry_after: None,
         }
+    }
+
+    #[test]
+    fn saving_covers_the_queue_and_other_fields_do_not_clear_failures() {
+        let mut saves = SaveProgress::default();
+        saves.begin("name");
+        saves.begin("name");
+        saves.begin("description");
+        assert_eq!(saves.finish("name", Ok(())), SaveState::Saving);
+        assert!(saves.pending("name"));
+        assert!(saves.unconfirmed("name"));
+
+        let invalid = http(422, "validation_failed", json!({"field": "name"}));
+        assert_eq!(
+            saves.finish("name", Err(invalid.clone())),
+            SaveState::Saving
+        );
+        assert_eq!(
+            saves.finish("description", Ok(())),
+            SaveState::Error(invalid)
+        );
+        assert!(saves.failed("name"));
+        assert!(!saves.pending("name"));
+
+        saves.begin("name");
+        assert_eq!(saves.edit("name"), SaveState::Saving);
+        assert_eq!(saves.finish("name", Ok(())), SaveState::Idle);
+        assert!(!saves.failed("name"));
+        assert_eq!(saves.confirm_current("name"), Some(SaveState::Saved));
     }
 
     #[test]

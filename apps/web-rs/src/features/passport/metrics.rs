@@ -3,13 +3,12 @@
 
 use std::time::Duration;
 
-use guru_api_client::ApiError;
 use guru_contracts::{
     PassportPeriodInput, PassportPeriodKey, PassportPeriodLength, PassportPeriodSettings,
     PassportPeriodStatus, PassportRange, PassportScope, Uuid,
 };
 use guru_ui::{Alert, Card, Disclosure};
-use leptos::{prelude::*, task::spawn_local};
+use leptos::prelude::*;
 
 use super::assortment::{positions, row_memo};
 use super::catalog_groups::{CatalogGroup, GroupRow, catalog_groups};
@@ -17,6 +16,7 @@ use super::metric_rows::{Rows, no_date, range_text, tm, tma};
 use super::model::{action_text, day, filled};
 use super::page::{moscow_time, open_details};
 use crate::features::starting_point::company::error_message;
+use crate::forms::serial_save::{SaveProgress, SaveState, Serial};
 use crate::i18n::t;
 use crate::queries::{ApiQueries, ProjectKey, use_api_queries};
 
@@ -35,6 +35,7 @@ fn scope_anchor(scope: &str) -> String {
 struct Saver {
     queries: StoredValue<ApiQueries, LocalStorage>,
     key: ProjectKey,
+    serial: Serial,
 }
 
 #[component]
@@ -56,6 +57,7 @@ pub(super) fn MetricsSection(project: Uuid) -> impl IntoView {
     let saver = Saver {
         queries: StoredValue::new_local(queries),
         key,
+        serial: Serial::new(),
     };
     let failure = Memo::new(move |_| {
         metrics
@@ -237,22 +239,38 @@ fn setting(settings: &PassportPeriodSettings, key: PassportPeriodKey) -> String 
     .clone()
 }
 
-/// The save of a period field: `useMutation`, whose state follows the last call.
+/// Period updates return the whole Passport view, so all scopes share the project's write queue.
 #[derive(Clone, Copy)]
 struct SavePeriod {
     saver: Saver,
     scope: StoredValue<String>,
-    calls: RwSignal<u32>,
-    pending: RwSignal<bool>,
-    error: RwSignal<Option<ApiError>>,
+    progress: StoredValue<ArcRwSignal<SaveProgress<PassportPeriodKey>>>,
+    state: RwSignal<SaveState>,
 }
 
 impl SavePeriod {
+    fn edited(self, key: PassportPeriodKey) {
+        if let Some(next) = self
+            .progress
+            .with_value(|progress| progress.try_update(|progress| progress.edit(key)))
+        {
+            self.state.set(next);
+        }
+    }
+
+    fn confirm_current(self, key: PassportPeriodKey) {
+        if let Some(Some(next)) = self
+            .progress
+            .with_value(|progress| progress.try_update(|progress| progress.confirm_current(key)))
+        {
+            self.state.set(next);
+        }
+    }
+
     fn set(self, key: PassportPeriodKey, value: String) {
-        let call = self.calls.get_untracked() + 1;
-        self.calls.set(call);
-        self.pending.set(true);
-        self.error.set(None);
+        let progress = self.progress.get_value();
+        progress.update(|progress| progress.begin(key));
+        self.state.set(SaveState::Saving);
         let queries = self.saver.queries.get_value();
         let project = self.saver.key;
         let body = PassportPeriodInput {
@@ -260,29 +278,25 @@ impl SavePeriod {
             scope: self.scope.get_value(),
             value,
         };
-        spawn_local(async move {
+        let state = self.state;
+        self.saver.serial.run(async move {
             let result = queries
                 .api()
                 .set_passport_period(project.project_id, &body)
-                .await;
-            let error = match result {
-                Ok(next) => {
+                .await
+                .map(|next| {
                     queries.passport_metrics.set_saved(project, next);
                     queries.cache.mutation_succeeded(project.session.epoch, &[]);
-                    None
-                }
-                Err(error) => Some(error),
-            };
-            if self.calls.try_get_untracked() == Some(call) {
-                self.error.set(error);
-                self.pending.set(false);
+                });
+            let next = progress.try_update(|progress| progress.finish(key, result));
+            if let Some(next) = next {
+                state.try_set(next);
             }
         });
     }
 }
 
-/// An uncontrolled field, mounted again when its saved value changes. Saved on
-/// blur: a date field reports valid partial years (0002…) while the year is typed.
+/// Keep a focused or unconfirmed date in its native input across server responses.
 #[component]
 fn SavedInput(
     save: SavePeriod,
@@ -290,32 +304,42 @@ fn SavedInput(
     field: PassportPeriodKey,
 ) -> impl IntoView {
     let saved = Memo::new(move |_| settings.with(|settings| setting(settings, field)));
+    let focused = RwSignal::new(false);
+    let shown = Memo::new(move |previous: Option<&String>| {
+        let pending = save
+            .progress
+            .with_value(|progress| progress.with(|progress| progress.unconfirmed(field)));
+        if focused.get() || pending {
+            previous.cloned().unwrap_or_else(|| saved.get())
+        } else {
+            saved.get()
+        }
+    });
     let number = field == PassportPeriodKey::Custom;
     let class = if number {
         "w-24 rounded-lg border border-line bg-surface px-2 py-1 text-sm"
     } else {
         "w-44 rounded-lg border border-line bg-surface px-2 py-1 text-sm"
     };
+    let blur = move |event| {
+        let value = event_target_value(&event);
+        let Some(current) = saved.try_get_untracked() else {
+            return;
+        };
+        let unconfirmed = save
+            .progress
+            .with_value(|progress| progress.with_untracked(|progress| progress.unconfirmed(field)));
+        if value != current || unconfirmed {
+            save.set(field, value);
+        } else {
+            save.confirm_current(field);
+        }
+        focused.try_set(false);
+    };
     view! {
-        <For each=move || [saved.get()] key=|value| value.clone() let:own>
-            {
-                let shown = own.clone();
-                let blur = move |event| {
-                    let value = event_target_value(&event);
-                    // Removing the focused input also blurs it, when a new saved
-                    // value replaces it: what was being typed is dropped then.
-                    let current = saved.try_get_untracked().is_some_and(|saved| saved == own);
-                    if current && value != own {
-                        save.set(field, value);
-                    }
-                };
-                view! {
-                    <input type=if number { "number" } else { "date" } class=class value=shown
-                        min=number.then_some("1") max=number.then_some("550") step=number.then_some("1")
-                        on:blur=blur />
-                }
-            }
-        </For>
+        <input type=if number { "number" } else { "date" } class=class prop:value=move || shown.get()
+            min=number.then_some("1") max=number.then_some("550") step=number.then_some("1")
+            on:focus=move |_| focused.set(true) on:input=move |_| save.edited(field) on:blur=blur />
     }
 }
 
@@ -325,9 +349,8 @@ fn Period(saver: Saver, scope: Memo<PassportScope>) -> impl IntoView {
     let save = SavePeriod {
         saver,
         scope: StoredValue::new(scope.with_untracked(|scope| scope.scope.clone())),
-        calls: RwSignal::new(0),
-        pending: RwSignal::new(false),
-        error: RwSignal::new(None),
+        progress: StoredValue::new(ArcRwSignal::new(SaveProgress::default())),
+        state: RwSignal::new(SaveState::Idle),
     };
     let settings = Memo::new(move |_| scope.with(|scope| scope.settings.clone()));
     let duration = Memo::new(move |_| settings.with(|settings| settings.duration));
@@ -347,7 +370,6 @@ fn Period(saver: Saver, scope: Memo<PassportScope>) -> impl IntoView {
         let name = length.as_str();
         view! {
             <button type="button" aria-pressed=move || on.get().to_string() title=tm(&format!("purpose.{name}"))
-                disabled=move || save.pending.get()
                 on:click=move |_| save.set(PassportPeriodKey::Duration, name.to_owned())
                 class=move || format!("rounded-lg border px-3 py-1 text-sm {}",
                     if on.get() { "border-brand bg-brand-soft font-medium" } else { "border-line bg-surface" })>
@@ -401,8 +423,7 @@ fn Period(saver: Saver, scope: Memo<PassportScope>) -> impl IntoView {
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <button type="button" class="rounded-lg border border-line bg-surface px-3 py-1 text-sm"
-                            disabled=move || save.pending.get()
-                            on:click=move |_| save.set(PassportPeriodKey::Auto, String::new())>
+                                        on:click=move |_| save.set(PassportPeriodKey::Auto, String::new())>
                             {tm("auto")}
                         </button>
                         <span class="text-xs text-ink-muted">{tm("autoNote")}</span>
@@ -411,8 +432,14 @@ fn Period(saver: Saver, scope: Memo<PassportScope>) -> impl IntoView {
                     <p class="text-xs text-ink-muted">{tm("method2")}</p>
                 </div>
             </Disclosure>
-            {move || save.error.with(|error| error.as_ref().map(error_message)).map(|message| view! {
-                <span class="text-xs text-status-problem">{message}</span>
+            {move || save.state.with(|state| match state {
+                SaveState::Idle => None,
+                SaveState::Error(error) => Some(view! {
+                    <span role="status" class="text-xs text-status-problem">{error_message(error)}</span>
+                }.into_any()),
+                _ => Some(view! {
+                    <small role="status" class="text-xs text-ink-muted">{t(state.status_key())}</small>
+                }.into_any()),
             })}
         </div>
     }

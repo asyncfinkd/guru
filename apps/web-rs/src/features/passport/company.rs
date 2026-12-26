@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use super::page::refresh_project;
 use crate::features::starting_point::company::error_message;
 use crate::forms::serial_save::{
-    SaveState, Serial, field_error, is_conflict, is_field_error, or_null,
+    SaveProgress, SaveState, Serial, field_error, is_conflict, is_field_error, or_null,
 };
 use crate::i18n::t;
 use crate::queries::{ApiQueries, ProjectKey, use_api_queries};
@@ -68,11 +68,20 @@ pub(super) fn CompanySection(project: Uuid) -> impl IntoView {
     .into_any()
 }
 
+fn profile_fields(profile: &ProjectProfile) -> [Option<String>; 4] {
+    [
+        profile.niche.clone(),
+        profile.website.clone(),
+        profile.geography.clone(),
+        profile.description.clone(),
+    ]
+}
+
 async fn save_field(
     queries: &ApiQueries,
     key: ProjectKey,
     field: usize,
-    snapshot: &Facts,
+    value: &str,
     initial: &ProjectProfile,
 ) -> Result<Option<String>, ApiError> {
     let api = queries.api();
@@ -88,7 +97,7 @@ async fn save_field(
         };
         let body = UpdateProjectRequest {
             lifecycle_status: None,
-            name: Some(snapshot[NAME].clone()),
+            name: Some(value.to_owned()),
         };
         let next = api.update_project(project, current.version, &body).await?;
         let name = next.name.clone();
@@ -100,17 +109,21 @@ async fn save_field(
         .cached(&key)
         .and_then(|record| record.data)
         .unwrap_or_else(|| initial.clone());
-    let [_, niche, website, geography, description] = snapshot;
+    let index = field - 1;
+    let mut fields = profile_fields(&current);
+    fields[index] = or_null(value);
+    let [niche, website, geography, description] = fields;
     let body = SaveProfileRequest {
-        niche: or_null(niche),
-        website: or_null(website),
-        geography: or_null(geography),
-        description: or_null(description),
+        niche,
+        website,
+        geography,
+        description,
         timezone: Some(current.timezone),
     };
     let next = api.save_profile(project, current.version, &body).await?;
+    let value = profile_fields(&next)[index].clone().unwrap_or_default();
     queries.profile.set_saved(key, next);
-    Ok(None)
+    Ok(Some(value))
 }
 
 #[component]
@@ -134,6 +147,8 @@ fn CompanyForm(
     let saved = RwSignal::new(initial);
     let state = RwSignal::new(SaveState::Idle);
     let serial = Serial::new();
+    let progress = StoredValue::new(ArcRwSignal::new(SaveProgress::default()));
+    let superseded = StoredValue::new(ArcRwSignal::new(false));
     let own = generation.get_untracked();
     let save = move |field: usize| {
         // Removing the focused field also blurs it. After a conflict a new form
@@ -141,38 +156,46 @@ fn CompanyForm(
         if generation.try_get_untracked() != Some(own) {
             return;
         }
-        let Some(snapshot) = draft.try_get_untracked() else {
+        let Some(value) = draft.try_with_untracked(|draft| draft[field].clone()) else {
             return;
         };
-        if saved.with_untracked(|saved| saved[field] == snapshot[field]) {
+        let progress = progress.get_value();
+        if !progress.with_untracked(|progress| progress.unconfirmed(field))
+            && saved.with_untracked(|saved| saved[field] == value)
+        {
+            if let Some(Some(next)) =
+                progress.try_update(|progress| progress.confirm_current(field))
+            {
+                state.try_set(next);
+            }
             return;
         }
+        progress.update_untracked(|progress| progress.begin(field));
         state.set(SaveState::Saving);
         let (queries, profile) = context.get_value();
         let saved = ArcRwSignal::from(saved);
+        let superseded = superseded.get_value();
         serial.run(async move {
-            match save_field(&queries, project_key, field, &snapshot, &profile).await {
-                Ok(name) => {
-                    saved.update(|saved| {
-                        if field == NAME {
-                            saved[NAME] = name.unwrap_or_else(|| snapshot[NAME].clone());
-                        } else {
-                            let name = std::mem::take(&mut saved[NAME]);
-                            *saved = snapshot;
-                            saved[NAME] = name;
-                        }
-                    });
-                    state.try_set(SaveState::Saved);
+            if superseded.get_untracked() {
+                return;
+            }
+            let result = save_field(&queries, project_key, field, &value, &profile).await;
+            if result.as_ref().is_err_and(is_conflict) {
+                superseded.set(true);
+                refresh_project(&queries, project_key).await;
+                conflict.try_set(true);
+                generation.try_update(|generation| *generation += 1);
+                return;
+            }
+            let result = result.map(|value| {
+                if let Some(value) = value {
+                    saved.update(|saved| saved[field] = value);
                     queries.invalidate_project(project_key);
                 }
-                Err(error) if is_conflict(&error) => {
-                    refresh_project(&queries, project_key).await;
-                    conflict.try_set(true);
-                    generation.try_update(|generation| *generation += 1);
-                }
-                Err(error) => {
-                    state.try_set(SaveState::Error(error));
-                }
+            });
+            let next = progress.try_update(|progress| progress.finish(field, result));
+            if let Some(next) = next {
+                state.try_set(next);
             }
         });
     };
@@ -189,6 +212,11 @@ fn CompanyForm(
         Callback::new(move |text: String| {
             conflict.set(false);
             draft.update(|draft| draft[field] = text);
+            if let Some(next) =
+                progress.with_value(|progress| progress.try_update(|progress| progress.edit(field)))
+            {
+                state.set(next);
+            }
         })
     };
     let failure = Memo::new(move |_| {

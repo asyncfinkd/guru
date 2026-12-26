@@ -16,7 +16,7 @@ use super::catalog_groups::{
 use super::page::{open_details, refresh_project};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::forms::serial_save::{
-    SaveState, Serial, field_error, is_conflict, is_field_error, or_null,
+    SaveProgress, SaveState, Serial, field_error, is_conflict, is_field_error, or_null,
 };
 use crate::i18n::{Options, t, translate};
 use crate::queries::{ApiQueries, ProjectKey, use_api_queries};
@@ -415,6 +415,7 @@ fn EntryActions(editing: RwSignal<bool>, on_delete: Callback<()>) -> impl IntoVi
 struct EntrySave {
     scope: Scope,
     serial: Serial,
+    progress: StoredValue<ArcRwSignal<SaveProgress<&'static str>>>,
     state: RwSignal<SaveState>,
 }
 
@@ -423,25 +424,53 @@ impl EntrySave {
         Self {
             scope,
             serial: Serial::new(),
+            progress: StoredValue::new(ArcRwSignal::new(SaveProgress::default())),
             state: RwSignal::new(SaveState::Idle),
         }
     }
 
     fn run<F: Future<Output = Result<(), ApiError>> + 'static>(
         self,
+        field: &'static str,
         request: impl FnOnce(ApiQueries, Uuid) -> F + 'static,
     ) {
+        let progress = self.progress.get_value();
+        progress.update_untracked(|progress| progress.begin(field));
         self.state.set(SaveState::Saving);
         let queries = self.scope.queries.get_value();
         let key = self.scope.key;
         self.serial.run(async move {
-            let state = match request(queries.clone(), key.project_id).await {
-                Ok(()) => SaveState::Saved,
-                Err(error) => SaveState::Error(error),
-            };
-            self.state.try_set(state);
+            let result = request(queries.clone(), key.project_id).await;
             refresh_project(&queries, key).await;
+            let state = progress.try_update(|progress| progress.finish(field, result));
+            if let Some(state) = state {
+                self.state.try_set(state);
+            }
         });
+    }
+
+    fn edited(self, field: &'static str) {
+        if let Some(next) = self
+            .progress
+            .with_value(|progress| progress.try_update(|progress| progress.edit(field)))
+        {
+            self.state.set(next);
+        }
+    }
+
+    fn confirm_current(self, field: &'static str) {
+        if let Some(Some(next)) = self
+            .progress
+            .with_value(|progress| progress.try_update(|progress| progress.confirm_current(field)))
+        {
+            self.state.set(next);
+        }
+    }
+
+    fn unconfirmed(self, field: &'static str) -> bool {
+        self.progress
+            .get_value()
+            .with_untracked(|progress| progress.unconfirmed(field))
     }
 
     fn field_error(self, field: &'static str) -> Signal<String> {
@@ -465,10 +494,7 @@ fn SaveStatus(state: RwSignal<SaveState>, editing: RwSignal<bool>) -> impl IntoV
             })
         })
     });
-    let status = Memo::new(move |_| match state.get() {
-        SaveState::Saving => "startingPoint.passport.saving",
-        _ => "startingPoint.passport.autosave",
-    });
+    let status = Memo::new(move |_| state.with(SaveState::status_key));
     view! {
         {move || failure.get().map(|message| view! { <Alert>{message}</Alert> })}
         <div class="flex items-center gap-3">
@@ -523,11 +549,12 @@ fn CategoryActions(scope: Scope, category: Memo<Category>) -> impl IntoView {
         let Some(name) = name.try_get_untracked() else {
             return; // blurred by its own removal
         };
-        if category.with_untracked(|category| category.name == name) {
+        if !entry.unconfirmed("name") && category.with_untracked(|category| category.name == name) {
+            entry.confirm_current("name");
             return;
         }
         let version = version.get_value();
-        entry.run(move |queries, project| async move {
+        entry.run("name", move |queries, project| async move {
             let body = CategoryRequest { name };
             let current = version.get_untracked();
             let next = queries
@@ -557,7 +584,10 @@ fn CategoryActions(scope: Scope, category: Memo<Category>) -> impl IntoView {
         {move || editing.get().then(|| view! {
             <div class="flex flex-col gap-3 rounded-lg border border-line p-3">
                 <TextField label=tc("name") value=name error=entry.field_error("name")
-                    on_change=Callback::new(move |text| draft.set(Some(text))) on:blur=rename />
+                    on_change=Callback::new(move |text| {
+                        draft.set(Some(text));
+                        entry.edited("name");
+                    }) on:blur=rename />
                 <SaveStatus state=entry.state editing />
             </div>
         })}
@@ -640,7 +670,7 @@ fn ProductEditor(
         patch.apply(&mut next);
         shown.set(next);
         let latest = latest.get_value();
-        entry.run(move |queries, project| async move {
+        entry.run(patch.field(), move |queries, project| async move {
             let mut base = latest.get_untracked();
             patch.apply(&mut base);
             let version = base.version;
@@ -669,11 +699,14 @@ fn ProductEditor(
         let Some(name) = name.try_get_untracked() else {
             return;
         };
-        if latest
-            .get_value()
-            .with_untracked(|latest| latest.name != name)
+        if entry.unconfirmed("name")
+            || latest
+                .get_value()
+                .with_untracked(|latest| latest.name != name)
         {
             save(Patch::Name(name));
+        } else {
+            entry.confirm_current("name");
         }
     };
     let save_description = move |_| {
@@ -684,11 +717,14 @@ fn ProductEditor(
             return;
         };
         let description = or_null(&description);
-        if latest
-            .get_value()
-            .with_untracked(|latest| latest.description != description)
+        if entry.unconfirmed("description")
+            || latest
+                .get_value()
+                .with_untracked(|latest| latest.description != description)
         {
             save(Patch::Description(description));
+        } else {
+            entry.confirm_current("description");
         }
     };
     let checked = Memo::new(move |_| {
@@ -698,11 +734,17 @@ fn ProductEditor(
     view! {
         <div class="flex flex-col gap-3 rounded-lg border border-line p-3">
             <TextField label=tc("name") value=name error=entry.field_error("name")
-                on_change=Callback::new(move |text| name.set(text)) on:blur=save_name />
+                on_change=Callback::new(move |text| {
+                    name.set(text);
+                    entry.edited("name");
+                }) on:blur=save_name />
             <ContinuumSelect value=Signal::derive(move || current.with(|product| product.continuum))
                 on_change=Callback::new(move |continuum| save(Patch::Continuum(continuum))) />
             <TextAreaField label=tc("description") value=description error=entry.field_error("description")
-                on_change=Callback::new(move |text| description.set(text)) on:blur=save_description />
+                on_change=Callback::new(move |text| {
+                    description.set(text);
+                    entry.edited("description");
+                }) on:blur=save_description />
             {move || categorised.get().then(|| view! {
                 <Disclosure preference="passport-page:ProductEditor">
                     <summary class="cursor-pointer text-sm font-medium">
@@ -747,6 +789,15 @@ enum Patch {
 }
 
 impl Patch {
+    fn field(&self) -> &'static str {
+        match self {
+            Self::Name(_) => "name",
+            Self::Continuum(_) => "continuum",
+            Self::Description(_) => "description",
+            Self::Categories(_, _) => "categories",
+        }
+    }
+
     fn apply(&self, product: &mut Product) {
         match self.clone() {
             Self::Name(name) => product.name = name,
