@@ -556,7 +556,19 @@ async function runBehavior(key) {
       ],
       ['Gate 1 product', 'analytics:unit-economics', '#unit-economics-block'],
       ['Gate 1 demand', 'analytics:product-demand', '#product-demand-block'],
+      [
+        'Gate 1 comparison',
+        'analytics:product-comparison',
+        '#product-comparison-block',
+      ],
       ['Gate 2', 'traffic-readiness:product-lead', '#g2-product-lead'],
+      ...['product-landing', 'product-yandex-metrika', 'product-vk'].map(
+        (tool) => [
+          `Gate 2 ${tool}`,
+          `traffic-readiness:${tool}`,
+          `#g2-${tool}`,
+        ],
+      ),
       [
         'Gate 3 message',
         'implementation:product-message',

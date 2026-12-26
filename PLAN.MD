@@ -356,13 +356,13 @@ this document provides the technical requirements and acceptance criteria.
           [Status](docs/migration/navigator.md).
       - [x] X01a.1 All views and lists; targets on the ported Gate 0 and Gate 1
             (company demand, Unit Economics) blocks.
-      - [ ] X01a.2 Check remaining real-page Navigator targets. Gate 3 paid
-            cards, Gate 4 report scopes and РСЯ import, Gate 5 overview and
-            Aladdin recommendations, and Gate 6 journals and product comparison
-            are covered in
-            [the Navigator evidence](docs/migration/navigator.md). Gate 4 Search
-            workspace and finance, Gate 5 stage controls and Gate 6 efficiency
-            follow their porting slices.
+      - [ ] X01a.2 Check remaining real-page Navigator targets. Gate 1 product
+            comparison, Gate 2 landing, Metrika and VK cards, Gate 3 paid cards,
+            Gate 4 report scopes and РСЯ import, Gate 5 overview and Aladdin
+            recommendations, and Gate 6 journals and product comparison are
+            covered in [the Navigator evidence](docs/migration/navigator.md).
+            Gate 4 Search workspace and finance, Gate 5 stage controls and Gate
+            6 efficiency follow their porting slices.
     - [x] X01b Passport page (`features/passport`): company, assortment,
           metrics, Yandex sources and the Direct import; journey and exact
           paired screenshots. [Evidence](docs/migration/passport.md).
