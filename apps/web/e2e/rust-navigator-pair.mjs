@@ -65,7 +65,12 @@ async function createProject() {
         primary_category_id: category.id,
       }),
     );
-  return { id, vase: products[0].id, mug: products[1].id };
+  return {
+    id,
+    vase: products[0].id,
+    mug: products[1].id,
+    category: category.id,
+  };
 }
 const main = await createProject();
 const gate = (project, slug) => `/projects/${project.id}/gates/${slug}`;
@@ -546,6 +551,25 @@ async function runBehavior(key) {
     await aside(page).getByText('Шаг 1 из 29').waitFor({ timeout: 60000 });
     await record('another product');
 
+    const openQuickStep = async (step, target, productId) => {
+      await page.evaluate(
+        ([key, id, step]) => {
+          const state = JSON.parse(localStorage.getItem(key));
+          state.view = id ? 'product' : 'company';
+          if (id) state.quickProductId = id;
+          state.quick[id ? `product:${id}` : 'company'] = step;
+          localStorage.setItem(key, JSON.stringify(state));
+        },
+        [storageKey(project), productId, step],
+      );
+      await goto('unknown');
+      await notFound(page);
+      await stepLink.click({ timeout: 60000 });
+      const slug = step.split(':')[0];
+      await page.waitForURL(`**${gate(project, slug)}*`);
+      if (target) await focusInside(target);
+    };
+
     // The other gates. Without a target the Rust page is not ported yet: only
     // the route, the stored state and the sidebar are compared.
     for (const [name, step, target] of [
@@ -588,21 +612,11 @@ async function runBehavior(key) {
       ['Gate 4 finance', 'evaluation:finance'],
       ['Gate 5 awareness', 'forecasting:aware'],
     ]) {
-      await page.evaluate(
-        ([key, id, step, company]) => {
-          const state = JSON.parse(localStorage.getItem(key));
-          state.view = company ? 'company' : 'product';
-          state.quick[company ? 'company' : `product:${id}`] = step;
-          localStorage.setItem(key, JSON.stringify(state));
-        },
-        [storageKey(project), project.vase, step, name.endsWith('company')],
+      await openQuickStep(
+        step,
+        target,
+        name.endsWith('company') ? null : project.vase,
       );
-      await goto('unknown');
-      await notFound(page);
-      await stepLink.click({ timeout: 60000 });
-      const slug = step.split(':')[0];
-      await page.waitForURL(`**${gate(project, slug)}*`);
-      if (target) await focusInside(target);
       await record(name, { ported: Boolean(target) });
     }
 
@@ -713,6 +727,102 @@ async function runBehavior(key) {
       await record(`Gate 6 ${name}`);
     }
 
+    // Gate 1 comparison needs a confirmed phrase. The service page is a
+    // different catalog continuum and should save that product selection.
+    const projectApi = `/api/projects/${project.id}`;
+    await call('POST', `${projectApi}/keywords/import`, {
+      mode: 'add',
+      entries: [{ value: 'керамика', source: 'manual', status: 'confirmed' }],
+    });
+    await call('POST', `${projectApi}/company-comparison/competitors`, {
+      key: 'керамика',
+      domain: 'workshop.example.test',
+      title: 'Керамическая мастерская',
+      name: 'Мастерская',
+      kind: 'close',
+    });
+    const service = await call('POST', `${projectApi}/products`, {
+      name: 'Консультация',
+      primary_category_id: project.category,
+      continuum: 'pure_service',
+    });
+    const auditCards = [
+      'home',
+      'catalog-hub',
+      'about',
+      'delivery',
+      'contacts',
+      'privacy',
+      'data-consent',
+      'cookie',
+      'header',
+      'footer',
+      'thank-you',
+      'not-found',
+      'landing',
+    ];
+    const companyTraffic = [
+      ['domain', 'company-domain'],
+      ['counter', 'company-yandex-metrika-s12-title'],
+      ['goal', 'company-yandex-metrika-section-3'],
+      ['webmaster', 'company-webmaster'],
+      ['yandex-business', 'company-yandex-business'],
+      ['yandex-direct', 'company-yandex-direct'],
+      ['vk', 'group-vk'],
+      ['telegram-ads', 'company-telegram-ads'],
+      ['meta-ads', 'company-meta-ads'],
+      ['ga4', 'company-ga4'],
+      ['gsc', 'company-gsc'],
+      ['google-ads', 'company-google-ads'],
+      ['leads', 'company-leads'],
+      ['safety', 'company-safety'],
+    ];
+    for (const [step, target, productId = null] of [
+      ['analytics:company-comparison', '#analytics-company-comparison'],
+      ['analytics:target-audience', '#gate1-target-audience'],
+      ...auditCards.map((card) => [
+        `analytics:site-audit:${card}`,
+        `#site-audit-${card}`,
+      ]),
+      ['analytics:product-card', '#product-card-block', project.vase],
+      ['analytics:service-page', '#service-page-block', service.id],
+      ...companyTraffic.map(([unit, anchor]) => [
+        `traffic-readiness:company-${unit}`,
+        `#g2-${anchor}`,
+      ]),
+      ...['product-yandex-webmaster', 'product-yandex-direct'].map((unit) => [
+        `traffic-readiness:${unit}`,
+        `#g2-${unit}`,
+        project.vase,
+      ]),
+    ]) {
+      await openQuickStep(step, target, productId);
+      if (productId) await checkProductSelection(productId);
+      await record(`Destination ${step}`);
+    }
+
+    await call(
+      'POST',
+      `${projectApi}/site-audit/product-pages/${project.vase}`,
+    );
+    await openQuickStep(
+      'analytics:product-card:hero',
+      '#product-card-block',
+      project.vase,
+    );
+    await checkProductSelection(project.vase);
+    await record('Gate 1 product card section');
+
+    await openGoalStep({
+      goal: 'seo',
+      productId: null,
+      index: 0,
+      target: '#site-audit-blog',
+      slug: 'analytics',
+    });
+    await page.locator('#site-audit-blog[open]').waitFor();
+    await record('Gate 1 blog from the SEO route');
+
     const disclosures = await page.evaluate(() =>
       Object.fromEntries(
         Object.keys(localStorage)
@@ -725,7 +835,8 @@ async function runBehavior(key) {
       JSON.stringify({ steps, withoutGate, selected, disclosures, errors })
         .replaceAll(project.id, '<project>')
         .replaceAll(project.vase, '<vase>')
-        .replaceAll(project.mug, '<mug>'),
+        .replaceAll(project.mug, '<mug>')
+        .replaceAll(service.id, '<service>'),
     );
   } catch (error) {
     const page = browser.contexts()[0]?.pages()[0];

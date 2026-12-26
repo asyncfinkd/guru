@@ -39,7 +39,7 @@ pub fn BlogCard() -> impl IntoView {
     let audit = use_audit();
     let needed = pick(audit, |blog| blog.page_needed == PageNeeded::Needed);
     view! {
-        <AuditCardFrame card=CARD>
+        <AuditCardFrame card=CARD anchor="site-audit-blog">
             <PageTop card=CARD value=pick(audit, |blog| blog.page_needed) url=pick(audit, |blog| blog.url.clone()) />
             {move || needed.get().then(|| view! { <Page audit /> })}
         </AuditCardFrame>

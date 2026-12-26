@@ -12,7 +12,7 @@ use super::text::PageTexts;
 use super::tilda::TildaDialog;
 use super::view::is_tilda_block;
 use crate::features::gates::jump;
-use crate::features::starting_point::company::{LazyDetails, StatusPill};
+use crate::features::starting_point::company::{LazyDetails, LazyDetailsProps, StatusPill};
 
 /// Card pill: an excluded card reads «Не учитывается».
 #[component]
@@ -269,6 +269,7 @@ pub fn DecisionBoxes(
 pub fn AuditCardFrame(
     card: AuditCard,
     #[prop(default = "flex flex-col gap-4 border-t border-line p-4")] body_class: &'static str,
+    #[prop(optional)] anchor: &'static str,
     children: ChildrenFn,
 ) -> impl IntoView {
     let audit = use_audit();
@@ -282,8 +283,9 @@ pub fn AuditCardFrame(
     });
     let decision = Memo::new(move |_| state.with(|of| of.and_then(|(_, decision)| decision)));
     let pill = ViewFn::from(move || view! { <AuditPill status /> });
+    let id = (!anchor.is_empty()).then_some(anchor);
     view! {
-        <CardDetails card body_class pill>
+        <CardDetails card body_class anchor id pill>
             {children()}
             <Decisions card title=title.clone() decision />
         </CardDetails>
@@ -298,6 +300,7 @@ pub fn CardDetails(
     /// The address hash which opens the card.
     #[prop(optional)]
     anchor: &'static str,
+    #[prop(optional_no_strip)] id: Option<&'static str>,
     pill: ViewFn,
     children: ChildrenFn,
 ) -> impl IntoView {
@@ -311,10 +314,15 @@ pub fn CardDetails(
             </summary>
         }
     });
-    view! {
-        <LazyDetails storage_key=format!("{}:analytics:site-audit:{}", audit.project, card.as_str())
-            anchor class_name="rounded-lg border border-line" body_class summary children />
-    }
+    LazyDetails(LazyDetailsProps {
+        id: id.map(str::to_owned),
+        storage_key: format!("{}:analytics:site-audit:{}", audit.project, card.as_str()),
+        anchor,
+        class_name: "rounded-lg border border-line",
+        body_class,
+        summary,
+        children,
+    })
 }
 
 /// «Заголовок и описание страницы» and «SEO-сниппет» of a page.
