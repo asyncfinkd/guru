@@ -4,6 +4,8 @@
 mod active_card;
 pub mod active_tool;
 #[cfg(target_arch = "wasm32")]
+mod analysis_blocks;
+#[cfg(target_arch = "wasm32")]
 mod approved;
 #[cfg(target_arch = "wasm32")]
 mod ecommerce_facts;
