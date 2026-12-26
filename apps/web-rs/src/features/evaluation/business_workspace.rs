@@ -153,8 +153,9 @@ pub fn BusinessLeads(workspace: BusinessWorkspace) -> impl IntoView {
                         } else {
                             ta("evaluation.business.attribution", &[("value", &context.attribution)])
                         };
-                        let scope = format!("{attribution} {} {}", business_text("cohort"), context.time_zone);
-                        view! { <PeriodIdentity period /><p class="break-words text-xs text-ink-muted">{scope}</p> }
+                        let cohort = business_text("cohort");
+                        let timezone = context.time_zone.clone();
+                        view! { <PeriodIdentity period /><p class="break-words text-xs text-ink-muted">{attribution}" "{cohort}" "{timezone}</p> }
                     })}
                     {move || period.get().filter(|_| acquisition.get()).map(|period| view! { <Outcomes period mode=OutcomesMode::Business /> })}
                     <Show when=move || editable.with(Option::is_some)>
