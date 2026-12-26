@@ -150,9 +150,16 @@ The integrated
 matched the paired API journeys for Search and РСЯ. The РСЯ journey verifies 15
 sequential ledger updates and a separate profit confirmation. The Search journey
 verifies a write, a refreshed lead count and a retained finance selection after
-opening the report again. Both run against one isolated API. The full-page
-matrix covers company finance, product ledger edits and the customer link form
-across both themes and viewports.
+opening the report again. Both run against one isolated API.
+
+The
+[follow-up standalone build](https://github.com/asyncfinkd/guru/actions/runs/51932904484)
+`007fe36fd51c-my49gvbn-efc0575a` matched all 24 full-card Search report pairs
+and all 28 Gate 4 business and exact-report pairs. The latter cover company
+finance, product ledger edits, the customer link form, current Search deep
+links, and archived РСЯ deep links. Both matrices compare matching visible
+state, repeatable React references and exact pixels across light and dark themes
+at 1440 and 390 CSS pixels.
 
 ```sh
 pnpm --filter @guru/web test:rust-g04af-search-controls-journey

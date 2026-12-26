@@ -306,7 +306,7 @@ this document provides the technical requirements and acceptance criteria.
     - [x] G03Bg Company Search and РСЯ groups.
     - [x] G03Bh Company launch, plan and shared budget, and the links to every
           paid tool. [Company ads evidence](docs/migration/rust-g03b-ads-ui.md).
-  - [ ] G04 Evaluation / Gate 4, metrics, imports, period comparisons and facts.
+  - [x] G04 Evaluation / Gate 4, metrics, imports, period comparisons and facts.
     - [x] G04Aa The 17 typed operations, shared queries and their refreshes.
           [Evidence](docs/migration/rust-g04a-evaluation-contracts.md).
     - [x] G04Ab Gate 4 page with its tool groups, product picker, the active
@@ -319,8 +319,13 @@ this document provides the technical requirements and acceptance criteria.
           [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
     - [x] G04Ae Campaign registry with its landings, iteration journal and
           comparisons. [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
-    - [ ] G04Af Search workspace and the exact Direct report link.
-    - [ ] G04Ag Confirmed business with customer links and economic limits.
+    - [x] G04Af Search workspace and the exact Direct report link. The paired
+          checks cover XLSX, historical reports and economic limits.
+          [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
+    - [x] G04Ag Confirmed business with customer links and economic limits. Both
+          placements share their selected report with finance and passed real
+          API writes and full-page comparisons.
+          [Evidence](docs/migration/rust-g04b-evaluation-ui.md).
       - [ ] G04Ag.1 Shared cohort selection and read-only report summary, in
             progress on `migration/g04-confirmed-business`. The editable
             business and finance panels follow on the same selection model.
