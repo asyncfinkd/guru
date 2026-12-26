@@ -65,25 +65,37 @@ pub fn Notice(message: Message) -> impl IntoView {
 pub(super) async fn read_import_file(
     api: &ApiClient,
     file: &web_sys::File,
-) -> Option<Vec<EvalImportSheetInput>> {
+) -> Result<Vec<EvalImportSheetInput>, ApiError> {
     let name = file.name();
     if is_spreadsheet(&name) {
-        let bytes = JsFuture::from(file.array_buffer()).await.ok()?;
+        let bytes = JsFuture::from(file.array_buffer())
+            .await
+            .map_err(file_error)?;
         let bytes = Uint8Array::new(&bytes).to_vec();
-        let sheets = api.spreadsheet_rows(bytes).await.ok()?.sheets.into_iter();
+        let sheets = api.spreadsheet_rows(bytes).await?.sheets.into_iter();
         let sheet = |sheet: guru_contracts::SpreadsheetSheet| EvalImportSheetInput {
             name: sheet.name,
             rows: sheet.rows,
         };
-        return Some(sheets.map(sheet).collect());
+        return Ok(sheets.map(sheet).collect());
     }
-    let text = JsFuture::from(file.text()).await.ok()?.as_string()?;
+    let text = JsFuture::from(file.text())
+        .await
+        .map_err(file_error)?
+        .as_string()
+        .unwrap_or_default();
     let rows = if name.to_lowercase().ends_with(".tsv") {
         csv_rows_with(&text, '\t')
     } else {
         csv_rows(&text)
     };
-    Some(vec![EvalImportSheetInput { name, rows }])
+    Ok(vec![EvalImportSheetInput { name, rows }])
+}
+
+fn file_error(error: wasm_bindgen::JsValue) -> ApiError {
+    ApiError::Transport {
+        message: error.as_string().unwrap_or_default(),
+    }
 }
 
 /// A read file with what was recognised in it.
@@ -114,7 +126,7 @@ pub struct Shown {
 
 impl Shown {
     /// React waits for the refreshed answers before it reports the result.
-    async fn refreshed(self, queries: &ApiQueries) {
+    pub(super) async fn refreshed(self, queries: &ApiQueries) {
         let Some(project) = queries.cache.project_key(Some(self.project)) else {
             return;
         };
@@ -212,7 +224,7 @@ impl Flow {
         let queries = self.queries.get_value();
         leptos::task::spawn_local(async move {
             let api = queries.api();
-            let Some(sheets) = read_import_file(&api, &file).await else {
+            let Ok(sheets) = read_import_file(&api, &file).await else {
                 let message = Message::error(ti("unreadable", &[]));
                 self.message.try_set(Some(message));
                 self.busy.try_set(None);

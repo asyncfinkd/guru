@@ -21,4 +21,8 @@ pub mod page;
 #[cfg(target_arch = "wasm32")]
 mod picker;
 #[cfg(target_arch = "wasm32")]
+mod search_controls;
+#[cfg(target_arch = "wasm32")]
+mod search_import;
+#[cfg(target_arch = "wasm32")]
 mod tool_groups;
