@@ -57,6 +57,22 @@ of Gate 6 also show.
   of showing the previous result.
 - «Подтверждённый бизнес» opens empty: it is a block of Gate 4 (G04Ag).
 
+On 2026-12-26, the optimized CI artifact `a20ae03e4f23-my4309ja-f5872ab4` used
+the exact Git tree of [PR #419]. A browser fixture mapped its synthetic API
+origin to the isolated local API. The WASM and CSS hashes matched the CI
+artifact.
+
+- `test:rust-g05ac-command-pair`: 64 exact screenshot and browser state pairs,
+  16 states × light and dark × 1440 and 390.
+- `test:rust-g05ac-command-journey` and `test:rust-g05ab-page-journey`:
+  identical React and Rust observations. The Gate 1 Unit Economics journey
+  opened the actual Gate 5 command panel.
+- The foundation smoke passed 12 routes, 3 redirects and 4 theme states. Native,
+  WASM, web and contract CI passed. [Rust web CI]
+
+[PR #419]: https://github.com/asyncfinkd/guru/pull/419
+[Rust web CI]: https://github.com/asyncfinkd/guru/actions/runs/51913697649
+
 ## G05Ad: «Прогноз Aladdin» and «Рекомендации Aladdin»
 
 `aladdin.rs` has both blocks and «После корректировок», `current_forecast.rs`
