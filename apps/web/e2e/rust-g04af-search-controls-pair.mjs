@@ -4,11 +4,18 @@ import {
   api,
   blur,
   hold,
+  routeGets,
   runPairs,
   serverError,
 } from './rust-g00-pair-runner.mjs';
 import { seedProducts, seedProject } from './rust-g02-fixture.mjs';
-import { scopeOf, searchXlsx, unknownFile } from './rust-g04-fixture.mjs';
+import {
+  scopeOf,
+  searchCampaignIds,
+  searchCampaignSources,
+  searchXlsx,
+  unknownFile,
+} from './rust-g04-fixture.mjs';
 
 let project;
 const seed = (context, origin) => {
@@ -55,8 +62,66 @@ const confirm = async (report) => {
 const save = (report) =>
   review(report).getByRole('button', { name: 'Импортировать отчёт' }).click();
 
+const chooserLabel = (page) =>
+  scopeOf(page, 'company')
+    .card('yandex_search')
+    .locator('[data-evaluation-search-workspace] > label');
+
+const chooser = (page) =>
+  scopeOf(page, 'company')
+    .card('yandex_search')
+    .getByLabel('Кампания из API Директа');
+
+async function searchCampaigns({ page, seeded }) {
+  const [first, second, superseded] = searchCampaignSources();
+  await routeGets(page, seeded, ['/evaluation/data'], async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const own of json.search) {
+      own.imports =
+        own.kind === 'queries' ? [first, second, superseded] : [first];
+    }
+    await route.fulfill({ response, json });
+  });
+  await page.route(`**/api${seeded.root}/evaluation/search/*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const source =
+      query.get('campaign_id') === second.registry_campaign_id ? second : first;
+    return route.fulfill({
+      json: {
+        columns: [],
+        import: source,
+        levels: [],
+        proof: null,
+        rows: [],
+        rows_without_query: 0,
+        total: null,
+      },
+    });
+  });
+}
 const scenarios = [
   { name: 'empty' },
+  {
+    name: 'campaign-default',
+    before: searchCampaigns,
+    target: chooserLabel,
+    action: async (_report, { page }) => {
+      await page.waitForFunction(
+        (choice) =>
+          document.querySelector(
+            '[data-evaluation-search-workspace] > label > select',
+          )?.value === choice,
+        searchCampaignIds[0],
+      );
+    },
+  },
+  {
+    name: 'campaign-latest',
+    before: searchCampaigns,
+    target: chooserLabel,
+    action: async (_report, { page }) => chooser(page).selectOption('latest'),
+  },
   {
     name: 'checking',
     before: writes(imports + '/preview', hold),
@@ -143,12 +208,12 @@ await runPairs({
   seed,
   ready: (page) => page.locator('main header').first(),
   section: (page) => page.locator('main header').first(),
-  scenarios: scenarios.map(({ scope, kind, action, ...scenario }) => ({
+  scenarios: scenarios.map(({ scope, kind, action, target, ...scenario }) => ({
     ...scenario,
-    target: (page) => panel(page, scope, kind),
+    target: target ?? ((page) => panel(page, scope, kind)),
     action: async (opened) => {
       const report = await open(opened, scope, kind);
-      await action?.(report);
+      await action?.(report, opened);
       await blur(opened.page);
     },
   })),
