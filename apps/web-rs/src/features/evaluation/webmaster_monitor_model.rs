@@ -219,6 +219,7 @@ mod tests {
         ];
         let pages = [home, about, product];
         let search = index(&pages, &saved, false);
+        assert_eq!(search.rows.len(), 1);
         assert_eq!(
             (search.status, search.total, search.yes, search.no),
             (Status::Partial, 2, 1, 0)
