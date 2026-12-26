@@ -80,7 +80,8 @@ generated Rust and TypeScript API clients.
 - See [releases](https://github.com/asyncfinkd/guru/releases), the
   [changelog](CHANGELOG.md), and the
   [release workflow](.github/workflows/release-please.yml).
-- Report bugs or suggest improvements in [GitHub Issues](https://github.com/asyncfinkd/guru/issues).
+- Report bugs or suggest improvements in
+  [GitHub Issues](https://github.com/asyncfinkd/guru/issues).
 
 Guru is licensed under the [MIT License](LICENSE). See the
 [security policy](SECURITY.md) for private vulnerability reporting.
