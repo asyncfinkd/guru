@@ -14,7 +14,7 @@ use crate::i18n::t;
 #[component]
 pub fn ProductDemandGroup(project: Uuid, product: Uuid) -> impl IntoView {
     view! {
-        <WorkflowGroup title=t("gates.workflow.demand") scope="product" label_id="gate1-workflow-product-demand">
+        <WorkflowGroup title=t("gates.workflow.demand") scope="product" label_id="gate1-workflow-product-demand" hide_title=true>
             <ProductFoundationPanel project product />
             <ProductDemandBlock project product />
             <MarketAssessmentBlock project product=Some(product) />

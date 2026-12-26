@@ -9,6 +9,7 @@ pub fn WorkflowGroup(
     #[prop(into)] title: String,
     scope: &'static str,
     #[prop(into)] label_id: String,
+    #[prop(optional)] hide_title: bool,
     children: Children,
 ) -> impl IntoView {
     let heading = translate(
@@ -24,7 +25,7 @@ pub fn WorkflowGroup(
     let heading_id = label_id.clone();
     view! {
         <section aria-labelledby=label_id class="flex min-w-0 flex-col gap-2">
-            <h3 id=heading_id class="text-sm font-semibold text-ink-muted">{heading}</h3>
+            <h3 id=heading_id class=if hide_title { "sr-only" } else { "text-sm font-semibold text-ink-muted" }>{heading}</h3>
             {children()}
         </section>
     }
