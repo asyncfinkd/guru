@@ -12,6 +12,7 @@ use leptos_router::components::A;
 use super::search_direct::moment;
 use crate::features::navigator::open_target::{NavTarget, TargetPage, use_open_target};
 use crate::features::starting_point::company::{error_message, ta};
+use crate::features::traffic::page_traffic::page_href;
 use crate::i18n::t;
 use crate::queries::{DirectStatusKey, DirectStatusOwner, QueryView, use_api_queries};
 
@@ -155,8 +156,18 @@ pub fn GalleryPlacements(scope: DirectScope) -> impl IntoView {
                 </button>
             })
         }
-        // G03Bh: the company's page check.
         DirectStatusOwner::CompanyGroup(_) => None,
+    };
+    let company_check = move || {
+        let company = matches!(scope.owner, DirectStatusOwner::CompanyGroup(_));
+        let key = scope
+            .page
+            .get()
+            .0
+            .filter(|key| company && !key.is_empty())?;
+        Some(view! {
+            <a class="self-start text-accent underline" href=page_href(scope.project, &key)>{tg("pageCheck")}</a>
+        })
     };
     let section = move || {
         let data = data.get()?;
@@ -173,6 +184,7 @@ pub fn GalleryPlacements(scope: DirectScope) -> impl IntoView {
                 <p class="text-ink-muted">{tg(&format!("requirements.{}", target.as_str()))}</p>
                 {rows}
                 {check()}
+                {company_check()}
             </section>
         })
     };
