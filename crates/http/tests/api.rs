@@ -5995,7 +5995,34 @@ async fn site_audit_header(pool: PgPool) {
         ]
     );
     assert_eq!(entries[1]["name"], "Каталог (Хаб)");
+    assert_eq!(entries[0]["url"], "");
     assert_eq!(status(&r.body), "not_started");
+
+    let profile = format!("/api/projects/{project}/profile");
+    for (version, website) in ["https://site.test/", "https://updated.site.test"]
+        .into_iter()
+        .enumerate()
+    {
+        let saved = call(
+            &app,
+            "PUT",
+            &profile,
+            c,
+            Some(json!({"website": website})),
+            Some(&version.to_string()),
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        let audit = call(&app, "GET", &base, c, None, None).await;
+        assert_eq!(audit.status, StatusCode::OK, "{:?}", audit.body);
+        assert_eq!(audit.body["home"]["url"], saved.body["website"]);
+        assert_eq!(
+            audit.body["header"]["entries"][0]["url"],
+            saved.body["website"]
+        );
+        assert_eq!(audit.body["header"]["entries"][1]["url"], "");
+        assert_eq!(status(&audit.body), "not_started");
+    }
 
     let bad = call(
         &app,
