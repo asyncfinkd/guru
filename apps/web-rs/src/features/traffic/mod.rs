@@ -8,6 +8,8 @@ pub mod domain_view;
 #[cfg(target_arch = "wasm32")]
 mod ecommerce;
 #[cfg(target_arch = "wasm32")]
+pub(crate) mod ecommerce_report;
+#[cfg(target_arch = "wasm32")]
 mod guide;
 #[cfg(target_arch = "wasm32")]
 mod legal;

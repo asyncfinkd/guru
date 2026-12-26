@@ -6,7 +6,7 @@
 export const UNPORTED = [
   // «Подтверждённый бизнес» of Gate 4.
   '#command-inputs > details > :not(summary)',
-  '#forecast-details-funnel > div',
+  '#stage-act > details > :not(summary)',
   '#learning-loop',
 ].join(', ');
 
@@ -611,3 +611,70 @@ export const organicLanding = () => {
     url: 'https://atelier.example.com/',
   };
 };
+
+/** Measured facts of the plan for the stages of the funnel. */
+export function measuredPlan() {
+  const fact = (metric, value, unit, change = {}) => ({
+    checked_at: '2026-12-10T09:00:00Z',
+    indirect: false,
+    metric,
+    period: { start: '2026-12-01', end: '2026-12-08' },
+    previous: null,
+    previous_period: null,
+    unit,
+    value,
+    ...change,
+  });
+  const previous = (value) => ({
+    previous: value,
+    previous_period: { start: '2026-11-17', end: '2026-11-30' },
+  });
+  return current(
+    {},
+    {
+      funnel_measurements: [
+        fact('impressions', '12500', 'count', previous('9800')),
+        fact('spend', '29999.5', 'rub'),
+        fact('clicks', '480', 'count', { indirect: true }),
+        fact('ctr', '3.84', 'percent', previous('4.1')),
+        fact('leads', '4', 'count', previous('4')),
+        fact('sales', '2', 'count', { indirect: true, ...previous('3') }),
+      ],
+    },
+  );
+}
+
+/** Stage items with facts, and a stage without items. */
+export function funnelFacts(data) {
+  const [aware, appeal, ask, , advocate] = data.stages;
+  for (const [index, entry] of aware.entries.entries())
+    Object.assign(entry, {
+      ready: index % 2 === 0,
+      fact:
+        index < 2
+          ? {
+              certainty: index ? 'conflict' : 'confirmed',
+              items: ['Платья на заказ', 'Казань'],
+            }
+          : null,
+    });
+  appeal.complete = true;
+  for (const entry of appeal.entries) entry.ready = true;
+  ask.entries = [];
+  advocate.complete = true;
+}
+
+export const visits = (change = {}) => ({
+  cart_visits: 1240,
+  counter_id: '12345678',
+  detail_visits: 15300,
+  end: '2026-12-08',
+  incomplete: false,
+  item_id: null,
+  item_ids: ['dress-1', 'dress-2'],
+  purchase_visits: null,
+  sampled: false,
+  start: '2026-12-01',
+  time_zone: 'Europe/Moscow',
+  ...change,
+});

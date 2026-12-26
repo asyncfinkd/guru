@@ -11,6 +11,7 @@ use leptos::{ev, html, prelude::*};
 use leptos_router::hooks::use_location;
 
 use super::command::CompanyCommand;
+use super::funnel::CompanyFunnel;
 use super::history::ForecastHistory;
 use super::market_boundary::MarketForecastBoundary;
 use super::overview::ForecastOverview;
@@ -201,7 +202,7 @@ fn ObjectSection(gate: GateDefinition, scope: ForecastScope) -> impl IntoView {
                     <Disclosure id="forecast-details-funnel" scope_children=false class_name=PANEL>
                         <summary class=SUMMARY>{t("forecasting.funnel.title")}</summary>
                         <div class="border-t border-line p-3">
-                            // G05Ae «Маркетинговая воронка 5A».
+                            <CompanyFunnel scope />
                         </div>
                     </Disclosure>
                 </WorkflowGroup>

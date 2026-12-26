@@ -87,7 +87,22 @@ the forecast of the approved plan with its evidence, `priority_card.rs` and
 - React's `PriorityActionCard` is only used with `detailsOnly`, so only that
   form is ported; the action itself is in the overview.
 
+## G05Ae: «Маркетинговая воронка 5A»
+
+`funnel.rs` has the stages with their checklist and «Показатели»,
+`stage_aladdin.rs` each stage's recommendations and «После корректировок», and
+`traffic/ecommerce_report.rs` the Ecommerce visits of a product, which Gate 4
+also shows.
+
+- A stage keeps its controls and their focus while its answers are read again;
+  each recommendation has its own save and error.
+- The visits are read for the measured days of the plan, else for those of the
+  initial facts, and again for every kind of traffic. Metrika's refusal is shown
+  at once, without retries.
+- The link to the confirmation of the items opens Gate 2 with that product.
+- «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» opens empty: it is
+  a block of Gate 4 (G04Ag).
+
 ## Not ported yet
 
-«Маркетинговая воронка 5A» (G05Ae) with each stage's recommendations and «Цикл
-обучения» with the campaign lock (G05Af).
+«Цикл обучения» with the campaign lock (G05Af).
