@@ -49,7 +49,7 @@ pub(super) fn SearchWorkspace(
     });
     let active = Memo::new(move |_| choice.get().and_then(SearchCampaignChoice::campaign));
     view! {
-        <div class="flex flex-col gap-3" data-evaluation-search-workspace="">
+        <div class="flex flex-col gap-3" data-evaluation-search-workspace="true">
             <SearchCampaignPicker campaigns choice on_select=Callback::new(move |next| {
                 if can_change.is_none_or(|guard| guard.run(())) {
                     selected.set(Some(next));
