@@ -60,6 +60,20 @@ GURU_REFERENCE_ORIGIN=http://127.0.0.1:5187 \
   pnpm --filter @guru/web test:reference:performance
 ```
 
+### Measuring the Rust candidate
+
+Set `GURU_REFERENCE_FRONTEND=rust` and `GURU_REFERENCE_DIST` to the release
+assets served at `GURU_REFERENCE_ORIGIN`. Run the same command against both
+frontends with the same fixture, browser, viewport and network setup. For an
+alternate React release directory, set `GURU_REFERENCE_DIST` with the default
+frontend. Use separate output files and measure each frontend while the host is
+idle.
+
+The report includes the detected WASM bytes in the compressed initial payload.
+Memory records CDP JavaScript heap, backing storage, DOM counters and exported
+WASM linear memory capacity separately. The paired harness uses the same
+navigation, input and dense demand-table checks in both runs.
+
 ## Results
 
 ### Visual capture
