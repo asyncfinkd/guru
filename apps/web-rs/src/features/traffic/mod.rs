@@ -41,7 +41,7 @@ pub mod rsya_goal;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod save;
 #[cfg(target_arch = "wasm32")]
-mod service;
+pub(crate) mod service;
 #[cfg(target_arch = "wasm32")]
 mod step_editor;
 pub mod step_editor_view;
@@ -55,3 +55,6 @@ mod vk_field;
 #[cfg(target_arch = "wasm32")]
 mod webmaster;
 pub mod webmaster_view;
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) use service::latest;

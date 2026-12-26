@@ -83,6 +83,15 @@ pub fn t(key: &str) -> String {
     translate(key, Options::default())
 }
 
+/// The translation of a key with its interpolated values.
+pub fn ta(key: &str, args: &[(&str, &str)]) -> String {
+    let options = Options {
+        args,
+        ..Default::default()
+    };
+    translate(key, options)
+}
+
 /// Whether the dictionary has the key (i18next `exists`).
 pub fn exists(key: &str) -> bool {
     dictionary().exists(key, &json!({}))

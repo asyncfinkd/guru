@@ -128,6 +128,10 @@ pub fn csv_delimiter(text: &str) -> char {
 
 /// RFC 4180-ish rows; blank rows dropped.
 pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    csv_rows_with(text, csv_delimiter(text))
+}
+
+pub fn csv_rows_with(text: &str, delimiter: char) -> Vec<Vec<String>> {
     fn push(rows: &mut Vec<Vec<String>>, row: &mut Vec<String>, value: &mut String) {
         row.push(std::mem::take(value));
         let row = std::mem::take(row);
@@ -135,7 +139,6 @@ pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
             rows.push(row);
         }
     }
-    let delimiter = csv_delimiter(text);
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut value = String::new();

@@ -288,6 +288,7 @@ PATH_ENUMS = {"source": "YandexSource"}
 SKIP_NONE_FIELDS = {
     ("ErrorDetail", "details"), ("BusinessLead", "customer_link"),
     ("BusinessPeriod", "clicks"), ("BusinessPeriod", "economics"),
+    ("AladdinConfirmInput", "iteration_id"),
 }
 # Optional fields the server tells apart by presence: absent keeps the saved
 # value, null clears it. The outer `None` is "absent".

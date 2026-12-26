@@ -27,7 +27,7 @@ const DIRECT: &str = "company-yandex-direct";
 const METRIKA: &str = "company-yandex-metrika";
 
 /// The latest value; the last one while a removed item is being unmounted.
-pub(super) fn latest<T: Clone + PartialEq + Send + Sync + 'static>(
+pub(crate) fn latest<T: Clone + PartialEq + Send + Sync + 'static>(
     find: impl Fn() -> Option<T> + Send + Sync + 'static,
 ) -> Memo<T> {
     Memo::new(move |previous: Option<&T>| {

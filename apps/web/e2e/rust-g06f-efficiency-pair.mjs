@@ -234,8 +234,8 @@ await runPairs({
   scenarios: scenarios.map((scenario) => ({
     ...scenario,
     before: async (opened) => {
+      await fixTimes(opened.page);
       if (scenario.filled) await routeResults(opened.page);
-      else await fixTimes(opened.page);
       await scenario.setup?.(opened);
     },
     action: async ({ page }) => {

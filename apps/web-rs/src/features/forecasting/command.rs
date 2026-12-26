@@ -13,6 +13,7 @@ use guru_ui::{Alert, Card, Disclosure, Skeleton};
 use leptos::prelude::*;
 use leptos_router::components::A;
 
+use super::aladdin::CompanyAladdinParts;
 use super::baseline::baseline_facts;
 use super::links::{LINK, TargetLink};
 use super::page::ForecastScope;
@@ -92,7 +93,8 @@ pub fn CompanyCommand(scope: ForecastScope) -> impl IntoView {
                     <section aria-label=tf("command", &[]) class="flex flex-col gap-6">
                         <GoalPart scope data />
                         <InputsPart scope data />
-                        // G05Ad the Aladdin forecast and its recommendations.
+                        <CompanyAladdinParts scope
+                            current=Memo::new(move |_| data.with(|data| data.plan_context.current.clone())) />
                     </section>
                 </Card>
             }

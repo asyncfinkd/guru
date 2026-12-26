@@ -1,9 +1,17 @@
 //! Gate 5 «Стратегия и прогнозирование» (React `features/forecasting`).
 
 #[cfg(target_arch = "wasm32")]
+mod adjusted;
+#[cfg(target_arch = "wasm32")]
+mod aladdin;
+#[cfg(target_arch = "wasm32")]
+mod aladdin_text;
+#[cfg(target_arch = "wasm32")]
 mod baseline;
 #[cfg(target_arch = "wasm32")]
 mod command;
+#[cfg(target_arch = "wasm32")]
+mod current_forecast;
 #[cfg(target_arch = "wasm32")]
 mod history;
 #[cfg(target_arch = "wasm32")]
@@ -17,6 +25,10 @@ pub mod overview_model;
 pub mod page;
 #[cfg(target_arch = "wasm32")]
 mod plan_context;
+#[cfg(target_arch = "wasm32")]
+mod priority_card;
+#[cfg(target_arch = "wasm32")]
+mod priority_evidence;
 pub mod priority_target;
 #[cfg(target_arch = "wasm32")]
 mod sources;
