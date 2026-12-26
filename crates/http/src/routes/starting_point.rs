@@ -585,6 +585,35 @@ pub struct StartingPointStatus {
     pub progress: u8,
 }
 
+impl StartingPointStatus {
+    pub(crate) fn blocks_for(
+        &self,
+        selected: Option<Uuid>,
+    ) -> Vec<(gate0::Block, gate0::BlockStatus)> {
+        let product_status = selected
+            .and_then(|id| {
+                self.products
+                    .iter()
+                    .find(|product| product.product_id == id)
+            })
+            .map_or(BlockStatus::NotStarted, |product| product.status);
+        gate0::Block::ALL
+            .into_iter()
+            .map(|block| {
+                let status = if block == gate0::Block::Product {
+                    product_status
+                } else {
+                    self.blocks
+                        .iter()
+                        .find(|entry| entry.key == block.key())
+                        .map_or(BlockStatus::NotStarted, |entry| entry.status)
+                };
+                (block, super::gates::domain_status(status))
+            })
+            .collect()
+    }
+}
+
 /// Gate 0 block statuses and progress, computed on the server.
 #[utoipa::path(get, path = "/api/projects/{id}/starting-point/status", tag = "starting-point", params(("id" = Uuid, Path)),
     responses((status = 200, body = StartingPointStatus), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
@@ -593,7 +622,16 @@ pub async fn get_status(
     user: CurrentUser,
     Path(project_id): Path<Uuid>,
 ) -> ApiResult<Json<StartingPointStatus>> {
-    Ok(Json(status(&state, &user, project_id).await?))
+    let mut result = status(&state, &user, project_id).await?;
+    let selected = guru_db::product_selection::get(&state.pool, user.id, project_id)
+        .await?
+        .and_then(|selection| selection.product_id);
+    let statuses = result.blocks_for(selected);
+    result.progress = gate0::progress(&statuses);
+    for (entry, (_, status)) in result.blocks.iter_mut().zip(statuses) {
+        entry.status = status.into();
+    }
+    Ok(Json(result))
 }
 
 /// Gate 0 statuses (also read by the sidebar gate list).

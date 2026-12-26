@@ -12,7 +12,7 @@ use guru_api_client::ApiError;
 use guru_contracts::ProductSelection;
 use leptos::prelude::*;
 
-use crate::queries::{ApiQueries, ProjectKey, QueryKey};
+use crate::queries::{ApiQueries, Invalidation, ProjectKey, QueryFamily, QueryKey};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SelectionSaveError {
@@ -76,9 +76,14 @@ impl Queue {
             }
             if let Ok(saved) = &result {
                 queries.selection.set_saved(key, saved.clone());
-                // Any saved change refreshes the sidebar.
                 let epoch = key.epoch().expect("project session");
-                queries.cache.mutation_succeeded(epoch, &[]);
+                queries.cache.mutation_succeeded(
+                    epoch,
+                    &[Invalidation::ProjectFamily(
+                        key.project_id,
+                        QueryFamily::StartingPointStatus,
+                    )],
+                );
             }
             let (finished, latest) = {
                 let mut pending = self.pending.borrow_mut();
