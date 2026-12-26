@@ -416,12 +416,26 @@ this document provides the technical requirements and acceptance criteria.
   - [ ] X03.5 Complete staging acceptance and activate the Rust frontend through
         the existing authorized release process. Verify production functionality
         and visual parity against the reference.
-  - [ ] X03.6 Retire obsolete React runtime files/tooling following production
-        acceptance, retain shared translations, contracts and browser tests, and
-        update documentation and normal development commands.
+  - [ ] X03.6 Retire the React application and browser E2E suite from the active
+        checkout, retain shared translations and contracts, and update
+        documentation and normal development commands.
   - [ ] S5.1 Confirm all applicable Section 12 acceptance checkboxes are
         completed, and record the release/rollback artifacts and final
         verification.
+
+#### X03.6 React and E2E source retirement
+
+- Rust and Leptos in `apps/web-rs` are the active application. This cleanup
+  removes the React application, its dependencies, and its normal build and
+  deployment paths from the current source tree.
+- Remove the Playwright suite, browser-only fixtures, and their CI jobs from the
+  active checkout. The pinned checkout in [DEPLOY.md](docs/DEPLOY.md) preserves
+  the reference application and historical suite for reproducibility.
+- Keep Rust tests and release validation, the typed API client in
+  `packages/api-client`, and the locale and shared CSS in `packages/content`.
+- Keep the published React static release and current rollback routes during
+  acceptance. Leave Stage 4 performance and Stage 5 acceptance open until the
+  applicable Section 12 checks pass.
 
 ### Session handoff log
 
@@ -953,6 +967,9 @@ only for presentation.
 
 ### Reference entry points
 
+The React source and Playwright journeys listed here are available in the pinned
+reference checkout documented in [DEPLOY.md](docs/DEPLOY.md).
+
 - React routes: `apps/web/src/router.tsx`, `routes/gate-page.tsx`,
   `routes/project-layout.tsx`, `routes/projects-page.tsx`,
   `routes/auth-pages.tsx`, `routes/app-header.tsx`.
@@ -961,12 +978,12 @@ only for presentation.
   `lib/list-keys.ts`.
 - API: `packages/api-client/openapi.json` and `src/index.ts`; use `pnpm gen`
   after a legitimate endpoint contract change.
-- Current source tests: `apps/web/src/**/*.test.ts` and `*.test.tsx`.
-- Current browser journeys: `apps/web/e2e/gate-journeys.mjs` and
+- Historical React source tests: `apps/web/src/**/*.test.ts` and `*.test.tsx`.
+- Historical browser journeys: `apps/web/e2e/gate-journeys.mjs` and
   `apps/web/e2e/unit-economics-autosave.mjs`.
-- Current build/pipeline: `apps/web/vite.config.ts`, `deploy/deploy.sh`,
-  `deploy/nginx-guru.conf`, `.github/workflows/ci.yml`,
-  `.github/workflows/e2e.yml`.
+- Active build and pipeline: `apps/web-rs/Trunk.toml`, `deploy/deploy.sh`,
+  `deploy/nginx-guru.conf`, `.github/workflows/ci.yml`, and
+  `.github/workflows/rust-web.yml`.
 
 ## 9. Development and verification
 
@@ -977,9 +994,8 @@ and WASM checks reproducible, and use existing local development conventions. An
 example isolated stack based on `docs/TECH.md`:
 
 ```bash
-rustup target add wasm32-unknown-unknown
 pnpm install --frozen-lockfile
-pnpm --filter @guru/web exec playwright install --with-deps chromium
+rustup target add wasm32-unknown-unknown
 docker compose up -d --wait postgres
 docker compose exec -T postgres createdb -U guru guru_rust_web_e2e
 ```
@@ -992,13 +1008,12 @@ DATABASE_URL=postgres://guru:guru@127.0.0.1:5432/guru_rust_web_e2e \
   cargo run -p guru-api -- serve
 ```
 
-Start the Rust frontend (`apps/web-rs` directory) with a proxy to that API using
-the installed, pinned Trunk and Tailwind tooling. The production API origin must
-be configurable independently from the local proxy. For example, the F01
-implementation should make the following equivalent command work:
+Start the Rust frontend from the repository root with the pinned Trunk and
+Tailwind tools. Configure the local proxy independently of the production API
+origin:
 
 ```bash
-GURU_API_URL=http://127.0.0.1:58137 node scripts/trunk.mjs serve --address 127.0.0.1 --port 5187
+GURU_API_URL=http://127.0.0.1:58137 pnpm dev --address 127.0.0.1 --port 5187
 ```
 
 Run the React counterpart separately with another local frontend port and
@@ -1019,35 +1034,11 @@ cargo check --locked --target wasm32-unknown-unknown -p guru-web
 cargo clippy --locked --target wasm32-unknown-unknown -p guru-web -- -D warnings
 ```
 
-Run a release build using the new frontend's build definition (initially
-`node scripts/trunk.mjs build` from `apps/web-rs`). Use `wasm-bindgen-test` via
-`wasm-pack test --headless --chrome` or a configured wasm-bindgen runner for
-browser-specific Rust integration tests. Keep native unit tests free of browser
-runtime dependencies. Add `just` targets or an equivalent simple documented
-entry point for dev, build, client generation, native/WASM tests and browser
-journeys.
-
-The existing Playwright scripts accept `GURU_JOURNEY_ORIGIN`, making it possible
-to target Rust with the original executable scenarios:
-
-```bash
-GURU_JOURNEY_ORIGIN=http://127.0.0.1:5187 pnpm --filter @guru/web test:journeys
-GURU_JOURNEY_ORIGIN=http://127.0.0.1:5187 pnpm --filter @guru/web test:unit-economics-autosave
-```
-
-Preserve or migrate the scripts to a shared E2E location with a compatible
-command and keep testing React during coexistence. Port behavior assertions, not
-implementation-specific React internals. Add equivalent tests where existing
-test selectors depend on implementation details. Use current names/roles and
-compatible anchors; do not weaken assertions to make a port pass. The existing
-two-path journeys cover all gates, returning to a product, a control product,
-history, reload, sidebar state and backend writes. The autosave script checks
-concurrent tabs, reload and a failed request. Run both against the Rust build
-and keep their result/log artifacts. Supplement them with targeted tests for
-provider-connected fixtures and any uncovered shipped workflows. Cover
-authentication/authorization, CSV/binary uploads/downloads, delayed replies,
-conflicts and validation errors. Backend API/integration tests remain
-applicable.
+Run `pnpm build` to produce the Rust frontend release. Active CI covers the Rust
+workspace, API contracts, the WASM target, and release artifact validation. Keep
+the recorded browser results and screenshots as acceptance evidence. The
+historical Playwright commands and fixtures can be run from the reference
+checkout in [DEPLOY.md](docs/DEPLOY.md) against a disposable local stack.
 
 ## 10. Performance and quality
 
@@ -1056,11 +1047,9 @@ compare equivalent Rust builds with the same API fixture, browser version,
 viewport and network conditions. Capture compressed initial assets (JavaScript +
 WASM + CSS), usable login/projects time, route navigation, request count,
 largest gate-table rendering, input latency, memory, and browser console errors.
-Existing CI checks initial JavaScript under 300 KiB gzip, so retain that React
-check during the transition and add a combined initial WASM/JS budget based on
-the measured Rust shell. Publish the new baseline with justification and
-investigate material regressions. Confirm realistic browser results instead of
-assuming Rust/WebAssembly is inherently faster.
+The historical React CI budget was 300 KiB gzip for initial JavaScript. Set a
+combined initial WASM/JS budget from the measured Rust shell and document
+material regressions before acceptance.
 
 - Keep release optimizations scoped to the web build. Measure
   `opt-level = "s"`/`"z"`, LTO, stripping and `wasm-opt` with actual release

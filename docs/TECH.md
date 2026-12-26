@@ -8,7 +8,7 @@ this file.
 ```
 guru/
 ├─ apps/
-│  ├─ web/                 React SPA (Vite)
+│  ├─ web-rs/              Leptos SPA (Rust/WASM, Trunk)
 │  └─ api/                 Rust HTTP server binary (thin: wiring + config)
 ├─ crates/
 │  ├─ domain/              Pure business logic & types (no IO): gates, readiness, evaluation, forecasting
@@ -16,11 +16,10 @@ guru/
 │  ├─ http/                axum routers, extractors, error mapping, OpenAPI (utoipa)
 │  ├─ auth/                sessions, password hashing
 │  ├─ integrations/        yandex (oauth, webmaster, metrika, direct, wordstat), site-check
+│  ├─ ui/                  Shared Leptos components
 │  └─ jobs/                background job runner (Postgres-backed queue)
 ├─ packages/
 │  ├─ api-client/          TS types + fetch client generated from OpenAPI (never hand-written)
-│  ├─ domain-ts/           Pure TS mirrors of client-side calculations (Brown calculator, period algebra, forecasting preview) with golden tests shared with Rust
-│  ├─ ui/                  Shared React components (design system)
 │  └─ content/             Static methodology content: gate/card definitions, Metrika/Webmaster guides (.md), seasons, cliché list
 ├─ db/
 │  └─ migrations/          sqlx migrations (SQL, forward-only)
@@ -102,23 +101,21 @@ latest stable − 2.
 - Audit: `workspace_snapshots`/per-table `*_history` via triggers where history
   matters (strategy values, offers, plan approvals).
 
-## Frontend — coexistence during Rust migration
+## Frontend — Rust
 
-[The migration plan](../PLAN.MD) defines the Rust/WebAssembly frontend and its
-acceptance criteria. `apps/web` remains the executable React reference and
-production frontend on `old.guru.shamiladze.com`. `apps/web-rs` (`guru-web`) is
-a separate Leptos CSR application and shares the Axum API, existing wire
-contract and Russian locale. Its current F01 routing entry points are a
-foundation for feature ports. The primary domain's Rust deployment and switch
-remain separate tasks in the migration plan.
+`apps/web-rs` (`guru-web`) is the Leptos CSR application. It shares the Axum
+API's wire contract and the Russian locale. Use the
+[pinned historical React reference](DEPLOY.md#historical-react-reference) for
+migration-era browser tests and rollback checks.
+[The migration plan](../PLAN.MD) tracks acceptance criteria.
 
-| Concern        | Rust frontend foundation                                                                                                                                    |
+| Concern        | Rust frontend                                                                                                                                               |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Framework      | Leptos 0.8.23 CSR and leptos_router 0.8.17, pinned with `Cargo.lock`                                                                                        |
 | Build          | Rust stable with `wasm32-unknown-unknown`, Trunk 0.22.3, Tailwind CLI 4.3.5                                                                                 |
 | Routing        | `guru_web::router::AppRouter`, canonical route components in `apps/web-rs/src/routes`, same project and gate URLs as React                                  |
 | Configuration  | `guru_web::AppConfig` via Leptos context; local requests use browser origin and the Trunk proxy; `GURU_WEB_API_ORIGIN` configures the production API origin |
-| Styles         | The Rust stylesheet imports the existing React token stylesheet, with explicit Tailwind sources for Rust app and UI crate                                   |
+| Styles         | Shared design tokens, with explicit Tailwind sources for the Rust app and UI crate                                                                          |
 | Build identity | Trunk generates a unique build ID per build, shared by the compiled WASM and `/version.json`                                                                |
 | Release        | `web-release` Cargo profile optimizes the separate browser artifact for size, preserving existing server build profile                                      |
 
@@ -147,7 +144,7 @@ The build is written to `apps/web-rs/dist`. Without `GURU_WEB_API_ORIGIN` the
 browser's origin is used, which is appropriate for the local proxy. This command
 builds artifacts only; no deployment or activation occurs.
 
-Validate the frontend foundation from the workspace root:
+Validate the frontend from the workspace root:
 
 ```bash
 cargo fmt --all --check
@@ -157,19 +154,6 @@ cargo check --locked -p guru-web --target wasm32-unknown-unknown
 cargo clippy --locked -p guru-web --target wasm32-unknown-unknown -- -D warnings
 ```
 
-With the local frontend and isolated API running, use the existing Playwright
-installation to verify the foundation's canonical URLs, redirects, build
-manifest, theme and proxy (read-only API requests):
-
-```bash
-GURU_RUST_WEB_URL=http://127.0.0.1:5187 GURU_CHECK_PROXY=1 \
-  pnpm --filter @guru/web test:rust-foundation
-```
-
-For a static build with a separate configured API origin, omit
-`GURU_CHECK_PROXY` and specify `GURU_EXPECT_API_ORIGIN` when running the same
-smoke check against a server with SPA fallback and WASM MIME support.
-
 On x86_64 Linux the checksum-pinned CI installer can also install the exact
 build tools locally:
 
@@ -177,94 +161,22 @@ build tools locally:
 bash apps/web-rs/scripts/install-tools-linux.sh
 ```
 
-The `Rust web` workflow validates the browser target independently on PRs and
-main, reusing existing native workspace and OpenAPI contract jobs. It builds and
-runs an isolated API with PostgreSQL 16 for the Trunk proxy smoke, then checks
-an independent static release with a synthetic API origin. The workflow retains
-its test artifacts, SHA-256 and gzip size metrics, and test logs for seven days.
-Deployment builds separately with its environment-specific API origin. Future
-integrated browser crates and real product journeys will extend these checks.
+The `Rust web` workflow checks the WASM target and verifies the static release
+on PRs and pushes to `main`. It retains the static build, size metrics, and
+logs. On pushes to `main`, it publishes the verified build configured with the
+production API origin. The API and OpenAPI contract jobs validate the server and
+generated clients independently.
 
-The [paired visual harness](migration/rust-visual-harness.md) reuses the actual
-S0.3 fixture and shared browser actions, records identified frontend builds and
-capture slices, and compares validated PNGs and per-capture state with exact
-RGBA differences. The Rust web workflow also runs its checker regressions.
-Actual feature visual qualification requires matching paired evidence.
-
-F02–F05 add the typed client, query/form state, shared UI and locale, and actual
-authenticated product screens. The React frontend and existing CI continue to
-run throughout coexistence; X02 owns the integrated WASM/browser parity jobs.
-
-## Frontend — React
-
-| Concern        | Choice                                                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Build          | Vite 6, TypeScript strict, SWC                                                                                                              |
-| Framework      | React 19                                                                                                                                    |
-| Routing        | TanStack Router (type-safe routes, loaders)                                                                                                 |
-| Server state   | TanStack Query v5 + generated client from `packages/api-client`                                                                             |
-| Local/UI state | Zustand (small, per-feature stores); URL state for filters                                                                                  |
-| Forms          | React Hook Form + Zod schemas (Zod schemas generated from OpenAPI where possible)                                                           |
-| Styling        | Tailwind CSS v4 + CSS variables tokens; Radix UI primitives; `packages/ui` wraps them                                                       |
-| Tables         | TanStack Table (virtualised for Evaluation rows)                                                                                            |
-| Charts         | Recharts or visx (small, tree-shaken)                                                                                                       |
-| i18n           | `i18next` with `ru` as the only locale initially; all strings in `packages/content/locales/ru.json` — **no Russian literals in components** |
-| Dates          | `date-fns` + `date-fns-tz`                                                                                                                  |
-| File import    | parsed **server-side**; client uploads to presigned URL then calls `/imports`                                                               |
-| Tests          | Vitest + Testing Library; Playwright e2e against docker-compose stack                                                                       |
-| Lint           | ESLint (typescript-eslint, react-hooks, jsx-a11y), Prettier, `knip` (dead code)                                                             |
-
-### Browser journeys across Gates 0–6
-
-Run the [Chromium scenario](../apps/web/e2e/gate-journeys.mjs) against a local
-API and a dedicated database. Install the project dependencies and Chromium
-once.
-
-```bash
-pnpm install --frozen-lockfile
-pnpm --filter @guru/web exec playwright install --with-deps chromium
-docker compose up -d --wait postgres
-docker compose exec -T postgres createdb -U guru guru_gate_journeys
-```
-
-Start the API and web app in separate terminals.
-
-```bash
-DATABASE_URL=postgres://guru:guru@127.0.0.1:5432/guru_gate_journeys \
-  GURU_BIND=127.0.0.1:58137 GURU_ALLOW_SIGNUP=true GURU_COOKIE_SECURE=false \
-  cargo run -p guru-api -- serve
-```
-
-```bash
-GURU_API_URL=http://127.0.0.1:58137 pnpm --filter @guru/web dev --host 127.0.0.1 --port 5187 --strictPort
-```
-
-```bash
-pnpm --filter @guru/web test:journeys
-```
-
-The command prints the path to `results.json`. Each gate check records the
-object, page URL, source states, sidebar status and record counts before and
-after reload. The scenario visits «Коллекции», «Коза», and the control product
-«Шапка Коза», then compares the return to «Коза» with its first visit. Browser
-back/forward is checked on both the company and product paths. It records the
-automated gate checks, selector actions, writes and elapsed time. The fixture
-starts without connected providers, so the report records those unavailable
-sources and expects zero imported facts. The Rust API tests cover fixtures with
-confirmed campaign, page, period and report data.
-
-Run `pnpm --filter @guru/web test:unit-economics-autosave` against the same
-isolated stack to check Gate 1 calculator saves across reload, concurrent tabs,
-and a failed request. The calculator stores pending drafts per browser tab,
-account and product. Each save sends the version it started from in `If-Match`.
-A conflict keeps the local draft available for JSON export.
+Historical browser journeys across Gates 0–6, Gate 1 autosave, and the
+[paired visual harness](migration/rust-visual-harness.md) live in the pinned
+checkout. Run those commands from that worktree against a disposable API and
+database. The archived reports record what was checked during migration.
 
 ### Rules
 
-- Feature folders: `apps/web/src/features/<gate-slug>/…` mirroring
+- Feature folders: `apps/web-rs/src/features/<gate-slug>/…` mirroring
   `docs/domain`. No file over ~400 lines; no global `window.*`.
-- Components never compute domain logic; they call `packages/domain-ts` or the
-  API.
+- Components call the API and use shared domain logic for local calculations.
 - Status/readiness come from the API (`GET /projects/:id/readiness`), never
   recomputed ad hoc in the UI.
 - Every user-visible string goes through i18n; keep the legacy Russian wording
@@ -329,10 +241,10 @@ A conflict keeps the local draft available for JSON export.
 ## Dev workflow
 
 - `just dev` → docker compose (postgres) + `cargo run -p guru-api -- serve` +
-  `pnpm --filter @guru/web dev`. Without `just`: see root README.
-- `just test` → `cargo test --workspace` + `pnpm test`.
+  Trunk. The [root README](../README.md) lists the individual commands.
+- `just test` runs the Rust workspace tests.
 - `just gen` → regenerate OpenAPI JSON and TS client.
-- Pre-commit: `cargo fmt`, `clippy`, `eslint`, `prettier`.
+- Pre-commit: `cargo fmt`, `clippy`, `prettier`.
 - Conventional commits; squash merge; `main` protected; every PR needs green CI.
 
 ### Local multi-worktree builds
@@ -357,17 +269,13 @@ the format.
 
 1. `rust` runs fmt, Clippy, and workspace tests against PostgreSQL 16, matching
    production.
-2. `web` runs lint, typecheck, unit tests, and build. The Vite manifest
-   identifies the initial JavaScript entry and its static imports for the 300
-   KiB gzip budget.
+2. `web` checks formatting and typechecks the generated TypeScript API client.
+   The `Rust web` workflow builds and validates the WASM app and static release.
 3. `contract`: regenerate TS client and fail on diff.
-4. `e2e` (on main and nightly): Playwright against compose stack.
-5. `docker`: build `apps/api` image (distroless), push on tag.
+4. `docker`: build `apps/api` image (distroless), push on tag.
 
 The Code quality workflow runs Knip across the pnpm workspace and fails on
-findings. React Doctor scans all of `@guru/web` and requires a score of 100/100.
-Run `pnpm quality:knip` or `pnpm quality:react` locally for diagnostics. CI
-requests the score from React Doctor's scoring service.
+findings. Run `pnpm quality:knip` locally for diagnostics.
 
 ## Deployment (v1)
 

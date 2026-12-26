@@ -25,24 +25,15 @@ jobs:
         env:
           POSTGRES_USER: guru
           POSTGRES_PASSWORD: guru
-          POSTGRES_DB: guru_rust_web_e2e
+          POSTGRES_DB: guru_rust_web
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U guru -d guru_rust_web_e2e"
-          --health-interval 2s --health-timeout 3s --health-retries 30
+          --health-cmd "pg_isready -U guru -d guru_rust_web" --health-interval
+          2s --health-timeout 3s --health-retries 30
     env:
-      DATABASE_URL: postgres://guru:guru@127.0.0.1:5432/guru_rust_web_e2e
+      DATABASE_URL: postgres://guru:guru@127.0.0.1:5432/guru_rust_web
       GURU_BIND: 127.0.0.1:58137
-      GURU_ALLOW_SIGNUP: 'true'
-      GURU_COOKIE_SECURE: 'false'
-      GURU_CORS_ORIGINS: http://127.0.0.1:28207
       GURU_API_URL: http://127.0.0.1:58137
-      # The passport, traffic and ads contract probes serve this loopback Yandex stub themselves. The ports that open
-      # late in the job are below Linux's ephemeral range (from 32768), where an outgoing connection may hold one.
-      YANDEX_API_BASE: http://127.0.0.1:28138
-      YANDEX_CLIENT_ID: synthetic-client
-      YANDEX_CLIENT_SECRET: synthetic-secret
-      YANDEX_REDIRECT_URI: http://127.0.0.1:58137/api/integrations/yandex/callback
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,21 +45,15 @@ jobs:
       - run: cargo build --locked -p guru-api
       - name: Verify the Trunk proxy with the isolated API
         shell: bash
-        env:
-          CARGO_PROFILE_DEV_DEBUG: '0'
         run: |
           log_dir="$RUNNER_TEMP/guru-rust-web"
           mkdir -p "$log_dir"
+          web_origin=http://127.0.0.1:5187
           GURU_TOKEN_KEY="$(openssl rand -base64 32)" \
             target/debug/guru-api serve > "$log_dir/api.log" 2>&1 &
           api_pid=$!
           web_pid=''
-          probe_pid=''
           cleanup() {
-            if [[ -n "$probe_pid" ]]; then
-              kill "$probe_pid" 2>/dev/null || true
-              wait "$probe_pid" 2>/dev/null || true
-            fi
             if [[ -n "$web_pid" ]]; then
               kill -- "-$web_pid" 2>/dev/null || true
               wait "$web_pid" 2>/dev/null || true
@@ -81,54 +66,11 @@ jobs:
             "$GURU_API_URL/healthz" >/dev/null
           (cd apps/web-rs && exec setsid node scripts/trunk.mjs serve --release --cargo-profile web-release --port 5187) > "$log_dir/proxy.log" 2>&1 &
           web_pid=$!
-          # The release build alone takes about ten minutes.
-          curl --fail --silent --show-error --retry 600 --retry-all-errors --retry-delay 2 --max-time 2 \
-            http://127.0.0.1:5187/version.json >/dev/null
-          GURU_RUST_WEB_URL=http://127.0.0.1:5187 GURU_CHECK_PROXY=1 \
-            pnpm --filter @guru/web test:rust-foundation | tee "$log_dir/proxy-smoke.log"
-          cargo build --locked -p guru-web --example query_probe --target wasm32-unknown-unknown
-          mkdir -p "$RUNNER_TEMP/guru-query-probe"
-          wasm-bindgen --target web --out-dir "$RUNNER_TEMP/guru-query-probe" \
-            target/wasm32-unknown-unknown/debug/examples/query_probe.wasm
-          python3 -m http.server 28207 --bind 127.0.0.1 --directory "$RUNNER_TEMP/guru-query-probe" > "$log_dir/query-server.log" 2>&1 &
-          probe_pid=$!
-          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
-            http://127.0.0.1:28207/query_probe.js >/dev/null
-          GURU_QUERY_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_QUERY_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-query 2>&1 | tee "$log_dir/query-smoke.log"
-          cargo build --locked -p guru-api-client --example browser_probe --target wasm32-unknown-unknown
-          wasm-bindgen --target web --out-dir "$RUNNER_TEMP/guru-query-probe" \
-            target/wasm32-unknown-unknown/debug/examples/browser_probe.wasm
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-contract 2>&1 | tee "$log_dir/initial-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-economics-contract 2>&1 | tee "$log_dir/economics-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g00-company-contract 2>&1 | tee "$log_dir/g00-company-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g00-product-contract 2>&1 | tee "$log_dir/g00-product-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g00-passport-contract 2>&1 | tee "$log_dir/g00-passport-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g01-demand-contract 2>&1 | tee "$log_dir/g01-demand-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g01-comparison-contract 2>&1 | tee "$log_dir/g01-comparison-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g01-site-audit-contract 2>&1 | tee "$log_dir/g01-site-audit-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g01-site-pages-contract 2>&1 | tee "$log_dir/g01-site-pages-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g02-traffic-contract 2>&1 | tee "$log_dir/g02-traffic-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g03-content-contract 2>&1 | tee "$log_dir/g03-content-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g04-evaluation-contract 2>&1 | tee "$log_dir/g04-evaluation-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g03-ads-contract 2>&1 | tee "$log_dir/g03-ads-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g05-forecast-contract 2>&1 | tee "$log_dir/g05-forecast-contract-smoke.log"
-          GURU_CONTRACT_BROWSER_ORIGIN=http://127.0.0.1:28207 GURU_CONTRACT_API_ORIGIN="$GURU_API_URL" \
-            pnpm --filter @guru/web test:rust-g06-reports-contract 2>&1 | tee "$log_dir/g06-reports-contract-smoke.log"
+          # Allow time for the optimized WASM build and asset packaging.
+          curl --fail --silent --show-error --retry 900 --retry-all-errors --retry-delay 2 --max-time 2 \
+            "$web_origin/version.json" | jq --exit-status '.build | strings | length > 0'
+          test "$(curl --fail --silent --show-error "$web_origin/healthz")" = ok
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$web_origin/api/auth/me")" = 401
       - name: Upload Rust web validation logs and asset metrics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -178,10 +120,17 @@ jobs:
           python3 apps/web-rs/scripts/serve-static.py --port 5188 > "$log_dir/static.log" 2>&1 &
           static_pid=$!
           trap 'kill "$static_pid" 2>/dev/null || true; wait "$static_pid" 2>/dev/null || true' EXIT
+          static_origin=http://127.0.0.1:5188
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
-            http://127.0.0.1:5188/version.json >/dev/null
-          GURU_RUST_WEB_URL=http://127.0.0.1:5188 GURU_EXPECT_API_ORIGIN="$GURU_WEB_API_ORIGIN" \
-            pnpm --filter @guru/web test:rust-foundation | tee "$log_dir/static-smoke.log"
+            "$static_origin/version.json" | jq --exit-status --arg expected "$GURU_BUILD_ID" '.build == $expected'
+          curl --fail --silent --show-error -H 'Accept: text/html' "$static_origin/login" | cmp apps/web-rs/dist/index.html -
+          wasm=(apps/web-rs/dist/*.wasm)
+          test -f "${wasm[0]}"
+          for asset in "${wasm[@]}"; do
+            asset_url="$static_origin/${asset##*/}"
+            test "$(curl --fail --silent --show-error --head --output /dev/null --write-out '%{content_type}' "$asset_url")" = application/wasm
+            curl --fail --silent --show-error "$asset_url" | cmp "$asset" -
+          done
       - name: Upload the prepared main release
         if:
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -208,62 +157,25 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  browser:
+  wasm:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
-      # The probe links the full frontend and can exceed WebAssembly's debug section limit.
-      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/rust-web-setup
-      - run: pnpm --filter @guru/web test:visual:checker
       - name: Check browser target
         run: |
           cargo check --locked -p guru-web --target wasm32-unknown-unknown
           cargo clippy --locked -p guru-web --target wasm32-unknown-unknown -- -D warnings
-      - run: mkdir -p "$RUNNER_TEMP/guru-rust-web"
-      - name: Verify navigator preference parity in Chromium
-        shell: bash
-        run: |
-          log_dir="$RUNNER_TEMP/guru-rust-web"
-          probe_dir="$RUNNER_TEMP/guru-navigator-probe"
-          mkdir -p "$probe_dir"
-          cargo build --locked -p guru-web --target wasm32-unknown-unknown --example navigator_store_probe
-          wasm-bindgen --target web --out-name probe --out-dir "$probe_dir" \
-            target/wasm32-unknown-unknown/debug/examples/navigator_store_probe.wasm
-          printf '<!doctype html><meta charset="utf-8">' > "$probe_dir/index.html"
-          python3 -m http.server 58224 --bind 127.0.0.1 --directory "$probe_dir" > "$log_dir/navigator-rust.log" 2>&1 &
-          rust_pid=$!
-          (cd apps/web && exec setsid pnpm exec vite --host 127.0.0.1 --port 58223 --strictPort) > "$log_dir/navigator-react.log" 2>&1 &
-          react_pid=$!
-          cleanup() {
-            kill -- "-$react_pid" 2>/dev/null || true
-            kill "$rust_pid" 2>/dev/null || true
-            wait "$react_pid" "$rust_pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
-            http://127.0.0.1:58224/probe.js >/dev/null
-          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
-            http://127.0.0.1:58223/e2e/navigator-store/reference.html >/dev/null
-          pnpm --filter @guru/web test:rust-navigator-store | tee "$log_dir/navigator-store.log"
-      - name: Upload Rust web validation logs and asset metrics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: guru-rust-web-results-browser
-          path: ${{ runner.temp }}/guru-rust-web/
-          retention-days: 7
-          if-no-files-found: ignore
 
   # The one check to require: it fails unless every part has succeeded.
   rust-web:
     if: always()
-    needs: [proxy, standalone, browser]
+    needs: [proxy, standalone, wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

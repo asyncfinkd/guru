@@ -5,14 +5,6 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[features]
-picker-fixture = []
-
-[[bin]]
-name = "guru-web-picker-fixture"
-path = "visual/product-picker/fixture.rs"
-required-features = ["picker-fixture"]
-
 [dependencies]
 chrono.workspace = true
 i18next = "=0.1.0"
@@ -37,7 +29,3 @@ web-sys = { version = "=0.3.107", features = ["Blob", "BlobPropertyBag", "Canvas
 
 [lints]
 workspace = true
-
-[[example]]
-name = "query_probe"
-crate-type = ["cdylib"]

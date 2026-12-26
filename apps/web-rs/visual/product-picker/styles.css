@@ -1,5 +1,0 @@
-/* The same source as apps/web-rs/src/styles.css: the original React tokens. */
-@import '../../../web/src/styles.css';
-@source '../../src';
-@source '../../../../crates/ui/src';
-@source './';
