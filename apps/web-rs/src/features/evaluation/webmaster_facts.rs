@@ -4,12 +4,12 @@ use guru_contracts::{
     EvalWebmasterLanding, EvaluationTool, GateSlug, QueryCoverage, Uuid, WebmasterQueryPeriod,
     WebmasterQueryResult, WebmasterQueryUrlResult,
 };
-use guru_ui::{Disclosure, encode_component};
+use guru_ui::Disclosure;
 use leptos::prelude::*;
 
 use super::format::{fmt, fmt_date, fmt_date_time, fmt_digits};
 use super::landing_facts::{landing_heading, landing_link, page_product};
-use super::links::page_fact_hash;
+use super::links::{page_fact_hash, webmaster_query_hash};
 use crate::features::navigator::open_target::{
     NavTarget, TargetPage, id_selector, use_open_target,
 };
@@ -178,10 +178,7 @@ fn query_rows(
         return None;
     }
     let rows = rows.iter().map(|row| {
-        let id = page.map(|page| format!(
-            "{}/{}", page_fact_hash(EvaluationTool::YandexOrganic, product, page),
-            encode_component(&row.key),
-        ));
+        let id = page.map(|page| webmaster_query_hash(product, page, &row.key));
         let link = row.target.as_ref().map(|target| {
             let parent = match product {
                 Some(_) if target.semantic_page.starts_with("service:") => "#service-page-block",
