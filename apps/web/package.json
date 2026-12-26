@@ -71,6 +71,7 @@
     "test:rust-unit-economics-view": "node e2e/rust-unit-economics-view.mjs",
     "test:rust-query": "node e2e/rust-query-probe.mjs",
     "test:rust-auth-pair": "node e2e/rust-auth-pair.mjs",
+    "test:rust-new-version": "node e2e/rust-new-version.mjs",
     "test:rust-gate1-page-pair": "node e2e/rust-gate1-page-pair.mjs",
     "test:rust-gate1-economics-journey": "node e2e/rust-gate1-economics-journey.mjs",
     "test:rust-unit-economics-pair": "node e2e/rust-unit-economics-pair.mjs",

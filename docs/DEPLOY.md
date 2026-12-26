@@ -100,6 +100,11 @@ then reloads; `index.html` is `no-cache`, so the reload gets the new build. A
 network error, an HTTP error or a body that is not the JSON above (e.g. the SPA
 fallback before the first deploy with this file) never shows the dialog.
 
+The Rust frontend follows the same manifest and dialog contract. The typed API
+client tracks pending writes across its clones until each response body has been
+consumed or the request is cancelled. This lets the reload wait for active saves
+and gives debounced forms their grace period to start a save.
+
 `deploy.sh` uploads `version.json` after `index.html` and the assets, so a tab
 never sees the new id before the new files are served.
 

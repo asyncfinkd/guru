@@ -116,6 +116,8 @@ this document provides the technical requirements and acceptance criteria.
           including their browser behavior and paired visual states. Complete
           remaining component-specific loading, validation and interaction
           states as their owning features are migrated.
+      - [ ] F04.1d1 New-version overlay, manifest polling, and safe reload after
+            pending saves. In progress on `migration/new-version-overlay`.
   - [x] F04.2 Russian i18n and compatible interpolation/plurals from the
         existing dictionary, without duplicate translation sources.
     - [x] F04.2a Rust locale adapter and matching reference cases, verified in

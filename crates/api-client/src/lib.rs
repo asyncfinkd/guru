@@ -9,6 +9,11 @@ mod operations;
 
 pub use guru_contracts as contracts;
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use guru_contracts::ErrorBody;
 use reqwest::{Client, Method, RequestBuilder, Response, header};
 use serde::{Serialize, de::DeserializeOwned};
@@ -110,6 +115,15 @@ pub struct FileResponse {
 pub struct ApiClient {
     origin: Url,
     http: Client,
+    mutations: Arc<AtomicUsize>,
+}
+
+struct InFlightMutation<'a>(&'a AtomicUsize);
+
+impl Drop for InFlightMutation<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl ApiClient {
@@ -131,12 +145,22 @@ impl ApiClient {
             .cookie_store(true)
             .redirect(reqwest::redirect::Policy::none());
         let http = builder.build().map_err(transport)?;
-        Ok(Self { origin, http })
+        Ok(Self {
+            origin,
+            http,
+            mutations: Arc::new(AtomicUsize::new(0)),
+        })
     }
 
     /// Runtime origin supplied by the frontend's AppConfig or the local proxy.
     pub fn origin(&self) -> &Url {
         &self.origin
+    }
+
+    /// Includes mutations sent by any clone of this client, until their
+    /// response is consumed or the request is cancelled.
+    pub fn has_pending_mutations(&self) -> bool {
+        self.mutations.load(Ordering::Relaxed) != 0
     }
 
     fn url(&self, segments: &[&str]) -> Result<Url, ApiError> {
@@ -178,8 +202,18 @@ impl ApiClient {
             .body(body)
     }
 
-    async fn response(&self, request: RequestBuilder, expected: u16) -> Result<Response, ApiError> {
-        let response = request.send().await.map_err(transport)?;
+    async fn response(
+        &self,
+        request: RequestBuilder,
+        expected: u16,
+    ) -> Result<(Response, Option<InFlightMutation<'_>>), ApiError> {
+        let (client, request) = request.build_split();
+        let request = request.map_err(transport)?;
+        let mutation = (!request.method().is_safe()).then(|| {
+            self.mutations.fetch_add(1, Ordering::Relaxed);
+            InFlightMutation(&self.mutations)
+        });
+        let response = client.execute(request).await.map_err(transport)?;
         let status = response.status().as_u16();
         if !response.status().is_success() {
             let retry_after = response
@@ -204,7 +238,7 @@ impl ApiClient {
                 actual: status,
             });
         }
-        Ok(response)
+        Ok((response, mutation))
     }
 
     async fn send_json<T: DeserializeOwned>(
@@ -212,7 +246,7 @@ impl ApiClient {
         request: RequestBuilder,
         expected: u16,
     ) -> Result<T, ApiError> {
-        let response = self.response(request, expected).await?;
+        let (response, _mutation) = self.response(request, expected).await?;
         let bytes = response.bytes().await.map_err(transport)?;
         serde_json::from_slice(&bytes).map_err(|error| ApiError::Decode {
             status: expected,
@@ -225,7 +259,7 @@ impl ApiClient {
         request: RequestBuilder,
         expected: u16,
     ) -> Result<JsonAttachment<T>, ApiError> {
-        let response = self.response(request, expected).await?;
+        let (response, _mutation) = self.response(request, expected).await?;
         let content_disposition = response
             .headers()
             .get(header::CONTENT_DISPOSITION)
@@ -248,7 +282,7 @@ impl ApiClient {
         request: RequestBuilder,
         expected: u16,
     ) -> Result<FileResponse, ApiError> {
-        let response = self.response(request, expected).await?;
+        let (response, _mutation) = self.response(request, expected).await?;
         let content_type = response
             .headers()
             .get(header::CONTENT_TYPE)
@@ -264,12 +298,12 @@ impl ApiClient {
     /// The text is read although nothing uses it: dropping an unread answer
     /// cancels the browser's request.
     async fn send_status(&self, request: RequestBuilder, expected: u16) -> Result<(), ApiError> {
-        let response = self.response(request, expected).await?;
+        let (response, _mutation) = self.response(request, expected).await?;
         response.bytes().await.map(drop).map_err(transport)
     }
 
     async fn send_empty(&self, request: RequestBuilder, expected: u16) -> Result<(), ApiError> {
-        let response = self.response(request, expected).await?;
+        let (response, _mutation) = self.response(request, expected).await?;
         let bytes = response.bytes().await.map_err(transport)?;
         if !bytes.is_empty() {
             return Err(ApiError::Decode {

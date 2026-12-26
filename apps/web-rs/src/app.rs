@@ -1,5 +1,8 @@
 use leptos::prelude::*;
 
+#[cfg(target_arch = "wasm32")]
+use crate::new_version::NewVersionGate;
+
 use crate::{
     forms::product_selection::{SelectionMutationContext, SelectionMutations},
     queries::{ApiQueries, ApiQueryContext, QueryCache},
@@ -43,11 +46,20 @@ pub fn App(config: AppConfig) -> impl IntoView {
     let queries = ApiQueries::new(cache, &config.api_origin);
     let selection: SelectionMutationContext =
         StoredValue::new_local(queries.clone().map(SelectionMutations::new));
+    #[cfg(target_arch = "wasm32")]
+    let api = queries.as_ref().ok().map(ApiQueries::api);
     let queries: ApiQueryContext = StoredValue::new_local(queries);
     provide_context(queries);
     provide_context(selection);
     provide_context(config);
-    view! { <AppRouter /> }
+    #[cfg(target_arch = "wasm32")]
+    let version_gate = view! { <NewVersionGate api=api /> };
+    #[cfg(not(target_arch = "wasm32"))]
+    let version_gate = ();
+    view! {
+        <AppRouter />
+        {version_gate}
+    }
 }
 
 #[cfg(test)]
