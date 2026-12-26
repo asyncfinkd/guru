@@ -10231,7 +10231,7 @@ export interface components {
             value: string;
         };
         FoundationJtbd: {
-            /** @description Final keywords linked to it (Gate 1, not built yet: 0). */
+            /** @description Phrases assigned to this JTBD in Gate 1 product demand. */
             final_count: number;
             /** Format: uuid */
             id: string;

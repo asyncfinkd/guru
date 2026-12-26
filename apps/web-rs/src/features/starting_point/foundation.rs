@@ -780,7 +780,7 @@ fn JtbdDetails(id: Uuid, data: Memo<ProductFoundation>) -> impl IntoView {
                 </span>
                 <strong class="text-sm">{read(|_, j| j.text.clone())}</strong>
                 <span class="text-xs text-ink-muted">
-                    {read(|_, j| ta(&format!("{P}.finalCount"), &[("count", &j.final_count.to_string())]))}
+                    {read(|_, j| ta(&format!("{P}.jtbdCount"), &[("count", &j.final_count.to_string())]))}
                 </span>
             </summary>
             <button type="button" class="mt-2 text-xs font-medium text-brand hover:underline" on:click=move |_| jump("product")>
@@ -800,14 +800,12 @@ fn ProductPanel(data: Memo<ProductFoundation>) -> impl IntoView {
     let shown = Memo::new(move |_| is_open.get());
     let preview = Memo::new(move |_| data.with(product_preview));
     let jtbd = Memo::new(move |_| data.with(|d| d.jtbd.iter().map(|j| j.id).collect::<Vec<_>>()));
-    let no_final = Memo::new(move |_| data.with(|d| d.jtbd.iter().all(|j| j.final_count == 0)));
     let details = move || {
         view! {
             <div class="flex flex-col gap-4">
                 <Step n=1 title=tp("steps.jtbd")>
                     {move || jtbd.with(Vec::is_empty).then(|| view! { <p class="text-xs text-ink-muted">{tp("choosePrimary")}</p> })}
                     <For each=move || jtbd.get() key=|id| *id let:id><JtbdDetails id data /></For>
-                    {move || no_final.get().then(|| view! { <p class="text-xs text-ink-muted">{tp("noFinal")}</p> })}
                 </Step>
                 <Step n=2>{rows(data, |d| d.segments.iter().map(|s| s.id).collect(), product_segment_row)}</Step>
                 <Step n=3><Row props=item_row(data, intent_row) /></Step>

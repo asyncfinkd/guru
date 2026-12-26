@@ -98,13 +98,8 @@ impl Extra {
                 .map(|r| (r.kind.clone(), r.platform.clone()))
                 .unwrap_or_default()
         };
-        let foundation = crate::routes::product_foundation::get_product_foundation(
-            State(state.clone()),
-            user.clone(),
-            Path((pid, product)),
-        )
-        .await?
-        .0;
+        crate::routes::product_strategy::require_product(state, user, pid, product).await?;
+        let foundation = super::product_foundation::build(state, user, pid, product).await?;
         let competitors: Vec<_> = guru_db::product_comparison::competitors(pool, user.id, pid)
             .await?
             .into_iter()

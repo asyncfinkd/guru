@@ -30,7 +30,7 @@ pub struct FoundationJtbd {
     /// The first JTBD: «Основной JTBD».
     pub primary: bool,
     pub text: String,
-    /// Final keywords linked to it (Gate 1, not built yet: 0).
+    /// Phrases assigned to this JTBD in Gate 1 product demand.
     pub final_count: usize,
 }
 
@@ -117,10 +117,23 @@ pub async fn get_product_foundation(
     Path((project_id, product_id)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<ProductFoundation>> {
     require_product(&state, &user, project_id, product_id).await?;
-    Ok(Json(build(&state, &user, project_id, product_id).await?))
+    let mut foundation = build(&state, &user, project_id, product_id).await?;
+    if !foundation.jtbd.is_empty() {
+        let counts = super::product_demand::load(&state, &user, project_id, product_id)
+            .await?
+            .jtbd_counts();
+        foundation.jtbd.retain_mut(|jtbd| {
+            let Some(&count) = counts.get(&jtbd.id) else {
+                return false;
+            };
+            jtbd.final_count = count;
+            true
+        });
+    }
+    Ok(Json(foundation))
 }
 
-/// The foundation of a product open to the user (also read by «Что мы доносим до клиента»).
+/// Strategy values reused by Gate 3. Only the public foundation response reads demand counts.
 pub(crate) async fn build(
     state: &AppState,
     user: &CurrentUser,
@@ -140,14 +153,15 @@ pub(crate) async fn build(
         .await?
         .unwrap_or_default()
         .iter()
-        .map(|j| (j.id, crate::routes::jtbd::domain_of(j).sentence(false)))
-        .filter(|(_, s)| !s.trim().is_empty())
         .enumerate()
-        .map(|(i, (id, text))| FoundationJtbd {
-            id,
-            primary: i == 0,
-            text,
-            final_count: 0,
+        .filter_map(|(i, j)| {
+            let text = crate::routes::jtbd::domain_of(j).sentence(false);
+            (!text.trim().is_empty()).then_some(FoundationJtbd {
+                id: j.id,
+                primary: i == 0,
+                text,
+                final_count: 0,
+            })
         })
         .collect();
 

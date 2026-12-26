@@ -7163,6 +7163,8 @@ async fn product_demand_workspace(pool: PgPool) {
     .await;
     let product = r.body["id"].as_str().unwrap().to_owned();
     let uri = format!("{base}/products/{product}/demand");
+    let foundation_uri = format!("{base}/products/{product}/foundation");
+    let foundation = || call(&app, "GET", &foundation_uri, c, None, None);
 
     // Nothing yet.
     let r = call(&app, "GET", &uri, c, None, None).await;
@@ -7181,6 +7183,9 @@ async fn product_demand_workspace(pool: PgPool) {
         r.body["selections"][0]["benchmarks"][0]["title"],
         "Недостаточно данных для CTR"
     );
+    let summary = foundation().await;
+    assert_eq!(summary.status, StatusCode::OK, "{:?}", summary.body);
+    assert_eq!(summary.body["jtbd"], json!([]));
 
     // A confirmed Gate 0 phrase and the main JTBD; the phrase shares «маргарит» with the product name → JTBD №1.
     let keywords = format!("{base}/products/{product}/keywords");
@@ -7226,6 +7231,7 @@ async fn product_demand_workspace(pool: PgPool) {
     );
     assert_eq!(r.body["counts"]["primary"], 1);
     assert_eq!(r.body["jtbd"][0]["number"], 1);
+    assert_eq!(foundation().await.body["jtbd"][0]["final_count"], 1);
 
     // A metric stores the phrase; all six → the third block is ready.
     let key = "пицца москва";
@@ -7322,6 +7328,22 @@ async fn product_demand_workspace(pool: PgPool) {
         format!("additional:{extra}")
     );
     assert_eq!(r.body["counts"][format!("additional:{extra}")], 1);
+    let summary = foundation().await;
+    assert_eq!(summary.body["jtbd"].as_array().unwrap().len(), 1);
+    assert_eq!(summary.body["jtbd"][0]["id"], main);
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/jtbd/{extra}"),
+        c,
+        Some(json!({"situation": "днём", "desired_action": "пообедать", "result": "успеть"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let summary = foundation().await;
+    assert_eq!(summary.body["jtbd"][1]["id"], extra);
+    assert_eq!(summary.body["jtbd"][1]["final_count"], 1);
     assert_eq!(
         assign(
             key,
@@ -7333,6 +7355,7 @@ async fn product_demand_workspace(pool: PgPool) {
     );
     let r = assign("маргарита с доставкой", json!("pending")).await;
     assert_eq!(r.body["phrases"][0]["bucket"], "pending");
+    assert_eq!(foundation().await.body["jtbd"][0]["final_count"], 0);
     let r = assign("маргарита с доставкой", Value::Null).await;
     assert_eq!(r.body["phrases"][0]["bucket"], "primary");
     // Removing the JTBD sends its phrases out of JTBD.
@@ -7347,6 +7370,7 @@ async fn product_demand_workspace(pool: PgPool) {
     .await;
     let r = call(&app, "GET", &uri, c, None, None).await;
     assert_eq!(r.body["phrases"][1]["bucket"], "pending");
+    assert_eq!(foundation().await.body["jtbd"].as_array().unwrap().len(), 1);
     let r = call(
         &app,
         "PUT",
@@ -7376,6 +7400,75 @@ async fn product_demand_workspace(pool: PgPool) {
     .await;
     assert_eq!(r.body["rows"][0]["phrase"], "пицца москва");
     assert_eq!(r.body["rows"][0]["values"][0], "100");
+
+    for number in 1..=10 {
+        let r = add(&format!("маргарита вариант {number}")).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let r = add("доставка роллов").await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["counts"]["all"], 13);
+    assert_eq!(r.body["counts"]["outside"], 2);
+    assert_eq!(r.body["counts"]["primary"], 11);
+    let summary = foundation().await;
+    assert_eq!(summary.status, StatusCode::OK, "{:?}", summary.body);
+    assert_eq!(
+        summary.body["jtbd"][0]["final_count"],
+        r.body["counts"]["primary"]
+    );
+
+    let r = call(
+        &app,
+        "POST",
+        &format!("{base}/products"),
+        c,
+        Some(json!({"name": "Овощной салат", "primary_category_id": pizza})),
+        None,
+    )
+    .await;
+    let salad = r.body["id"].as_str().unwrap();
+    let salad_jtbd = call(
+        &app,
+        "POST",
+        &format!("{base}/products/{salad}/jtbd"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    let salad_id = salad_jtbd.body["id"].as_str().unwrap();
+    let r = call(
+        &app,
+        "PATCH",
+        &format!("{base}/jtbd/{salad_id}"),
+        c,
+        Some(json!({"situation": "днём", "desired_action": "пообедать", "result": "успеть"})),
+        Some("1"),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = call(
+        &app,
+        "GET",
+        &format!("{base}/products/{salad}/foundation"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["jtbd"][0]["final_count"], 0);
+    let other_cookie = register(&app, "other@example.com").await;
+    let r = call(
+        &app,
+        "GET",
+        &foundation_uri,
+        Some(&other_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     let other = "00000000-0000-0000-0000-000000000001";
     let r = call(

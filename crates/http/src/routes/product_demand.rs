@@ -718,6 +718,26 @@ impl Loaded {
         self.jtbd.iter().skip(1).map(|j| j.id).collect()
     }
 
+    /// The existing product-demand tab totals, matched to actual JTBD IDs.
+    pub(crate) fn jtbd_counts(&self) -> HashMap<Uuid, usize> {
+        let counts = domain::counts(&self.buckets());
+        self.jtbd
+            .iter()
+            .enumerate()
+            .map(|(index, jtbd)| {
+                let bucket = if index == 0 {
+                    Bucket::Primary
+                } else {
+                    Bucket::Additional(jtbd.id)
+                };
+                (
+                    jtbd.id,
+                    counts.get(&bucket.key()).copied().unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
     /// The bucket of every entry, in list order.
     fn buckets(&self) -> Vec<Bucket> {
         let main = self.main_jtbd();
