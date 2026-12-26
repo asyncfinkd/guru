@@ -37,11 +37,16 @@ users now share `features/lead_economic_limits.rs`.
 
 ## Not verified yet
 
-The remaining Gate 1 and Gate 2 blocks, Gate 3 campaign blocks, Gate 4 and Gate
-5 targets, and the remaining Gate 6 sections still need destination checks. For
-the Gate 3 РСЯ, Gate 4 finance and Gate 5 awareness steps, the current journey
-compares the route, the stored state and the sidebar. The two passport steps are
-checked on the real page by the X01b journey ([passport.md](passport.md)).
+The remaining Gate 1 and Gate 2 destinations still need browser checks. The Gate
+4 Search card can be opened and focused, while its dedicated workspace and exact
+Direct report link remain in G04Af. The Gate 4 finance quick step reaches the
+scope, and its confirmed business and customer destinations remain in G04Ag. The
+Gate 5 awareness quick step remains a route check until the 5A controls are
+ported in G05Ae. The Gate 6 company efficiency destination remains in G06f and
+depends on G04Ag.
+
+The two passport steps are checked on the real page by the X01b journey
+([passport.md](passport.md)).
 
 Gate 2 company services: the G02a journey opens three of them and one missing
 step of each on the real page, with the focus inside
@@ -56,6 +61,13 @@ also opens the actual company and product «Журнал и выводы» secti
 Calendar and Reporting goal route. The product case selects a different catalog
 product and checks the saved selection through the API. Only the goal-route
 prerequisites are marked complete in the browser fixture.
+
+The expanded journey opens and focuses all five paid product cards in Gate 3. It
+checks the actual company and product import scopes in Gate 4 and opens a file
+chooser from the product РСЯ report card. Gate 5 checks the selected product's
+overview and the company and product Aladdin recommendations with the
+corresponding analysis object selected. Gate 6 also opens the actual product
+«План, прогноз и факт» section and checks the saved product selection.
 
 ## Reproduction
 
