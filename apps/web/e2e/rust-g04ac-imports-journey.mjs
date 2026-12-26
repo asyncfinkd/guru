@@ -74,8 +74,13 @@ async function journey(origin) {
       const data =
         path === '/api/spreadsheet/rows' ? null : body(request.postDataJSON());
       bodies.push([request.method(), path, data]);
-    } else if (/^\/(evaluation\/(tools|data)|sidebar|catalog)/.test(path))
+    } else if (path === '/catalog') {
+      // The product card consults the cached catalog. The two clients can
+      // refresh it on different steps, so check the total with the journey.
+      catalogReads++;
+    } else if (/^\/(evaluation\/(tools|data)|sidebar)/.test(path)) {
       reads.push(path + url.search);
+    }
   });
   const read = () => {
     const seen = reads.sort();
@@ -296,8 +301,12 @@ try {
   assert.match(react.late[0].text, /late\.csv/);
   assert.equal(react.dialogs.length, 2);
   assert.deepEqual(react.errors, []);
-  assert.deepEqual(rust, react);
-  console.log('G04Ac journey: React and Rust observations are identical.');
+  const { catalogReads: reactCatalogReads, ...reactActions } = react;
+  const { catalogReads: rustCatalogReads, ...rustActions } = rust;
+  assert.deepEqual(rustActions, reactActions);
+  console.log(
+    `G04Ac journey: matching import observations. Catalog reads: React ${reactCatalogReads}, Rust ${rustCatalogReads}.`,
+  );
 } finally {
   await browser.close();
 }

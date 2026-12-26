@@ -45,7 +45,7 @@ const item = (n, change = {}) => ({
   period_end: '2026-11-14',
   period_start: '2026-11-01',
   phrases: 0,
-  report_type: 'performance',
+  report_type: 'perf',
   search_kind: null,
   status: 'imported',
   tool: 'yandex_rsya',
