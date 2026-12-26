@@ -82,8 +82,9 @@ pub fn ApprovedComparisons(
                         queries.approved_comparisons.fetch(key).await;
                     }
                 }
-                Err(failure) => {
-                    error.try_set(Some(error_message(&failure)));
+                Err(_) => {
+                    // The React plan-link handler shows the localized generic failure.
+                    error.try_set(Some(t("errors.generic")));
                 }
             }
             busy.try_set(false);

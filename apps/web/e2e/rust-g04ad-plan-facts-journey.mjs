@@ -140,7 +140,7 @@ async function journey(origin) {
     await picker.selectOption('');
     await card
       .getByRole('alert')
-      .filter({ hasText: 'Связь не принята.' })
+      .filter({ hasText: 'Что-то пошло не так. Попробуйте ещё раз.' })
       .waitFor();
     await waitForValue(plan);
     const refused = await snapshot();

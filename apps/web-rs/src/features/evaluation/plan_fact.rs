@@ -11,7 +11,6 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::format::{fmt, fmt_date, percent};
-use crate::features::starting_point::company::error_message;
 use crate::features::traffic::{latest, ui::gate_path};
 use crate::i18n::{Options, t, ta, translate_value};
 use crate::queries::use_api_queries;
@@ -205,8 +204,9 @@ fn PlanDetails(
                         queries.evaluation_data.fetch(key).await;
                     }
                 }
-                Err(failure) => {
-                    error.try_set(Some(error_message(&failure)));
+                Err(_) => {
+                    // The React plan-link handler shows the localized generic failure.
+                    error.try_set(Some(t("errors.generic")));
                 }
             }
             busy.try_set(false);
