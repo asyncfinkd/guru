@@ -102,16 +102,25 @@ fn period_key(target: &BusinessTarget) -> String {
 #[component]
 pub fn PeriodIdentity(period: BusinessPeriodView) -> impl IntoView {
     let context = &period.period.context;
-    let (id, vat) = (context.target.report_id.to_string(), context.vat.as_str());
-    let meta = format!(
-        "{} · {} · {}",
-        report_source(&period),
-        ta("evaluation.business.reportIdentifier", &[("id", &id)]),
-        ta(
-            "evaluation.business.vatMode",
-            &[("value", if vat.is_empty() { "—" } else { vat })]
-        ),
+    let report_source = report_source(&period);
+    let id = context.target.report_id.to_string();
+    let identifier = ta("evaluation.business.reportIdentifier", &[("id", &id)]);
+    let vat = context.vat.as_str();
+    let vat = ta(
+        "evaluation.business.vatMode",
+        &[("value", if vat.is_empty() { "—" } else { vat })],
     );
+    let tool = tool_name(&context.target);
+    let campaign = if context.campaign.is_empty() {
+        context.external_campaign_id.clone()
+    } else {
+        context.campaign.clone()
+    };
+    let number = context.external_campaign_id.clone();
+    let account = context.account_id.clone();
+    let url = context.page_url.clone();
+    let start = context.period_start.to_string();
+    let end = context.period_end.to_string();
     let read_only = period.read_only_variant.unwrap_or_default();
     let older = period
         .period
@@ -120,13 +129,13 @@ pub fn PeriodIdentity(period: BusinessPeriodView) -> impl IntoView {
         .any(|entry| entry.target.report_id != context.target.report_id);
     view! {
         <div class="space-y-1 break-words text-xs text-ink-muted">
-            <p>{identity(&period)}</p>
-            <p>{place_and_dates(&period)}</p>
-            <p>{meta}</p>
+            <p>{tool}" ·"{" "}{campaign}" · № "{number}" ·"{" "}{account}</p>
+            <p>{url}" · "{start}" — "{end}</p>
+            <p>{report_source}" ·"{" "}{identifier}" ·"{" "}{vat}</p>
             {read_only.then(|| view! { <p>{business_text("historicalVariant")}</p> })}
             {(!read_only && older).then(|| view! { <p>{business_text("cohortVersions")}</p> })}
             {period.report_status.map(|status| view! {
-                <p>{format!("{} · {}", business_text("reportImportStatus"), translate_fallback(&format!("evaluation.imports.status.{status}"), &status))}</p>
+                <p>{business_text("reportImportStatus")}" ·"{" "}{translate_fallback(&format!("evaluation.imports.status.{status}"), &status)}</p>
             })}
         </div>
     }
@@ -215,10 +224,14 @@ pub fn ConfirmedBusiness(
                 <Show when=move || visible.get()>
                     {move || periods.with(|periods| periods.current.clone()).map(|period| {
                         let attribution = &period.period.context.attribution;
-                        let scope = format!("{} {} {}", if attribution.is_empty() { String::new() } else {
+                        let attribution = if attribution.is_empty() {
+                            String::new()
+                        } else {
                             ta("evaluation.business.attribution", &[("value", attribution)])
-                        }, business_text("cohort"), period.period.context.time_zone);
-                        view! { <PeriodIdentity period /><p class="break-words text-xs text-ink-muted">{scope}</p> }
+                        };
+                        let cohort = business_text("cohort");
+                        let timezone = period.period.context.time_zone.clone();
+                        view! { <PeriodIdentity period /><p class="break-words text-xs text-ink-muted">{attribution}" "{cohort}" "{timezone}</p> }
                     })}
                     {move || period.get().filter(|period| product.is_none_or(|id| period.context.product_id == Some(id))).map(|period| view! { <Outcomes period /> })}
                     {move || period.get().map(|period| view! { <SoldProducts period product products=products.get() /> })}

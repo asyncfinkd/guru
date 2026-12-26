@@ -80,16 +80,18 @@ export async function fixTimes(page) {
       fixLabel(item.goal.source);
     });
   });
-  await fix(/\/report(\?.*)?$/, (data) => {
-    data.history.forEach((event, i) => {
-      event.at = minute(i);
-      if (event.source.at) event.source.at = minute(i);
-      if (event.source.id) event.source.id = FIXED_ID;
-      fixLabel(event.source);
-    });
-    for (const action of data.calendar)
-      if (action.completed_at) action.completed_at = minute(9);
+  await fix(/\/report(\?.*)?$/, fixReportTimes);
+}
+
+function fixReportTimes(data) {
+  data.history.forEach((event, i) => {
+    event.at = minute(i);
+    if (event.source.at) event.source.at = minute(i);
+    if (event.source.id) event.source.id = FIXED_ID;
+    fixLabel(event.source);
   });
+  for (const action of data.calendar)
+    if (action.completed_at) action.completed_at = minute(9);
 }
 
 /** A task with its fields; `result` and `status` are optional. */
@@ -438,5 +440,6 @@ export const routeResults = (page, state = {}) =>
     const product = new URL(route.request().url()).searchParams.get('product');
     const results = reportResults(product, state.linked);
     const json = { ...(await response.json()), ...results };
+    fixReportTimes(json);
     return route.fulfill({ response, json });
   });
