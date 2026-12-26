@@ -9,6 +9,8 @@ mod aladdin_text;
 #[cfg(target_arch = "wasm32")]
 mod baseline;
 #[cfg(target_arch = "wasm32")]
+mod campaign_lock;
+#[cfg(target_arch = "wasm32")]
 mod command;
 #[cfg(target_arch = "wasm32")]
 mod current_forecast;
@@ -16,6 +18,12 @@ mod current_forecast;
 mod funnel;
 #[cfg(target_arch = "wasm32")]
 mod history;
+#[cfg(target_arch = "wasm32")]
+mod learning;
+#[cfg(target_arch = "wasm32")]
+mod learning_format;
+#[cfg(target_arch = "wasm32")]
+mod learning_review;
 #[cfg(target_arch = "wasm32")]
 mod links;
 #[cfg(target_arch = "wasm32")]

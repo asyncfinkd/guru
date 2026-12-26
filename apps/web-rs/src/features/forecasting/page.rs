@@ -13,6 +13,7 @@ use leptos_router::hooks::use_location;
 use super::command::CompanyCommand;
 use super::funnel::CompanyFunnel;
 use super::history::ForecastHistory;
+use super::learning::LearningLoop;
 use super::market_boundary::MarketForecastBoundary;
 use super::overview::ForecastOverview;
 use super::sources::ForecastSources;
@@ -211,7 +212,7 @@ fn ObjectSection(gate: GateDefinition, scope: ForecastScope) -> impl IntoView {
                     <Disclosure id="forecast-details-decisions" scope_children=false class_name=PANEL>
                         <summary class=SUMMARY>{t("forecasting.overview.history")}</summary>
                         <div class="flex min-w-0 flex-col gap-3 border-t border-line p-3">
-                            // G05Af «Цикл обучения».
+                            <LearningLoop scope />
                             <ForecastHistory scope />
                             <ForecastSources scope />
                         </div>

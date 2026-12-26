@@ -7,7 +7,6 @@ export const UNPORTED = [
   // «Подтверждённый бизнес» of Gate 4.
   '#command-inputs > details > :not(summary)',
   '#stage-act > details > :not(summary)',
-  '#learning-loop',
 ].join(', ');
 
 export async function refuseAladdinWrite(page, path, control) {
@@ -705,5 +704,175 @@ export const visits = (change = {}) => ({
   sampled: false,
   start: '2026-12-01',
   time_zone: 'Europe/Moscow',
+  ...change,
+});
+
+/** A product's own week with a lead goal: its forecast can be fixed. */
+export async function plannedProduct(call, root, product, name) {
+  const forecast = `${root}/forecast/products/${product}`;
+  const set = (key, value) => call(forecast + '/period', 'PUT', { key, value });
+  const { today } = await set('duration', '7');
+  const { timing } = await set('change', today);
+  await call(
+    `${root}/products/${product}/goal`,
+    'PUT',
+    {
+      metric: 'leads',
+      start: timing.after.start,
+      end: timing.after.end,
+      target: '40',
+      budget: '5000',
+      allowed_cost: '300',
+    },
+    0,
+  );
+  return { name, product };
+}
+
+export const fixLearning = (call, root, product) =>
+  call(`${root}/forecast/products/${product}/learning/lock`, 'POST', {
+    decision_plan: 'Запустить поиск, затем РСЯ',
+    hypotheses: ['5 000', '10 000', '2,5', '3', '', '900'],
+  });
+
+const rate = (mean) => ({
+  a: 3,
+  b: 97,
+  k: 12,
+  mean,
+  n: 480,
+  p10: mean / 2,
+  p90: mean * 1.6,
+  prior: 0.03,
+  weight: 100,
+});
+
+/** A finished cycle with every kind of diagnosis step. */
+export const reviewed =
+  (decision, change = {}) =>
+  (data) => {
+    const [view] = data.locks;
+    view.ended = true;
+    view.facts = [4800, 9500, 0.031, 0.0045, null, 45000];
+    view.journal = [
+      {
+        created_at: '2026-12-09T10:00:00Z',
+        entry: {
+          bounce: 41.5,
+          clicks: 295,
+          date: '2026-12-08',
+          external: 'Праздники',
+          goal_ok: 'yes',
+          impressions: 9500,
+          launch_date: '2026-12-02',
+          leads: 2,
+          moderation: 'no',
+          note: 'Сменили заголовок',
+          publications: 3,
+          revenue: 45000,
+          sales: 1,
+          spend: 4800.5,
+          test_lead_ok: null,
+        },
+        id: id(60),
+      },
+    ];
+    const link = (name, status, value) => ({
+      kind: 'link',
+      high: 0.05,
+      link: name,
+      low: 0.02,
+      status,
+      value,
+    });
+    view.review = {
+      decision,
+      diagnosis: {
+        broken_link: 'site_conversion',
+        clicks_needed: 700,
+        miss: 'link',
+        outcome: 'miss',
+        steps: [
+          { kind: 'data', reason: 'confirmed', status: 'ok' },
+          { kind: 'fact' },
+          { kind: 'result', above: true },
+          {
+            kind: 'execution',
+            budget: 5000,
+            moderation_failed: false,
+            spent: 2100,
+            status: 'problem',
+          },
+          {
+            kind: 'volume',
+            chance: 0.42,
+            clicks: 295,
+            leads: 2,
+            p: 0.03,
+            status: 'problem',
+          },
+          { kind: 'bounce', bounce: 41.5 },
+          link('ctr', 'ok', 0.031),
+          link('site_conversion', 'problem', 0.0045),
+          link('sale_conversion', 'nodata', null),
+          { kind: 'external', status: 'unconfirmed', text: 'Праздники' },
+        ],
+      },
+      fact: {
+        clicks: 295,
+        impressions: 9500,
+        leads: 2,
+        revenue: 45000,
+        sales: 1,
+        spend: 4800.5,
+      },
+      journal: view.journal[0].entry,
+      update: {
+        coverage: { hits: 2, total: 5 },
+        rates: [
+          { link: 'ctr', update: rate(0.031) },
+          { link: 'site_conversion', update: rate(0.0087) },
+        ],
+        sources: { aladdin: 1, hypothesis: 2 },
+      },
+      ...change,
+    };
+    data.knowledge = [
+      {
+        calibration: 1.25,
+        channel: 'Яндекс Директ',
+        cycles: 3,
+        hits: 2,
+        misses: [
+          { count: 2, miss: 'link' },
+          { count: 1, miss: 'external' },
+        ],
+        niche: 'Свадебные платья',
+        norms: { ctr: 0.031, sale_conversion: null, site_conversion: 0.0087 },
+        total: 5,
+        weights: { aladdin: 0.4, hypothesis: 0.6 },
+      },
+    ];
+  };
+
+/** The candidates of an approved plan with two campaigns. */
+export const captured = (change = {}) => ({
+  block: null,
+  campaigns: [
+    {
+      account: 'atelier',
+      external_id: '7123456',
+      id: CAMPAIGN,
+      name: 'Свадебные платья · поиск',
+    },
+    {
+      account: 'atelier',
+      external_id: '7123457',
+      id: id(6),
+      name: 'Вечерние платья · РСЯ',
+    },
+  ],
+  candidate: { revision: 'r1', snapshot: lock(1).snapshot },
+  locks: [],
   ...change,
 });
