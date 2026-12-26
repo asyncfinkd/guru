@@ -1,7 +1,7 @@
 // Full Gate 4 page through the analytical disclosures, using fixed report evidence.
 import assert from 'node:assert/strict';
 import { api, blur, routeGets, runPairs } from './rust-g00-pair-runner.mjs';
-import { seedProject } from './rust-g02-fixture.mjs';
+import { seedProducts, seedProject } from './rust-g02-fixture.mjs';
 import { scopeOf, UNPORTED } from './rust-g04-fixture.mjs';
 
 const unported = [
@@ -269,14 +269,19 @@ const fixture =
     );
   };
 let project;
-const seed = (context, origin) =>
-  (project ??= seedProject(
-    (path, method, data, version) =>
-      api(context, origin, path, method, data, version),
-    'Ателье «Нить»',
-  ));
-async function open(page) {
-  const tool = scopeOf(page, 'company');
+let productProject;
+const seed = (context, origin, scenario) => {
+  const call = (path, method, data, version) =>
+    api(context, origin, path, method, data, version);
+  const create = () => seedProject(call, 'Ателье «Нить»');
+  if (scenario.name !== 'product-analysis') return (project ??= create());
+  return (productProject ??= create().then(async (seeded) => ({
+    ...seeded,
+    ...(await seedProducts(call, seeded.root)),
+  })));
+};
+async function open(page, scope) {
+  const tool = scopeOf(page, scope);
   for (const summary of [
     tool.platform('yandex'),
     tool.direct,
@@ -380,6 +385,20 @@ const scenarios = [
     },
   },
   {
+    name: 'product-analysis',
+    scope: 'product',
+    before: fixture({ loaded: true }),
+    action: async (card) => {
+      await show(card, 'registry');
+      const journal = await show(card, 'journal');
+      await journal.locator('[data-evaluation-iteration-add]').click();
+      await journal
+        .locator('[data-evaluation-iteration-form] textarea')
+        .first()
+        .fill('Новая заявка по товару');
+    },
+  },
+  {
     name: 'journal-comparison',
     before: fixture({ loaded: true }),
     action: async (card) => {
@@ -398,11 +417,11 @@ await runPairs({
   unported,
   ready: (page) => page.locator('main header').first(),
   section: (page) => page.locator('main header').first(),
-  scenarios: scenarios.map(({ name, before, action }) => ({
+  scenarios: scenarios.map(({ name, before, action, scope = 'company' }) => ({
     name,
     before,
     async action({ page }) {
-      await action(await open(page));
+      await action(await open(page, scope));
       await blur(page);
     },
   })),
