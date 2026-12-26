@@ -1,4 +1,5 @@
 // Shared fixture of the Gate 4 checks.
+import { xlsx } from './xlsx-fixture.mjs';
 
 const tool = '[data-evaluation-tool]';
 /** React blocks that the Leptos page does not have yet. */
@@ -84,11 +85,6 @@ export const unknownFile = {
   mimeType: 'text/plain',
   buffer: Buffer.from('нет;данных'),
 };
-export const structureFile = {
-  name: 'campaign.xlsx',
-  mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  buffer: Buffer.from('PK'),
-};
 /** What the server reads from a structure of «Директ». */
 export const structureSheets = {
   rows: [],
@@ -126,6 +122,14 @@ export const structureSheets = {
       ],
     },
   ],
+};
+export const structureFile = {
+  name: 'campaign.xlsx',
+  mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  buffer: xlsx(
+    structureSheets.sheets.map(({ rows }) => rows),
+    structureSheets.sheets.map(({ name }) => name),
+  ),
 };
 /** Picks a file in the import of a card, or in the shared one. */
 export const pickFile = (card, file, shared = false) =>

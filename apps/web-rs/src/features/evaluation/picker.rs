@@ -7,7 +7,7 @@ use leptos::prelude::*;
 
 use crate::features::forecasting::page::groups;
 use crate::features::starting_point::company::error_message;
-use crate::features::traffic::service::latest;
+use crate::features::traffic::latest;
 use crate::forms::product_selection::use_selection_mutations;
 use crate::i18n::t;
 use crate::queries::{QueryView, use_api_queries};

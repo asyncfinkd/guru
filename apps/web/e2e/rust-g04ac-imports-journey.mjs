@@ -23,7 +23,6 @@ import {
   reportFile,
   scopeOf,
   structureFile,
-  structureSheets,
   unknownFile,
 } from './rust-g04-fixture.mjs';
 
@@ -68,9 +67,13 @@ async function journey(origin) {
   page.on('request', (request) => {
     const url = new URL(request.url());
     const path = url.pathname.replace('/api' + root, '');
-    if (request.method() !== 'GET')
-      bodies.push([request.method(), path, body(request.postDataJSON())]);
-    else if (/^\/(evaluation\/(tools|data)|sidebar|catalog)/.test(path))
+    if (request.method() !== 'GET') {
+      const data =
+        path === '/api/spreadsheet/rows'
+          ? request.postDataBuffer()?.toString('base64')
+          : body(request.postDataJSON());
+      bodies.push([request.method(), path, data]);
+    } else if (/^\/(evaluation\/(tools|data)|sidebar|catalog)/.test(path))
       reads.push(path + url.search);
   });
   const read = () => {
@@ -157,14 +160,14 @@ async function journey(origin) {
   // The report: its fields, corrected and checked again.
   await step('picked', () => pickFile(card, reportFile()));
   await step('typed', async () => {
-    await field('Валюта').fill('usd');
+    await field('Валюта ISO').fill('usd');
     await form().locator('summary').click();
     await form().locator('input[type=date]').first().fill('2026-11-02');
     await refresh();
   });
   await step('checked', () => press(CHECK));
   await step('corrected', async () => {
-    await field('Валюта').fill('RUB');
+    await field('Валюта ISO').fill('RUB');
     await form().locator('input[type=date]').first().fill('2026-11-01');
     await form().getByRole('checkbox').check();
     await press(CHECK);
@@ -212,9 +215,6 @@ async function journey(origin) {
   await posts(imports + '/preview', failed);
   await step('previewFailed', () => pickFile(card, reportFile()));
   await step('unknown', () => pickFile(card, unknownFile));
-  await page.route('**/api/spreadsheet/rows', (route) =>
-    route.fulfill({ json: structureSheets }),
-  );
   await step('structure', () => pickFile(card, structureFile));
   await step('structureImported', () => press(IMPORT));
   await step('structureAgain', async () => {

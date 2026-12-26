@@ -42,7 +42,7 @@ const escape = (text) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 /** `sheets`: rows of cell texts, one array per sheet. */
-export function xlsx(sheets) {
+export function xlsx(sheets, names = []) {
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const office =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -71,7 +71,7 @@ export function xlsx(sheets) {
     ],
     [
       'xl/workbook.xml',
-      `<workbook xmlns="${main}" xmlns:r="${office}"><sheets>${sheets.map((_, i) => `<sheet name="Лист${i + 1}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+      `<workbook xmlns="${main}" xmlns:r="${office}"><sheets>${sheets.map((_, i) => `<sheet name="${escape(names[i] ?? `Лист${i + 1}`)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
     ],
     [
       'xl/_rels/workbook.xml.rels',

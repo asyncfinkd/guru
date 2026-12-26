@@ -20,7 +20,7 @@ use crate::features::gates::GateHeader;
 use crate::features::navigator::open_target::reveal_target;
 use crate::features::navigator::targets::escape;
 use crate::features::starting_point::company::error_message;
-use crate::features::traffic::service::latest;
+use crate::features::traffic::latest;
 use crate::forms::product_selection::use_selection_mutations;
 use crate::i18n::t;
 use crate::queries::use_api_queries;

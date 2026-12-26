@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use super::active_tool::catalog_tools;
 use super::import_flow::{BUTTON, NOTE, PRIMARY};
 use super::import_text::{issue_message, ti};
-use crate::features::traffic::service::latest;
+use crate::features::traffic::latest;
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
 

@@ -55,3 +55,6 @@ mod vk_field;
 #[cfg(target_arch = "wasm32")]
 mod webmaster;
 pub mod webmaster_view;
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) use service::latest;
