@@ -201,6 +201,8 @@ async function journey(origin) {
   });
   await step('imported', () => press(IMPORT));
   await step('repeated', () => confirm(reportFile()));
+  await step('unchanged', () => press(IMPORT));
+  await step('repeatChanged', () => confirm(reportFile('3500')));
   await step('skipped', () => press(IMPORT));
   await step('revision', async () => {
     await confirm(reportFile('4000'));
@@ -230,6 +232,10 @@ async function journey(origin) {
     await route.continue();
   });
   await confirm(reportFile('5000', { name: 'late.csv' }));
+  await form()
+    .locator('select')
+    .filter({ has: page.locator('option[value=update]') })
+    .selectOption('update');
   await press(IMPORT);
   await card.getByRole('status').waitFor();
   observed.saving = await look();
@@ -279,6 +285,7 @@ try {
   assert(react.typed[0].fields.some(([, value]) => value === '2026-11-02'));
   assert.match(react.importFailed[0].text, /Нет ответа\./);
   assert.match(react.imported[0].text, /Обновлено кампаний: 1/);
+  assert.match(react.unchanged[0].text, /изменений нет/);
   assert.match(react.skipped[0].text, /Уже импортировано/);
   assert.match(react.revision[0].text, /Обновлён с историей/);
   assert.match(react.unknown[0].text, /notes\.txt — /);
