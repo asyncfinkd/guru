@@ -141,3 +141,46 @@ export const pickFile = (card, file, shared = false) =>
         : 'div:has(> [data-evaluation-import]) > [data-evaluation-file]',
     )
     .setInputFiles(file);
+
+/** Search performance export whose filter needs human confirmation. */
+export function searchXlsx(spend, name = 'search.XLSX') {
+  const rows = [
+    ['Отчёт: Статистика по кампании · Размещение в поиске'],
+    ['Клиент: ООО Кофейня (coffee-shop)'],
+    ['Период: 01.11.2026 - 14.11.2026'],
+    ['Часовой пояс: Europe/Moscow'],
+    ['Атрибуция: Последний значимый переход'],
+    ['Цель: Заявка'],
+    ['НДС: без НДС'],
+    [
+      '№ Кампании',
+      'Кампания',
+      '№ Группы',
+      '№ Объявления',
+      'Показы',
+      'Клики',
+      'CTR, %',
+      'Расход, ₽',
+      'Конверсии',
+      'CPA',
+    ],
+    [
+      '7123456',
+      'Кофе зерно',
+      '551',
+      '9001',
+      '1200',
+      '60',
+      '5',
+      spend,
+      '3',
+      '1000',
+    ],
+  ];
+  return {
+    name,
+    mimeType:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: xlsx([rows], ['Отчёт']),
+  };
+}
