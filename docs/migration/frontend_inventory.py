@@ -27,7 +27,7 @@ def snapshot(revision):
     archive = git("archive", commit, "apps/web", OPENAPI, CLIENT, LOCALE)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         files = {
-            member.name: tar.extractfile(member).read().decode("utf-8")
+            member.name: tar.extractfile(member).read()
             for member in tar
             if member.isfile()
         }
@@ -39,7 +39,7 @@ def snapshot(revision):
         if method in HTTP_METHODS
     }
     ids = [operation["operationId"] for operation in operations.values()]
-    client_ids = set(re.findall(r'operations\["([^"]+)"\]', files[CLIENT]))
+    client_ids = set(re.findall(r'operations\["([^"]+)"\]', files[CLIENT].decode("utf-8")))
     if len(set(ids)) != len(operations) or set(ids) != client_ids:
         raise ValueError(f"Operation IDs are duplicated or differ from the TS client at {commit}")
     return commit, files, contract, operations
@@ -73,8 +73,8 @@ def if_match(operation):
 
 def metrics(data):
     _, files, contract, operations = data
-    source = [body for path, body in files.items() if path.startswith(WEB) and kind(path) == "source"]
-    tests = [body for path, body in files.items() if path.startswith(WEB) and kind(path) == "test"]
+    source = [body.decode("utf-8") for path, body in files.items() if path.startswith(WEB) and kind(path) == "source"]
+    tests = [body.decode("utf-8") for path, body in files.items() if path.startswith(WEB) and kind(path) == "test"]
     schemas = contract["components"]["schemas"]
     return {
         "Web source files": len(source),
@@ -155,7 +155,11 @@ def render(previous, current):
     print("```\n")
     print("## Complete file inventory\n\n```text\nKind\tLines\tPath")
     for path in sorted(path for path in files if path.startswith(WEB)):
-        print(f"{kind(path)}\t{len(files[path].splitlines())}\t{path}")
+        try:
+            lines = len(files[path].decode("utf-8").splitlines())
+        except UnicodeDecodeError:
+            lines = "-"
+        print(f"{kind(path)}\t{lines}\t{path}")
     print("```\n")
     print("## Complete API operation inventory\n")
     print("Every operation ID is unique and matches the generated TypeScript client.\n")
