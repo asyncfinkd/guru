@@ -1,7 +1,7 @@
 //! «Допустимый CPL» rows of confirmed periods. Port of
 //! `evaluation/lead-economic-limits.tsx` for one product.
 
-use guru_contracts::{BusinessPeriodView, Uuid};
+use guru_contracts::{BusinessPeriodView, EvaluationTool, Uuid};
 use leptos::prelude::*;
 
 use super::analytics::unit_economics_view::number;
@@ -63,7 +63,13 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
 /// A lead cost limit is meaningful only with its original placement and
 /// completed cohort.
 #[component]
-pub fn LeadEconomicLimits(project: Uuid, product: Uuid) -> impl IntoView {
+pub fn LeadEconomicLimits(
+    project: Uuid,
+    product: Uuid,
+    /// Only the periods of this campaign at this placement.
+    #[prop(optional)]
+    campaign: Option<(EvaluationTool, Uuid)>,
+) -> impl IntoView {
     let Ok(queries) = use_api_queries() else {
         return ().into_any();
     };
@@ -77,7 +83,10 @@ pub fn LeadEconomicLimits(project: Uuid, product: Uuid) -> impl IntoView {
             .unwrap_or_default()
             .into_iter()
             .filter(|p| {
-                p.period.economics.is_some() && p.period.context.product_id == Some(product)
+                let target = &p.period.context.target;
+                p.period.economics.is_some()
+                    && p.period.context.product_id == Some(product)
+                    && campaign.is_none_or(|own| own == (target.placement, target.campaign_id))
             })
             .collect::<Vec<_>>()
     });

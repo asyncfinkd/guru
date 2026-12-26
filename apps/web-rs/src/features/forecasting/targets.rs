@@ -47,6 +47,20 @@ impl Target {
     }
 }
 
+/// `YYYY-MM-DD` as `DD.MM.YYYY`; nothing for another text.
+pub fn day(value: &str) -> Option<String> {
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let parts: Vec<_> = value.split('-').collect();
+    match parts[..] {
+        [y, m, d]
+            if (y.len(), m.len(), d.len()) == (4, 2, 2) && [y, m, d].into_iter().all(digits) =>
+        {
+            Some(format!("{d}.{m}.{y}"))
+        }
+        _ => None,
+    }
+}
+
 fn block(key: &str) -> Target {
     Target::at(GateSlug::StartingPoint, format!("gate0-block-{key}"))
 }
@@ -280,6 +294,14 @@ mod tests {
             ]
         );
         assert_eq!(rows[4].target, block("product-goal"));
+    }
+
+    #[test]
+    fn only_a_full_date_is_a_day() {
+        assert_eq!(day("2026-12-05").as_deref(), Some("05.12.2026"));
+        assert_eq!(day(""), None);
+        assert_eq!(day("2026-1-5"), None);
+        assert_eq!(day("2026-12-0x"), None);
     }
 
     #[test]
