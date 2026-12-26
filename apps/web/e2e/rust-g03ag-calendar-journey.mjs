@@ -415,11 +415,12 @@ async function journey(origin) {
   await page.waitForTimeout(700);
   observed.fromGate = [
     await focused(),
-    await page.evaluate(
-      () =>
-        document.querySelector('#marketing-calendar').getBoundingClientRect()
-          .top < innerHeight,
-    ),
+    await page.evaluate(() => {
+      const { top } = document
+        .querySelector('#marketing-calendar')
+        .getBoundingClientRect();
+      return top >= 0 && top < innerHeight;
+    }),
   ];
   observed.reloaded = await state();
 
@@ -445,6 +446,11 @@ try {
   assert.match(react.conflict[0], /Событие изменилось/);
   assert.equal(react.activity[0], 1);
   assert.equal(react.material[0], 1);
+  assert.equal(
+    react.fromGate[1],
+    true,
+    'Calendar heading remains in view after loading',
+  );
   assert.deepEqual(react.errors, []);
   assert.deepEqual(rust, react);
   console.log('G03Ag journey: React and Rust observations are identical.');

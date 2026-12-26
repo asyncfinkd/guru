@@ -61,13 +61,32 @@ export function MarketingCalendarBlock({ projectId }: { projectId: string }) {
   const query = useQuery(calendarQuery(projectId, view));
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (window.location.hash !== `#${CALENDAR_ANCHOR}`) return;
-    // Let the blocks above settle before bringing the calendar into view.
+    const target = heading.current;
+    const hash = `#${CALENDAR_ANCHOR}`;
+    if (!target || window.location.hash !== hash) return;
+    const inputEvents = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
+    const observer = new ResizeObserver(() => {
+      if (window.location.hash !== hash || document.activeElement !== target)
+        return;
+      const { top } = target.getBoundingClientRect();
+      if (top < 0 || top >= window.innerHeight)
+        target.scrollIntoView({ block: 'start' });
+    });
     const timer = window.setTimeout(() => {
-      heading.current?.scrollIntoView({ block: 'start' });
-      heading.current?.focus({ preventScroll: true });
+      if (window.location.hash !== hash || !target.isConnected) return;
+      target.scrollIntoView({ block: 'start' });
+      target.focus({ preventScroll: true });
+      // The blocks above can expand after the initial scroll.
+      const layout = target.closest('main');
+      if (layout) observer.observe(layout);
     }, 300);
-    return () => window.clearTimeout(timer);
+    const stop = () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      for (const event of inputEvents) window.removeEventListener(event, stop);
+    };
+    for (const event of inputEvents) window.addEventListener(event, stop);
+    return stop;
   }, []);
   return (
     <Card className='px-6 py-6'>
