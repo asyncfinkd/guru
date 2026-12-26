@@ -69,6 +69,22 @@ overview and the company and product Aladdin recommendations with the
 corresponding analysis object selected. Gate 6 also opens the actual product
 «План, прогноз и факт» section and checks the saved product selection.
 
+### Gate 4 Search and confirmed finance
+
+The product Search destination opened its real XLSX chooser. Both finance quick
+routes focused the right scope. Each Search report-fact address opened its
+finance disclosure with the seeded confirmed report, and «К заявкам» opened the
+corresponding confirmed ledger. Product navigation restored the selected product
+after the fixture deliberately switched to another one.
+
+The paired journey matched React `b27c48569d13-react-shell` and the integrated
+Leptos build `68e3c50e2219-my48nugq-cdfc40b1` against one isolated API.
+[Standalone build](https://github.com/asyncfinkd/guru/actions/runs/51930395797)
+
+```sh
+pnpm --filter @guru/web test:rust-navigator-g04-destinations
+```
+
 ## Reproduction
 
 The stack is the one of [project-shell.md](project-shell.md).
