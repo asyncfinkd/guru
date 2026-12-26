@@ -56,16 +56,23 @@ fn FoundationRoute(route: &'static str) -> impl IntoView {
 
 #[component]
 pub fn ProjectsRoute() -> impl IntoView {
+    #[cfg(target_arch = "wasm32")]
+    view! { <AuthGuard>{deferred_page(load_projects)}</AuthGuard> }
+    #[cfg(not(target_arch = "wasm32"))]
     view! { <AuthGuard><projects::ProjectsPage /></AuthGuard> }
 }
 
 #[component]
 pub fn ProjectLayout() -> impl IntoView {
     let params = use_params_map();
+    #[cfg(target_arch = "wasm32")]
+    let shell = deferred_page(load_project_shell);
+    #[cfg(not(target_arch = "wasm32"))]
+    let shell = view! { <shell::ProjectShell /> };
     view! {
         <AuthGuard>
             <div class="contents" data-project-id=move || params.read().get("projectId")>
-                <shell::ProjectShell />
+                {shell}
             </div>
         </AuthGuard>
     }
@@ -304,4 +311,16 @@ fn load_analytics(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView 
 #[leptos::lazy]
 fn load_passport(project: Uuid, owner: Owner) -> AnyView {
     owner.with(|| view! { <PassportPage project /> }.into_any())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_projects(owner: Owner) -> AnyView {
+    owner.with(|| view! { <projects::ProjectsPage /> }.into_any())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_project_shell(owner: Owner) -> AnyView {
+    owner.with(|| view! { <shell::ProjectShell /> }.into_any())
 }
