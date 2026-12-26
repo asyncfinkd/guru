@@ -269,6 +269,7 @@ pub fn DecisionBoxes(
 pub fn AuditCardFrame(
     card: AuditCard,
     #[prop(default = "flex flex-col gap-4 border-t border-line p-4")] body_class: &'static str,
+    #[prop(optional)] anchor: &'static str,
     children: ChildrenFn,
 ) -> impl IntoView {
     let audit = use_audit();
@@ -283,7 +284,7 @@ pub fn AuditCardFrame(
     let decision = Memo::new(move |_| state.with(|of| of.and_then(|(_, decision)| decision)));
     let pill = ViewFn::from(move || view! { <AuditPill status /> });
     view! {
-        <CardDetails card body_class pill>
+        <CardDetails card body_class anchor pill>
             {children()}
             <Decisions card title=title.clone() decision />
         </CardDetails>

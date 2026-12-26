@@ -813,6 +813,16 @@ async function runBehavior(key) {
     await checkProductSelection(project.vase);
     await record('Gate 1 product card section');
 
+    await openGoalStep({
+      goal: 'seo',
+      productId: null,
+      index: 0,
+      target: '#site-audit-blog',
+      slug: 'analytics',
+    });
+    await page.locator('#site-audit-blog[open]').waitFor();
+    await record('Gate 1 blog from the SEO route');
+
     const disclosures = await page.evaluate(() =>
       Object.fromEntries(
         Object.keys(localStorage)

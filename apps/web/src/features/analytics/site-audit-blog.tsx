@@ -140,6 +140,7 @@ export function BlogCard({
 
   return (
     <LazyDetails
+      anchor='site-audit-blog'
       storageKey={`${projectId}:analytics:site-audit:blog`}
       className='rounded-lg border border-line'
       bodyClassName='flex flex-col gap-4 border-t border-line p-4'
