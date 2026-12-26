@@ -92,12 +92,12 @@ pnpm --filter @guru/web test:rust-g04ad-plan-facts-journey
 pnpm --filter @guru/web test:rust-g04ad-plan-facts-pair
 ```
 
-The optimized local build `a10281df8557-my46l1al-9cd2757e` passed all 28 full-page pairs in
-light and dark themes at 1440 and 390 CSS pixels. Each pair matched its React
-reference pixel-for-pixel, with identical browser-visible state and repeated
-reference captures. The build used `web-release` with LTO disabled and 16
-codegen units for local verification. The paired journey and foundation smoke
-passed against the same isolated API.
+The optimized local build `a10281df8557-my46l1al-9cd2757e` passed all 28
+full-page pairs in light and dark themes at 1440 and 390 CSS pixels. Each pair
+matched its React reference pixel-for-pixel, with identical browser-visible
+state and repeated reference captures. The build used `web-release` with LTO
+disabled and 16 codegen units for local verification. The paired journey and
+foundation smoke passed against the same isolated API.
 
 ## Remaining Gate 4 slices
 
