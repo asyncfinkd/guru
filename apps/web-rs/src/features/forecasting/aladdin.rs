@@ -49,7 +49,9 @@ pub(super) fn restore_focus_after_refusal(save: Save) -> (NodeRef<html::Button>,
         {
             // Disabling a focused button during the request moves focus to the body.
             // If the request fails, return focus so the user can retry in place.
-            let _ = button.focus();
+            let options = web_sys::FocusOptions::new();
+            options.set_prevent_scroll(true);
+            let _ = button.focus_with_options(&options);
         }
     });
     (button, remember)
