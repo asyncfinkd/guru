@@ -9,6 +9,8 @@ mod aladdin_text;
 #[cfg(target_arch = "wasm32")]
 mod baseline;
 #[cfg(target_arch = "wasm32")]
+mod business;
+#[cfg(target_arch = "wasm32")]
 mod campaign_lock;
 #[cfg(target_arch = "wasm32")]
 mod command;

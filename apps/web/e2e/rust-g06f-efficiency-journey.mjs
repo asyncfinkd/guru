@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { openGate0, origins, register } from './rust-g00-gate0-page.mjs';
-import { seedBusiness } from './rust-g04-business-fixture.mjs';
+import { seedConfirmedBusiness } from './rust-g06-fixture.mjs';
 
 const account = {
   email: `g06f-${randomUUID()}@example.test`,
@@ -18,7 +18,7 @@ async function journey(browser, origin) {
     'Ателье для подтверждённого отчёта',
   );
   try {
-    const { target, product } = await seedBusiness(api, root);
+    const { target, product } = await seedConfirmedBusiness(api, root);
     await page.goto(origin + root + '/gates/reports');
     const texts = [];
     for (const scope of ['company', 'product']) {

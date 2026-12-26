@@ -11,6 +11,7 @@ use guru_ui::{Alert, Card, Disclosure, Skeleton, StatusKind, StatusPill};
 use leptos::prelude::*;
 
 use super::adjusted::{format_change, format_value};
+use super::business::ForecastBusiness;
 use super::links::TargetLink;
 use super::page::ForecastScope;
 use super::stage_aladdin::StageAladdin;
@@ -134,7 +135,7 @@ fn StageCard(
                 <summary class="cursor-pointer font-medium text-accent">
                     {t("evaluation.business.eventHistory")}
                 </summary>
-                // G04Ag «Подтверждённый бизнес».
+                <ForecastBusiness project=scope.project product=scope.product />
             </Disclosure>
         }
     });
