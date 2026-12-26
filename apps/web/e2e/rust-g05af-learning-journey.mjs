@@ -158,6 +158,28 @@ async function journey(origin) {
   observed.picks = picks.sort();
   await page.unroute(campaign);
 
+  const learningPath = `/api${root}/forecast/products/${first}/learning`;
+  const own = `**${learningPath}`;
+  const withLockTime = (data) => {
+    // Both projects make real writes, so their server-assigned timestamps can
+    // fall in different seconds. Give the render comparison one lock time.
+    for (const lock of data.locks) lock.locked_at = '2026-12-01T10:11:12Z';
+    return data;
+  };
+  await page.route(
+    (url) =>
+      url.pathname === learningPath ||
+      url.pathname.startsWith(`${learningPath}/`),
+    async (route) => {
+      const response = await route.fetch();
+      return route.fulfill(
+        response.ok()
+          ? { response, json: withLockTime(await response.json()) }
+          : { response },
+      );
+    },
+  );
+
   // A product: its week and goal, then the hypotheses.
   await step('product', async () => {
     await object.selectOption({ label: 'Свадебное платье' });
@@ -202,12 +224,11 @@ async function journey(origin) {
   });
 
   // The period has ended: the review, and the cycle closed.
-  const own = `**/api${root}/forecast/products/${first}/learning`;
   let closed = null;
   const finish = (data) => {
     reviewed({ kind: 'fix_link', link: 'ctr', stop_chance: null })(data);
     data.locks[0].closed = closed;
-    return data;
+    return withLockTime(data);
   };
   await page.route(own, async (route) => {
     const response = await route.fetch();
@@ -258,6 +279,7 @@ try {
   assert.equal(react.typed[0].values[0][1], '5 000');
   assert.equal(react.typed[0].values[6][1], 'Запустить поиск');
   assert(react.locked[0].open.length > react.typed[0].open.length);
+  assert.match(react.emptyEntry[0].text, /Зафиксирован 01\.12\.2026, 13:11:12/);
   assert(react.draft[0].values.some(([, value]) => value === '12'));
   assert(
     react.changed[0].values.some(([, value]) => value === 'Новый заголовок'),
