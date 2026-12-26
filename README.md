@@ -9,7 +9,7 @@ throughout the workflow.
 [Latest release](https://github.com/asyncfinkd/guru/releases/latest) ·
 [Methodology](docs/domain/00-gates-overview.md)
 
-![Guru’s seven marketing stages, from the starting point to reporting](docs/mockups/00-hero.png)
+![Illustration of Guru’s seven marketing stages, from the starting point to reporting](docs/mockups/00-hero.png)
 
 ## What you can do
 
@@ -71,8 +71,8 @@ The web app uses **Leptos and WebAssembly**. The API uses **Rust and Axum** with
 generated Rust and TypeScript API clients.
 
 - Run `just test` for workspace tests against your local PostgreSQL instance.
-  `just lint` runs formatting, Clippy, and TypeScript checks. Run `pnpm gen`
-  after API contract changes.
+  `just lint` runs formatting, Clippy, and TypeScript checks. After API contract
+  changes, run `pnpm gen` followed by `python3 crates/contracts/generate.py`.
 - Verified frontend builds publish from `main`. See the
   [deployment and rollback guide](docs/DEPLOY.md) for running your own instance.
 - Explore the [documentation guide](docs/README.md),
@@ -80,6 +80,7 @@ generated Rust and TypeScript API clients.
 - See [releases](https://github.com/asyncfinkd/guru/releases), the
   [changelog](CHANGELOG.md), and the
   [release workflow](.github/workflows/release-please.yml).
+- Report bugs or suggest improvements in [GitHub Issues](https://github.com/asyncfinkd/guru/issues).
 
 Guru is licensed under the [MIT License](LICENSE). See the
 [security policy](SECURITY.md) for private vulnerability reporting.
