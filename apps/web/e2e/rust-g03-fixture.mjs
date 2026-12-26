@@ -1,13 +1,7 @@
 // Shared fixture of the Gate 3 checks.
 
-/** React blocks that the Leptos page does not have yet: how far the company's
- * campaigns are prepared, and their launch. */
-export const UNPORTED = [
-  '#g4-company-direct-search > summary > span:nth-child(2)',
-  '#g4-company-direct-rsya > summary > span:nth-child(2)',
-  '#g4-company-direct-search > div > details:has(> summary:only-child)',
-  '#g4-company-direct-rsya > div > details:has(> summary:only-child)',
-].join(', ');
+/** Every block of the page exists in Leptos. */
+export const UNPORTED = ':not(*)';
 
 const MEDIA = 'https://media.example.com/';
 const PIXEL = Buffer.from(
@@ -1409,3 +1403,111 @@ export async function seedCompanySources(call, root) {
   );
   return segments;
 }
+
+const PLAN_VERSION = '0198f000-0000-7000-8000-0000000000d';
+const PERIOD = { start: '2027-01-04', end: '2027-02-02' };
+/** The cabinet, the counter and the goal that a company chose in Gate 2. */
+export function filledTracking(launch) {
+  Object.assign(launch, {
+    direct: {
+      cabinet: 'confirmed',
+      cabinet_id: 'atelier-direct',
+      checked_at: '2026-12-20T10:00:00Z',
+      personal: 'other_user',
+      personal_role: null,
+    },
+    counter_id: '104200300',
+    goal: { counter: '104200300', id: '3001', name: 'Заявка', state: null },
+    goal_issue: 'goal_unconfirmed',
+  });
+}
+
+/** The plan of a company's group; `versions` approved ones, newest first. */
+export const companyPlan = (group, placement, versions = 0) => {
+  const source = {
+    goal: { counter: '104200300', id: '3001', name: 'Заявка', state: null },
+    group_id: group,
+    launch_version: 2,
+    page: {
+      key: 'fixed:home',
+      name: 'Главная',
+      url: 'https://atelier.example.com/',
+    },
+    period: PERIOD,
+    placement,
+    strategy: 'Максимум конверсий',
+  };
+  const budget = (at, name, period) => ({
+    id: `${PLAN_VERSION}${at}`,
+    approved_at: '2026-12-18T09:15:00Z',
+    snapshot: {
+      budget: '250000.50',
+      campaign_key: `${PLAN_VERSION}f`,
+      name,
+      period,
+      placement,
+    },
+  });
+  const all = [
+    {
+      ...source,
+      budget: '60000',
+      clicks: 1200,
+      conversions: 24.5,
+      vat_mode: 'without_vat',
+      shared_budget_id: `${PLAN_VERSION}a`,
+    },
+    {
+      ...source,
+      strategy: null,
+      comparison: {
+        coverage: 'campaign',
+        time_zone: 'Europe/Moscow',
+        vat_mode: 'без НДС',
+      },
+    },
+    { ...source, strategy: '' },
+  ];
+  return {
+    revision: `r${versions}`,
+    draft_budget: '60000',
+    missing: [],
+    source,
+    campaign_budgets: [
+      budget('a', 'Платья · весна', PERIOD),
+      budget('b', 'Другой период', { ...PERIOD, end: '2027-03-01' }),
+    ],
+    versions: all.slice(all.length - versions).map((snapshot, index) => ({
+      id: `${PLAN_VERSION}${index + 1}`,
+      approved_at: `2026-12-${20 - index}T10:00:00Z`,
+      snapshot,
+    })),
+  };
+};
+
+/** What Gate 2 knows of the company's home page. */
+export const pageTraffic = (change = {}) => ({
+  page: {
+    key: 'fixed:home',
+    name: 'Главная',
+    url: 'https://atelier.example.com/',
+  },
+  counter_id: '104200300',
+  goal: { counter: '104200300', id: '3001', name: 'Заявка', state: null },
+  counter_evidence: {
+    source: 'control_view',
+    checked_at: '2026-12-20T10:00:00Z',
+  },
+  action_evidence: null,
+  url_check: {
+    checked_at: '2026-12-20T10:00:00Z',
+    error: null,
+    final_url: 'https://atelier.example.com/?utm_source=yandex',
+    http_status: 200,
+    issues: ['utm_changed'],
+    product_url: 'https://atelier.example.com/',
+    result: 'failed',
+    utm_preserved: false,
+  },
+  ...change,
+});

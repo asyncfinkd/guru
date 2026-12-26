@@ -23,6 +23,13 @@ mod campaign_card;
 pub mod campaign_model;
 pub mod company_groups_model;
 #[cfg(target_arch = "wasm32")]
+mod company_launch;
+#[cfg(target_arch = "wasm32")]
+mod company_launch_fields;
+pub mod company_launch_model;
+#[cfg(target_arch = "wasm32")]
+mod company_paid_plan;
+#[cfg(target_arch = "wasm32")]
 mod company_rsya;
 #[cfg(target_arch = "wasm32")]
 mod company_search;

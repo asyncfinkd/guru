@@ -154,7 +154,9 @@ pub fn RsyaAd(
             preview: view.ad.preview_image.clone(),
         })
     });
-    let checks = Memo::new(move |_| view.with(|view| view.images.clone()));
+    let checks = Memo::new(move |_| {
+        view.with(|view| view.images.iter().cloned().map(Some).collect::<Vec<_>>())
+    });
     let cta = move || view.with(|view| view.ad.cta.as_str().to_owned());
     let options = Signal::derive(|| {
         let options = [

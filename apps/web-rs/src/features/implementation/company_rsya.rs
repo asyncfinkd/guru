@@ -3,14 +3,15 @@
 
 use guru_api_client::ApiClient;
 use guru_contracts::{
-    CompanyRsya, CompanyRsyaDraft, CompanyRsyaGroup, CompanyRsyaUpdate, GateSlug, RsyaAudience,
-    Uuid,
+    CompanyLaunchPlacement, CompanyRsya, CompanyRsyaDraft, CompanyRsyaGroup, CompanyRsyaUpdate,
+    GateSlug, RsyaAudience, Uuid,
 };
 use guru_ui::{Alert, Disclosure, Skeleton, use_controlled_select};
 use leptos::{html, prelude::*};
 use leptos_router::components::A;
 
 use super::company_groups_model::offers;
+use super::company_launch::{EditGroup, LaunchGroup, LaunchPanel, PreparationBadge};
 use super::company_search::kept_open;
 use super::message::kept;
 use super::plan::SMALL;
@@ -59,13 +60,20 @@ pub fn CompanyRsyaCard(project: Uuid, #[prop(into)] visible: Signal<bool>) -> im
     let open = RwSignal::new(false);
     let editing = RwSignal::new(None::<Editing>);
     // The groups are read again, unless that is happening already.
+    let groups = StoredValue::new_local(queries.company_rsya);
     let edit = Callback::new(move |of: Editing| {
         editing.set(Some(of));
         if !query.fetching.get_untracked()
             && let Some(key) = cache.project_key(Some(project))
         {
-            queries.company_rsya.invalidate_exact(&key);
+            groups.with_value(|groups| groups.invalidate_exact(&key));
         }
+    });
+    // A failed read does not say which groups there are.
+    let ids = Signal::derive(move || {
+        let known = visible.get() && query.failure().is_none();
+        let data = query.data().filter(|_| known)?;
+        Some(data.groups.iter().map(|group| group.id).collect::<Vec<_>>())
     });
     let waiting = move || open.get() && data.with(Option::is_none) && failure.with(Option::is_none);
     let loaded = Memo::new(move |_| data.with(Option::is_some));
@@ -80,7 +88,7 @@ pub fn CompanyRsyaCard(project: Uuid, #[prop(into)] visible: Signal<bool>) -> im
             class_name="rounded-lg border border-line" on_toggle=Callback::new(move |next| open.set(next))>
             <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 font-medium">
                 <span>{tk("title")}</span>
-                // G03Bh: how far the preparation of all groups is.
+                <PreparationBadge project placement=CompanyLaunchPlacement::Rsya groups=ids />
             </summary>
             <div class="flex flex-col gap-3 border-t border-line p-3">
                 <h5 class="font-semibold">{tf("editingTitle")}</h5>
@@ -105,6 +113,43 @@ fn Groups(
     });
     let busy = Memo::new(move |_| editing.with(Option::is_some));
     let new = Memo::new(move |_| editing.with(|of| *of == Some(Editing::New)));
+    let groups = Memo::new(move |_| {
+        data.with(|data| {
+            let group = |(number, of): (usize, &CompanyRsyaGroup)| {
+                let mut segments = data.segments.iter();
+                let segment = segments.find(|item| Some(item.id) == of.segment_id);
+                let name = if of.name.is_empty() {
+                    let key = "implementation.paidTools.rsya.groups.title";
+                    ta(key, &[("number", &number.to_string())])
+                } else {
+                    of.name.clone()
+                };
+                LaunchGroup {
+                    id: of.id,
+                    name,
+                    phrases: Vec::new(),
+                    segment: segment.map(|item| item.name.clone()).unwrap_or_default(),
+                    interests: of.interests.clone(),
+                    forecast: None,
+                }
+            };
+            (1..).zip(&data.groups).map(group).collect::<Vec<_>>()
+        })
+    });
+    let launch_edit = EditGroup {
+        free: Signal::derive(move || !busy.get()),
+        open: Callback::new(move |id: Uuid| {
+            let group =
+                data.with_untracked(|data| data.groups.iter().find(|of| of.id == id).cloned());
+            let Some(group) = group else {
+                return;
+            };
+            edit.run(Editing::Group(group));
+            if let Some(card) = document().get_element_by_id(&format!("company-rsya-group-{id}")) {
+                card.scroll_into_view();
+            }
+        }),
+    };
     let add = move || {
         if new.get() {
             return view! { <GroupEditor project data editing /> }.into_any();
@@ -122,7 +167,7 @@ fn Groups(
             <GroupCard project data editing edit id />
         </For>
         {add}
-        // G03Bh: the launch of these groups.
+        <LaunchPanel project placement=CompanyLaunchPlacement::Rsya groups edit=launch_edit />
     }
 }
 

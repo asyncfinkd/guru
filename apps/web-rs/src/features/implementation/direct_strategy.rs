@@ -32,7 +32,10 @@ fn known(text: Option<String>) -> Option<String> {
 }
 
 #[component]
-pub fn StrategySummary(scope: DirectScope, children: Children) -> impl IntoView {
+pub fn StrategySummary(
+    scope: DirectScope,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
     let query = scope.observe()?;
     let data = Memo::new(move |_| query.data());
     let failure = Memo::new(move |_| query.failure());
@@ -53,10 +56,12 @@ pub fn StrategySummary(scope: DirectScope, children: Children) -> impl IntoView 
     };
     Some(view! {
         <section class="flex flex-col gap-3 rounded-lg border border-line p-3 text-xs">
-            <div class="flex flex-col gap-2">
-                <h6 class="font-semibold">{tk("recommended")}</h6>
-                {children()}
-            </div>
+            {children.map(|children| view! {
+                <div class="flex flex-col gap-2">
+                    <h6 class="font-semibold">{tk("recommended")}</h6>
+                    {children()}
+                </div>
+            })}
             <div class="flex flex-col gap-1">
                 <h6 class="font-semibold">{tk("approved")}</h6>
                 {move || approved(data.with(|data| data.as_ref()?.approved.clone()))}
