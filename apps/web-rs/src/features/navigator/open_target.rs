@@ -102,7 +102,7 @@ pub fn use_open_target(project: Uuid) -> Callback<NavTarget> {
     })
 }
 
-fn open_details_around(element: &Element) {
+pub(crate) fn open_details_around(element: &Element) {
     let enclosing = |element: &Element| {
         element
             .parent_element()

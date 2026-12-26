@@ -4,8 +4,6 @@
 
 /** React blocks that the Leptos page does not have yet. */
 export const UNPORTED = [
-  '#forecast-evidence',
-  '#command-recommendations',
   // «Подтверждённый бизнес» of Gate 4.
   '#command-inputs > details > :not(summary)',
   '#forecast-details-funnel > div',
@@ -371,3 +369,245 @@ export const marketPlan = () =>
       market_unit: 'orders',
     },
   );
+
+/** A plan with every part of its evidence. */
+export const fullPlan = (metric = 'roi') => {
+  const limits = {
+    allowed_cpa: 5200.5,
+    break_even_cpa: 7100,
+    costs_before_advertising: null,
+    revenue: null,
+    target_profit: null,
+    units: null,
+  };
+  const source = {
+    goal_cost: null,
+    goal_cpa_difference: null,
+    goal_end: null,
+    goal_metric: null,
+    goal_start: null,
+    goal_version: 1,
+    limits,
+    model_version: 4,
+    product_id: id(20),
+  };
+  const plan = current(
+    { comparable_intervals: 3, range_low: '8', range_high: '12.5', gap: '2.5' },
+    {
+      budget_projection: '28500.75',
+      economics: {
+        allowed_cpc: null,
+        allowed_cpl: '1300',
+        approved_plan: null,
+        approved_source: { ...source, model_version: 3 },
+        budget_risk: false,
+        conversion: {
+          multiple_orders: 0,
+          paid: 2,
+          pending: 1,
+          qualified: 4,
+          ratio: null,
+          unverified: 0,
+        },
+        cpa_difference: '-300',
+        cpl_difference: '120.5',
+        goal_cpl_difference: null,
+        learning: null,
+        over_limit: false,
+        remaining_approved_budget: null,
+        source,
+      },
+      financial: {
+        actual_orders: '2',
+        actual_profit: null,
+        actual_revenue: '80000',
+        actual_roi: null,
+        currency: 'USD',
+        projected_orders: null,
+        projected_profit: null,
+        projected_revenue: null,
+        projected_roi: null,
+      },
+      historical_errors: [1, 2].map((n) => ({
+        actual: String(8 + n),
+        error: String(n - 1.5),
+        forecast_id: id(30 + n),
+        period: { start: '2026-11-01', end: '2026-11-14' },
+        predicted: '9.5',
+      })),
+      lifecycle_advice: {
+        followup: {
+          channel: 'Рассылка',
+          date: null,
+          economic_goal: 'Повторная покупка',
+          offer: 'Аксессуары',
+          period: null,
+          relationship: 'additional_offer',
+          restriction: 'После примерки',
+          trigger: 'Покупка платья',
+        },
+        kind: 'prepare_followup',
+        review_on: '2026-12-20',
+        sample_size: 14,
+        segment_id: id(40),
+        source: 'CRM',
+      },
+      market: {
+        expected: '11',
+        restriction: 'capacity',
+        sam_share: { low: '0.9', high: '1.2' },
+        tam_share: null,
+      },
+      market_conflict: true,
+      missed_intervals: 1,
+      report_ids: [REPORT, id(5)],
+    },
+  );
+  plan.schedule.metric = metric;
+  return plan;
+};
+
+/** The choice of a format with evidence of every form. */
+export const fullChoice = () => ({
+  alternatives: ['continue', 'adjust', 'add'].map((kind, index) => ({
+    additional_ad_spend: index ? '5000' : null,
+    kind,
+    profit_change: null,
+    projected_result: index ? '12.5' : null,
+    reason: index ? 'unproven_effect' : 'conditional_forecast',
+    review_on: '2026-12-12',
+    selected: index === 1,
+  })),
+  decisive: 0,
+  evidence: [
+    {
+      ...evidence('price_mismatch', 'published_page', 'price'),
+      checked_on: '2026-12-08',
+      items: ['45 000 ₽', ''],
+    },
+    {
+      ...evidence('informational_demand', 'wordstat'),
+      items: ['как выбрать свадебное платье'],
+      observation: {
+        count: 12400,
+        period_end: '2026-11-30',
+        period_start: '2026-11-01',
+        phrase_key: 'как выбрать свадебное платье',
+        query_type: 'Все устройства',
+        received_on: '2026-12-01',
+        region: 'Казань',
+        source: 'wordstat',
+      },
+    },
+    evidence('tool_unavailable', 'marketing', 'yandex_rsya'),
+    {
+      ...evidence('format_scheduled', 'article', 'article'),
+      items: ['Как выбрать платье', 'Силуэты'],
+      scheduled_on: '2026-12-12',
+    },
+  ],
+  formats: [
+    format({ evidence: 3 }),
+    format({
+      available_resource: null,
+      certainty: 'unknown',
+      reason: 'missing_resource',
+      row: 'long_video',
+      scheduled_on: null,
+      selected: false,
+    }),
+  ],
+  metric: 'cpl',
+  remaining_budget: '12000.5',
+});
+
+const iteration = (n, change = {}) => ({
+  after: `Заголовок страницы, вариант ${n}`,
+  change_date: `2026-12-0${n}`,
+  id: id(50 + n),
+  outcome: '',
+  status: 'checking',
+  ...change,
+});
+
+/** Accepted actions: linked to a change, to be linked, and withdrawn. */
+export const accepted = () =>
+  [
+    {
+      iteration: iteration(3, { outcome: 'Заявок больше', status: 'worked' }),
+    },
+    { iteration: iteration(4) },
+    { available_iterations: [iteration(1), iteration(2)] },
+    { invalid_iteration: true, withdrawn_at: '2026-12-09T08:00:00Z' },
+  ].map((change, index) => ({
+    accepted_at: `2026-12-0${index + 2}T10:20:00Z`,
+    available_iterations: [],
+    goal_version: 2,
+    id: `action-${index}`,
+    invalid_iteration: false,
+    iteration: null,
+    kind: 'check_landing',
+    period: { start: '2026-12-01', end: '2026-12-14' },
+    plan_version: id(3),
+    previous_actual: '4',
+    previous_gap: index ? '2.5' : null,
+    tool: 'yandex_search',
+    withdrawn_at: null,
+    ...change,
+  }));
+
+/** A landing page that search shows for the queries of another one. */
+export const organicLanding = () => {
+  const totals = (impressions) => ({
+    clicks: 3,
+    ctr: null,
+    impressions,
+    position: null,
+  });
+  const period = { start: '2026-11-01', end: '2026-11-30' };
+  const url = (path, impressions) => ({
+    change: null,
+    current: {
+      complete: true,
+      covered_days: 30,
+      period,
+      totals: totals(impressions),
+    },
+    matches_page: false,
+    previous: null,
+    url: `https://atelier.example.com/${path}`,
+  });
+  const query = (key, status, urls) => ({
+    coverage: null,
+    key,
+    phrase: key,
+    status,
+    target: null,
+    urls,
+  });
+  return {
+    checked_at: null,
+    days: [],
+    device: '',
+    ...period,
+    expected_days: 30,
+    host_id: 'https:atelier.example.com:443',
+    key: 'fixed:home',
+    location: '',
+    name: 'Главная',
+    queries: [
+      query('свадебные платья', 'several_pages', [
+        url('dresses/', 210),
+        url('sale/', 40),
+        url('old/', 0),
+      ]),
+      query('ателье казань', 'expected_page', [url('', 90)]),
+      query('платье на заказ', 'other_page', [url('blog/', 12)]),
+    ],
+    query_exports: [],
+    query_period: null,
+    region: '',
+    totals: null,
+    url: 'https://atelier.example.com/',
+  };
+};

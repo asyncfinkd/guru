@@ -29,17 +29,22 @@ impl OverviewStatus {
     }
 }
 
-/// The recommendation of the shown goal, only with the plan, goal and fact it
-/// was computed from.
+/// The recommendation, only with the plan, goal and fact it was computed from.
+pub fn evaluated_priority<'a>(
+    current: Option<&CurrentForecast>,
+    forecast: &'a AladdinForecast,
+) -> Option<&'a PriorityAction> {
+    same_current_evidence(current, forecast.current.as_ref()).then_some(&forecast.priority)
+}
+
+/// The same for the shown goal.
 pub fn matching_priority<'a>(
     data: &CompanyForecast,
     forecast: &'a AladdinForecast,
 ) -> Option<&'a PriorityAction> {
-    let current = data.plan_context.current.as_ref();
-    let priority = &forecast.priority;
-    ((forecast.metric == data.goal.metric || priority.choice.kind == ActionKind::ReviewTool)
-        && same_current_evidence(current, forecast.current.as_ref()))
-    .then_some(priority)
+    evaluated_priority(data.plan_context.current.as_ref(), forecast).filter(|priority| {
+        forecast.metric == data.goal.metric || priority.choice.kind == ActionKind::ReviewTool
+    })
 }
 
 fn status(data: &CompanyForecast) -> OverviewStatus {
