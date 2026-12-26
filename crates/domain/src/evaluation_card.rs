@@ -79,8 +79,6 @@ pub struct Facts {
     pub iterations: usize,
     /// A campaign with comparable before / after snapshots.
     pub comparable_campaign: bool,
-    /// A campaign with a spend decision.
-    pub decided_campaign: bool,
 }
 
 /// A block's status (02 «Navigator block statuses»).
@@ -109,7 +107,8 @@ pub fn status(block: Block, f: &Facts) -> BlockStatus {
         Block::Finance => BlockStatus::NotStarted,
         Block::Journal => ready_if(f.iterations > 0),
         Block::Compare => ready_if(f.comparable_campaign),
-        Block::Decision => ready_if(f.decided_campaign),
+        // The active placement derives this from its final displayed recommendations.
+        Block::Decision => BlockStatus::NotStarted,
     }
 }
 
@@ -228,7 +227,6 @@ mod tests {
             setup_records: 1,
             iterations: 1,
             comparable_campaign: true,
-            decided_campaign: true,
             ..Facts::default()
         };
         for b in [
@@ -236,10 +234,10 @@ mod tests {
             Block::Setup,
             Block::Journal,
             Block::Compare,
-            Block::Decision,
         ] {
             assert_eq!(status(b, &f), Ready, "{b:?}");
         }
+        assert_eq!(status(Block::Decision, &f), NotStarted);
         assert!(!counted(Block::Registry) && !counted(Block::Compare) && !counted(Block::Decision));
     }
 

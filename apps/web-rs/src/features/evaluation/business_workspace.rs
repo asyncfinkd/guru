@@ -10,7 +10,7 @@ use guru_ui::{Alert, Disclosure};
 use leptos::prelude::*;
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
-use super::analysis_readouts::{BridgeImportHistory, decision};
+use super::analysis_readouts::BridgeImportHistory;
 use super::business_editor::{BusinessDraft, BusinessLedgerEditor, ProfitConfirmation};
 use super::business_history::ReadOnlyEvents;
 use super::business_outcomes::{
@@ -21,6 +21,7 @@ use super::confirmed_business::{
     PeriodIdentity, PeriodPicker, SharedPeriods, business_periods, catalog_products, period_key,
     shared_periods,
 };
+use super::decision::{DecisionBody, decision_rows};
 use super::links::page_fact_hash;
 use super::search_workspace::SearchWorkspace;
 use super::tool_groups::Tools;
@@ -329,12 +330,13 @@ pub(super) fn rsya_business_blocks(
     )
     .map_err(|error| error_message(&error));
     let workspace = StoredValue::new(workspace);
+    let tool = EvaluationTool::YandexRsya;
+    let decisions = decision_rows(data, tool, None);
     Callback::new(move |block| {
         if block == EvaluationBlock::Decision {
             return Some(view! {
-                {decision(data)}
-                {move || data.with(|data| data.iter().flat_map(|data| &data.decisions)
-                    .filter(|row| row.placement == EvaluationTool::YandexRsya && row.report_id.is_some())
+                <DecisionBody rows=decisions product tool />
+                {move || decisions.with(|rows| rows.iter().filter(|row| row.report_id.is_some())
                     .map(|row| {
                         let scope = EconomicScope {
                             placement: row.placement,

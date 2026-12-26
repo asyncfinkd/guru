@@ -254,15 +254,3 @@ pub(super) fn comparisons(data: Data, direct: bool) -> impl IntoView {
     })
     }
 }
-
-pub(super) fn decision(data: Data) -> impl IntoView {
-    move || {
-        data.with(|data| {
-        let decisions = rows(data.iter().flat_map(|data| &data.decisions).map(|row| [
-            row.campaign.clone(), period(Some(row.period_start), Some(row.period_end)), fmt(row.spend.as_deref()), fmt(row.cpa.as_deref()),
-            tr("decision", &format!("recommendations.{}", row.recommendation.as_str())),
-        ]));
-        view! { <Card block="decision" title="perCampaign">{analysis_table(&path("decision"), "columns", "empty", decisions)}</Card> }
-    })
-    }
-}

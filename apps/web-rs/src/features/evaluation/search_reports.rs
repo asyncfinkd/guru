@@ -344,10 +344,13 @@ fn history_row(
         ],
     );
     let id = item.id.to_string();
+    let campaign = item
+        .registry_campaign_id
+        .map(|campaign| campaign.to_string());
     let file = item.file_name.clone();
     let archived = item.superseded.then(|| tr("archive"));
     view! {
-        <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=id>
+        <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=id data-search-campaign=campaign>
             <span class="flex flex-col gap-0.5">
                 <strong class="font-medium">{file}</strong>
                 <span class="text-ink-muted">{description}{archived}</span>

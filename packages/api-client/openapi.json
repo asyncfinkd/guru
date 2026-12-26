@@ -36500,6 +36500,21 @@
           }
         }
       },
+      "EvalDecisionReview": {
+        "type": "string",
+        "description": "Why a recommendation still needs a review.",
+        "enum": [
+          "open_period",
+          "missing_spend",
+          "zero_spend",
+          "invalid_spend",
+          "missing_conversions",
+          "zero_conversions",
+          "invalid_conversions",
+          "missing_margin",
+          "business_evidence"
+        ]
+      },
       "EvalDecisionRow": {
         "type": "object",
         "description": "«8. Финальное решение» row.",
@@ -36544,6 +36559,16 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "review": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalDecisionReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "spend": {
             "type": [

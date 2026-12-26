@@ -193,6 +193,21 @@ fn decision_rule_per_campaign() {
 }
 
 #[test]
+fn decision_review_keeps_missing_spend_distinct_from_confirmed_zero() {
+    let spend = snap("spend", 1, 7, ReportType::Perf, "0", "1", 1);
+    let mut missing = spend.clone();
+    missing.metrics.remove(&Metric::Spend);
+    assert_eq!(
+        decide(&[&spend], &[], &[]).unwrap().review,
+        Some(DecisionReview::ZeroSpend)
+    );
+    assert_eq!(
+        decide(&[&missing], &[], &[]).unwrap().review,
+        Some(DecisionReview::MissingSpend)
+    );
+}
+
+#[test]
 fn decision_rule_uses_nine_blocks_margin() {
     let s = snap("s", 1, 7, ReportType::Perf, "1000", "10", 1);
     for (margin, roi, expected) in [

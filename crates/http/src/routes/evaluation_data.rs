@@ -421,6 +421,7 @@ pub struct EvalDecisionRow {
     pub spend: Option<Decimal>,
     pub cpa: Option<Decimal>,
     pub recommendation: Recommendation,
+    pub review: Option<view::DecisionReview>,
 }
 
 /// A metric change against the previous comparable report («Динамика»).
@@ -924,7 +925,6 @@ impl<'a> Scoped<'a> {
         Facts {
             campaigns: self.registry().len(),
             comparable_campaign: per.values().any(|s| view::compare(s).is_some()),
-            decided_campaign: per.values().any(|s| view::decide(s, &[], &[]).is_some()),
             ..self.counted_facts(
                 self.structure.len(),
                 self.records.len(),
@@ -1899,28 +1899,38 @@ fn data_view(
         })
         .collect();
 
-    let decisions = per
-        .iter()
-        .filter_map(|(campaign, snaps)| {
+    let mut decision_scopes = BTreeMap::<(&str, Tool), Vec<&Snapshot>>::new();
+    for snapshot in &s.snapshots {
+        decision_scopes
+            .entry((&snapshot.campaign_id, snapshot.tool))
+            .or_default()
+            .push(snapshot);
+    }
+    let decisions = decision_scopes
+        .into_iter()
+        .filter_map(|((campaign, placement), snaps)| {
             let own_links: Vec<&Link> = links
                 .iter()
                 .copied()
-                .filter(|l| &l.campaign_id == campaign)
+                .filter(|l| l.campaign_id == campaign && l.tool == placement)
                 .collect();
             let queries: Vec<&Record> = s
                 .records
                 .iter()
                 .filter(|(i, c, _)| {
-                    &c.to_string() == campaign
-                        && by_import.get(i).and_then(|x| x.report_type.as_deref()) == Some("query")
-                        && by_import.get(i).is_some_and(|x| x.search_kind.is_none())
+                    c.to_string() == campaign
+                        && by_import.get(i).is_some_and(|import| {
+                            import.report_type.as_deref() == Some("query")
+                                && import.tool.as_deref().and_then(tool_of) == Some(placement)
+                                && import.search_kind.is_none()
+                        })
                 })
                 .map(|(_, _, r)| r)
                 .collect();
-            let d = view::decide(snaps, &own_links, &queries)?;
+            let d = view::decide(&snaps, &own_links, &queries)?;
             Some(EvalDecisionRow {
-                campaign_id: campaign.clone(),
-                placement: d.latest.tool,
+                campaign_id: campaign.to_owned(),
+                placement,
                 report_id: data
                     .snapshots
                     .iter()
@@ -1932,6 +1942,7 @@ fn data_view(
                 spend: d.spend,
                 cpa: d.cpa,
                 recommendation: d.recommendation,
+                review: d.review,
             })
         })
         .collect();
@@ -2900,6 +2911,7 @@ pub async fn get_evaluation_data(
                 })
             {
                 row.recommendation = Recommendation::Check;
+                row.review = Some(view::DecisionReview::BusinessEvidence);
             }
         }
     }

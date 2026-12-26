@@ -8542,6 +8542,11 @@ export interface components {
             change?: string | null;
             conclusion: components["schemas"]["EvalCompareConclusion"];
         };
+        /**
+         * @description Why a recommendation still needs a review.
+         * @enum {string}
+         */
+        EvalDecisionReview: "open_period" | "missing_spend" | "zero_spend" | "invalid_spend" | "missing_conversions" | "zero_conversions" | "invalid_conversions" | "missing_margin" | "business_evidence";
         /** @description «8. Финальное решение» row. */
         EvalDecisionRow: {
             campaign: string;
@@ -8555,6 +8560,7 @@ export interface components {
             recommendation: components["schemas"]["EvalRecommendation"];
             /** Format: uuid */
             report_id?: string | null;
+            review?: components["schemas"]["EvalDecisionReview"] | null;
             spend?: string | null;
         };
         EvalDynamicsView: {

@@ -12,6 +12,10 @@ mod analysis_table;
 #[cfg(target_arch = "wasm32")]
 mod approved;
 #[cfg(target_arch = "wasm32")]
+mod decision;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod decision_model;
+#[cfg(target_arch = "wasm32")]
 mod ecommerce_facts;
 #[cfg(target_arch = "wasm32")]
 pub mod exact_direct_report;
