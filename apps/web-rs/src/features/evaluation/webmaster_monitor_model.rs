@@ -237,7 +237,10 @@ mod tests {
     fn site_pages_distinguish_zero_missing_and_failed_and_scope_the_query() {
         let mut own = page("fixed:home", "https://shop.example/");
         assert_eq!(Status::Missing.key(), "missing");
-        assert_eq!(visibility(&[own.clone()], &[]).status, Status::Missing);
+        assert_eq!(
+            visibility(std::slice::from_ref(&own), &[]).status,
+            Status::Missing
+        );
         let attempt = |issue: &str| {
             serde_json::from_value::<EvalWebmasterAttempt>(json!({
                 "page_key":"fixed:home","checked_at":"2026-12-21T11:00:00Z","issue":issue
@@ -245,7 +248,7 @@ mod tests {
             .unwrap()
         };
         assert_eq!(
-            visibility(&[own.clone()], &[attempt("no_statistics")]).status,
+            visibility(std::slice::from_ref(&own), &[attempt("no_statistics")]).status,
             Status::Empty
         );
         let metric = json!({"impressions":0,"clicks":0,"position":null,"ctr":null});
@@ -269,7 +272,10 @@ mod tests {
             query("https://shop.example/other", "2026-12-20"),
             query(&own.url, "2026-12-19"),
         ];
-        assert_eq!(visibility(&[own.clone()], &[]).status, Status::Partial);
+        assert_eq!(
+            visibility(std::slice::from_ref(&own), &[]).status,
+            Status::Partial
+        );
         own.queries.push(query(&own.url, "2026-12-20"));
         let selected = [own];
         let exact = visibility(&selected, &[]);
