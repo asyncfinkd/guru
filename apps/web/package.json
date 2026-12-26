@@ -23,6 +23,7 @@
     "test:visual:compare": "node e2e/visual-compare.mjs",
     "test:visual:checker": "node --test e2e/visual-parity-check.mjs",
     "test:rust-foundation": "node e2e/rust-foundation.mjs",
+    "test:rust-release-rollback": "node e2e/rust-release-rollback.mjs",
     "test:rust-contract": "node e2e/rust-contract-probe.mjs",
     "test:rust-economics-contract": "node e2e/rust-economics-contract-probe.mjs",
     "test:rust-g00-company-contract": "node e2e/rust-g00-company-contract.mjs",
