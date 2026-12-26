@@ -153,3 +153,12 @@ business disclosures with real imported and confirmed business fixture data.
 The same unmasked suite matched all 12 overview, expanded company and reviewed
 product pairs on the #428 baseline. The eight expanded-business pairs recorded
 six pixel and state differences and two narrow company page-height differences.
+
+The optimized follow-up artifact `3dc9f435a1ee-my48ag19-a51b8b3f` matched all 20
+unmasked screenshot and browser state pairs. That includes all eight expanded
+confirmed-business cases. The command, funnel and learning journeys matched
+React against the isolated API. The Gate 6 efficiency journey also verified the
+same confirmed cohort, paid item, payment, refund and closed lead without
+browser writes. Foundation smoke passed. [Follow-up build]
+
+[Follow-up build]: https://github.com/asyncfinkd/guru/actions/runs/51929360902
