@@ -155,9 +155,17 @@ jobs:
       - run: mkdir -p "$RUNNER_TEMP/guru-rust-web"
       - name: Build and verify standalone release artifacts
         shell: bash
+        env:
+          GURU_WEB_API_ORIGIN:
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+            && github.repository == 'asyncfinkd/guru' &&
+            'https://guru-api.shamiladze.com' || 'https://guru-api.example.test'
+            }}
         run: |
           log_dir="$RUNNER_TEMP/guru-rust-web"
-          (cd apps/web-rs && GURU_WEB_API_ORIGIN=https://guru-api.example.test node scripts/trunk.mjs build) \
+          export GURU_WEB_API_ORIGIN
+          export GURU_BUILD_ID="${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          (cd apps/web-rs && node scripts/trunk.mjs build) \
             2>&1 | tee "$log_dir/release.log"
           python3 apps/web-rs/scripts/asset-metrics.py | tee "$log_dir/assets.json"
           python3 deploy/rust-web-release.py prepare apps/web-rs/dist "$RUNNER_TEMP/rust-web-prepared"
@@ -172,8 +180,18 @@ jobs:
           trap 'kill "$static_pid" 2>/dev/null || true; wait "$static_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 \
             http://127.0.0.1:5188/version.json >/dev/null
-          GURU_RUST_WEB_URL=http://127.0.0.1:5188 GURU_EXPECT_API_ORIGIN=https://guru-api.example.test \
+          GURU_RUST_WEB_URL=http://127.0.0.1:5188 GURU_EXPECT_API_ORIGIN="$GURU_WEB_API_ORIGIN" \
             pnpm --filter @guru/web test:rust-foundation | tee "$log_dir/static-smoke.log"
+      - name: Upload the prepared main release
+        if:
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.repository == 'asyncfinkd/guru'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guru-rust-web-deployment
+          path: ${{ runner.temp }}/rust-web-prepared/
+          retention-days: 7
+          if-no-files-found: error
       - name: Upload verified static smoke artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -255,3 +273,57 @@ jobs:
         run: |
           printf '%s\n' "$RESULTS"
           jq --exit-status 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
+
+  publish:
+    if:
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'asyncfinkd/guru'
+    needs: [rust-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: guru-rust-production
+    permissions:
+      actions: read
+    steps:
+      - name: Package the verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bundle="$RUNNER_TEMP/guru-deployment"
+          mkdir -p "$bundle"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name guru-rust-web-deployment --dir "$bundle"
+          python3 - "$bundle" "$RUNNER_TEMP/guru-deployment.zip" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import zipfile
+          root = Path(sys.argv[1])
+          with zipfile.ZipFile(sys.argv[2], "w", compression=zipfile.ZIP_DEFLATED) as archive:
+              for file in sorted(root.rglob("*")):
+                  if file.is_file():
+                      archive.write(file, file.relative_to(root))
+          PYTHON
+      - name: Activate on guru.shamiladze.com
+        env:
+          GURU_DEPLOY_KEY: ${{ secrets.GURU_DEPLOY_KEY }}
+          GURU_KNOWN_HOSTS: ${{ vars.GURU_KNOWN_HOSTS }}
+        run: |
+          set -o pipefail
+          umask 077
+          printf '%s\n' "$GURU_DEPLOY_KEY" > "$RUNNER_TEMP/guru-deploy-key"
+          printf '%s\n' "$GURU_KNOWN_HOSTS" > "$RUNNER_TEMP/guru-known-hosts"
+          result=$(
+            { printf '%s\n' "$GITHUB_SHA"; cat "$RUNNER_TEMP/guru-deployment.zip"; } |
+              ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+                -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/guru-known-hosts" \
+                -i "$RUNNER_TEMP/guru-deploy-key" guru-rust-deploy@13.140.172.130
+          )
+          printf '%s\n' "$result"
+          case "$result" in
+            "Skipped "*) exit 0 ;;
+            "Activated: "*) build="${result#Activated: }" ;;
+            *) exit 1 ;;
+          esac
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 10 \
+            "https://guru.shamiladze.com/version.json?build=$build" |
+            jq --exit-status --arg expected "$build" '.build == $expected'

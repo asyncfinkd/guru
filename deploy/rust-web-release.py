@@ -10,8 +10,11 @@ import os
 import re
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import uuid
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -19,6 +22,9 @@ from urllib.parse import unquote, urlsplit
 BUILD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 FINGERPRINT = re.compile(r"[-.][0-9a-f]{8,64}(?:_bg)?\.[A-Za-z0-9]+\Z")
 REACT = "react"
+GITHUB_MAIN = "https://github.com/asyncfinkd/guru.git"
+ARCHIVE_LIMIT = 128 * 1024 * 1024
+ARTIFACT_LIMIT = 256 * 1024 * 1024
 
 
 def require(condition, message):
@@ -372,6 +378,74 @@ class Releases:
         return target
 
 
+def extract_prepared(source, root):
+    with zipfile.ZipFile(source) as archive:
+        files = archive.infolist()
+        require(len(files) <= 512, "Too many entries in the release archive")
+        require(sum(entry.file_size for entry in files) <= ARTIFACT_LIMIT, "Release archive is too large")
+        for entry in files:
+            name = safe_path(entry.filename)
+            require(
+                name == PurePosixPath("manifest.json")
+                or (len(name.parts) > 1 and name.parts[0] == "content"),
+                f"Unexpected release archive entry: {name}",
+            )
+            mode = entry.external_attr >> 16
+            require(stat.S_IFMT(mode) in (0, stat.S_IFREG), f"Invalid release archive entry: {name}")
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as incoming, target.open("xb") as file:
+                shutil.copyfileobj(incoming, file)
+
+
+def current_main():
+    result = subprocess.run(
+        ["git", "ls-remote", "--refs", GITHUB_MAIN, "refs/heads/main"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=20,
+    )
+    fields = result.stdout.split()
+    require(len(fields) == 2 and fields[1] == "refs/heads/main", "Cannot resolve GitHub main")
+    return fields[0]
+
+
+def receive(releases, incoming):
+    commit = incoming.readline(42).decode("ascii").removesuffix("\n")
+    require(re.fullmatch(r"[a-f0-9]{40}", commit), "Expected a full GitHub commit SHA")
+    releases.initialize()
+    with (releases.releases / ".github-upload.lock").open("a") as upload_lock:
+        fcntl.flock(upload_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return publish_upload(releases, incoming, commit)
+
+
+def publish_upload(releases, incoming, commit):
+    with tempfile.TemporaryDirectory(prefix="guru-rust-upload-") as directory:
+        stage = Path(directory)
+        with tempfile.TemporaryFile(dir=stage) as archive:
+            received = 0
+            while chunk := incoming.read(1024 * 1024):
+                received += len(chunk)
+                require(received <= ARCHIVE_LIMIT, "Release upload is too large")
+                archive.write(chunk)
+            archive.seek(0)
+            extract_prepared(archive, stage)
+
+        manifest = json.loads((stage / "manifest.json").read_text())
+        require(build_id(manifest["build"]).startswith(commit[:12] + "-"), "Build ID does not match the commit")
+        deployment = releases.releases / ".github-activation.json"
+        with (releases.releases / ".publish.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if deployment.exists() and json.loads(deployment.read_text())["commit"] == commit:
+                return f"Skipped already published commit {commit}"
+            if current_main() != commit:
+                return f"Skipped superseded commit {commit}"
+            result = releases.publish(stage)
+            atomic_json(deployment, {"commit": commit, "build": result})
+            return f"Activated: {result}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("/var/www"))
@@ -384,11 +458,15 @@ def main():
     rollback = commands.add_parser("rollback")
     rollback.add_argument("build", nargs="?")
     commands.add_parser("status")
+    commands.add_parser("receive")
     args = parser.parse_args()
     if args.command == "prepare":
         print(prepare(args.source, args.destination))
         return
     releases = Releases(args.root)
+    if args.command == "receive":
+        print(receive(releases, sys.stdin.buffer))
+        return
     if args.command == "status":
         current = releases.current()
         print(json.dumps({"current": current, "previous": releases.previous(current)}))
@@ -403,5 +481,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, KeyError, OSError) as error:
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         raise SystemExit(f"Rust web release: {error}") from error
