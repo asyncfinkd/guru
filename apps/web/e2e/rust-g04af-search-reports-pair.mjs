@@ -10,6 +10,7 @@ const other = id(2);
 const saved = id(3);
 const historical = id(4);
 const search = 'yandex_search';
+const reportsOnly = process.env.GURU_G04AF_REPORTS_ONLY === '1';
 const createdAt = '2026-12-12T10:00:00Z';
 const period = { period_start: '2026-12-08', period_end: '2026-12-11' };
 const account = 'synthetic-shop';
@@ -140,6 +141,58 @@ const importHistory = {
   direct_goals: [goal],
 };
 
+const businessPeriod = (item, allowedCpl) => ({
+  accepts_new: !item.superseded,
+  clicks: '60',
+  context: {
+    account_id: item.account_id,
+    attribution: 'Последний переход',
+    campaign: item.campaign_name,
+    coverage: 'Подтверждённый отчёт',
+    currency: 'RUB',
+    external_campaign_id: item.campaign_id,
+    page_url: 'https://atelier.example.com/catalog',
+    period_end: item.period_end,
+    period_start: item.period_start,
+    product_id: null,
+    target: {
+      campaign_id: campaign,
+      page_key: 'fixed:catalog',
+      placement: search,
+      report_id: item.id,
+    },
+    time_zone: 'Europe/Moscow',
+    vat: 'без НДС',
+  },
+  economics: {
+    allowed_cpc: '45',
+    allowed_cpl: allowedCpl,
+    budget_risk: true,
+    conversion: {
+      multiple_orders: 0,
+      paid: 2,
+      pending: 1,
+      qualified: 4,
+      ratio: '0.5',
+      unverified: 0,
+    },
+    cpa_difference: '125',
+    cpl_difference: '-23',
+    over_limit: true,
+    remaining_approved_budget: '750',
+  },
+  metrics: {
+    excluded_leads: 0,
+    qualified_leads: 4,
+    paid_orders: 2,
+    unverified_leads: 0,
+  },
+  read_only_variant: item.superseded,
+  records: [],
+  sold_products: {},
+  spend: '2400',
+});
+
 let project;
 const seed = (context, origin) =>
   (project ??= seedProject(
@@ -148,7 +201,7 @@ const seed = (context, origin) =>
     'Ателье «Нить»',
   ));
 const fixture =
-  ({ populated, partial, gallery } = {}) =>
+  ({ populated, partial, gallery, economics } = {}) =>
   async ({ page, seeded }) => {
     if (!populated) return;
     const item = receipt(saved, {
@@ -206,6 +259,13 @@ const fixture =
         },
       });
     });
+    if (economics) {
+      await routeGets(page, seeded, ['/evaluation/business'], (route) =>
+        route.fulfill({
+          json: [businessPeriod(item, '746'), businessPeriod(older, '321')],
+        }),
+      );
+    }
     await routeGets(
       page,
       seeded,
@@ -240,6 +300,19 @@ async function disclosure(parent, label) {
   await parent.locator('summary').filter({ hasText: label }).first().click();
 }
 
+async function openSavedRevision(workspace) {
+  const panel = panelOf(workspace, 'search');
+  await panel.locator('[data-search-loaded]').waitFor();
+  await disclosure(panel, 'История загрузок');
+  await panel.locator(`[data-search-history="${historical}"] button`).click();
+  await panel
+    .locator('[data-search-loaded] > div')
+    .first()
+    .getByText(/Сохранённая редакция\.xlsx/)
+    .waitFor();
+  return panel;
+}
+
 const scenarios = [
   {
     name: 'empty-search-panels',
@@ -268,17 +341,23 @@ const scenarios = [
     name: 'saved-revision',
     before: fixture({ populated: true }),
     action: async (scope) => {
-      const panel = panelOf(scope, 'search');
-      await panel.locator('[data-search-loaded]').waitFor();
-      await disclosure(panel, 'История загрузок');
-      await panel
-        .locator(`[data-search-history="${historical}"] button`)
-        .click();
-      await panel
-        .locator('[data-search-loaded] > div')
-        .first()
-        .getByText(/Сохранённая редакция\.xlsx/)
-        .waitFor();
+      await openSavedRevision(scope);
+    },
+  },
+  {
+    name: 'saved-revision-economics',
+    integrated: true,
+    before: fixture({ populated: true, economics: true }),
+    action: async (scope) => {
+      const panel = await openSavedRevision(scope);
+      const analysis = panel
+        .getByText('Результаты анализа', { exact: true })
+        .locator('xpath=..');
+      await analysis.getByText('321 RUB', { exact: true }).waitFor();
+      assert.equal(
+        await analysis.getByText('746 RUB', { exact: true }).count(),
+        0,
+      );
     },
   },
   {
@@ -319,12 +398,27 @@ await runPairs({
   seed,
   ready: (page) => page.locator('main header').first(),
   section: (page) => page.locator('main header').first(),
-  scenarios: scenarios.map(({ name, before, action }) => ({
-    name,
-    before,
-    async action({ page }) {
-      await action(await open(page));
-      await blur(page);
-    },
-  })),
+  scenarios: scenarios
+    .filter(({ integrated }) => !reportsOnly || !integrated)
+    .map(({ name, before, action }) => ({
+      name,
+      before,
+      async action({ page }) {
+        const scope = await open(page);
+        await action(scope);
+        if (reportsOnly) {
+          await scope
+            .getByText(
+              'Проверьте полноту связи с оплатой, экономику и остаток бюджета перед изменением стратегии.',
+              { exact: true },
+            )
+            .evaluateAll((notes) =>
+              notes.forEach((note) =>
+                note.setAttribute('data-g04af-business-diagnostics', 'true'),
+              ),
+            );
+        }
+        await blur(page);
+      },
+    })),
 });
