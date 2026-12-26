@@ -18,6 +18,7 @@ use super::rsya_launch::RsyaLaunchStep;
 use super::tool_fields::{MUTED, ToolPill};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
+use crate::forms::serial_save::Serial;
 use crate::i18n::{Options, t, translate};
 use crate::queries::{ApiQueries, DirectStatusOwner, ProductKey, ProjectKey, use_api_queries};
 
@@ -69,8 +70,8 @@ pub struct Rsya {
 }
 
 impl Rsya {
-    fn new(project: Uuid, product: Uuid) -> Self {
-        let save = || Save::new(project);
+    fn new(project: Uuid, product: Uuid, queue: Serial) -> Self {
+        let save = || Save::queued(project, queue);
         Self {
             project,
             product,
@@ -258,9 +259,10 @@ pub fn RsyaCard(
     project: Uuid,
     product: Uuid,
     data: Memo<ProductPaidTools>,
+    queue: Serial,
     #[prop(into)] subtitle: Signal<String>,
 ) -> impl IntoView {
-    let rsya = Rsya::new(project, product);
+    let rsya = Rsya::new(project, product, queue);
     let tool = Memo::new(move |_| data.with(|data| data.rsya.clone()));
     let status = Memo::new(move |_| tool.with(|tool| tool.status));
     let label = move || tr(&format!("status.{}", status.get().as_str()));

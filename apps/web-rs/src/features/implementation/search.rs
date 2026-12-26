@@ -21,6 +21,7 @@ use super::search_plan::SearchPlanStep;
 use super::tool_fields::{AudienceLink, Choice, LABEL, Leave, LeaveField, MUTED, Pick, ToolPill};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
+use crate::forms::serial_save::Serial;
 use crate::i18n::t;
 use crate::queries::{ProductKey, use_api_queries};
 
@@ -52,8 +53,8 @@ pub struct Search {
 }
 
 impl Search {
-    fn new(project: Uuid, product: Uuid) -> Self {
-        let save = || Save::new(project);
+    fn new(project: Uuid, product: Uuid, queue: Serial) -> Self {
+        let save = || Save::queued(project, queue);
         Self {
             project,
             product,
@@ -247,9 +248,10 @@ pub fn SearchCard(
     project: Uuid,
     product: Uuid,
     data: Memo<ProductPaidTools>,
+    queue: Serial,
     #[prop(into)] subtitle: Signal<String>,
 ) -> impl IntoView {
-    let search = Search::new(project, product);
+    let search = Search::new(project, product, queue);
     let tool = Memo::new(move |_| data.with(|data| data.search.clone()));
     let status = Memo::new(move |_| tool.with(|tool| tool.status));
     let label = move || {

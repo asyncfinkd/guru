@@ -14,8 +14,8 @@ are in [the contracts](rust-g03b-ads-contracts.md).
 | `vk-creative.tsx`                              | `vk_creative.rs`                                   |
 | The fields and selects of all of them          | `tool_fields.rs`: `LeaveField`, `Pick`, `ToolPill` |
 
-- The block is in the product's plan. «Яндекс Директ / Поиск» (G03Bc) and the
-  РСЯ card (G03Be) are not there yet; their places are marked in the code.
+- The block is in the product's plan. G03Bc and G03Be add its Search and РСЯ
+  cards.
 - **Rows:** a channel is hidden only when Gate 0 marks it «не нужен». The Direct
   placements swap places when Search and РСЯ are both shown. Without РСЯ «Мастер
   кампаний» is open from the start.
@@ -59,8 +59,13 @@ are in [the contracts](rust-g03b-ads-contracts.md).
 | `direct-search-group.tsx` and the gallery of a Direct group | `search_direct.rs`, `direct_gallery.rs`                                           |
 | The text of an ad with its length; the number formats       | `draft_field.rs`, `tool_numbers.rs`                                               |
 
-- **Every write** answers with all paid tools of the product. The answer
-  replaces the shared query; the product's visualization is read again.
+- **Every write** returns all paid tools of the product. The answer replaces the
+  shared query and refreshes the product visualization. Search, РСЯ and «Мастер
+  кампаний» share a serial save queue. With overlapping blur saves, React can
+  apply an older response last and show stale text. Leptos sends the next write
+  after the previous response has been applied. The Search journey holds the
+  first write's response and checks both edits on screen and on the isolated
+  server.
 - **Groups:** one editor is open at a time, and it is remembered with its step.
   A new group opens at once. A fixed group is shown but cannot be edited.
 - **Rows without an id** (ads and quick links) keep their field while its text
