@@ -1,6 +1,8 @@
 //! Gate 3 «Реализация» (React `features/implementation`).
 
 #[cfg(target_arch = "wasm32")]
+mod approved_campaign;
+#[cfg(target_arch = "wasm32")]
 mod blog;
 #[cfg(target_arch = "wasm32")]
 mod blog_article;
@@ -22,6 +24,18 @@ pub mod campaign_model;
 #[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
+mod direct_comparison;
+#[cfg(target_arch = "wasm32")]
+mod direct_gallery;
+#[cfg(target_arch = "wasm32")]
+mod direct_links;
+#[cfg(target_arch = "wasm32")]
+mod direct_status;
+#[cfg(target_arch = "wasm32")]
+mod direct_strategy;
+#[cfg(target_arch = "wasm32")]
+mod draft_field;
+#[cfg(target_arch = "wasm32")]
 mod later;
 #[cfg(target_arch = "wasm32")]
 mod material_form;
@@ -34,7 +48,11 @@ mod message;
 mod message_logic;
 pub mod model;
 #[cfg(target_arch = "wasm32")]
+mod order_limit;
+#[cfg(target_arch = "wasm32")]
 pub mod page;
+#[cfg(target_arch = "wasm32")]
+mod paid_step;
 #[cfg(target_arch = "wasm32")]
 mod plan;
 #[cfg(target_arch = "wasm32")]
@@ -47,7 +65,48 @@ mod product_tools;
 #[cfg(target_arch = "wasm32")]
 mod reveal;
 #[cfg(target_arch = "wasm32")]
+mod rsya;
+#[cfg(target_arch = "wasm32")]
+mod rsya_ads;
+#[cfg(target_arch = "wasm32")]
+mod rsya_audience;
+#[cfg(target_arch = "wasm32")]
+mod rsya_groups;
+#[cfg(target_arch = "wasm32")]
+mod rsya_images;
+#[cfg(target_arch = "wasm32")]
+mod rsya_launch;
+#[cfg(target_arch = "wasm32")]
+mod rsya_launch_group;
+pub mod rsya_model;
+#[cfg(target_arch = "wasm32")]
+mod rsya_plan;
+#[cfg(target_arch = "wasm32")]
+mod rsya_strategy;
+#[cfg(target_arch = "wasm32")]
+mod search;
+#[cfg(target_arch = "wasm32")]
+mod search_direct;
+#[cfg(target_arch = "wasm32")]
+mod search_editor;
+#[cfg(target_arch = "wasm32")]
+mod search_forecast;
+#[cfg(target_arch = "wasm32")]
+mod search_groups;
+#[cfg(target_arch = "wasm32")]
+mod search_launch;
+#[cfg(target_arch = "wasm32")]
+mod search_launch_group;
+#[cfg(target_arch = "wasm32")]
+mod search_phrases;
+#[cfg(target_arch = "wasm32")]
+mod search_plan;
+#[cfg(target_arch = "wasm32")]
+mod search_summary;
+#[cfg(target_arch = "wasm32")]
 mod tool_fields;
+#[cfg(target_arch = "wasm32")]
+mod tool_numbers;
 #[cfg(target_arch = "wasm32")]
 mod tools;
 #[cfg(target_arch = "wasm32")]

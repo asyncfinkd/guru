@@ -54,6 +54,16 @@ impl Rows {
     }
 }
 
+/// Rows told apart by their text, repeated ones by their occurrence (React
+/// `withListKeys`).
+pub fn occurrences<T: Clone + PartialEq>(rows: &[T]) -> Vec<(T, usize)> {
+    let keys = rows.iter().enumerate().map(|(at, row)| {
+        let earlier = rows[..at].iter().filter(|known| *known == row);
+        (row.clone(), earlier.count())
+    });
+    keys.collect()
+}
+
 /// «24 декабря 2026 г.»
 pub fn publication_day(date: NaiveDate) -> String {
     format!("{} {} г.", day_label(date), date.year())
@@ -84,6 +94,14 @@ mod tests {
         assert_eq!(
             rows(&[&["", ""], &["", "", ""], &["", "x", ""]]),
             [vec![1, 2], vec![1, 2, 3], vec![1, 4, 2]]
+        );
+    }
+
+    #[test]
+    fn repeated_rows_are_counted() {
+        assert_eq!(
+            occurrences(&["", "a", "", ""]),
+            [("", 0), ("a", 0), ("", 1), ("", 2)]
         );
     }
 

@@ -7,15 +7,18 @@ use guru_contracts::{
     ToolStatus, Uuid,
 };
 use guru_ui::{Alert, Disclosure, Skeleton};
-use leptos::prelude::*;
+use leptos::{prelude::*, wasm_bindgen::JsCast};
 
 use super::campaign_card::{CampaignCard, CampaignSaves, Tool};
 use super::campaign_model::Campaign;
 use super::message::kept;
+use super::rsya::RsyaCard;
+use super::search::SearchCard;
 use super::tool_fields::{MUTED, ToolPill};
 use super::vk::VkRow;
-use crate::features::starting_point::company::error_message;
+use crate::features::starting_point::company::{error_message, ta};
 use crate::features::traffic::save::Save;
+use crate::forms::serial_save::Serial;
 use crate::i18n::t;
 use crate::queries::{ProductKey, use_api_queries};
 
@@ -23,6 +26,7 @@ const K: &str = "implementation.paidTools";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Row {
+    Search,
     Networks,
     Vk,
 }
@@ -37,15 +41,35 @@ fn shows(data: &ProductPaidTools, key: &str) -> bool {
 /// The Direct placements swap places when both are available.
 fn rows(data: &ProductPaidTools) -> Vec<Row> {
     let (search, rsya) = (shows(data, "direct-search"), shows(data, "direct-rsya"));
+    let direct = search.then_some(Row::Search);
     let networks = (rsya || shows(data, "direct-master")).then_some(Row::Networks);
     let vk = shows(data, "vk-target").then_some(Row::Vk);
-    // G03Bc: «Яндекс Директ / Поиск» stands at the free end.
     let rows = if search && rsya {
-        [vk, networks]
+        [direct, vk, networks]
     } else {
-        [networks, vk]
+        [networks, vk, direct]
     };
     rows.into_iter().flatten().collect()
+}
+
+/// «Поиск · Gate 0: Работает · материалы» of a Direct card.
+fn subtitle(data: &ProductPaidTools, tool: &str) -> String {
+    let key = format!("direct-{tool}");
+    let channel = data.channels.iter().find(|channel| channel.key == key);
+    let status = match channel.and_then(|channel| channel.status) {
+        Some(status) => t(&format!(
+            "startingPoint.marketing.statuses.{}",
+            status.as_str()
+        )),
+        None => t(&format!("{K}.gate0None")),
+    };
+    let parts = [
+        t(&format!("{K}.cards.{tool}.kind")),
+        ta(&format!("{K}.gate0"), &[("status", &status)]),
+        channel.map(|of| of.materials.clone()).unwrap_or_default(),
+    ];
+    let parts = parts.into_iter().filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(" · ")
 }
 
 #[component]
@@ -86,10 +110,16 @@ pub fn ProductTools(project: Uuid, product: Uuid) -> impl IntoView {
 
 #[component]
 fn Tools(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl IntoView {
+    // Search, РСЯ and Master all return the complete paid tools state.
+    let queue = Serial::new();
     let shown = Memo::new(move |_| data.with(rows));
     let vk = Memo::new(move |_| shown.with(|rows| rows.contains(&Row::Vk)));
     let row = move |row: Row| match row {
-        Row::Networks => view! { <Networks project product data /> }.into_any(),
+        Row::Search => {
+            let subtitle = Signal::derive(move || data.with(|data| subtitle(data, "search")));
+            view! { <SearchCard project product data queue subtitle /> }.into_any()
+        }
+        Row::Networks => view! { <Networks project product data queue /> }.into_any(),
         Row::Vk => view! { <VkRow project product /> }.into_any(),
     };
     let retargeting = move || {
@@ -116,7 +146,12 @@ fn Tools(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl Int
 
 /// «Яндекс Директ | РСЯ | Баннер, видео | ›».
 #[component]
-fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl IntoView {
+fn Networks(
+    project: Uuid,
+    product: Uuid,
+    data: Memo<ProductPaidTools>,
+    queue: Serial,
+) -> impl IntoView {
     let rsya = Memo::new(move |_| data.with(|data| shows(data, "direct-rsya")));
     let master = Memo::new(move |_| data.with(|data| shows(data, "direct-master")));
     let only_rsya = Memo::new(move |_| rsya.get() && !master.get());
@@ -129,8 +164,26 @@ fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl 
             view! { <ToolPill status label /> }
         })
     };
+    let card = move || {
+        rsya.get().then(|| {
+            let subtitle = Signal::derive(move || data.with(|data| subtitle(data, "rsya")));
+            view! { <RsyaCard project product data queue subtitle /> }
+        })
+    };
+    // The only card opens with its row; it is revealed, not remembered as open.
+    let reveal = Callback::new(move |open: bool| {
+        if !open || !only_rsya.get_untracked() {
+            return;
+        }
+        let card = document().get_element_by_id("g4-product-direct-rsya");
+        if let Some(card) =
+            card.and_then(|card| card.dyn_into::<web_sys::HtmlDetailsElement>().ok())
+        {
+            card.set_open(true);
+        }
+    });
     view! {
-        <Disclosure preference="direct-networks" class_name="rounded-lg border border-line">
+        <Disclosure preference="direct-networks" class_name="rounded-lg border border-line" on_manual_toggle=reveal>
             <summary class="flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2">
                 <span class="font-medium">{nav("platform")}</span>
                 <span class="text-ink-muted">{nav("tool")}</span>
@@ -141,8 +194,8 @@ fn Networks(project: Uuid, product: Uuid, data: Memo<ProductPaidTools>) -> impl 
                 </span>
             </summary>
             <div class="flex flex-col gap-2 border-t border-line px-3 py-2">
-                // G03Be: the РСЯ card, which opens with the row when it is alone.
-                {move || master.get().then(|| view! { <Master project product data rsya /> })}
+                {card}
+                {move || master.get().then(|| view! { <Master project product data rsya queue /> })}
             </div>
         </Disclosure>
     }
@@ -155,8 +208,9 @@ fn Master(
     product: Uuid,
     data: Memo<ProductPaidTools>,
     rsya: Memo<bool>,
+    queue: Serial,
 ) -> impl IntoView {
-    let (field, segment) = (Save::new(project), Save::new(project));
+    let (field, segment) = (Save::queued(project, queue), Save::queued(project, queue));
     let campaign = Memo::new(move |_| Campaign::from(data.with(|data| data.master.clone())));
     let key = move |project| ProductKey {
         project,

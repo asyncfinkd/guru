@@ -197,7 +197,7 @@ fn unreadable(_: JsValue) -> ApiError {
     }
 }
 
-pub(super) async fn write_clipboard(text: &str) -> bool {
+pub(crate) async fn write_clipboard(text: &str) -> bool {
     // Outside a secure context the browser has no clipboard at all.
     let clipboard = Reflect::get(&window().navigator(), &"clipboard".into())
         .ok()

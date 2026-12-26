@@ -41,6 +41,7 @@ pub fn Pick(
     #[prop(default = INPUT.into(), into)] class: Signal<String>,
     #[prop(optional, into)] label: Option<String>,
     #[prop(optional)] invalid: Option<Signal<bool>>,
+    #[prop(default = false.into(), into)] disabled: Signal<bool>,
 ) -> impl IntoView {
     let node = NodeRef::<html::Select>::new();
     use_controlled_select(node, (move || value.get()).into());
@@ -53,7 +54,7 @@ pub fn Pick(
     };
     view! {
         <select node_ref=node class=move || class.get() aria-label=label
-            aria-invalid=move || invalid.map(|invalid| invalid.get().to_string()) on:change=pick>
+            disabled=move || disabled.get() aria-invalid=move || invalid.map(|invalid| invalid.get().to_string()) on:change=pick>
             {move || options.get().into_iter().map(|(value, text)| view! {
                 <option value=value>{text}</option>
             }).collect_view()}
@@ -82,6 +83,8 @@ pub fn LeaveField(
     #[prop(default = INPUT.into(), into)] class: Signal<String>,
     #[prop(optional, into)] label: MaybeProp<String>,
     #[prop(optional)] invalid: Option<Signal<bool>>,
+    #[prop(default = false.into(), into)] disabled: Signal<bool>,
+    #[prop(optional_no_strip)] max: Option<u32>,
 ) -> impl IntoView {
     let value = Memo::new(move |_| value.get());
     let field = move |saved: String| {
@@ -110,7 +113,8 @@ pub fn LeaveField(
         };
         view! {
             <input type=of min=min step=step class=class aria-label=label aria-invalid=invalid
-                placeholder=placeholder prop:defaultValue=default on:blur=leave />
+                placeholder=placeholder maxlength=max disabled=move || disabled.get()
+                prop:defaultValue=default on:blur=leave />
         }
         .into_any()
     };

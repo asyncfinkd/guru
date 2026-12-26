@@ -4,7 +4,7 @@ pub mod company;
 #[cfg(target_arch = "wasm32")]
 mod company_comparison;
 #[cfg(target_arch = "wasm32")]
-mod company_demand;
+pub(crate) mod company_demand;
 #[cfg(target_arch = "wasm32")]
 mod comparison_controls;
 pub mod comparison_view;
@@ -35,4 +35,4 @@ pub mod unit_economics;
 pub mod unit_economics_fields;
 pub mod unit_economics_view;
 #[cfg(target_arch = "wasm32")]
-mod wordstat_frequency;
+pub(crate) mod wordstat_frequency;

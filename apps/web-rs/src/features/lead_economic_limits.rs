@@ -66,6 +66,9 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
 pub fn LeadEconomicLimits(
     project: Uuid,
     product: Uuid,
+    /// Only the cohorts of this placement.
+    #[prop(optional)]
+    placement: Option<EvaluationTool>,
     /// Only the periods of this campaign at this placement.
     #[prop(optional)]
     campaign: Option<(EvaluationTool, Uuid)>,
@@ -86,6 +89,7 @@ pub fn LeadEconomicLimits(
                 let target = &p.period.context.target;
                 p.period.economics.is_some()
                     && p.period.context.product_id == Some(product)
+                    && placement.is_none_or(|own| own == target.placement)
                     && campaign.is_none_or(|own| own == (target.placement, target.campaign_id))
             })
             .collect::<Vec<_>>()

@@ -126,6 +126,9 @@ impl Prepared {
             save.error.try_set(None);
         }
         let task = async move {
+            if !queries.cache.is_current(key.session.epoch) {
+                return;
+            }
             let failure = match request(queries.api()).await {
                 Ok(next) => {
                     apply(queries, key, next).await;
