@@ -74,14 +74,17 @@ python3 crates/contracts/generate.py --check
   and asserts that their actual destinations receive focus. Run
   `pnpm --filter @guru/web test:rust-gate1-economics-journey` with the same
   isolated API and both frontend origins.
-- Private nginx staging published the integrated Gate 5 build
-  `6d5b21db189a-my49sdpw-77f86384` over the Gate 4 build while a login request
-  was held. The open tab waited, applied the new WASM and kept its session. The
-  version guard matched eight visual and browser-state pairs. Rust and React
-  rollback preserved prior assets, the session, selection and deep link. HTML
-  and version manifests used no-store, while gzip and immutable headers were
-  verified for current and previous browser assets.
-  [Candidate artifact](https://github.com/asyncfinkd/guru/actions/runs/51933760542)
+- Private nginx staging published the integrated candidate
+  `0730b1ad5e0c-51937369291-1` over the Gate 5 build
+  `6d5b21db189a-my49sdpw-77f86384` while a login request was held. The open tab
+  sent one login request, applied the new WASM and kept its session. The version
+  guard matched eight visual and browser-state pairs. Rust and React rollback
+  preserved prior assets, session, product selection and deep link. HTML and
+  version manifests used no-store. Current and previous JS, CSS and WASM were
+  byte-identical through gzip, with correct MIME and immutable headers. An
+  unknown asset returned 404. All 11 release lifecycle tests passed on the
+  candidate source.
+  [Candidate artifact](https://github.com/asyncfinkd/guru/actions/runs/51937369291)
 
 The integrated release candidate still needs the final interaction and visual
 regressions, release performance measurements, and the live activation check.
