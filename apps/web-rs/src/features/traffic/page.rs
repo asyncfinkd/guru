@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use guru_contracts::{BlockStatus, GateDefinition, Product, ServiceStatus, TrafficReadiness, Uuid};
+use guru_contracts::{GateDefinition, GateSlug, Product, ServiceStatus, TrafficReadiness, Uuid};
 use guru_ui::{Alert, Disclosure, Skeleton};
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
@@ -18,7 +18,7 @@ use super::ui::{Pill, ReadinessGroupSummary, RetiredCards};
 use super::view::vk_group;
 use super::webmaster::WebmasterBlock;
 use crate::features::gates::GateHeader;
-use crate::features::product_picker::ui::ProductPicker;
+use crate::features::product_picker::ui::GateProductPicker;
 use crate::features::starting_point::company::{LazyDetails, error_message, ta};
 use crate::i18n::t;
 use crate::queries::use_api_queries;
@@ -133,9 +133,7 @@ pub fn TrafficGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
                     <p class="mt-1 text-sm text-ink-muted">{t("traffic.productScopeLead")}</p>
                 </div>
                 {cache.project_key(Some(project)).map(|key| view! {
-                    <ProductPicker project=key
-                        readiness=Callback::new(|_| BlockStatus::NotStarted)
-                        suffix=Callback::new(|_| String::new())
+                    <GateProductPicker project=key gate=GateSlug::TrafficReadiness
                         children=Callback::new(move |(selected, _)| product_services(project, selected)) />
                 })}
             </section>

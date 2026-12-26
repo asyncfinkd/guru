@@ -304,7 +304,10 @@ impl QueryCache {
             return;
         }
         let mut filters = effects.to_vec();
-        filters.push(Invalidation::Family(QueryFamily::Sidebar));
+        filters.extend([
+            Invalidation::Family(QueryFamily::Sidebar),
+            Invalidation::Family(QueryFamily::GateProductReadiness),
+        ]);
         self.invalidate(&filters);
     }
     pub fn refetch_active(self) {

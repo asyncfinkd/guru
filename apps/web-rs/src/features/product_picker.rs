@@ -46,11 +46,14 @@ pub enum ProductFilter {
 }
 
 impl ProductFilter {
-    pub fn matches(self, status: BlockStatus) -> bool {
+    pub fn matches(self, status: Option<BlockStatus>) -> bool {
         match self {
             Self::All => true,
-            Self::Filled => status == BlockStatus::Ready,
-            Self::NotFilled => status != BlockStatus::Ready,
+            Self::Filled => status == Some(BlockStatus::Ready),
+            Self::NotFilled => matches!(
+                status,
+                Some(BlockStatus::NotStarted | BlockStatus::InProgress | BlockStatus::Problem)
+            ),
         }
     }
 }
@@ -198,6 +201,9 @@ mod tests {
 
     #[test]
     fn only_ready_is_filled_and_empty_hints_preserve_precedence() {
+        assert!(ProductFilter::All.matches(None));
+        assert!(!ProductFilter::Filled.matches(None));
+        assert!(!ProductFilter::NotFilled.matches(None));
         for status in [
             BlockStatus::NotStarted,
             BlockStatus::InProgress,
@@ -205,14 +211,14 @@ mod tests {
             BlockStatus::NotRequired,
             BlockStatus::Ready,
         ] {
-            assert!(ProductFilter::All.matches(status));
+            assert!(ProductFilter::All.matches(Some(status)));
             assert_eq!(
-                ProductFilter::Filled.matches(status),
+                ProductFilter::Filled.matches(Some(status)),
                 status == BlockStatus::Ready
             );
             assert_eq!(
-                ProductFilter::NotFilled.matches(status),
-                status != BlockStatus::Ready
+                ProductFilter::NotFilled.matches(Some(status)),
+                !matches!(status, BlockStatus::Ready | BlockStatus::NotRequired)
             );
         }
         let category = Some(CategoryChoice::Uncategorized);

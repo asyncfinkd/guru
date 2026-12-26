@@ -886,6 +886,94 @@ async fn sidebar_gate_lists(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
+#[sqlx::test(migrator = "guru_db::MIGRATOR")]
+async fn gate_product_readiness_uses_each_products_own_units(pool: PgPool) {
+    let app = app(pool, true);
+    let cookie = register(&app, "owner@example.com").await;
+    let project = new_project(&app, &cookie).await;
+    let base = format!("/api/projects/{project}");
+    let c = Some(cookie.as_str());
+    let add = |name, continuum| {
+        let (app, uri) = (&app, format!("{base}/products"));
+        async move {
+            let r = call(
+                app,
+                "POST",
+                &uri,
+                c,
+                Some(json!({ "name": name, "continuum": continuum })),
+                None,
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+            r.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let product = add("Product", "pure_product").await;
+    let service = add("Service", "pure_service").await;
+    let get = |gate| {
+        let (app, uri) = (&app, format!("{base}/gates/{gate}/product-readiness"));
+        async move {
+            let r = call(app, "GET", &uri, c, None, None).await;
+            assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+            let rows = r.body.as_array().unwrap().clone();
+            assert_eq!(rows.len(), 2);
+            rows
+        }
+    };
+    let status = |rows: &[Value], id: &str| {
+        rows.iter().find(|row| row["product_id"] == id).unwrap()["status"].clone()
+    };
+    let before = get("analytics").await;
+    assert_eq!(status(&before, &product), "not_started");
+    assert_eq!(status(&before, &service), "not_started");
+
+    let added = call(
+        &app,
+        "POST",
+        &format!("{base}/site-audit/product-pages/{product}"),
+        c,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{:?}", added.body);
+    let after = get("analytics").await;
+    assert_eq!(status(&after, &product), "in_progress");
+    assert_eq!(status(&after, &service), "not_started");
+
+    let _ = get("traffic-readiness").await;
+    let before = get("implementation").await;
+    assert_eq!(status(&before, &service), "not_started");
+    let message = format!("{base}/products/{service}/implementation/message");
+    for (op, payload) in [
+        (
+            "variant",
+            json!({ "stage": "consider", "variant": 0, "text": "Test message" }),
+        ),
+        ("choice", json!({ "stage": "consider", "variant": 0 })),
+    ] {
+        let saved = call(
+            &app,
+            "PUT",
+            &format!("{message}/{op}"),
+            c,
+            Some(payload),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    }
+    let after = get("implementation").await;
+    assert_eq!(status(&after, &service), "in_progress");
+    assert_eq!(status(&after, &product), status(&before, &product));
+
+    let stranger = register(&app, "stranger@example.com").await;
+    let uri = format!("{base}/gates/analytics/product-readiness");
+    let hidden = call(&app, "GET", &uri, Some(&stranger), None, None).await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+}
+
 /// docs/domain/01-gates-0-2.md «Цель проекта и ограничения».
 #[sqlx::test(migrator = "guru_db::MIGRATOR")]
 async fn project_goals_lifecycle(pool: PgPool) {

@@ -3,7 +3,7 @@
 //! The blocks of the company, the product picker and the blocks of the selected
 //! product, in that order.
 
-use guru_contracts::{BlockStatus, GateDefinition, Uuid};
+use guru_contracts::{GateDefinition, GateSlug, Uuid};
 use leptos::prelude::*;
 use leptos_router::hooks::use_location;
 use std::time::Duration;
@@ -14,7 +14,7 @@ use crate::features::analytics::product::ProductDemandGroup;
 use crate::features::analytics::site_audit::{CompanyAuditGroup, ProductAuditGroup};
 use crate::features::analytics::unit_economics::UnitEconomicsBlock;
 use crate::features::gates::{GateHeader, use_gate0_jump_fallback};
-use crate::features::product_picker::ui::ProductPicker;
+use crate::features::product_picker::ui::GateProductPicker;
 use crate::i18n::t;
 use crate::queries::use_api_queries;
 
@@ -67,9 +67,7 @@ pub fn AnalyticsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             <section>
                 <SectionHeading title="analytics.gate.product" />
                 {key.map(|key| view! {
-                    <ProductPicker project=key
-                        readiness=Callback::new(|_| BlockStatus::NotStarted)
-                        suffix=Callback::new(|_| t("startingPoint.gate.productMissing"))
+                    <GateProductPicker project=key gate=GateSlug::Analytics
                         children=Callback::new(move |(selected, _): (Signal<Option<_>>, _)| {
                             product_blocks(project, selected)
                         }) />

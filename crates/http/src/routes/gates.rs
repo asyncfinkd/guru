@@ -20,6 +20,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/gates", get(list_gates))
         .route("/projects/{id}/sidebar", get(get_sidebar))
+        .route(
+            "/projects/{id}/gates/{gate}/product-readiness",
+            get(get_gate_product_readiness),
+        )
 }
 
 /// Static gate definitions in navigation order.
@@ -178,6 +182,162 @@ pub(crate) fn traffic_units(
     company
 }
 
+async fn analytics_product(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    product_id: Uuid,
+    audit: &crate::routes::site_audit::SiteAudit,
+) -> ApiResult<AnalyticsProduct> {
+    let page = if audit.product_card_products.contains(&product_id) {
+        match audit.products.iter().find(|p| p.product_id == product_id) {
+            Some(product) => ProductPage::CardSections(
+                product
+                    .sections
+                    .iter()
+                    .filter(|section| section.decision != Some(Decision::Excluded))
+                    .map(|section| (section.section.key(), domain_status(section.status)))
+                    .collect(),
+            ),
+            None => ProductPage::Card(card_level(audit.product_card_decision)),
+        }
+    } else {
+        ProductPage::ServicePage(
+            audit
+                .services
+                .iter()
+                .find(|service| service.product_id == product_id)
+                .map_or(card_level(audit.service_page_decision), |service| {
+                    domain_status(service.status)
+                }),
+        )
+    };
+    let (demand, Json(comparison), economics) = tokio::try_join!(
+        super::product_demand::build(state, user, project_id, product_id),
+        super::product_comparison::build(state, user, project_id, product_id),
+        super::unit_economics::view(state, user, project_id, product_id),
+    )?;
+    Ok(AnalyticsProduct {
+        page,
+        demand: domain_status(demand.status),
+        comparison: domain_status(comparison.status),
+        unit_economics: unit_status(economics.status),
+    })
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GateProductReadiness {
+    pub product_id: Uuid,
+    /// Absent when the gate could not compute readiness for this product.
+    pub status: Option<BlockStatus>,
+}
+
+/// A gate's product readiness for the project catalog, independent of the current selection.
+#[utoipa::path(get, path = "/api/projects/{id}/gates/{gate}/product-readiness", tag = "gates",
+    params(("id" = Uuid, Path), ("gate" = GateSlug, Path)),
+    responses((status = 200, body = [GateProductReadiness]), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn get_gate_product_readiness(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((project_id, gate)): Path<(Uuid, GateSlug)>,
+) -> ApiResult<Json<Vec<GateProductReadiness>>> {
+    require_project(&state, &user, project_id).await?;
+    if !matches!(
+        gate,
+        GateSlug::Analytics | GateSlug::TrafficReadiness | GateSlug::Implementation
+    ) {
+        return Err(ApiError::NotFound);
+    }
+    let products = guru_db::catalog::list_products(&state.pool, user.id, project_id).await?;
+    if products.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+    let audit = if gate == GateSlug::Analytics {
+        Some(std::sync::Arc::new(
+            super::site_audit::build(&state, &user, project_id).await?,
+        ))
+    } else {
+        None
+    };
+    let mut rows = Vec::with_capacity(products.len());
+    // Bound the concurrent reads from the canonical gate builders.
+    let mut jobs = tokio::task::JoinSet::new();
+    for product in products {
+        if jobs.len() == 4
+            && let Some(result) = jobs.join_next().await
+        {
+            rows.push(result.map_err(|error| {
+                tracing::error!(%error, "product readiness task failed");
+                ApiError::Internal(error.to_string())
+            })?);
+        }
+        let state = state.clone();
+        let user = user.clone();
+        let audit = audit.clone();
+        jobs.spawn(async move {
+            let status = gate_product_readiness(
+                &state,
+                &user,
+                project_id,
+                product.id,
+                gate,
+                audit.as_deref(),
+            )
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, product_id = %product.id, "product readiness unavailable");
+                None
+            });
+            GateProductReadiness {
+                product_id: product.id,
+                status,
+            }
+        });
+    }
+    while let Some(result) = jobs.join_next().await {
+        rows.push(result.map_err(|error| {
+            tracing::error!(%error, "product readiness task failed");
+            ApiError::Internal(error.to_string())
+        })?);
+    }
+    rows.sort_unstable_by_key(|row| row.product_id);
+    Ok(Json(rows))
+}
+
+async fn gate_product_readiness(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    product_id: Uuid,
+    gate: GateSlug,
+    audit: Option<&super::site_audit::SiteAudit>,
+) -> ApiResult<Option<BlockStatus>> {
+    let units = match gate {
+        GateSlug::Analytics => {
+            let Some(audit) = audit else {
+                return Ok(None);
+            };
+            sidebar::analytics_product_units(
+                &analytics_product(state, user, project_id, product_id, audit).await?,
+            )
+        }
+        GateSlug::TrafficReadiness => {
+            let services = traffic_product(state, user, project_id, product_id).await?;
+            let mut units = sidebar::traffic(&[], &services);
+            units.retain(|unit| unit.status != gate0::BlockStatus::NotRequired);
+            if units.is_empty() && !services.is_empty() {
+                return Ok(Some(BlockStatus::NotRequired));
+            }
+            units
+        }
+        GateSlug::Implementation => sidebar::implementation_product_units(
+            &implementation_product(state, user, project_id, product_id).await?,
+        ),
+        _ => return Ok(None),
+    };
+    Ok(sidebar::product_readiness(&units).map(BlockStatus::from))
+}
+
 /// Every unit status of one project context, gate by gate (the chosen product's units included): the input of the
 /// sidebar and of the navigator (docs/domain/00 «Gate progress in the sidebar», 05 «Readiness of a step»).
 pub(crate) struct Collected {
@@ -247,41 +407,7 @@ pub(crate) async fn collect(
         crate::routes::site_audit::build(state, user, project_id),
     )?;
     let product = match selected {
-        Some(pid) => {
-            let page = if audit.product_card_products.contains(&pid) {
-                match audit.products.iter().find(|p| p.product_id == pid) {
-                    Some(p) => ProductPage::CardSections(
-                        p.sections
-                            .iter()
-                            .filter(|s| s.decision != Some(Decision::Excluded))
-                            .map(|s| (s.section.key(), domain_status(s.status)))
-                            .collect(),
-                    ),
-                    None => ProductPage::Card(card_level(audit.product_card_decision)),
-                }
-            } else {
-                ProductPage::ServicePage(
-                    audit
-                        .services
-                        .iter()
-                        .find(|s| s.product_id == pid)
-                        .map_or(card_level(audit.service_page_decision), |s| {
-                            domain_status(s.status)
-                        }),
-                )
-            };
-            let pd = crate::routes::product_demand::build(state, user, project_id, pid).await?;
-            let pc = crate::routes::product_comparison::build(state, user, project_id, pid)
-                .await?
-                .0;
-            let ue = crate::routes::unit_economics::view(state, user, project_id, pid).await?;
-            Some(AnalyticsProduct {
-                page,
-                demand: domain_status(pd.status),
-                comparison: domain_status(pc.status),
-                unit_economics: unit_status(ue.status),
-            })
-        }
+        Some(id) => Some(analytics_product(state, user, project_id, id, &audit).await?),
         None => None,
     };
     if comparison.total == 0 {
@@ -387,49 +513,11 @@ async fn implementation_units(
     tools: &crate::routes::implementation_tools::CompanyTools,
 ) -> ApiResult<Vec<sidebar::Unit>> {
     use guru_domain::implementation_message::Scope;
-    use guru_domain::marketing::ToolStatus;
     let message =
         crate::routes::implementation::view(state, user, project_id, Scope::Company).await?;
     let blog = crate::routes::implementation_blog::view(state, user, project_id).await?;
     let product = match selected {
-        Some(pid) => {
-            let message =
-                crate::routes::implementation::view(state, user, project_id, Scope::Product(pid))
-                    .await?;
-            let paid = crate::routes::product_search::respond(state, user, project_id, pid)
-                .await?
-                .0;
-            let vk = crate::routes::product_vk::respond(state, user, project_id, pid)
-                .await?
-                .0;
-            let shown = |key: &str| {
-                paid.channels
-                    .iter()
-                    .find(|c| c.key == key)
-                    .is_none_or(|c| c.status != Some(ToolStatus::NotNeeded))
-            };
-            use guru_domain::search_build::CampaignStatus;
-            let search = match paid.search.status {
-                CampaignStatus::NotStarted => gate0::BlockStatus::NotStarted,
-                CampaignStatus::InProgress => gate0::BlockStatus::InProgress,
-                CampaignStatus::ReadyToLaunch => gate0::BlockStatus::Ready,
-            };
-            let campaigns = [
-                ("direct-rsya", domain_status(paid.rsya.status)),
-                ("direct-master", domain_status(paid.master.status)),
-                ("vk-target", domain_status(vk.target.status)),
-                ("direct-search", search),
-            ]
-            .into_iter()
-            .filter(|(k, _)| shown(k))
-            // «Ретаргетинг · VK Реклама» is a static card: «Нет реализации».
-            .chain(shown("vk-target").then_some(("vk-retargeting", gate0::BlockStatus::NotStarted)))
-            .collect();
-            Some(sidebar::ImplementationProduct {
-                message: domain_status(message.status),
-                campaigns,
-            })
-        }
+        Some(pid) => Some(implementation_product(state, user, project_id, pid).await?),
         None => None,
     };
     Ok(sidebar::implementation_units(&sidebar::Implementation {
@@ -443,6 +531,49 @@ async fn implementation_units(
         blog: domain_status(blog.status),
         product,
     }))
+}
+
+async fn implementation_product(
+    state: &AppState,
+    user: &CurrentUser,
+    project_id: Uuid,
+    pid: Uuid,
+) -> ApiResult<sidebar::ImplementationProduct> {
+    use guru_domain::implementation_message::Scope;
+    use guru_domain::marketing::ToolStatus;
+    use guru_domain::search_build::CampaignStatus;
+
+    let (message, Json(paid), Json(vk)) = tokio::try_join!(
+        super::implementation::view(state, user, project_id, Scope::Product(pid)),
+        super::product_search::respond(state, user, project_id, pid),
+        super::product_vk::respond(state, user, project_id, pid),
+    )?;
+    let shown = |key: &str| {
+        paid.channels
+            .iter()
+            .find(|channel| channel.key == key)
+            .is_none_or(|channel| channel.status != Some(ToolStatus::NotNeeded))
+    };
+    let search = match paid.search.status {
+        CampaignStatus::NotStarted => gate0::BlockStatus::NotStarted,
+        CampaignStatus::InProgress => gate0::BlockStatus::InProgress,
+        CampaignStatus::ReadyToLaunch => gate0::BlockStatus::Ready,
+    };
+    let campaigns = [
+        ("direct-rsya", domain_status(paid.rsya.status)),
+        ("direct-master", domain_status(paid.master.status)),
+        ("vk-target", domain_status(vk.target.status)),
+        ("direct-search", search),
+    ]
+    .into_iter()
+    .filter(|(key, _)| shown(key))
+    // «Ретаргетинг · VK Реклама» is a static card: «Нет реализации».
+    .chain(shown("vk-target").then_some(("vk-retargeting", gate0::BlockStatus::NotStarted)))
+    .collect();
+    Ok(sidebar::ImplementationProduct {
+        message: domain_status(message.status),
+        campaigns,
+    })
 }
 
 impl Collected {

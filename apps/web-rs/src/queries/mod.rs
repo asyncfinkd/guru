@@ -20,6 +20,7 @@ pub struct ApiQueries {
     pub profile: TypedQuery<ProjectKey, ProjectProfile>,
     pub catalog: TypedQuery<ProjectKey, Catalog>,
     pub sidebar: TypedQuery<ProjectKey, Vec<SidebarGate>>,
+    pub gate_product_readiness: TypedQuery<GateProductReadinessKey, Vec<GateProductReadiness>>,
     pub selection: TypedQuery<ProjectKey, ProductSelection>,
     pub navigator: TypedQuery<NavigatorKey, Navigator>,
     pub unit_economics: TypedQuery<ProjectKey, UnitEconomics>,
@@ -184,6 +185,17 @@ impl ApiQueries {
                 async move { api.get_sidebar(key.project_id).await }
             }
         });
+        let gate_product_readiness =
+            TypedQuery::new(cache, QueryFamily::GateProductReadiness, default, None, {
+                let api = api.clone();
+                move |key: GateProductReadinessKey| {
+                    let api = api.clone();
+                    async move {
+                        api.get_gate_product_readiness(key.scope.project_id, key.params)
+                            .await
+                    }
+                }
+            });
         let selection = TypedQuery::new(cache, QueryFamily::ProductSelection, default, None, {
             let api = api.clone();
             move |key: ProjectKey| {
@@ -1160,6 +1172,7 @@ impl ApiQueries {
             profile,
             catalog,
             sidebar,
+            gate_product_readiness,
             selection,
             navigator,
             unit_economics,

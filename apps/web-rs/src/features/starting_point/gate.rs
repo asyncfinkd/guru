@@ -102,10 +102,10 @@ fn ProductSection(project: Uuid, data: Memo<StartingPointStatus>) -> impl IntoVi
     };
     let has_block = Memo::new(move |_| data.with(|d| d.blocks.iter().any(|b| b.key == "product")));
     let readiness =
-        Callback::new(move |product: Product| data.with(|data| status_of(data, product.id)));
+        Callback::new(move |product: Product| Some(data.with(|data| status_of(data, product.id))));
     let suffix = Callback::new(move |product: Product| match readiness.run(product) {
-        BlockStatus::Ready => tg("productReady"),
-        BlockStatus::InProgress => t("startingPoint.status.in_progress"),
+        Some(BlockStatus::Ready) => tg("productReady"),
+        Some(BlockStatus::InProgress) => t("startingPoint.status.in_progress"),
         _ => t("startingPoint.status.not_started"),
     });
     let children = Callback::new(

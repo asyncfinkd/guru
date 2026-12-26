@@ -1140,6 +1140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/gates/{gate}/product-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A gate's product readiness for the project catalog, independent of the current selection. */
+        get: operations["get_gate_product_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/goals": {
         parameters: {
             query?: never;
@@ -10384,6 +10401,11 @@ export interface components {
             slug: components["schemas"]["GateSlug"];
             /** @description Russian title shown in the UI. */
             title: string;
+        };
+        GateProductReadiness: {
+            /** Format: uuid */
+            product_id: string;
+            status?: components["schemas"]["BlockStatus"] | null;
         };
         /**
          * @description Stable identifier of a gate in the new system.
@@ -21236,6 +21258,44 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_gate_product_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                gate: components["schemas"]["GateSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateProductReadiness"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

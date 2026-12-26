@@ -269,6 +269,8 @@
       "noFiltered": "По фильтру продуктов нет",
       "filterLabel": "Фильтр продуктов и услуг",
       "pathProject": "Проект",
+      "productCount": "Продуктов/услуг: {{count}}",
+      "readinessUnknown": "Готовность не рассчитана",
       "productMissing": "Не заполнен"
     },
     "blocks": {

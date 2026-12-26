@@ -4834,6 +4834,66 @@
         }
       }
     },
+    "/api/projects/{id}/gates/{gate}/product-readiness": {
+      "get": {
+        "tags": [
+          "gates"
+        ],
+        "summary": "A gate's product readiness for the project catalog, independent of the current selection.",
+        "operationId": "get_gate_product_readiness",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gate",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GateSlug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GateProductReadiness"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/goals": {
       "get": {
         "tags": [
@@ -43681,6 +43741,29 @@
           "title": {
             "type": "string",
             "description": "Russian title shown in the UI."
+          }
+        }
+      },
+      "GateProductReadiness": {
+        "type": "object",
+        "required": [
+          "product_id"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlockStatus",
+                "description": "Absent when the gate could not compute readiness for this product."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

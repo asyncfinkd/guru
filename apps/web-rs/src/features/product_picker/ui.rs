@@ -1,4 +1,4 @@
-use guru_contracts::{BlockStatus, Catalog, Product, ProductSelection, Uuid};
+use guru_contracts::{BlockStatus, Catalog, GateSlug, Product, ProductSelection, Uuid};
 use guru_ui::{Alert, Card, DisclosureScope, SelectField, Skeleton};
 use leptos::prelude::*;
 
@@ -9,7 +9,7 @@ use super::{
 use crate::{
     forms::product_selection::use_selection_mutations,
     i18n::{Options, t, translate},
-    queries::{ProjectKey, use_api_queries},
+    queries::{GateProductReadinessKey, ProjectKey, use_api_queries},
 };
 
 fn gate(key: &str) -> String {
@@ -38,11 +38,38 @@ fn category_name(catalog: &Catalog, choice: CategoryChoice) -> String {
     }
 }
 
-fn ready_count(products: &[Product], readiness: Callback<Product, BlockStatus>) -> usize {
-    products
-        .iter()
-        .filter(|product| readiness.run((*product).clone()) == BlockStatus::Ready)
-        .count()
+type Readiness = Callback<Product, Option<BlockStatus>>;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct ReadinessCounts {
+    ready: usize,
+    unfilled: usize,
+    known: usize,
+}
+
+fn readiness_counts(products: &[Product], readiness: Option<Readiness>) -> ReadinessCounts {
+    let Some(readiness) = readiness else {
+        return ReadinessCounts::default();
+    };
+    let mut counts = ReadinessCounts::default();
+    for product in products {
+        let status = readiness.run(product.clone());
+        counts.ready += usize::from(ProductFilter::Filled.matches(status));
+        counts.unfilled += usize::from(ProductFilter::NotFilled.matches(status));
+        counts.known += usize::from(status.is_some());
+    }
+    counts
+}
+
+fn readiness_suffix(status: Option<BlockStatus>) -> String {
+    match status {
+        Some(BlockStatus::Ready) => gate("productReady"),
+        Some(BlockStatus::NotStarted) => gate("productMissing"),
+        Some(BlockStatus::InProgress) => t("startingPoint.status.in_progress"),
+        Some(BlockStatus::Problem) => t("startingPoint.status.problem"),
+        Some(BlockStatus::NotRequired) => t("startingPoint.status.not_required"),
+        None => gate("readinessUnknown"),
+    }
 }
 
 /// Renders the gate content for the selected product and the full catalog.
@@ -64,13 +91,48 @@ pub fn PickerSkeleton() -> impl IntoView {
     }
 }
 
+#[component]
+pub fn GateProductPicker(
+    project: ProjectKey,
+    gate: GateSlug,
+    children: PickerChildren,
+) -> impl IntoView {
+    let Ok(queries) = use_api_queries() else {
+        return view! { <Alert>{t("errors.generic")}</Alert> }.into_any();
+    };
+    let statuses = queries.gate_product_readiness.observe(move || {
+        queries
+            .cache
+            .is_current(project.session.epoch)
+            .then_some(GateProductReadinessKey {
+                scope: project,
+                params: gate,
+            })
+    });
+    let by_product = Memo::new(move |_| {
+        if statuses.error().is_some() {
+            return std::collections::HashMap::new();
+        }
+        statuses
+            .data()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|entry| (entry.product_id, entry.status))
+            .collect::<std::collections::HashMap<_, _>>()
+    });
+    let readiness = Callback::new(move |product: Product| {
+        by_product.with(|entries| entries.get(&product.id).copied().flatten())
+    });
+    view! { <ProductPicker project readiness children /> }.into_any()
+}
+
 /// The selected product and catalog remain reactive even if a filter hides the
 /// current selection. Each gate supplies its own readiness and option suffix.
 #[component]
 pub fn ProductPicker(
     project: ProjectKey,
-    readiness: Callback<Product, BlockStatus>,
-    suffix: Callback<Product, String>,
+    #[prop(optional)] readiness: Option<Readiness>,
+    #[prop(optional)] suffix: Option<Callback<Product, String>>,
     children: PickerChildren,
 ) -> impl IntoView {
     let (api, mutations) = match (use_api_queries(), use_selection_mutations()) {
@@ -109,8 +171,8 @@ fn PickerContent(
     project: ProjectKey,
     catalog: Signal<Catalog>,
     selection: Signal<Option<ProductSelection>>,
-    readiness: Callback<Product, BlockStatus>,
-    suffix: Callback<Product, String>,
+    readiness: Option<Readiness>,
+    suffix: Option<Callback<Product, String>>,
     children: PickerChildren,
 ) -> impl IntoView {
     let mutations =
@@ -135,15 +197,26 @@ fn PickerContent(
             .into_iter()
             .find(|product| Some(product.id) == selected_id.get())
     });
+    let total = Memo::new(move |_| in_category.with(Vec::len));
+    let counts_for_category =
+        Memo::new(move |_| in_category.with(|products| readiness_counts(products, readiness)));
+    let has_filters = move || {
+        readiness.is_some()
+            && (counts_for_category.get().known > 0
+                || (suffix.is_some() && category.get().is_none()))
+    };
     let filtered = Memo::new(move |_| {
+        let active = if has_filters() {
+            filter.get()
+        } else {
+            ProductFilter::All
+        };
         in_category
             .get()
             .into_iter()
-            .filter(|product| filter.get().matches(readiness.run(product.clone())))
+            .filter(|product| active.matches(readiness.and_then(|get| get.run(product.clone()))))
             .collect::<Vec<_>>()
     });
-    let total = Memo::new(move |_| in_category.get().len());
-    let ready = Memo::new(move |_| ready_count(&in_category.get(), readiness));
     let change_category = Callback::new(move |value: String| {
         filter.set(ProductFilter::All);
         let choice = choose_category(&catalog.get_untracked(), CategoryChoice::from_value(&value));
@@ -174,9 +247,13 @@ fn PickerContent(
                         category_options(&catalog).into_iter().map(|choice| {
                             let products = category_products(&catalog, choice).cloned().collect::<Vec<_>>();
                             let name = category_name(&catalog, choice);
-                            let ready = ready_count(&products, readiness).to_string();
-                            let total = products.len().to_string();
-                            let label = translate("startingPoint.gate.categoryOption", Options { args: &[("name", &name), ("ready", &ready), ("total", &total)], ..Default::default() });
+                            let stats = readiness_counts(&products, readiness);
+                            let total = products.len();
+                            let label = if readiness.is_some() && stats.known == total {
+                                translate("startingPoint.gate.categoryOption", Options { args: &[("name", &name), ("ready", &stats.ready.to_string()), ("total", &total.to_string())], ..Default::default() })
+                            } else {
+                                format!("{name} · {}", counts("productCount", total))
+                            };
                             view! { <option value=choice.value()>{label}</option> }
                         }).collect_view()
                     }}
@@ -184,26 +261,39 @@ fn PickerContent(
                 <Show when=move || category.get().is_some()>
                     <p class="mt-2 text-xs text-ink-muted">{move || {
                         let total_count = total.get();
-                        let ready_count = ready.get();
-                        translate("startingPoint.gate.categorySummary", Options { args: &[("total", &total_count.to_string()), ("ready", &ready_count.to_string()), ("left", &(total_count-ready_count).to_string())], ..Default::default() })
+                        let stats = counts_for_category.get();
+                        if readiness.is_some() && stats.known == total_count {
+                            translate("startingPoint.gate.categorySummary", Options { args: &[("total", &total_count.to_string()), ("ready", &stats.ready.to_string()), ("left", &stats.unfilled.to_string())], ..Default::default() })
+                        } else {
+                            counts("productCount", total_count)
+                        }
                     }}</p>
                 </Show>
             </div>
             <SelectField label=gate("pickProduct") value=move || selected_id.get().map(|id| id.to_string()).unwrap_or_default() on_change=change_product attr:disabled=move || category.get().is_none()>
                 <option value="">{move || gate(product_hint(category.get(), total.get(), filtered.get().len()))}</option>
                 {move || filtered.get().into_iter().map(|product| {
-                    let extra = suffix.run(product.clone());
+                    let extra = match (suffix, readiness) {
+                        (Some(label), _) => label.run(product.clone()),
+                        (None, Some(status)) => readiness_suffix(status.run(product.clone())),
+                        (None, None) => String::new(),
+                    };
                     let label = if extra.is_empty() { product.name } else { format!("{} · {extra}", product.name) };
                     view! { <option value=product.id.to_string()>{label}</option> }
                 }).collect_view()}
             </SelectField>
-            <div class="flex gap-2" role="group" aria-label=gate("filterLabel")>
+            <Show when=has_filters>
+                <div class="flex flex-wrap gap-2" role="group" aria-label=gate("filterLabel")>
                 {[(ProductFilter::All, "all"), (ProductFilter::Filled, "filled"), (ProductFilter::NotFilled, "notFilled")].into_iter().map(|(choice, label)| view! {
                     <button type="button" aria-pressed=move || (filter.get() == choice).to_string() on:click=move |_| filter.set(choice) class="rounded-full border border-line px-3 py-1 text-xs text-ink-muted aria-pressed:border-brand aria-pressed:bg-brand-soft aria-pressed:text-brand">
-                        {move || counts(label, match choice { ProductFilter::All => total.get(), ProductFilter::Filled => ready.get(), ProductFilter::NotFilled => total.get()-ready.get() })}
+                        {move || {
+                            let readiness = counts_for_category.get();
+                            counts(label, match choice { ProductFilter::All => total.get(), ProductFilter::Filled => readiness.ready, ProductFilter::NotFilled => readiness.unfilled })
+                        }}
                     </button>
                 }).collect_view()}
-            </div>
+                </div>
+            </Show>
             <Show when=move || selected.get().is_some()>
                 <p class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     <span>{gate("pathProject")}</span><span aria-hidden="true">"→"</span>
