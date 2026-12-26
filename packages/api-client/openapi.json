@@ -40636,6 +40636,51 @@
           }
         }
       },
+      "EvalWebmasterAttempt": {
+        "type": "object",
+        "required": [
+          "page_key",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_key": {
+            "type": "string"
+          }
+        }
+      },
+      "EvalWebmasterIndexPage": {
+        "type": "object",
+        "required": [
+          "name",
+          "url",
+          "evidence",
+          "verified"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/ProductIndexEvidence"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
       "EvalWebmasterLanding": {
         "type": "object",
         "required": [
@@ -40696,6 +40741,23 @@
               "$ref": "#/components/schemas/WebmasterQueryResult"
             }
           },
+          "query_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "query_coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueryCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "query_exports": {
             "type": "array",
             "items": {
@@ -40731,6 +40793,27 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "EvalWebmasterMonitoring": {
+        "type": "object",
+        "required": [
+          "index",
+          "attempts"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalWebmasterAttempt"
+            }
+          },
+          "index": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvalWebmasterIndexPage"
+            }
           }
         }
       },
@@ -40998,6 +41081,16 @@
             "items": {
               "$ref": "#/components/schemas/EvalWebmasterLanding"
             }
+          },
+          "webmaster_monitoring": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvalWebmasterMonitoring"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

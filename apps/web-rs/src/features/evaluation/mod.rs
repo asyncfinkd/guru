@@ -78,3 +78,8 @@ pub mod business_workspace;
 mod customer_link;
 #[cfg(target_arch = "wasm32")]
 mod webmaster_facts;
+
+#[cfg(any(test, target_arch = "wasm32"))]
+mod webmaster_monitor_model;
+#[cfg(target_arch = "wasm32")]
+mod webmaster_monitoring;

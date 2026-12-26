@@ -9619,6 +9619,18 @@ export interface components {
             revenue?: string | null;
             romi?: string | null;
         };
+        EvalWebmasterAttempt: {
+            /** Format: date-time */
+            checked_at: string;
+            issue?: string | null;
+            page_key: string;
+        };
+        EvalWebmasterIndexPage: {
+            evidence: components["schemas"]["ProductIndexEvidence"];
+            name: string;
+            url: string;
+            verified: boolean;
+        };
         EvalWebmasterLanding: {
             /** Format: date-time */
             checked_at?: string | null;
@@ -9633,6 +9645,9 @@ export interface components {
             location: string;
             name: string;
             queries: components["schemas"]["WebmasterQueryResult"][];
+            /** Format: date-time */
+            query_checked_at?: string | null;
+            query_coverage?: components["schemas"]["QueryCoverage"] | null;
             query_exports: components["schemas"]["EvalWebmasterQueryExport"][];
             query_period?: components["schemas"]["ReportFactPeriod"] | null;
             region: string;
@@ -9640,6 +9655,10 @@ export interface components {
             start: string;
             totals?: components["schemas"]["WebmasterLandingTotals"] | null;
             url: string;
+        };
+        EvalWebmasterMonitoring: {
+            attempts: components["schemas"]["EvalWebmasterAttempt"][];
+            index: components["schemas"]["EvalWebmasterIndexPage"][];
         };
         EvalWebmasterQueryExport: {
             queries: components["schemas"]["WebmasterQueryResult"][];
@@ -9701,6 +9720,7 @@ export interface components {
             setup: components["schemas"]["EvalSetup"];
             tools: components["schemas"]["EvalToolData"][];
             webmaster_landings?: components["schemas"]["EvalWebmasterLanding"][];
+            webmaster_monitoring?: components["schemas"]["EvalWebmasterMonitoring"] | null;
         };
         /**
          * @description A line under «5. Финансовая оценка» (legacy `g5FinanceChecks`).

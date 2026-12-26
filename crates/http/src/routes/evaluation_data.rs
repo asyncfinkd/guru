@@ -520,6 +520,10 @@ pub struct EvalWebmasterLanding {
     pub days: Vec<guru_domain::webmaster_landing::WebmasterLandingDay>,
     pub totals: Option<guru_domain::webmaster_landing::WebmasterLandingTotals>,
     pub query_period: Option<guru_domain::report_page_facts::ReportFactPeriod>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub query_checked_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub query_coverage: Option<guru_domain::webmaster_queries::QueryCoverage>,
     pub query_exports: Vec<EvalWebmasterQueryExport>,
     pub queries: Vec<guru_domain::webmaster_queries::WebmasterQueryResult>,
     #[serde(skip)]
@@ -540,6 +544,27 @@ pub(super) struct WebmasterPrevious {
     pub totals: guru_domain::webmaster_landing::WebmasterLandingTotals,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalWebmasterIndexPage {
+    pub name: String,
+    pub url: String,
+    pub evidence: guru_domain::webmaster_product_index::ProductIndexEvidence,
+    pub verified: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EvalWebmasterAttempt {
+    pub page_key: String,
+    pub checked_at: DateTime<Utc>,
+    pub issue: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct EvalWebmasterMonitoring {
+    pub index: Vec<EvalWebmasterIndexPage>,
+    pub attempts: Vec<EvalWebmasterAttempt>,
+}
+
 /// Everything Gate 4 shows from imported data for the company or one product.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct EvaluationDataView {
@@ -548,6 +573,8 @@ pub struct EvaluationDataView {
     pub metrika_landings: Vec<EvalMetrikaLanding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub webmaster_landings: Vec<EvalWebmasterLanding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webmaster_monitoring: Option<EvalWebmasterMonitoring>,
     pub tools: Vec<EvalToolData>,
     pub registry: Vec<EvalRegistryRow>,
     pub setup: EvalSetup,
@@ -1912,6 +1939,7 @@ fn data_view(
     EvaluationDataView {
         metrika_landings: Vec::new(),
         webmaster_landings: Vec::new(),
+        webmaster_monitoring: None,
         history,
         tools,
         registry: s.registry_for_view(Some((product_url, disabled))),
@@ -2536,6 +2564,8 @@ pub(super) async fn webmaster_landings(
             {
                 history.push(previous);
             }
+            let mut query_checked_at = None;
+            let mut query_coverage = None;
             let queries = query_period.map_or_else(Vec::new, |range| {
                 let mut matching: Vec<_> = reports
                     .iter()
@@ -2544,6 +2574,13 @@ pub(super) async fn webmaster_landings(
                 matching.sort_by_key(|report| report.checked_at);
                 let mut evidence = WebmasterQueryEvidence::default();
                 for report in matching {
+                    if product.is_none()
+                        && !report.queries.is_empty()
+                        && control_day(report.checked_at) >= range.start
+                    {
+                        query_checked_at = Some(report.checked_at);
+                        query_coverage = report.queries.discovery.or(query_coverage);
+                    }
                     evidence.merge(report.queries.clone());
                 }
                 compare(
@@ -2592,11 +2629,91 @@ pub(super) async fn webmaster_landings(
                 days,
                 history,
                 query_period,
+                query_checked_at,
+                query_coverage,
                 queries,
                 query_exports,
             })
         })
         .collect())
+}
+
+/// Keep the company readout on the bound host and exact current company URLs.
+async fn webmaster_monitoring(
+    state: &AppState,
+    user: &CurrentUser,
+    project: Uuid,
+    pages: &[EvalWebmasterLanding],
+) -> ApiResult<EvalWebmasterMonitoring> {
+    use crate::jobs::{passport_fetch, webmaster_landing::PageImport};
+    use guru_domain::webmaster_product_index::{IndexSource, Snapshot};
+    use guru_domain::yandex::Source;
+
+    if pages.is_empty() {
+        return Ok(EvalWebmasterMonitoring::default());
+    }
+
+    let pool = &state.pool;
+    let (account, snapshot, latest) = tokio::try_join!(
+        guru_db::oauth_accounts::get(pool, user.id, project, Source::Webmaster.key()),
+        guru_db::webmaster_checks::product_index(pool, user.id, project),
+        guru_db::jobs::latest(pool, user.id, project, passport_fetch::WEBMASTER),
+    )?;
+    let Some(account) = account else {
+        return Ok(EvalWebmasterMonitoring::default());
+    };
+    let snapshot = snapshot
+        .and_then(|row| serde_json::from_value::<Snapshot>(row.result.0).ok())
+        .filter(|snapshot| {
+            account.resource_id.as_deref() == Some(snapshot.host_id.as_str())
+                && account.resource_target.as_deref() == Some(snapshot.site.as_str())
+        });
+    let diagnostics = latest
+        .filter(|job| job.status == "done")
+        .and_then(|job| job.result)
+        .and_then(|result| {
+            serde_json::from_value::<PageImport>(result.0["page_import_diagnostics"].clone()).ok()
+        })
+        .filter(|diagnostics| diagnostics.matches(&account));
+
+    let index = snapshot.map_or_else(Vec::new, |snapshot| {
+        let mut urls = BTreeSet::new();
+        pages
+            .iter()
+            .filter_map(|page| {
+                if page.key.starts_with("product:")
+                    || page.host_id != snapshot.host_id
+                    || !urls.insert(page.url.as_str())
+                {
+                    return None;
+                }
+                let evidence = snapshot.confirmed.get(&page.url)?;
+                if matches!(evidence.source, IndexSource::Manual) {
+                    return None;
+                }
+                Some(EvalWebmasterIndexPage {
+                    name: page.name.clone(),
+                    url: page.url.clone(),
+                    evidence: evidence.clone(),
+                    verified: snapshot.verified.contains(&page.url),
+                })
+            })
+            .collect()
+    });
+    let attempts = diagnostics.map_or_else(Vec::new, |diagnostics| {
+        pages
+            .iter()
+            .filter_map(|page| {
+                let attempt = diagnostics.attempt(&page.key, &page.url)?;
+                Some(EvalWebmasterAttempt {
+                    page_key: page.key.clone(),
+                    checked_at: attempt.checked_at,
+                    issue: attempt.issue.clone(),
+                })
+            })
+            .collect()
+    });
+    Ok(EvalWebmasterMonitoring { index, attempts })
 }
 
 /// API reports of a company-registered campaign can belong to a confirmed product landing.
@@ -2739,6 +2856,10 @@ pub async fn get_evaluation_data(
     if evaluation_tools::visible(Tool::YandexOrganic, &disabled) {
         view.webmaster_landings =
             webmaster_landings(&state, &user, id, q.product_id, &data, false, None).await?;
+        if q.product_id.is_none() {
+            view.webmaster_monitoring =
+                Some(webmaster_monitoring(&state, &user, id, &view.webmaster_landings).await?);
+        }
     }
     validate_direct_goals(&state, &user, id, q.product_id, &data, &mut view.tools).await?;
     if view

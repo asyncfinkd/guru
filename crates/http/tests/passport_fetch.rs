@@ -1772,7 +1772,39 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
         assert_eq!(status, StatusCode::ACCEPTED, "{answer:?}");
         assert_eq!(worker.run_due().await.unwrap(), 2);
     };
+    let index_at = chrono::Utc::now();
+    let catalog_url = "https://pizza.ru/kollekcii";
+    let product_url = "https://pizza.ru/simvol-2027-koza";
+    guru_db::webmaster_checks::upsert(
+        &pool,
+        project,
+        "product_index",
+        index_at,
+        &json!({
+            "site":"https://pizza.ru/", "host_id":"https:pizza.ru:443",
+            "attempted":[catalog_url, product_url], "verified":[catalog_url, product_url],
+            "confirmed":{
+                (catalog_url):{"source":"important_pages","indexed":"no","checked_at":index_at},
+                (product_url):{"source":"search_list","indexed":"yes","checked_at":index_at}
+            }
+        }),
+    )
+    .await
+    .unwrap();
+    let upstream_count = stub.received_requests().await.unwrap().len();
     let (_, company, _) = call(&app, "GET", &company_uri, c, None).await;
+    let index_rows = company["webmaster_monitoring"]["index"].as_array().unwrap();
+    assert_eq!(index_rows.len(), 1);
+    assert_eq!(index_rows[0]["url"], catalog_url);
+    assert_eq!(index_rows[0]["evidence"]["source"], "important_pages");
+    assert_eq!(index_rows[0]["evidence"]["indexed"], "no");
+    assert!(
+        company["webmaster_monitoring"]["attempts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|attempt| attempt["page_key"] != format!("product:{product}"))
+    );
     let catalog = get_page(&company, "fixed:catalog");
     assert_eq!(catalog["totals"]["impressions"], 200, "{catalog:?}");
     assert_eq!(catalog["totals"]["clicks"], 10);
@@ -1788,6 +1820,11 @@ async fn passport_webmaster_import_keeps_exact_pages_and_daily_coverage(pool: Pg
     assert_eq!(catalog["expected_days"], 28);
     assert!(get_page(&company, "fixed:home")["totals"].is_null());
     let (_, product_data, _) = call(&app, "GET", &product_uri, c, None).await;
+    assert!(product_data.get("webmaster_monitoring").is_none());
+    assert_eq!(
+        stub.received_requests().await.unwrap().len(),
+        upstream_count
+    );
     let koza = get_page(&product_data, &format!("product:{product}"));
     assert_eq!(
         product_data["webmaster_landings"].as_array().unwrap().len(),
