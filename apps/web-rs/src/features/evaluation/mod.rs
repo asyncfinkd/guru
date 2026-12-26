@@ -45,6 +45,10 @@ mod registry;
 #[cfg(target_arch = "wasm32")]
 mod registry_landings;
 #[cfg(target_arch = "wasm32")]
+mod search_controls;
+#[cfg(target_arch = "wasm32")]
+mod search_import;
+#[cfg(target_arch = "wasm32")]
 mod tool_groups;
 
 #[cfg(target_arch = "wasm32")]
