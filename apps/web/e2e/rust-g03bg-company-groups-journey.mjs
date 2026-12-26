@@ -251,7 +251,7 @@ async function journey(origin) {
   observed.edited = [await look(search), read()];
 
   // РСЯ.
-  await seedCompanySources(api, root);
+  const [brideSegment] = await seedCompanySources(api, root);
   await visit(search, rsya);
   observed.remembered = await opened();
   observed.noGroups = [await look(rsya), read()];
@@ -285,11 +285,7 @@ async function journey(origin) {
   observed.unnamed = [await look(rsya), read()];
 
   // The segment and the page of the first group are gone.
-  const segments = await api(root + '/segments');
-  const gone = (segments.segments ?? segments).find(
-    (of) => of.name === 'Невесты',
-  );
-  await api(`${root}/segments/${gone.id}/archive`, 'POST');
+  await api(`${root}/segments/${brideSegment}/archive`, 'POST');
   const profile = await api(root + '/profile');
   await api(
     root + '/profile',

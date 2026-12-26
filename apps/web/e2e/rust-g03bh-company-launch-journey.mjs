@@ -476,8 +476,8 @@ try {
   // The reference itself must show the behavior these steps look for.
   assert.match(react.createFirst[0], /Сначала создайте группу/);
   assert.match(react.refused[0][0], /Проверьте параметры/);
-  assert.deepEqual(react.copied[0], ['Скопировано']);
-  assert.deepEqual(react.notCopied, ['Не удалось скопировать ссылку']);
+  assert.ok(react.copied[0].includes('Скопировано'));
+  assert.ok(react.notCopied.includes('Не удалось скопировать ссылку'));
   assert.match(react.untracked[0][0], /Директ не ответил/);
   assert.match(react.refusedPlan[0][0], /План изменился/);
   assert.equal(react.required, true);

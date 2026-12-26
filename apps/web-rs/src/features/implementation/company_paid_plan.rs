@@ -210,7 +210,7 @@ fn version(plan: &CompanyPlanView, of: &CompanyPlanVersion) -> impl IntoView + u
     view! {
         <div class="flex flex-col gap-1 text-xs">
             {line(tka("approvedAt", &[("date", &approved)]))}
-            <span>{source.page.name.clone()}" · "{source.goal.name.clone()}" · "{period(&source.period)}</span>
+            <span>{source.page.name.clone()}" · "{source.goal.name.clone()}" ·"{" "}{period(&source.period)}</span>
             <span class="break-all text-ink-muted">{source.page.url.clone()}</span>
             {line(strategy)}
             {line(vat)}
