@@ -87,7 +87,49 @@ the forecast of the approved plan with its evidence, `priority_card.rs` and
 - React's `PriorityActionCard` is only used with `detailsOnly`, so only that
   form is ported; the action itself is in the overview.
 
+On 2026-12-26, the optimized CI artifact `05695fbd1b8f-my44x7a7-997d1741`
+matched the verified merge tree of [PR #424]. The browser fixture directed API
+calls to the isolated local API, and the WASM and CSS hashes matched the CI
+artifact.
+
+- `test:rust-g05ad-aladdin-pair`: 72 exact screenshot and browser state pairs,
+  18 states × light and dark × 1440 and 390.
+- `test:rust-g05ad-aladdin-journey` and `test:rust-g05ac-command-journey`:
+  identical React and Rust observations. Refused writes complete after Chromium
+  has applied the disabled button and its focus transition.
+- The foundation smoke passed 12 routes, 3 redirects and 4 theme states. Native,
+  WASM, web and contract CI passed. [Aladdin CI]
+
+[PR #424]: https://github.com/asyncfinkd/guru/pull/424
+[Aladdin CI]: https://github.com/asyncfinkd/guru/actions/runs/51919155646
+
+## G05Ae: «Маркетинговая воронка 5A»
+
+`funnel.rs` has the stages with their checklist and «Показатели»,
+`stage_aladdin.rs` each stage's recommendations and «После корректировок», and
+`traffic/ecommerce_report.rs` the Ecommerce visits of a product, which Gate 4
+also shows.
+
+- A stage keeps its controls and their focus while its answers are read again;
+  each recommendation has its own save and error.
+- The visits are read for the measured days of the plan, else for those of the
+  initial facts, and again for every kind of traffic. Metrika's refusal is shown
+  at once, without retries.
+- The link to the confirmation of the items opens Gate 2 with that product.
+- «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» opens empty: it is
+  a block of Gate 4 (G04Ag).
+
+## G05Af: «Цикл обучения»
+
+`learning.rs` has the lock form, the fixed forecasts with their journal and the
+knowledge base, `learning_review.rs` the diagnosis and the decision, and
+`campaign_lock.rs` the forecast of an approved campaign.
+
+- The company has only the campaign forecast; the cycles belong to a product.
+- Fixing a campaign forecast stays pending until the locks have been read again.
+- Typed hypotheses, journal fields and the note of a closed cycle stay during a
+  refresh. A saved journal entry empties its form; the lock form keeps its text.
+
 ## Not ported yet
 
-«Маркетинговая воронка 5A» (G05Ae) with each stage's recommendations and «Цикл
-обучения» with the campaign lock (G05Af).
+«Подтверждённый бизнес» in the inputs and in «Act» (G04Ag).
