@@ -122,7 +122,7 @@ fn search_checks(search: &SearchBuild) -> Vec<PlanPaidCheck> {
             .iter()
             .flat_map(|jtbd| &jtbd.groups)
             .find(|candidate| candidate.id == group.id);
-        if content.is_none_or(|group| group.status != BlockStatus::Ready) {
+        if content.is_none_or(|group| !matches!(group.status, BlockStatus::Ready)) {
             add("content".into());
         }
         if !group.phrase_state.ready {
