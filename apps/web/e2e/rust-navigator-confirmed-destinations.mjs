@@ -1,4 +1,4 @@
-// The real Gate 4 Search and finance destinations after G04Af and G04Ag.
+// Real Search, finance and confirmed efficiency destinations from the Navigator.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -61,14 +61,14 @@ async function journey(browser, origin) {
         await request.fulfill({ response, json });
       },
     );
-    const go = async (choice) => {
+    const go = async (choice, destination = evaluateUrl) => {
       await page.evaluate(
         ([key, choice]) => localStorage.setItem(key, JSON.stringify(choice)),
         [key, route(choice)],
       );
       await page.goto(origin + root + '/gates/unknown');
       await page.locator('aside button.text-sm.font-semibold').click();
-      await page.waitForURL(evaluateUrl);
+      await page.waitForURL(destination);
     };
     const selectedProduct = () => api(root + '/product-selection');
     const catalog = await api(root + '/catalog');
@@ -143,8 +143,37 @@ async function journey(browser, origin) {
       await ledger.waitFor();
       finance.push(result);
     }
+    await go(
+      {
+        active: { goal: 'results', level: 'company', productId: null },
+        viewed: { 'results:company': 2 },
+      },
+      origin + root + '/gates/reports',
+    );
+    const section = '#report-company-efficiency[open]';
+    await focusInside(section);
+    const efficiency = page
+      .locator(section)
+      .locator(`[data-business-report-id="${target.report_id}"]`);
+    await efficiency.getByText('Подтверждённые проданные товары').waitFor();
+    const history = efficiency.getByText(
+      'Подтверждённые заявки, заказы, оплаты и возвраты',
+      { exact: true },
+    );
+    await history.click();
+    const records = history.locator('xpath=..');
+    const picker = records.getByRole('combobox');
+    const paid = picker.locator('option').filter({ hasText: 'fixture-paid' });
+    await picker.selectOption({ label: await paid.innerText() });
+    await records
+      .getByText(/fixture-refund/)
+      .first()
+      .waitFor();
+    const confirmedEfficiency = (await efficiency.innerText())
+      .replaceAll(target.report_id, ':report')
+      .replaceAll(product, ':product');
     assert.deepEqual(errors, [], origin);
-    return finance;
+    return { finance, confirmedEfficiency };
   } finally {
     await context.close();
   }
@@ -157,7 +186,7 @@ try {
   const rust = await journey(browser, origins.rust);
   assert.deepEqual(rust, react);
   console.log(
-    'Search file chooser, company and product finance and their real report and lead destinations match.',
+    'Search file chooser, company and product finance, lead ledgers and confirmed efficiency match.',
   );
 } finally {
   await browser.close();

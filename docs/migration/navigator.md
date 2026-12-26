@@ -81,8 +81,14 @@ The paired journey matched React `b27c48569d13-react-shell` and the integrated
 Leptos build `68e3c50e2219-my48nugq-cdfc40b1` against one isolated API.
 [Standalone build](https://github.com/asyncfinkd/guru/actions/runs/51930395797)
 
+### Gate 6 confirmed report efficiency
+
+The company «Оценка результатов» route opened and focused «Эффективность и
+факторы». The same paired journey verified the seeded report identity, sold
+products and recorded refund in its read-only confirmed ledger.
+
 ```sh
-pnpm --filter @guru/web test:rust-navigator-g04-destinations
+pnpm --filter @guru/web test:rust-navigator-confirmed-destinations
 ```
 
 ## Reproduction
