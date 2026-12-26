@@ -372,22 +372,7 @@ pub(crate) async fn collect(
 ) -> ApiResult<Collected> {
     // Gate 0.
     let sp = crate::routes::starting_point::status(state, user, project_id).await?;
-    let gate0_statuses: Vec<(gate0::Block, gate0::BlockStatus)> = gate0::Block::ALL
-        .into_iter()
-        .map(|b| {
-            let status = if b == gate0::Block::Product {
-                selected
-                    .and_then(|id| sp.products.iter().find(|p| p.product_id == id))
-                    .map_or(gate0::BlockStatus::NotStarted, |p| domain_status(p.status))
-            } else {
-                sp.blocks
-                    .iter()
-                    .find(|x| x.key == b.key())
-                    .map_or(gate0::BlockStatus::NotStarted, |x| domain_status(x.status))
-            };
-            (b, status)
-        })
-        .collect();
+    let gate0_statuses = sp.blocks_for(selected);
     let gate0_units = sidebar::starting_point(&gate0_statuses);
     let mut extra: Vec<(GateSlug, sidebar::Unit)> = gate0_statuses
         .iter()

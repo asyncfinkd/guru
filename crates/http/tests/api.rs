@@ -2324,6 +2324,45 @@ async fn product_jtbd_and_status(pool: PgPool) {
         product_status(&call(&app, "GET", &status_uri, c, None, None).await.body),
         "in_progress"
     );
+    let selection_uri = format!("/api/projects/{project}/product-selection");
+    let sidebar_uri = format!("/api/projects/{project}/sidebar");
+    for (product_id, expected_status, expected_progress) in [
+        (None, "not_started", 6),
+        (Some(product_id.as_str()), "in_progress", 11),
+        (None, "not_started", 6),
+    ] {
+        let saved = call(
+            &app,
+            "PUT",
+            &selection_uri,
+            c,
+            Some(json!({ "uncategorized": true, "product_id": product_id })),
+            None,
+        )
+        .await;
+        assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+        let page = call(&app, "GET", &status_uri, c, None, None).await;
+        let sidebar = call(&app, "GET", &sidebar_uri, c, None, None).await;
+        assert_eq!(page.status, StatusCode::OK, "{:?}", page.body);
+        assert_eq!(sidebar.status, StatusCode::OK, "{:?}", sidebar.body);
+        let blocks = page.body["blocks"].as_array().unwrap();
+        let product = blocks
+            .iter()
+            .find(|block| block["key"] == "product")
+            .unwrap();
+        assert_eq!(product["status"], expected_status);
+        assert_eq!(page.body["progress"], expected_progress);
+        assert_eq!(sidebar.body[0]["progress"], expected_progress);
+        assert_eq!(sidebar.body[0]["blocks"], 9);
+        assert_eq!(
+            blocks
+                .iter()
+                .filter(|block| block["counted"] == true)
+                .count(),
+            9
+        );
+    }
+
     let r = call(&app, "PATCH", &item_uri, c, Some(json!({})), Some("1")).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(r.body["error"]["details"]["current"]["version"], 2);
