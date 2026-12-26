@@ -16,7 +16,6 @@ import {
 } from './rust-g00-gate0-page.mjs';
 import { seedProducts } from './rust-g02-fixture.mjs';
 import {
-  UNPORTED,
   accepted,
   fullChoice,
   fullPlan,
@@ -83,7 +82,6 @@ async function journey(origin) {
     await page
       .locator('#command-goal')
       .waitFor({ state: 'attached', timeout: 60000 });
-    await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
     await openPanel();
     await quiet();
   };

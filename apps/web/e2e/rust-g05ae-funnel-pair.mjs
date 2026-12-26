@@ -14,7 +14,6 @@ import {
   seedProject,
 } from './rust-g02-fixture.mjs';
 import {
-  UNPORTED,
   funnelFacts,
   measuredPlan,
   visits,
@@ -171,7 +170,6 @@ const scenarios = [
 
 await runPairs({
   gate: 'forecasting',
-  unported: UNPORTED,
   seed,
   ready: (page) => page.locator('main header'),
   section: (page) => page.locator('main header').first(),

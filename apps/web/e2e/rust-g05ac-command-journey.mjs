@@ -16,7 +16,7 @@ import {
   register,
 } from './rust-g00-gate0-page.mjs';
 import { seedProducts } from './rust-g02-fixture.mjs';
-import { UNPORTED, planContext } from './rust-g05-fixture.mjs';
+import { planContext } from './rust-g05-fixture.mjs';
 
 const account = {
   email: `g05ac-journey-${randomUUID()}@example.com`,
@@ -69,7 +69,6 @@ async function journey(origin) {
     await page.goto('about:blank');
     await page.goto(origin + root + '/gates/forecasting');
     await goal.waitFor({ state: 'attached', timeout: 60000 });
-    await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
     if (!(await panel.evaluate((node) => node.open)))
       await panel.locator(':scope > summary').click();
     await quiet();
@@ -90,12 +89,8 @@ async function journey(origin) {
       ),
     links: await panel
       .locator('a')
-      .evaluateAll(
-        (nodes, unported) =>
-          nodes
-            .filter((node) => !node.closest(unported))
-            .map((node) => [node.innerText, node.getAttribute('href')]),
-        UNPORTED,
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [node.innerText, node.getAttribute('href')]),
       ),
     focus: await page.evaluate(
       () => document.activeElement.ariaLabel || document.activeElement.tagName,

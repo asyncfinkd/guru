@@ -16,7 +16,6 @@ import {
 } from './rust-g00-gate0-page.mjs';
 import { seedProducts } from './rust-g02-fixture.mjs';
 import {
-  UNPORTED,
   captured,
   locks,
   plannedProduct,
@@ -75,7 +74,6 @@ async function journey(origin) {
     await page.goto('about:blank');
     await page.goto(origin + root + '/gates/forecasting');
     await page.locator('#summary').waitFor({ timeout: 60000 });
-    await page.addStyleTag({ content: `${UNPORTED} { display: none; }` });
     await openPanel();
     await quiet();
   };

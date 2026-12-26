@@ -55,7 +55,7 @@ of Gate 6 also show.
 - The approved plan stays the saved one until the server has accepted another.
 - While the forecast is being read again, the market limits wait for it instead
   of showing the previous result.
-- «Подтверждённый бизнес» opens empty: it is a block of Gate 4 (G04Ag).
+- «Подтверждённый бизнес» uses the shared read-only Gate 4 cohort view (G04Ag).
 
 On 2026-12-26, the optimized CI artifact `a20ae03e4f23-my4309ja-f5872ab4` used
 the exact Git tree of [PR #419]. A browser fixture mapped its synthetic API
@@ -116,8 +116,8 @@ also shows.
   initial facts, and again for every kind of traffic. Metrika's refusal is shown
   at once, without retries.
 - The link to the confirmation of the items opens Gate 2 with that product.
-- «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» opens empty: it is
-  a block of Gate 4 (G04Ag).
+- «Подтверждённые заявки, заказы, оплаты и возвраты» of «Act» uses the same
+  read-only cohort view as the forecast inputs.
 
 ## G05Af: «Цикл обучения»
 
@@ -130,6 +130,35 @@ knowledge base, `learning_review.rs` the diagnosis and the decision, and
 - Typed hypotheses, journal fields and the note of a closed cycle stay during a
   refresh. A saved journal entry empties its form; the lock form keeps its text.
 
-## Not ported yet
+On 2026-12-26, the optimized application artifact
+`f136b7d633b3-my46p2gb-02d10522` for [PR #428] matched 64 funnel and 68 learning
+screenshot and browser state pairs. Both behavior journeys and foundation smoke
+passed. The matching browser and proxy workflow checks passed on the merge head.
+[Final CI]
 
-«Подтверждённый бизнес» in the inputs and in «Act» (G04Ag).
+[PR #428]: https://github.com/asyncfinkd/guru/pull/428
+[Final CI]: https://github.com/asyncfinkd/guru/actions/runs/51926749453
+
+## G05Ag and X02.2: shared cohorts and complete-page comparisons
+
+The inputs and the Act stage use G04Ag's confirmed-business period query and
+read-only view. The query follows the chosen company or product and reads only
+current variants. Each disclosure keeps its own selected cohort.
+
+`test:rust-g05-complete-page-pair` captures five unmasked Gate 5 page states in
+light and dark at 1440 and 390. The matrix includes the company overview, open
+command, Aladdin, funnel and learning views in both scopes, and the two expanded
+business disclosures with real imported and confirmed business fixture data.
+
+The same unmasked suite matched all 12 overview, expanded company and reviewed
+product pairs on the #428 baseline. The eight expanded-business pairs recorded
+six pixel and state differences and two narrow company page-height differences.
+
+The optimized follow-up artifact `3dc9f435a1ee-my48ag19-a51b8b3f` matched all 20
+unmasked screenshot and browser state pairs. That includes all eight expanded
+confirmed-business cases. The command, funnel and learning journeys matched
+React against the isolated API. The Gate 6 efficiency journey also verified the
+same confirmed cohort, paid item, payment, refund and closed lead without
+browser writes. Foundation smoke passed. [Follow-up build]
+
+[Follow-up build]: https://github.com/asyncfinkd/guru/actions/runs/51929360902
