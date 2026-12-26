@@ -96,7 +96,7 @@ python3 deploy/rust-web-release.py --root "$stage/www" publish "$stage/prepared"
 GURU_ROLLBACK_ROOT="$stage/www" \
   GURU_ROLLBACK_RUST_ORIGIN=http://127.0.0.1:5188 \
   GURU_ROLLBACK_REACT_ORIGIN=http://127.0.0.1:5187 \
-  node apps/web/e2e/rust-release-rollback.mjs
+  pnpm --filter @guru/web test:rust-release-rollback
 ```
 
 The check signs in through Rust, opens a seeded product's Unit Economics block,
