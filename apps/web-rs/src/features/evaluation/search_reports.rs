@@ -269,7 +269,7 @@ fn LoadedReport(
 #[component]
 fn ReportSection(
     name: &'static str,
-    #[prop(optional, into)] id: Option<String>,
+    #[prop(optional_no_strip)] id: Option<String>,
     children: Children,
 ) -> impl IntoView {
     view! {
@@ -343,8 +343,9 @@ fn history_row(
             ("at", &fmt_date_time(&item.created_at)),
         ],
     );
+    let id = item.id.to_string();
     view! {
-        <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=item.id.to_string()>
+        <li class="flex flex-wrap items-start justify-between gap-2" data-search-history=id>
             <span class="flex flex-col gap-0.5">
                 <strong class="font-medium">{item.file_name.clone()}</strong>
                 <span class="text-ink-muted">{description}{item.superseded.then(|| tr("archive"))}</span>
