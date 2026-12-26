@@ -44,8 +44,6 @@ jobs:
       YANDEX_CLIENT_SECRET: synthetic-secret
       YANDEX_REDIRECT_URI: http://127.0.0.1:58137/api/integrations/yandex/callback
       CARGO_TERM_COLOR: always
-      # The proxy probes link the full frontend and can exceed WebAssembly's debug section limit.
-      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +54,8 @@ jobs:
       - run: cargo build --locked -p guru-api
       - name: Verify the Trunk proxy with the isolated API
         shell: bash
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
         run: |
           log_dir="$RUNNER_TEMP/guru-rust-web"
           mkdir -p "$log_dir"
