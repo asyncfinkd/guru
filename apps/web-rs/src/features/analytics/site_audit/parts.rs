@@ -1,4 +1,4 @@
-//! Shared parts of the page cards. Port of `site-audit-parts.tsx`.
+//! Shared parts of the page cards.
 
 use guru_contracts::{
     AuditCard, BlockStatus, Decision, PageNeeded, SiteAuditDecisionInput, SiteAuditNeededInput,

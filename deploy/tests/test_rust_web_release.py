@@ -42,7 +42,7 @@ class StaticReleaseTests(unittest.TestCase):
         release.prepare(source, prepared)
         return prepared, wasm
 
-    def test_publish_rollback_and_react_preserve_old_assets(self):
+    def test_publish_and_rollback_preserve_old_assets(self):
         one, old_wasm = self.artifact("build-one", "1111111111111111")
         two, new_wasm = self.artifact("build-two", "2222222222222222")
         self.store.publish(one)
@@ -55,14 +55,83 @@ class StaticReleaseTests(unittest.TestCase):
         self.store.rollback(None)
         self.assertEqual(self.store.current(), "build-one")
         self.assertTrue((self.store.active / new_wasm).is_file())
-        self.store.rollback("react")
-        self.assertFalse((self.store.active / "index.html").exists())
+        self.store.rollback("build-two")
+        self.assertEqual(self.store.current(), "build-two")
+        self.assertTrue((self.store.active / "index.html").is_file())
         self.assertTrue((self.store.active / old_wasm).is_file())
         self.assertTrue((self.store.active / new_wasm).is_file())
-        self.store.rollback(None)
-        self.assertEqual(self.store.current(), "build-one")
         self.store.publish(one)
         self.assertEqual(self.store.current(), "build-one")
+
+    def test_first_activation_has_no_rollback_target(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        self.assertIsNone(self.store.current())
+        self.assertIsNone(self.store.previous(None))
+        with self.assertRaisesRegex(ValueError, "No active Rust release"):
+            self.store.rollback("build-one")
+        self.store.publish(one)
+        self.assertIsNone(self.store.previous("build-one"))
+        with self.assertRaisesRegex(ValueError, "No previous Rust activation"):
+            self.store.rollback(None)
+        self.assertEqual(self.store.current(), "build-one")
+
+    def test_initial_publish_can_retry_after_interrupted_switch(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        with patch.object(self.store, "switch", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                self.store.publish(one)
+        self.assertIsNone(self.store.current())
+        self.assertIsNone(self.store.previous(None))
+        self.assertTrue(self.store.directory("build-one").is_dir())
+        self.store.publish(one)
+        self.assertEqual(self.store.current(), "build-one")
+        self.assertIsNone(self.store.previous("build-one"))
+
+    def test_invalid_active_path_is_not_replaced(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        self.store.active.mkdir()
+        with self.assertRaisesRegex(ValueError, "Missing version.json"):
+            self.store.publish(one)
+        self.assertTrue(self.store.active.is_dir())
+        self.assertFalse(self.store.directory("build-one").exists())
+        self.store.active.rmdir()
+        self.store.active.symlink_to(self.store.directory("missing"))
+        with self.assertRaisesRegex(ValueError, "Active Rust release directory is missing"):
+            self.store.publish(one)
+        self.assertTrue(self.store.active.is_symlink())
+        self.assertFalse(self.store.directory("build-one").exists())
+
+    def test_missing_active_path_after_existing_transition_is_an_error(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        two, _ = self.artifact("build-two", "2222222222222222")
+        three, _ = self.artifact("build-three", "3333333333333333")
+        self.store.publish(one)
+        self.store.publish(two)
+        self.store.active.unlink()
+        with self.assertRaisesRegex(ValueError, "Active Rust release is missing"):
+            self.store.publish(three)
+        self.assertFalse(self.store.directory("build-three").exists())
+
+    def test_unavailable_predecessor_cannot_be_activated(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        self.store.publish(one)
+        release.atomic_json(self.store.state, {"from": "expired-build", "to": "build-one", "previous": None})
+        self.assertIsNone(self.store.previous("build-one"))
+        with self.assertRaisesRegex(ValueError, "No previous Rust activation"):
+            self.store.rollback(None)
+        with self.assertRaisesRegex(ValueError, "Artifact root must be a directory"):
+            self.store.rollback("expired-build")
+        self.assertEqual(self.store.current(), "build-one")
+
+    def test_rollback_rejects_tampered_release(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        two, _ = self.artifact("build-two", "2222222222222222")
+        self.store.publish(one)
+        self.store.publish(two)
+        (self.store.directory("build-one") / "index.html").write_text("tampered")
+        with self.assertRaisesRegex(ValueError, "Artifact verification failed"):
+            self.store.rollback(None)
+        self.assertEqual(self.store.current(), "build-two")
 
     def test_transfer_tamper_and_missing_asset_do_not_activate(self):
         one, _ = self.artifact("build-one", "1111111111111111")
@@ -110,6 +179,21 @@ class StaticReleaseTests(unittest.TestCase):
         self.store.rollback(None)
         self.assertEqual(self.store.current(), "build-one")
 
+    def test_conflicting_flat_build_is_rejected_before_adoption(self):
+        one, _ = self.artifact("build-one", "1111111111111111")
+        manifest = json.loads((one / "manifest.json").read_text())
+        self.store.active.mkdir()
+        release.copy_artifact(one / "content", self.store.active, manifest)
+        source = self.root / "source-build-one"
+        (source / "version.json").write_text(json.dumps({"build": "build-one", "other": 1}))
+        different = self.root / "prepared-different"
+        release.prepare(source, different)
+        with self.assertRaisesRegex(ValueError, "already has different contents"):
+            self.store.publish(different)
+        self.assertFalse(self.store.active.is_symlink())
+        self.assertFalse(self.store.directory("build-one").exists())
+        self.assertEqual(json.loads((self.store.active / "version.json").read_text()), {"build": "build-one"})
+
     def test_invalid_build_reference_and_path(self):
         with self.assertRaisesRegex(ValueError, "Build ID is missing"):
             self.artifact("build-one", "1111111111111111", wasm_payload=b"\0asm")
@@ -156,7 +240,7 @@ class StaticReleaseTests(unittest.TestCase):
         prepared, _ = self.artifact(commit[:12] + "-1-1", "aaaaaaaaaaaaaaaa")
         with patch.object(release, "current_main", return_value="2" * 40):
             self.assertIn("Skipped superseded", release.receive(self.store, self.uploaded_release(commit, prepared)))
-        self.assertEqual(self.store.current(), release.REACT)
+        self.assertIsNone(self.store.current())
         with self.assertRaisesRegex(ValueError, "Build ID does not match"):
             release.receive(self.store, self.uploaded_release("2" * 40, prepared))
 
@@ -168,15 +252,21 @@ class StaticReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe artifact path"):
             release.receive(self.store, io.BytesIO(commit.encode() + b"\n" + packet.getvalue()))
         self.assertFalse((self.root / "outside").exists())
-        self.assertEqual(self.store.current(), release.REACT)
+        self.assertIsNone(self.store.current())
 
     def test_interrupted_transition_preserves_previous(self):
         one, _ = self.artifact("build-one", "1111111111111111")
         two, _ = self.artifact("build-two", "2222222222222222")
+        three, _ = self.artifact("build-three", "3333333333333333")
         self.store.publish(one)
         self.store.publish(two)
-        release.atomic_json(self.store.state, {"from": "build-two", "to": "react", "previous": "build-one"})
+        with patch.object(self.store, "switch", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                self.store.publish(three)
         self.assertEqual(self.store.previous(self.store.current()), "build-one")
+        self.store.publish(three)
+        self.assertEqual(self.store.current(), "build-three")
+        self.assertEqual(self.store.previous("build-three"), "build-two")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-//! One React mutation of the company checklist: every write answers the whole
+//! Each write to the company checklist returns the whole
 //! `TrafficReadiness`, which replaces the shared query.
 
 use guru_api_client::{ApiClient, ApiError};
@@ -28,7 +28,7 @@ impl Save {
         }
     }
 
-    /// Saves that wait for each other, as React's mutations of one `scope`.
+    /// Saves are serialized within a project.
     pub fn queued(project: Uuid, queue: Serial) -> Self {
         Self {
             queue: Some(queue),

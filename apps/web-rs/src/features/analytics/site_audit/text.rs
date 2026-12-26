@@ -1,6 +1,4 @@
-//! Texts of the page cards. Port of `useSiteAuditText`, `Text`, `LocField` and
-//! `SiteCaption` in `site-audit-parts.tsx` and of the texts typed in place in
-//! `site-audit-site.tsx`.
+//! Texts of the page cards.
 
 use std::collections::BTreeMap;
 
@@ -258,7 +256,7 @@ impl SiteLook {
 }
 
 /// A text of the page typed in place; a multi-line text grows with its content.
-/// Another saved value starts a new field, as React's `key`.
+/// Another saved value starts a new field.
 #[component]
 pub fn SiteInput(
     #[prop(into)] label: Signal<String>,

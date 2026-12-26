@@ -30,7 +30,7 @@ pub struct HttpConfig {
     /// Set the `Secure` flag on cookies (behind HTTPS).
     pub cookie_secure: bool,
     /// Browser origins allowed to call the API with credentials, e.g. `https://guru.shamiladze.com`.
-    /// Empty: no CORS headers (same-origin setups such as the Vite dev proxy).
+    /// Empty: no CORS headers (same-origin setups such as the Trunk dev proxy).
     pub cors_origins: Vec<String>,
 }
 
@@ -49,7 +49,7 @@ pub struct Integrations {
     /// `GURU_TOKEN_KEY`; without it no OAuth grant is accepted.
     pub token_cipher: Option<guru_integrations::secrets::TokenCipher>,
     /// Fallback web origin for an OAuth attempt without a trusted initiating origin; empty
-    /// when web and API share the origin (the Vite dev proxy).
+    /// when web and API share the origin (the Trunk dev proxy).
     pub web_origin: String,
 }
 

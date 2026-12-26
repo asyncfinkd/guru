@@ -1,5 +1,5 @@
-//! The counter and goal of the page against the settings of its campaigns in
-//! Direct, read on request. Port of `product-direct-tracking.tsx`.
+//! The counter and goal of the page against the settings of its campaigns in Direct, read on
+//! request.
 
 use guru_api_client::ApiError;
 use guru_contracts::{

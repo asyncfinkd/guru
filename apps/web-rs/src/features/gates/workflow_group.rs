@@ -2,7 +2,7 @@ use leptos::prelude::*;
 
 use crate::i18n::{Options, t, translate};
 
-/// A titled group of gate blocks (React `features/gates/workflow-group.tsx`).
+/// A titled group of gate blocks.
 /// `scope` is `company` or `product`; `label_id` must be unique on the page.
 #[component]
 pub fn WorkflowGroup(

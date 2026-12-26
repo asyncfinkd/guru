@@ -1,5 +1,4 @@
-//! The Gate 3 page: the company section and the section of the selected
-//! product. Port of `gate3-page.tsx`.
+//! The Gate 3 page: the company section and the section of the selected product.
 
 use guru_contracts::{BlockStatus, GateDefinition, PlanPriority, Product, Uuid};
 use leptos::prelude::*;
@@ -62,7 +61,7 @@ pub fn ImplementationGate(gate: GateDefinition, project: Uuid) -> impl IntoView 
 
 fn product_blocks(project: Uuid, selected: Signal<Option<Product>>) -> AnyView {
     let product = Memo::new(move |_| selected.with(|product| product.as_ref().map(|p| p.id)));
-    // Another product starts new forms, as React's `key`.
+    // Another product starts new forms.
     view! {
         <For each=move || product.get() key=|product| *product let:product>{
             let priority = RwSignal::new(PlanPriority::Base);

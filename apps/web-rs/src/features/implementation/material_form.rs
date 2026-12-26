@@ -1,4 +1,4 @@
-//! The form of one prepared material. Port of `creative-material-form.tsx`.
+//! The form of one prepared material.
 
 use guru_contracts::{
     ApprovedCreative, CreativeMediaKind, GateSlug, HistoricalMaterial, LifecycleChoice,

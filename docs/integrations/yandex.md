@@ -15,8 +15,7 @@ Code:
 - `crates/integrations/src/secrets.rs`: token encryption.
 - `crates/db/src/oauth_accounts.rs`
 - `crates/http/src/routes/yandex.rs`
-- `apps/web/src/features/passport/passport-sources.tsx` and
-  `passport-source-panels.tsx`
+- `apps/web-rs/src/features/passport/source_panels.rs`
 
 ## Configuration
 
@@ -369,7 +368,7 @@ coverage, status, Direct TSV totals),
 (`webmaster_query_history`), `crates/db/src/passport_facts.rs`,
 `crates/http/src/jobs/passport_fetch.rs`,
 `crates/http/src/routes/passport_metrics.rs`,
-`apps/web/src/features/passport/passport-metric-rows.tsx`.
+`apps/web-rs/src/features/passport/metric_rows.rs`.
 
 - **When.** `GET /api/projects/{id}/passport-metrics` (and a change of the
   company periods) queues the fetch of every «Подключён» Webmaster / Metrika /

@@ -1,4 +1,4 @@
-//! «Доставка / гарантии · Компания». Port of `site-audit-delivery.tsx`.
+//! «Доставка / гарантии · Компания».
 
 use guru_contracts::{AuditCard, BlockStatus, DeliveryAssessment, DeliveryAudit, Message, Target};
 use guru_ui::Disclosure;

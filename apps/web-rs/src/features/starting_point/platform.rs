@@ -1,5 +1,5 @@
-//! «Платформа · Компания» of the marketing system. Port of `platform.tsx`: the
-//! page tables with addresses and intents, and the legal questions.
+//! «Платформа · Компания» of the marketing system. The page tables with addresses and intents,
+//! and the legal questions.
 
 use guru_contracts::{CustomPage, LegalLabel, LegalPage, LegalRow, PageGroup, PageType, Uuid};
 use guru_ui::{Button, ButtonVariant, Disclosure, disclosure_preference, use_controlled_select};

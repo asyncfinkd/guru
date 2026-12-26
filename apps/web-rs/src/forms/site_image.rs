@@ -1,5 +1,4 @@
-//! Images uploaded to a project (`POST /projects/{id}/site-images`). Port of
-//! `webpImage` and `uploadSiteImage` in `lib/api.ts`.
+//! Images uploaded to a project (`POST /projects/{id}/site-images`).
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::Uuid;

@@ -1,5 +1,4 @@
-//! «Переобход страниц компании» of step 3.4. Port of
-//! `webmaster-company-recrawl.tsx`.
+//! «Переобход страниц компании» of step 3.4.
 
 use std::collections::BTreeSet;
 

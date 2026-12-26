@@ -1,6 +1,5 @@
-//! «Cookie-баннер с согласием · Компания»: the banner plan, the plain layout and
-//! its sources. Port of `site-audit-cookie.tsx`; the editor of the Tilda widget
-//! is in `cookie_widget.rs`.
+//! «Cookie-баннер с согласием · Компания»: the banner plan, the plain layout and its sources. The
+//! editor of the Tilda widget is in `cookie_widget.rs`.
 
 use guru_contracts::{
     AuditCard, BlockStatus, CookieAudit, CookieDocumentKind, CookieMessage, CookieMode, CookieZone,

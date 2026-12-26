@@ -1,4 +1,4 @@
-//! The card of the active tool. Port of `active-card.tsx`.
+//! The card of the active tool.
 
 use guru_contracts::{EvalExactDirectReport, EvaluationTool};
 use guru_ui::Alert;
@@ -33,7 +33,7 @@ pub fn ActiveCard(
         Err(error) => return view! { <Alert>{error_message(&error)}</Alert> }.into_any(),
     };
     let cache = queries.cache;
-    // Like React, the card shows no error of this read.
+    // The card does not show errors from this read.
     let data = queries
         .evaluation_data
         .observe(move || cache.company_product_key(Some(tools.project), tools.product));
@@ -162,7 +162,7 @@ pub fn ActiveCard(
     .into_any()
 }
 
-/// Disabled in React too: GURU has no AI features here.
+/// Disabled because GURU has no AI features here.
 #[component]
 fn AiButton() -> impl IntoView {
     let disabled = t("evaluation.ai.disabled");

@@ -1,5 +1,4 @@
-//! View helpers of «Структура сайта — аудит». Port of `site-audit-view.ts`,
-//! `isCtaKey` and the draft rules of `useSiteAuditText`. No status math here.
+//! View helpers of «Структура сайта — аудит». No status math here.
 
 use guru_contracts::BlockStatus;
 use percent_encoding::percent_decode_str;

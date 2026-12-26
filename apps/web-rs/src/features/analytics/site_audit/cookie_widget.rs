@@ -1,6 +1,5 @@
-//! The editor of the Tilda widget T972: six steps from its texts to the
-//! publication, and the preview. Port of `T972Editor` and `Preview` in
-//! `site-audit-cookie.tsx`.
+//! The editor of the Tilda widget T972: six steps from its texts to the publication, and the
+//! preview.
 
 use std::collections::BTreeMap;
 

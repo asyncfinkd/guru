@@ -1,6 +1,6 @@
-//! Selection of the confirmed Direct cohort shared by Gate 4 business/finance
-//! and Gate 6 reports. See `evaluation/business-selection.ts` and the domain's
-//! «Confirmed business outcomes for Direct» section.
+//! Selection of the confirmed Direct cohort shared by Gate 4 business/finance and Gate 6 reports.
+//! See the domain's «Confirmed business outcomes for
+//! Direct» section.
 
 use chrono::NaiveDate;
 use guru_contracts::{

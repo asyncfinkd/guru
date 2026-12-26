@@ -1,5 +1,4 @@
-//! «Категории · Компания»: a page per category of the registry and pages added
-//! by hand. Port of `site-audit-categories.tsx`.
+//! «Категории · Компания»: a page per category of the registry and pages added by hand.
 
 use guru_contracts::{
     AuditCard, BlockStatus, CategoryDescriptionInput, CategoryLinkInput, CategoryPageAudit,
@@ -212,7 +211,7 @@ fn Header(
         }
     };
     let needed = page.pick(|page| page.page_needed);
-    // As in React, which reads the choice only after the controlled select has
+    // Read the choice only after the controlled select has
     // got its saved value back: the request always repeats that value.
     let set_needed = move |_: PageNeeded| {
         let page_needed = needed.get_untracked();

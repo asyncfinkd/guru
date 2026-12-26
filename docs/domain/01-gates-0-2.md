@@ -2789,8 +2789,8 @@ first) → Спрос, ценность, позиционирование → С
     «Готово»; else «В работе».
   - **Published to the forecast:** your price else the recommended one; margin =
     (price × (1 − fee) − (full − advertising per unit)) ÷ price.
-  - **Web** (`apps/web/src/features/analytics/unit-economics.tsx`): sections 1–5
-    as on live with every row card (purchased materials, work, per-unit
+  - **Web** (`apps/web-rs/src/features/analytics/unit_economics.rs`): sections
+    1–5 as on live with every row card (purchased materials, work, per-unit
     materials and work, extra materials, per-unit costs, quality loss, period
     budgets), the breakdown, Brown price, financial result and checks; edits
     autosave to the server (debounced PUT, the answer brings the calculation).
@@ -3100,7 +3100,7 @@ Product steps depend on company steps being ready.
     - **«Главная цель для паспорта проекта»** (added 2026-12-07; not on live
       2.3.526, which hides the legacy steps 3.3 «ID цели» / 3.6 «Работает» that
       set `primaryGoal`; `crates/http/src/routes/metrika_goal.rs`,
-      `apps/web/src/features/traffic/metrika-primary-goal.tsx`, columns
+      `apps/web-rs/src/features/traffic/metrika.rs`, columns
       `metrika_company.primary_goal_*`). A panel at the top of section 3: «По
       этой цели «Показатели проекта» считают целевые визиты, достижения и
       конверсию…», the goal «<name> · ID <id>» with «Работает» / «Не работает» /
@@ -3136,9 +3136,9 @@ Product steps depend on company steps being ready.
     `crates/domain/src/webmaster_company.rs`, marks in `company_service_steps`
     with service `company-webmaster`,
     `PUT /api/projects/{id}/traffic-readiness/webmaster/steps/{step_id}`,
-    `apps/web/src/features/traffic/webmaster-block.tsx`). Header: status, «N из
-    5 шагов», the connection label («Подключение ещё не проверено» / «Подключён»
-    / …), «Подключить Яндекс Вебмастер» (a link to the passport while not
+    `apps/web-rs/src/features/traffic/webmaster.rs`). Header: status, «N из 5
+    шагов», the connection label («Подключение ещё не проверено» / «Подключён» /
+    …), «Подключить Яндекс Вебмастер» (a link to the passport while not
     connected), «Открыть сервис ↗». Live shows five steps in three sections (the
     `gate2-webmaster-*.md` guides and steps 3.1–3.3 are not shown on live
     2.3.526; 3.1–3.3 belong to the Gate 4 monitoring): 1 «Подключение сайта»
@@ -3441,27 +3441,26 @@ the crawl in `crates/integrations/src/webmaster_pages.rs`, the API read
       the ads final verification («Работает» with its own fingerprint).
   - **«Ранее сохранённые разделы · 16 карточек»** (last under the company
     blocks; legacy `g2wLegacyHtml`, relabelled by `g2s4MoveLegacyCards`;
-    `apps/web/src/features/traffic/retired-cards.tsx`). A read-only disclosure
-    of retired legacy cards; static content, nothing stored. As live 2.3.526
-    shows it: summary «Ранее сохранённые разделы» with «16 карточек» (legacy
-    counts the cards present before some of them move into «Связанные
-    настройки»; the number is kept as live shows it); two section rows
-    «Техническая доступность · Компания» «0 из 4 готово» and «Поисковая
-    инфраструктура · Компания» «0 из 6 готово», «Не начато» (on live their
-    bodies are empty when opened, so they are plain rows here); heading «Ранее
-    сохранённые карточки» and the ten retired section headers «1. Платформа
-    бренда, где бренд вообще существует · Компания» … «10. Юридическая и
-    техническая защита · Компания», each «Не начато», title only (no body, no
-    actions). Statuses are always «Не начато»: the legacy card fields behind
-    them are not migrated. Product scope: with a product selected live shows no
-    archive (every product card moves into its block), so none is rendered; the
-    «6 карточек» noted earlier is the state without a selected product, where
-    the rewrite shows no product blocks.
+    `apps/web-rs/src/features/traffic/ui.rs`). A read-only disclosure of retired
+    legacy cards; static content, nothing stored. As live 2.3.526 shows it:
+    summary «Ранее сохранённые разделы» with «16 карточек» (legacy counts the
+    cards present before some of them move into «Связанные настройки»; the
+    number is kept as live shows it); two section rows «Техническая доступность
+    · Компания» «0 из 4 готово» and «Поисковая инфраструктура · Компания» «0 из
+    6 готово», «Не начато» (on live their bodies are empty when opened, so they
+    are plain rows here); heading «Ранее сохранённые карточки» and the ten
+    retired section headers «1. Платформа бренда, где бренд вообще существует ·
+    Компания» … «10. Юридическая и техническая защита · Компания», each «Не
+    начато», title only (no body, no actions). Statuses are always «Не начато»:
+    the legacy card fields behind them are not migrated. Product scope: with a
+    product selected live shows no archive (every product card moves into its
+    block), so none is rendered; the «6 карточек» noted earlier is the state
+    without a selected product, where the rewrite shows no product blocks.
   - **Step editor «Изменить»** (legacy `gate2-step-editor.js`;
     `crates/domain/src/traffic_layout.rs`, table `traffic_step_layouts`,
     `PUT /api/projects/{id}/traffic-readiness/services/{service_id}/layout`,
     `PUT …/services/{service_id}/steps/{step_id}/fields/{field_id}`;
-    `apps/web/src/features/traffic/step-editor.tsx`). On «Яндекс Бизнес»,
+    `apps/web-rs/src/features/traffic/step_editor.rs`). On «Яндекс Бизнес»,
     «Telegram Ads», «Meta Ads», GA4, Search Console, Google Ads and «Приём
     заявок» (the `EDITABLE` services). The header button «Изменить» / «Готово»
     switches the block to edit mode: each step is a row «01» … · circle · what ·
@@ -3489,14 +3488,14 @@ the crawl in `crates/integrations/src/webmaster_pages.rs`, the API read
       values of removed fields are pruned.
   - **«Связанные настройки»** (legacy `g2s4MoveLegacyCards` + `g2RelatedHtml`;
     `crates/domain/src/traffic_related.rs`, `related` in the GET;
-    `apps/web/src/features/traffic/related-settings.tsx`): under «Домен и
-    HTTPS», the editable services and «Юридическая защита», a closed disclosure
-    of the retired legacy cards that moved into the block: title · Компания,
-    status, «Заменено блоком «X»», «← Открыть источник в Gate N · <label>». A
-    card mirrored from a Gate 0 infrastructure row takes its status from it
-    (Работает → Готово, Не требуется, Требует доработки → В работе, Не работает
-    / Отсутствует → Проблема); the others are «Не начато» (their legacy fields
-    are not migrated).
+    `apps/web-rs/src/features/traffic/ui.rs`): under «Домен и HTTPS», the
+    editable services and «Юридическая защита», a closed disclosure of the
+    retired legacy cards that moved into the block: title · Компания, status,
+    «Заменено блоком «X»», «← Открыть источник в Gate N · <label>». A card
+    mirrored from a Gate 0 infrastructure row takes its status from it (Работает
+    → Готово, Не требуется, Требует доработки → В работе, Не работает /
+    Отсутствует → Проблема); the others are «Не начато» (their legacy fields are
+    not migrated).
   - Not yet: «Изменить» on «Домен и HTTPS», «Юридическая защита» and the product
     blocks; «Связанные настройки» of «Яндекс Директ · кабинет» (its UTM card
     depends on Gate 3) and of the product blocks; the company header «N из 20

@@ -1,5 +1,4 @@
-//! Version history of a company offer, in «Стратегическая основа» and in
-//! «Целевая аудитория». Port of `offer-history.tsx`.
+//! Version history of a company offer, in «Стратегическая основа» and in «Целевая аудитория».
 
 use guru_contracts::{OfferVersion, OfferWording};
 use guru_ui::Disclosure;

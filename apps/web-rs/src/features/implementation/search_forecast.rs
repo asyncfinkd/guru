@@ -1,4 +1,4 @@
-//! «Прогноз группы». Port of `Forecast` in `search-groups.tsx`.
+//! «Прогноз группы».
 
 use guru_contracts::{
     SearchAssessment, SearchContentEdit, SearchCpaSummary, SearchDesiredDetail, SearchGroupView,

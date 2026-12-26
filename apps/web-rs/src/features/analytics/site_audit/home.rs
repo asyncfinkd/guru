@@ -1,5 +1,4 @@
-//! «Главная · Компания». Port of `HomeCard` and its sections in
-//! `site-audit.tsx`.
+//! «Главная · Компания».
 
 use guru_contracts::{
     AuditCard, BlockStatus, Case, CaseField, HomeAudit, HomeSection, PageNeeded,

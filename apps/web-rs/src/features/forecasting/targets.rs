@@ -1,4 +1,4 @@
-//! Where the links of Gate 5 lead. Port of `targets.ts`.
+//! Where the links of Gate 5 lead.
 
 use guru_contracts::{
     AladdinRecommendationKind as Rec, CompanyAladdin, FunnelSource, FunnelStage, FunnelStageKey,

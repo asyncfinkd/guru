@@ -1,5 +1,4 @@
-//! «Сверка с объявлением»: an ad of GURU beside the linked one in Direct. Port of
-//! `direct-ad-comparison.tsx`.
+//! «Сверка с объявлением»: an ad of GURU beside the linked one in Direct.
 
 use guru_contracts::{
     DirectAdComparedField, DirectAdComparison, DirectAdComparisonReason as Reason,

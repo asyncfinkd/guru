@@ -1,5 +1,4 @@
 //! The Gate 2 page: the company services in live order and the product section.
-//! Port of `Gate2Page` and its groups in `gate2-page.tsx`.
 
 use std::time::Duration;
 

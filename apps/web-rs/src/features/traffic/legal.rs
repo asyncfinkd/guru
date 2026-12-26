@@ -1,4 +1,4 @@
-//! «Юридическая защита · Компания». Port of `legal-block.tsx`.
+//! «Юридическая защита · Компания».
 
 use guru_contracts::{
     AuditCard, GateSlug, Jurisdiction, LegalPageView, LegalSection, LegalStep, LegalStepKind,

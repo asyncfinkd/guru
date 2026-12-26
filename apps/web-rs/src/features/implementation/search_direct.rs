@@ -1,5 +1,4 @@
 //! «Состав группы в Директе»: what GURU last read of the linked Direct group.
-//! Port of `direct-search-group.tsx`.
 
 use guru_contracts::{
     CompanyLaunchPlacement, DirectAdLinkView, DirectGalleryTarget, DirectSearchAd,

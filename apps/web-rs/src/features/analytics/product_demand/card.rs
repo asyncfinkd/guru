@@ -1,6 +1,5 @@
-//! «Кандидаты из карточки · Gate 1»: phrases from the «Карточка товара» texts and
-//! the ones «×» moved out of the analysis with their data; «Подтвердить» brings
-//! one into the analysis. Port of `product-card-candidates.tsx`.
+//! «Кандидаты из карточки · Gate 1»: phrases from the «Карточка товара» texts and the ones «×»
+//! moved out of the analysis with their data; «Подтвердить» brings one into the analysis.
 
 use guru_contracts::{
     ImportMode, Keyword, ProductCardCandidateData, ProductCardCandidates, ProductCardImportInput,

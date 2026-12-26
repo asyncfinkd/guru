@@ -168,26 +168,26 @@ remembered.
   («В работе» until complete) + «Прогноз · Компания»; Reports — company tasks
   (none → no disclosure).
 - **Rewrite** (`crates/domain/src/sidebar.rs`, `GET /api/projects/{id}/sidebar`,
-  `apps/web/src/routes/project-layout.tsx`): K, X% and the steps come from the
-  server; the client renders them and reloads the list after every saved change.
-  Gate 2 counts «Яндекс Метрика · Компания» as the two live units «Яндекс
-  Метрика · счётчик» and «Яндекс Метрика · конверсионная цель» (01 «Яндекс
-  Метрика · Компания», sidebar units), so 14 company units as on live. Gate 3
-  counts the company message, the visible 5A tools and «Блог · Компания» (live
-  order, «Блог» after «Статьи / кейсы») plus, with a selected product, its
-  message and campaigns (РСЯ, Мастер кампаний, Таргет VK, Поиск — dropped when
-  the Gate 0 channel is «Не требуется» — and the static «Ретаргетинг · VK
-  Реклама», «Не начато»); a tool «Нет реализации» / «Не начато» is «Не начато»,
-  «Не требуется» stays. The list is the company units + «Визуализация идей
-  контент-плана · Компания» (a link without a status). Gate 4 counts the six
-  navigator blocks of the selected product from its imported data (no product →
-  6 × «Не начато», legacy `getGate5BlockStatus`; 02 «Gate 4 in the sidebar»).
-  Gate 5 the selected product's 5 stages as «Проблема» (50%, no product → 0; the
-  company steps follow the company «Маркетинговая воронка 5A» stages, 02).
-  Reports counts the journal tasks (03 «Task journal»); a task step is titled by
-  its «Название» («Задача» when empty) and opens its row inside its section.
-  Gate 1 «Юнит-экономика» and «Карточка товара» / «Страница услуги» are counted
-  only with a selected product (a product whose card page was added counts its
+  `apps/web-rs/src/routes/shell.rs`): K, X% and the steps come from the server;
+  the client renders them and reloads the list after every saved change. Gate 2
+  counts «Яндекс Метрика · Компания» as the two live units «Яндекс Метрика ·
+  счётчик» and «Яндекс Метрика · конверсионная цель» (01 «Яндекс Метрика ·
+  Компания», sidebar units), so 14 company units as on live. Gate 3 counts the
+  company message, the visible 5A tools and «Блог · Компания» (live order,
+  «Блог» after «Статьи / кейсы») plus, with a selected product, its message and
+  campaigns (РСЯ, Мастер кампаний, Таргет VK, Поиск — dropped when the Gate 0
+  channel is «Не требуется» — and the static «Ретаргетинг · VK Реклама», «Не
+  начато»); a tool «Нет реализации» / «Не начато» is «Не начато», «Не требуется»
+  stays. The list is the company units + «Визуализация идей контент-плана ·
+  Компания» (a link without a status). Gate 4 counts the six navigator blocks of
+  the selected product from its imported data (no product → 6 × «Не начато»,
+  legacy `getGate5BlockStatus`; 02 «Gate 4 in the sidebar»). Gate 5 the selected
+  product's 5 stages as «Проблема» (50%, no product → 0; the company steps
+  follow the company «Маркетинговая воронка 5A» stages, 02). Reports counts the
+  journal tasks (03 «Task journal»); a task step is titled by its «Название»
+  («Задача» when empty) and opens its row inside its section. Gate 1
+  «Юнит-экономика» and «Карточка товара» / «Страница услуги» are counted only
+  with a selected product (a product whose card page was added counts its
   sections not marked «Не учитывать», as on live).
 
 ### 5A model (Kotler)

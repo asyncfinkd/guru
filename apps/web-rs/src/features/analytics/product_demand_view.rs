@@ -1,6 +1,5 @@
-//! View helpers of «Семантика и спрос · Продукт/Услуга»: tab, search, column
-//! sort and the export name. Port of `analytics/product-demand-view.ts`.
-//! Pure, no IO.
+//! View helpers of «Семантика и спрос · Продукт/Услуга»: tab, search, column sort and the export
+//! name. Pure, no IO.
 
 use guru_contracts::{Metric, ProductDemandMembership, ProductDemandPhrase, Relevance};
 
@@ -136,7 +135,7 @@ pub fn export_file_name(product: &str, product_id: &str, filter: &str) -> String
     )
 }
 
-/// The cases of `product-demand-view.test.ts`.
+/// Product demand view cases.
 #[cfg(test)]
 mod tests {
     use super::*;

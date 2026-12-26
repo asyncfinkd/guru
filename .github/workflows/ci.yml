@@ -59,42 +59,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check formatting with Prettier
         run: pnpm format:check
-      - run: pnpm --filter @guru/web lint
-      - run: pnpm --filter @guru/web typecheck
-      - run: pnpm --filter @guru/web test
-      - run: pnpm --filter @guru/web build --manifest
-      - name: Bundle budget (initial JS < 300 KiB gzip)
-        run: |
-          python3 - <<'PYTHON'
-          import gzip
-          import json
-          from pathlib import Path
-
-          dist = Path("apps/web/dist")
-          manifest = json.loads((dist / ".vite" / "manifest.json").read_text())
-          pending = [key for key, chunk in manifest.items() if chunk.get("isEntry")]
-          if not pending:
-              raise SystemExit("Vite manifest contains no entry chunks")
-
-          seen = set()
-          files = set()
-          while pending:
-              key = pending.pop()
-              if key in seen:
-                  continue
-              seen.add(key)
-              chunk = manifest[key]
-              if chunk["file"].endswith(".js"):
-                  files.add(chunk["file"])
-              pending.extend(chunk.get("imports", []))
-
-          if not files:
-              raise SystemExit("Vite manifest contains no initial JavaScript")
-          size = sum(len(gzip.compress((dist / file).read_bytes(), mtime=0)) for file in files)
-          print(f"Initial JS gzip: {size} bytes across {len(files)} chunks")
-          if size >= 300 * 1024:
-              raise SystemExit("Initial JavaScript exceeds the 300 KiB gzip budget")
-          PYTHON
+      - run: pnpm --filter @guru/api-client typecheck
 
   contract:
     runs-on: ubuntu-latest

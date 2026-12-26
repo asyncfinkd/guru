@@ -1,6 +1,4 @@
-//! The values of the «Яндекс Метрика · Компания» steps, the control view and the
-//! primary goal. Port of `metrika-field.tsx`, `metrika-control-view.tsx` and
-//! `metrika-primary-goal.tsx`.
+//! The values of the «Яндекс Метрика · Компания» steps, the control view and the primary goal.
 
 use guru_api_client::ApiError;
 use guru_contracts::{

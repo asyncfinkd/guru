@@ -1,4 +1,4 @@
-//! The React Unit Economics draft uses tab-local sessionStorage. The adapter
+//! The Unit Economics draft uses tab-local sessionStorage. The adapter
 //! keeps read/write failures recoverable and compares the stored draft ID
 //! before applying a response from an earlier component mount.
 

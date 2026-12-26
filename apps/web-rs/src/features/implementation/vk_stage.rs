@@ -1,4 +1,4 @@
-//! One stage of «VK Реклама» with its fields. Port of `vk-stage.tsx`.
+//! One stage of «VK Реклама» with its fields.
 
 use guru_contracts::{
     VkAdsCreativeView, VkAdsFieldKind, VkAdsFieldView, VkAdsOption, VkAdsOverride, VkAdsStage,
@@ -221,7 +221,7 @@ fn VkField(vk: Vk, workspace: Memo<VkAdsWorkspace>, field: Memo<VkAdsFieldView>)
         let checked = Memo::new(move |_| value.with(|value| value == "true"));
         let change = move |event| {
             let on = event_target_checked(&event);
-            // React shows the saved value until the answer has come.
+            // Show the saved value until the request completes.
             use leptos::wasm_bindgen::JsCast;
             let box_ = event
                 .target()

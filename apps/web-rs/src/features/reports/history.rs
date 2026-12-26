@@ -1,5 +1,4 @@
-//! «История развития»: the dated events of the report with their sources. Port
-//! of the event list of `report-sections.tsx`.
+//! «История развития»: the dated events of the report with their sources.
 
 use std::time::Duration;
 

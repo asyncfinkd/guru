@@ -1,5 +1,5 @@
-//! «Добавить изображение · по желанию»: click the preview to upload a file, or
-//! paste a direct link. Port of `Image` in `site-audit-parts.tsx`.
+//! «Добавить изображение · по желанию»: click the preview to upload a file, or paste a direct
+//! link.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -14,7 +14,7 @@ use crate::forms::site_image::{UploadError, upload_site_image};
 
 const MAX_SIDE: f64 = 1200.0;
 
-/// React shows the message of the thrown error.
+/// Show the upload error message.
 fn message(error: UploadError) -> String {
     match error {
         UploadError::Browser(message) => message,

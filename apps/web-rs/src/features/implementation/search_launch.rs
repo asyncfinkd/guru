@@ -1,5 +1,4 @@
-//! «2 Запуск» of Search: the campaign, group and ad levels of the manual launch
-//! checklist. Port of `SearchLaunchStep` in `search-launch.tsx`.
+//! «2 Запуск» of Search: the campaign, group and ad levels of the manual launch checklist.
 
 use std::collections::HashSet;
 

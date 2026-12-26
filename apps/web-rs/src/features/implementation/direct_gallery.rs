@@ -1,5 +1,4 @@
-//! What Direct says of an ad's product gallery. Port of `DirectGalleryAdFacts`
-//! in `direct-product-gallery.tsx`.
+//! What Direct says of an ad's product gallery.
 
 use guru_contracts::{DirectGalleryAd, DirectGalleryTarget, DirectSearchAd};
 use leptos::prelude::*;
@@ -27,7 +26,7 @@ fn named(prefix: &str, value: &str) -> String {
     )
 }
 
-/// React shows nothing for an empty text.
+/// Render nothing for empty text.
 fn known(value: Option<String>) -> Option<String> {
     value.filter(|value| !value.is_empty())
 }

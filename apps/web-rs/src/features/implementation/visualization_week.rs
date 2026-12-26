@@ -1,5 +1,4 @@
-//! «Недельный календарь идей»: the bank and the seven days. Port of
-//! `content-plan-calendar.tsx`.
+//! «Недельный календарь идей»: the bank and the seven days.
 
 use guru_contracts::{
     NaiveDate, PlanActivityDateInput, PlanActivityKind, PlanArticleDateInput, PlanCalendarItem,
@@ -33,7 +32,7 @@ fn week_label(start: NaiveDate, end: NaiveDate) -> String {
     tva(key, &parts)
 }
 
-/// Dates the cards of one plan. As in React, a refused date is not reported.
+/// Dates the cards of one plan. A refused date is not reported.
 #[derive(Clone, Copy)]
 struct Moves {
     scope: Scope,

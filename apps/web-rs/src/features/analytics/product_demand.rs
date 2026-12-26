@@ -1,6 +1,5 @@
-//! Gate 1 «Спрос, ценность, позиционирование · Продукт/Услуга»
-//! (docs/domain/01-gates-0-2.md): «Семантика и спрос», the product's phrases with
-//! their metrics, JTBD and page. Port of `analytics/product-demand.tsx`.
+//! Gate 1 «Спрос, ценность, позиционирование · Продукт/Услуга» (docs/domain/01-gates-0-2.md):
+//! «Семантика и спрос», the product's phrases with their metrics, JTBD and page.
 
 use std::{collections::HashMap, future::Future, time::Duration};
 
@@ -237,7 +236,7 @@ struct Undo {
     previous: String,
 }
 
-/// What React keeps in the block itself: it survives a failed read, which
+/// Local state survives a failed read, which
 /// replaces the block with an alert.
 #[derive(Clone, Copy)]
 struct Screen {

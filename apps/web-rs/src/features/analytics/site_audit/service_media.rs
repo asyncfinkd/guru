@@ -1,5 +1,5 @@
-//! Pictures of «Страница услуги»: a photo with «До», and lists whose cards keep
-//! their text and photos together. Port of `site-audit-service-media.tsx`.
+//! Pictures of «Страница услуги»: a photo with «До», and lists whose cards keep their text and
+//! photos together.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -73,7 +73,7 @@ struct MediaCards {
     /// The list text the cards were made from.
     source: String,
     cards: Vec<MediaCard>,
-    /// React writes an edited list with its cards first.
+    /// Write an edited list with its cards first.
     #[serde(skip)]
     edited: bool,
 }

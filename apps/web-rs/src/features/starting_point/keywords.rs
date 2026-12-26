@@ -1,8 +1,6 @@
-//! Gate 0 «Фундамент ключевых слов · Компания» and «· Продукт/Услуга». Port of
-//! `keywords.tsx`: phrases with serial saves,
-//! confirmation, generation and CSV export/import; a product's list also shows
-//! overlaps with other products and pins a phrase to one of them. The API reads
-//! XLS/XLSX files.
+//! Gate 0 «Фундамент ключевых слов · Компания» and «· Продукт/Услуга». Phrases with serial saves,
+//! confirmation, generation and CSV export/import; a product's list also shows overlaps with
+//! other products and pins a phrase to one of them. The API reads XLS/XLSX files.
 
 use std::collections::HashMap;
 

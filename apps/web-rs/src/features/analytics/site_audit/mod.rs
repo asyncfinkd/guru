@@ -1,6 +1,4 @@
 //! Gate 1 «Структура сайта — аудит · Компания» (docs/domain/01-gates-0-2.md).
-//! Port of `SiteAuditBlock` in `site-audit.tsx` and `AuditBlock` in
-//! `gate1-page.tsx`.
 
 #[cfg(target_arch = "wasm32")]
 mod block;

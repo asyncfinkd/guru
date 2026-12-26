@@ -10,7 +10,7 @@
 
 <p align="center">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-axum%20·%20sqlx-173b2f?logo=rust&logoColor=white">
-  <img alt="React" src="https://img.shields.io/badge/React%2019-TanStack-173b2f?logo=react&logoColor=white">
+  <img alt="Leptos" src="https://img.shields.io/badge/Leptos-WebAssembly-173b2f?logo=webassembly&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-86%20migrations-173b2f?logo=postgresql&logoColor=white">
   <img alt="API" src="https://img.shields.io/badge/OpenAPI-324%20operations-173b2f?logo=openapiinitiative&logoColor=white">
   <img alt="Yandex" src="https://img.shields.io/badge/Яндекс-Директ%20·%20Метрика%20·%20Вебмастер-173b2f">
@@ -62,7 +62,7 @@ answer against **real data** from Yandex and the CRM.
 
 ```mermaid
 flowchart LR
-  web["apps/web<br/>React 19 SPA"] -- "generated TS client" --> http
+  web["apps/web-rs<br/>Leptos WASM SPA"] -- "typed Rust client" --> http
   subgraph api["apps/api · one Rust binary"]
     http["crates/http<br/>axum + OpenAPI"] --> domain["crates/domain<br/>pure business logic"]
     http --> db["crates/db<br/>sqlx repositories"]
@@ -73,46 +73,44 @@ flowchart LR
   integ --> yandex["Яндекс Директ · Метрика<br/>Вебмастер · Wordstat"]
 ```
 
-**~139k lines of Rust · ~51k lines of TypeScript · 660+ Rust tests ·
-OpenAPI-generated client**
+**Leptos and Axum · OpenAPI-generated clients**
 
 ```
 apps/api            Rust binary (serve | migrate | openapi | create-user)
-apps/web            React SPA (Vite), reference during migration
-apps/web-rs         Leptos CSR foundation (Rust/WASM, Trunk)
+apps/web-rs         Leptos SPA (Rust/WASM, Trunk)
 crates/domain       pure business logic: gates, readiness, evaluation, forecasting
 crates/db           Postgres pool, migrations, repositories
 crates/http         axum routes, errors, OpenAPI
 crates/integrations Yandex OAuth + APIs, site and legal-page checks
 crates/jobs         background job runner
 crates/auth         passwords, session tokens
-packages/api-client generated TS client (do not edit schema.d.ts)
+packages/api-client generated TypeScript SDK for API consumers
 packages/content    Russian UI strings and methodology content
 ```
 
 ## Run locally
 
-Requirements: Rust stable, Node 22, pnpm, Docker.
+Install Rust with the `wasm32-unknown-unknown` target, Node 22, pnpm, Docker,
+and the pinned [Trunk tooling](docs/TECH.md#frontend--rust).
 
 ```bash
 cp .env.example .env
 docker compose up -d --wait postgres
 pnpm install
-cargo run -p guru-api -- serve        # API
-pnpm --filter @guru/web dev           # http://localhost:5173
+cargo run -p guru-api -- serve       # API terminal
+(cd apps/web-rs && node scripts/trunk.mjs serve) # frontend terminal, http://127.0.0.1:5187
 ```
 
 Registration is enabled by `.env`. With [`just`](https://github.com/casey/just):
 `just dev`, `just test`, `just lint`, `just gen`.
 
-**Tests:** `cargo test --workspace` (needs `DATABASE_URL`; each test gets a
-throwaway database) and `pnpm --filter @guru/web test`. **After changing an
-endpoint**, run `pnpm gen`. CI fails if `openapi.json` / `schema.d.ts` are
-stale.
+Run `cargo test --workspace` with a disposable `DATABASE_URL`. Release tooling
+has [local Python tests](docs/DEPLOY.md#release-verification). After changing an
+endpoint, run `pnpm gen` to update the OpenAPI contract and generated clients.
 
-The Rust frontend is being implemented alongside the React product. Its local
-build and migration stages are documented in [PLAN.MD](PLAN.MD) and
-[docs/TECH.md](docs/TECH.md).
+The verified Rust build publishes automatically from `main`. See
+[docs/DEPLOY.md](docs/DEPLOY.md) for deployment and rollback and
+[PLAN.MD](PLAN.MD) for the migration checklist.
 
 ## Documentation
 

@@ -1,6 +1,5 @@
-//! «Цикл обучения» (docs/domain/02-gates-3-5.md «Цикл обучения ·
-//! Продукт/Услуга»): the fixed campaign forecasts of any object and the
-//! learning cycles of a product. Port of `learning-loop.tsx`.
+//! «Цикл обучения» (docs/domain/02-gates-3-5.md «Цикл обучения · Продукт/Услуга»): the fixed
+//! campaign forecasts of any object and the learning cycles of a product.
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{

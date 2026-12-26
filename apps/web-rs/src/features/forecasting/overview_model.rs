@@ -1,5 +1,4 @@
-//! What the overview card of Gate 5 shows. Port of `forecast-overview-model.ts`
-//! and of the choices that `forecast-overview.tsx` makes from the data.
+//! What the overview card of Gate 5 shows.
 
 use chrono::NaiveDate;
 use guru_contracts::{

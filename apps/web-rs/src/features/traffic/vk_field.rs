@@ -1,4 +1,4 @@
-//! The values of the «VK» steps. Port of `vk-field.tsx`.
+//! The values of the «VK» steps.
 
 use guru_contracts::{TrafficReadiness, Uuid, VkCatalogUse, VkField, VkFields};
 use leptos::prelude::*;

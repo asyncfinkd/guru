@@ -1,5 +1,4 @@
-//! The forecast of the approved plan with its evidence. Port of
-//! `CurrentForecastDetails` in `company-aladdin.tsx`.
+//! The forecast of the approved plan with its evidence.
 
 use guru_contracts::{
     AdjustedUnit, CurrentForecast, EvaluationTool, GateSlug, HistoricalForecastError, MarketShare,
@@ -62,7 +61,7 @@ pub fn CurrentForecastDetails(
         Target::at(GateSlug::Implementation, hash).href(project)
     };
     let market = Memo::new(move |_| current.with(|c| (c.market_conflict, c.market.clone())));
-    // Text nodes are split as in React: the browser shapes each on its own.
+    // Separate text nodes because the browser shapes each on its own.
     view! {
         <section class="flex flex-col gap-2 text-sm">
             <p>

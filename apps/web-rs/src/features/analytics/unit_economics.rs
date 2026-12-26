@@ -1,8 +1,6 @@
-//! Gate 1 «Юнит-экономика · Продукт/Услуга». Port of
-//! `apps/web/src/features/analytics/unit-economics.tsx`: the header over the
-//! directions, the Brown calculator with serial autosave/draft recovery, and
-//! «Источники выбранного продукта». Every class, element and string follows
-//! the React reference; formulas come from the typed API calculation.
+//! Gate 1 «Юнит-экономика · Продукт/Услуга»: directions, the Brown calculator
+//! with serial autosave and draft recovery, and «Источники выбранного продукта».
+//! The typed API calculates the formulas.
 
 use guru_api_client::ApiError;
 use guru_contracts::{
@@ -1078,7 +1076,7 @@ fn ResultsPhase() -> impl IntoView {
     let status = Memo::new(move |_| {
         ed.calc(|c| {
             let (kind, value) = price_status(&c.price_status);
-            // React passes `money(amount)` (or '') to every status message.
+            // Pass `money(amount)` or an empty string to every status message.
             let amount = value
                 .map(|v| money(Some(v)).unwrap_or_default())
                 .unwrap_or_default();

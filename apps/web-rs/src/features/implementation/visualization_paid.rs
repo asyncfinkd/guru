@@ -1,5 +1,4 @@
-//! The approved plan, the launch checks and the report of both Direct
-//! placements of a product. Port of `content-plan-paid.tsx`.
+//! The approved plan, the launch checks and the report of both Direct placements of a product.
 
 use std::time::Duration;
 

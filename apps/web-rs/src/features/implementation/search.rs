@@ -1,6 +1,4 @@
-//! «Яндекс Директ / Поиск · Продукт/Услуга»: the card with its audience and
-//! steps. Port of `SearchCard` and `Audience` in `product-paid-tools.tsx` and of
-//! `useSearchMutations`.
+//! «Яндекс Директ / Поиск · Продукт/Услуга»: the card with its audience and steps.
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{

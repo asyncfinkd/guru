@@ -1,5 +1,4 @@
-//! Pure rules of the Gate 3 message block (React `message-logic.tsx` and
-//! `creative-editor.tsx`).
+//! Pure rules of the Gate 3 message block and its creative editor.
 
 use guru_contracts::{
     ApprovedCreative, CreativeContent, CreativeMediaKind, CreativeView, GateSlug, MessageFact,

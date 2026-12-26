@@ -80,7 +80,7 @@
   }
 }
 
-/* «Доступна новая версия» dialog (components/new-version.tsx). */
+/* «Доступна новая версия» dialog. */
 @keyframes guru-fade {
   from {
     opacity: 0;

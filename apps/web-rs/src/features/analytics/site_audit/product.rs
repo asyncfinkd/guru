@@ -1,5 +1,4 @@
 //! The page of «Карточка товара · Продукт/Услуга», drawn as the visitor sees it.
-//! Port of `site-audit-product.tsx`.
 
 use guru_contracts::{
     BlockStatus, Decision, ProductPageAudit, ProductPageCopyBlock, ProductPageCopyInput,
@@ -244,7 +243,7 @@ pub fn ProductPage(product: Uuid) -> impl IntoView {
     let queries = Memo::new(move |_| {
         queries.with(|state| state.as_ref().map_or(BlockStatus::InProgress, |s| s.status))
     });
-    // The name is a part of the remembered fold, as in React.
+    // The name is a part of the remembered fold.
     let semantics = move || {
         view! {
             <PageSemantics page=format!("product:{product}") name=name.get() product=product status=queries>

@@ -1,5 +1,4 @@
-//! Core and additional Direct reports of the last import. Port of
-//! `passport-direct-auxiliary.tsx`.
+//! Core and additional Direct reports of the last import.
 
 use guru_contracts::{
     AuxiliaryKind, AuxiliaryReport, AuxiliaryState, DirectImportJob, DirectImportStatus,

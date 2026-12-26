@@ -1,7 +1,7 @@
 # PLAN.md — rewrite plan
 
-Goal: rebuild GURU as a maintainable product — React + Rust + PostgreSQL in one
-monorepo — **keeping the methodology and the good logic, dropping the accidental
+Goal: rebuild GURU as a maintainable product — Rust + PostgreSQL in one monorepo
+— **keeping the methodology and the good logic, dropping the accidental
 complexity**. The legacy app is preserved on the `main_with_legacy` branch as a
 reference.
 
@@ -323,8 +323,8 @@ imported; before/after and decisions computed; tasks and calendar.
   measurements exist (live «test» matches, verified 2026-12-06). Values,
   probabilities and Aladdin's volume ranges wait for Evaluation measurements.
 - Navigator («Навигатор»): **hidden** in the sidebar (`SHOW_NAVIGATOR` in
-  `project-layout.tsx`) until the end of the project, by the product owner
-  2026-12-06; the work below resumes then. Done 2026-12-06 per
+  `apps/web-rs/src/routes/shell.rs`) until the end of the project, by the
+  product owner 2026-12-06; the work below resumes then. Done 2026-12-06 per
   [domain/navigator-spec.md](domain/navigator-spec.md) — the goal catalog (3
   directions, 38 goals, 76 routes, 230 steps; form, active route with gating,
   «Что требует доработки», localStorage UI state) and «Быстрые маршруты»
@@ -350,8 +350,7 @@ imported; before/after and decisions computed; tasks and calendar.
 ## Cross-cutting workstreams
 
 - **Testing:** domain unit tests from day 1; `sqlx::test` integration tests per
-  repository; Playwright smoke per gate per phase; the valuable legacy smokes
-  become Playwright specs.
+  repository; assess each gate against the documented behavior.
 - **Observability:** tracing + request ids from phase 1; error budget dashboards
   before phase 4.
 - **Docs:** each phase updates `docs/domain/*` and adds `docs/schema/<table>.md`
@@ -361,18 +360,18 @@ imported; before/after and decisions computed; tasks and calendar.
 
 ## Risks and mitigations
 
-| Risk                                               | Mitigation                                                                                             |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Hidden behaviour in 99k lines not captured in docs | Doc-first rule; UX review per gate against legacy before coding                                        |
-| Yandex API changes / access                        | Integration tests via recorded fixtures (`wiremock`); provider calls isolated in one crate             |
-| Report parsing edge cases (real Direct exports)    | Collect anonymised real files early (phase 1); property + golden tests                                 |
-| Scope creep from legacy UI details                 | Port behaviours from docs, not screens; UX review per gate before coding                               |
-| Single developer bottleneck                        | Phases are vertical slices; `crates/domain` and `apps/web` can be worked in parallel sessions per gate |
+| Risk                                               | Mitigation                                                                                                |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Hidden behaviour in 99k lines not captured in docs | Doc-first rule; UX review per gate against legacy before coding                                           |
+| Yandex API changes / access                        | Integration tests via recorded fixtures (`wiremock`); provider calls isolated in one crate                |
+| Report parsing edge cases (real Direct exports)    | Collect anonymised real files early (phase 1); property + golden tests                                    |
+| Scope creep from legacy UI details                 | Port behaviours from docs, not screens; UX review per gate before coding                                  |
+| Single developer bottleneck                        | Phases are vertical slices; `crates/domain` and `apps/web-rs` can be worked in parallel sessions per gate |
 
 ## Definition of done (per phase)
 
 - Migrations applied in CI from empty DB; `sqlx prepare` clean.
 - OpenAPI regenerated, TS client committed.
 - Domain functions for the phase have tests mirroring formulas in `docs/domain`.
-- Playwright smoke for the phase's gate(s) green.
+- Verify the phase’s gate workflows against the documented behavior.
 - Deployed; a real project exercised end-to-end by a user.

@@ -1,5 +1,4 @@
-//! Pure rules of the company services. Port of `traffic-view.ts` and
-//! `retired-cards-model.ts`.
+//! Pure rules of the company services.
 
 use guru_contracts::{
     ProductService, Review, ServiceStatus, ServiceStep, StepResult, StepState, TrafficService,

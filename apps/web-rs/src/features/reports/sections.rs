@@ -1,6 +1,5 @@
-//! The report sections after «Точка отсчёта» of the company or a product. Port
-//! of `report-sections.tsx`: «Журнал и выводы» with «Отчёт PDF» and «Отчёт
-//! CSV»; the company's shows «Все задачи проекта».
+//! The report sections after «Точка отсчёта» of the company or a product. «Журнал и выводы» with
+//! «Отчёт PDF» and «Отчёт CSV»; the company's shows «Все задачи проекта».
 
 use guru_contracts::{GateSlug, ProjectReport, Uuid};
 use guru_ui::{Alert, Button, ButtonVariant, Disclosure, Skeleton, StatusKind, StatusPill};

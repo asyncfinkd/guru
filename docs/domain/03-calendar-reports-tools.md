@@ -149,17 +149,16 @@ occurrences planned or in work vs done, plus dated company plans with
 `GET /api/projects/{id}/calendar?scope&product&date&range&tool`,
 `POST …/calendar/events`, `PUT …/calendar/events/{event}`,
 `POST …/calendar/events/{event}/actions`, `PUT …/calendar/plans`,
-`PUT …/calendar/note`;
-`apps/web/src/features/implementation/marketing-calendar*.tsx`). **Not ported:**
-rule-based and AI suggestions («Подсказка по данным», «ИИ · Предложить план»,
-approval, the AI permission step) — their sources (campaigns, ideas,
-publications, Evaluation, forecasts) are not ported, so the recommendations list
-is always empty (live shows none either); content-plan, campaign and publication
-source entries and «Перейти к плану» (live content-plan activities have no
-title, so live lists none); the Gate 3 tool panels «Действия из календаря» and
-the «Открыть инструмент Gate 3» / «Действие в Gate 8» links; the event history;
-the «Повторить сохранение» retry flow; product geography for holidays; exact
-`localeCompare("ru")` ordering.
+`PUT …/calendar/note`; `apps/web-rs/src/features/implementation/calendar.rs`).
+**Not ported:** rule-based and AI suggestions («Подсказка по данным», «ИИ ·
+Предложить план», approval, the AI permission step) — their sources (campaigns,
+ideas, publications, Evaluation, forecasts) are not ported, so the
+recommendations list is always empty (live shows none either); content-plan,
+campaign and publication source entries and «Перейти к плану» (live content-plan
+activities have no title, so live lists none); the Gate 3 tool panels «Действия
+из календаря» and the «Открыть инструмент Gate 3» / «Действие в Gate 8» links;
+the event history; the «Повторить сохранение» retry flow; product geography for
+holidays; exact `localeCompare("ru")` ordering.
 
 ---
 
@@ -248,9 +247,9 @@ then «Результат связан с подтверждённым отчё�
 результатом».
 
 **Rewrite** (`crates/domain/src/journal.rs`, `journal_tasks`,
-`/api/projects/{id}/journal…`, `apps/web/src/features/reports/`): as above, with
-these choices — «today» is the Moscow control day (legacy: the browser's date);
-the CSV is made by the server (`GET …/journal/export.csv`, file
+`/api/projects/{id}/journal…`, `apps/web-rs/src/features/reports/`): as above,
+with these choices — «today» is the Moscow control day (legacy: the browser's
+date); the CSV is made by the server (`GET …/journal/export.csv`, file
 `guru-tasks.csv`, legacy `guru-gate7-tasks.csv`) and also gets the
 formula-injection guard below; tasks export oldest first (legacy: array order);
 the open sections are remembered per browser. «Источник измеренного результата»
@@ -346,7 +345,7 @@ economics, and «Источники факта: <ids | Нет данных>». A
 **Rewrite** (`crates/domain/src/report_baseline.rs`, `report_checkpoints`,
 `GET /api/projects/{id}/report/baseline?product=`,
 `POST …/report/baseline/checkpoints?product=` → `recorded | unchanged`,
-`apps/web/src/features/reports/report-baseline.tsx`). Company scope below; the
+`apps/web-rs/src/features/reports/baseline.rs`). Company scope below; the
 product scope is described in «Report sections · Product report». A checkpoint
 stores the project name, the goal and the **Gate 2 company units of the
 sidebar** (key + status; legacy stores its internal Gate 2 card ids) and shows
@@ -497,10 +496,10 @@ same table (blocked pop-up: the journal's message).
 `report_checkpoints.product_id`; `GET /api/projects/{id}/report?product=`,
 `GET …/report/export.csv?product=` (file `guru-report.csv`, legacy
 `guru-gate8-report.csv`), `GET|POST …/report/baseline[/checkpoints]?product=`;
-`apps/web/src/features/reports/report-sections.tsx`). Choices: event labels, the
-gate column and the source gate use the rewrite's numbering («Gate 6», legacy
-«Gate 8»); a goal metric reads as its Gate 0 label (legacy: the raw key); the
-event values are stored typed (text, journal status, goal metric, fixed note).
+`apps/web-rs/src/features/reports/sections.rs`). Choices: event labels, the gate
+column and the source gate use the rewrite's numbering («Gate 6», legacy «Gate
+8»); a goal metric reads as its Gate 0 label (legacy: the raw key); the event
+values are stored typed (text, journal status, goal metric, fixed note).
 **Product report:** «Точка отсчёта» of a product stores the product name, its
 Gate 0 «Бизнес-цель» as «Цель» (description, metric, target, end date, budget,
 allowed cost; source «Gate 0 · Цель · <описание | название продукта>» →
@@ -576,9 +575,9 @@ diagnostics» and `gate8-company.js`).
 
 **Rewrite** (`crates/domain/src/export.rs`, `crates/db/src/export.rs`,
 `crates/http/src/routes/export.rs`,
-`apps/web/src/features/gates/gate-exports.tsx`). The same two buttons under the
-title of each of the seven gate pages; the server assembles the file from the
-database:
+`apps/web-rs/src/features/gates/gate_exports.rs`). The same two buttons under
+the title of each of the seven gate pages; the server assembles the file from
+the database:
 
 - `GET /api/projects/{id}/export/gates/{gate}` (gate slug; the calendar has no
   page and gives 404) → `<gate-slug>.json`, format `guru-gate-export-v1`:
@@ -630,7 +629,7 @@ database:
 | **«Сейчас» guide** (`now-guide.js`)                       | Registry of every readiness unit across gates; completion %, current step, missing list, deep link to the exact field. Preflight vs after-launch split. `search-launch` route (12 steps → verdict).            | Done 2026-12-06 as the «Навигатор» goal catalog + «Быстрые маршруты» (`GET /api/projects/{id}/navigator`, [05-navigator.md](05-navigator.md)); `search-launch` replaced by the catalog route «Яндекс Директ · Поиск». The per-block missing-field lists remain. |
 | **Project passport / data sources** (`passportSourcesV1`) | Public proof of Yandex bindings per source (`webmaster                                                                                                                                                         | metrika                                                                                                                                                                                                                                                         | direct | wordstat`): target, connectionId, resource id/account, Direct ownership. | `data_source_bindings` table; credentials separate and encrypted. |
 | **Platform relations**                                    | Single owner of product↔category relations; period algebra; Brown calculator.                                                                                                                                  | Relations → `product_categories` table. Periods and Brown → domain module.                                                                                                                                                                                      |
-| **Brown price calculator** (`prototip_roi_brown.html`)    | Standalone/iframe calculator: План продаж, Себестоимость, Цена, Финансовый результат, Проверка. Stores in `localStorage brown-roi-calculator-v1:<key>` (not project-scoped!). Posts `{aov, margin}` to parent. | Becomes a React component with model persisted in `unit_economics`.                                                                                                                                                                                             |
+| **Brown price calculator** (`prototip_roi_brown.html`)    | Standalone/iframe calculator: План продаж, Себестоимость, Цена, Финансовый результат, Проверка. Stores in `localStorage brown-roi-calculator-v1:<key>` (not project-scoped!). Posts `{aov, margin}` to parent. | The Leptos view persists its model in `unit_economics`.                                                                                                                                                                                                         |
 | **Site block editor / Tilda blocks**                      | Captions, CTA, delivery & legal page editors and audits; Tilda block codes per logical block projected into every page editor.                                                                                 | Part of Analytics product pages.                                                                                                                                                                                                                                |
 | **Platform deletion**                                     | Confirmed deletion of product/category by stable id; builds a plan across all stores («Что будет изменено»); backup first; CAS write.                                                                          | Becomes FK cascades + a dry-run endpoint that lists affected rows.                                                                                                                                                                                              |
 | **Project restore**                                       | Restore from export (`guru-project-content-v1`) or `*.workspace.json`; always creates a new project «… (восстановлено DD.MM.YYYY)».                                                                            | Import endpoint; legacy importer (see data-model doc). Not built; the rewrite's `guru-project-export-v1` is not legacy-compatible («Gate header exports»).                                                                                                      |

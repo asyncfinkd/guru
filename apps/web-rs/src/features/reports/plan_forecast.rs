@@ -1,6 +1,5 @@
-//! «План, прогноз и факт»: the campaigns of the report against their plan and
-//! forecast, the product goal's intervals and the changes of the forecast. Port
-//! of `report-plan-forecast.tsx`.
+//! «План, прогноз и факт»: the campaigns of the report against their plan and forecast, the
+//! product goal's intervals and the changes of the forecast.
 
 use guru_contracts::{
     CampaignReportComparison, CampaignReportMetric, ForecastGoalAssessment, ForecastReportChange,

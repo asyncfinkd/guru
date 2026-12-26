@@ -1,4 +1,4 @@
-//! React's uncontrolled forms (`defaultValue`, read with `FormData` on submit).
+//! Uncontrolled forms read their inputs with `FormData` on submit.
 
 use chrono::NaiveDate;
 use guru_api_client::ApiError;

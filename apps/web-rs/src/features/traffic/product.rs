@@ -1,6 +1,5 @@
-//! Gate 2 · Продукт/Услуга of the chosen product: «Посадочная товара»,
-//! «Сквозная проверка заявки» and «События VK Рекламы». Port of
-//! `product-services.tsx`.
+//! Gate 2 · Продукт/Услуга of the chosen product: «Посадочная товара», «Сквозная проверка заявки»
+//! and «События VK Рекламы».
 
 use std::time::Duration;
 

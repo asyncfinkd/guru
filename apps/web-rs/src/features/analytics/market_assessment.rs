@@ -1,6 +1,5 @@
-//! «Объём рынка (TAM / SAM / SOM)» of the company or a product. Port of
-//! `MarketAssessmentBlock` in `market-assessment.tsx`; `MarketForecastBoundary`
-//! belongs to Gate 5.
+//! «Объём рынка (TAM / SAM / SOM)» of the company or a product. `MarketForecastBoundary` belongs
+//! to Gate 5.
 
 use guru_api_client::ApiError;
 use guru_contracts::{MarketAssessment, MarketEstimate, Uuid};

@@ -1,5 +1,5 @@
-//! «Изменить» of a company service: the compact list of steps, the step form and
-//! the fields a step got from it. Port of `step-editor.tsx`.
+//! «Изменить» of a company service: the compact list of steps, the step form and the fields a
+//! step got from it.
 
 use std::time::Duration;
 
@@ -508,8 +508,7 @@ fn FormFields(form: RwSignal<TrafficStepEdit>) -> impl IntoView {
     }
 }
 
-/// The fields the user gave a step, in the normal view; saved on blur. React
-/// shows no error here.
+/// Save the step fields on blur. This view does not show an error.
 #[component]
 pub fn StepFieldInputs(
     project: Uuid,

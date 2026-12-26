@@ -1,5 +1,4 @@
-//! The tool groups of the company or a product and their cards. Port of
-//! `tool-groups.tsx`.
+//! The tool groups of the company or a product and their cards.
 
 use guru_contracts::{
     EvalExactDirectReport, EvaluationCatalog, EvaluationImportStatus, EvaluationPlatform,
@@ -248,7 +247,7 @@ fn Workspace(tools: Tools, tool: EvaluationTool, place: Place) -> impl IntoView 
 }
 
 /// «Контроль индексации и позиций»: steps 3.1–3.3 of «Вебмастер». The checks
-/// need its API, which is not ported in React either: «Проверить» stays
+/// need an API operation. «Проверить» stays
 /// disabled and every step «Требует наблюдения».
 #[component]
 fn WebmasterMonitoring(project: Uuid) -> impl IntoView {

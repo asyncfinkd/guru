@@ -1,6 +1,5 @@
-//! «Проверка источника и принадлежности»: the detected fields of a report,
-//! editable, with its issues and first rows. Port of `ReportForm` of
-//! `import-dialog.tsx`.
+//! «Проверка источника и принадлежности»: the detected fields of a report, editable, with its
+//! issues and first rows.
 
 use guru_contracts::{
     EvalImportConversionKind, EvalImportMeta, EvalImportMode, EvalImportReportPreview,

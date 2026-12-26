@@ -2,7 +2,7 @@ use super::*;
 use crate::sidebar::{Owner, Step as SidebarStep};
 use BlockStatus::*;
 
-/// Block keys a `Target::Block` may name (the web maps each to its anchor; `navigator-anchors.ts`).
+/// Block keys a `Target::Block` may name. The frontend maps each key to an anchor.
 const BLOCKS: [&str; 33] = [
     "passport-metrics",
     "product-catalog",

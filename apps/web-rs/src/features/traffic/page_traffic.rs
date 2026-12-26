@@ -1,5 +1,5 @@
-//! «Проверка рекламной страницы · Компания»: the URL with UTM marks, the counter
-//! and the goal on it, and its Direct campaigns. Port of `company-page-traffic.tsx`.
+//! «Проверка рекламной страницы · Компания»: the URL with UTM marks, the counter and the goal on
+//! it, and its Direct campaigns.
 
 use guru_contracts::{
     CompanyPageEvidence, CompanyPageEvidenceSource, CompanyPageTrafficCheck,

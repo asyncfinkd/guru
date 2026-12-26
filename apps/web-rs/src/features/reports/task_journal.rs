@@ -1,6 +1,5 @@
-//! «Все задачи проекта»: adding a task, PDF and CSV, and the sections «Новые»,
-//! «Регулярные задачи», «В работе» and «Готово». Port of `task-journal.tsx`;
-//! every write is answered with the whole journal.
+//! «Все задачи проекта»: adding a task, PDF and CSV, and the sections «Новые», «Регулярные
+//! задачи», «В работе» and «Готово». Every write is answered with the whole journal.
 
 use guru_api_client::ApiError;
 use guru_contracts::{
@@ -559,7 +558,7 @@ fn TaskRow(
         let next = !show_result.get_untracked();
         remembered.with_value(|remembered| remembered.set(next));
     };
-    // As in React, only a result shown with its row is fitted at once; one
+    // Fit a result immediately only when it appears with its row. One
     // opened later is fitted when its text changes.
     let shown_with_row = StoredValue::new(show_result.get_untracked());
     let result_field = move || {

@@ -1,7 +1,5 @@
-//! «Стратегическая основа · Компания»: a read-only summary of the company
-//! strategy blocks with links to them. «· Продукт/Услуга»: the same for the
-//! selected product. Port of `company-foundation.tsx` and
-//! `product-foundation.tsx`.
+//! «Стратегическая основа · Компания»: a read-only summary of the company strategy blocks with
+//! links to them. «· Продукт/Услуга»: the same for the selected product.
 
 use guru_contracts::{
     BlockStatus, CompanyFoundation, FoundationGoal, FoundationJtbd, FoundationValue, OfferVersion,
@@ -76,7 +74,7 @@ struct RowData {
 }
 
 /// One summary row. Its elements stay mounted when a refetch changes the data,
-/// as in React, so focus, open histories and a click in progress survive.
+/// preserving focus, open histories and clicks in progress.
 #[component]
 fn Row(props: Memo<RowData>) -> impl IntoView {
     let offer_open = disclosure_preference::<bool>(Some("company-offer-history"));

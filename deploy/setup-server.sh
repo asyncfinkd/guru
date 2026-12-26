@@ -2,7 +2,7 @@
 # One-time, idempotent server setup for GURU (Ubuntu 24.04, shared with other apps).
 # Run as root on the server: bash setup-server.sh
 # Adds only: a `guru` system user, /opt/guru, /etc/guru/guru.env, a `guru` Postgres role+database,
-# Rust toolchain for root, the guru-api systemd unit and two nginx sites. Touches nothing else.
+# and the Rust toolchain for root. deploy.sh installs the API service and nginx configuration.
 set -euo pipefail
 
 apt-get update -qq
@@ -13,7 +13,7 @@ if ! command -v cargo >/dev/null && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
 fi
 
 id guru >/dev/null 2>&1 || useradd --system --home /opt/guru --shell /usr/sbin/nologin guru
-install -d -o root -g root -m 755 /opt/guru /opt/guru/bin /opt/guru/src /var/www/guru
+install -d -o root -g root -m 755 /opt/guru /opt/guru/bin /opt/guru/src
 install -d -o root -g guru -m 750 /etc/guru
 
 # Database: role and db `guru`, password generated once and kept only in /etc/guru/guru.env.

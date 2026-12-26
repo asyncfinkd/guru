@@ -1,4 +1,4 @@
-//! Navigator UI preferences, compatible with the original React localStorage
+//! Navigator UI preferences, compatible with the existing localStorage
 //! schema (docs/domain/05-navigator.md). Readiness is always supplied by the
 //! domain/API and is deliberately absent from the persisted state.
 

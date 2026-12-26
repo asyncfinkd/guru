@@ -1,4 +1,4 @@
-//! Values of «После корректировок». Port of `adjusted-format.ts`.
+//! Values of «После корректировок».
 
 use guru_contracts::{AdjustedChange, AdjustedUnit};
 

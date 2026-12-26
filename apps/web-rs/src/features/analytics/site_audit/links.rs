@@ -1,5 +1,4 @@
-//! «Пагинация + перелинковка» of a page. Port of `LinkItem`, `PagePicker` and
-//! `PaginationPreview` in `site-audit-parts.tsx`.
+//! «Пагинация + перелинковка» of a page.
 
 use guru_contracts::{HubLink, LinkGroup, LinkSource};
 use leptos::prelude::*;

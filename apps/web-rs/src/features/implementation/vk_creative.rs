@@ -1,4 +1,4 @@
-//! A card of «Карточки рекламных креативов». Port of `vk-creative.tsx`.
+//! A card of «Карточки рекламных креативов».
 
 use guru_contracts::{
     VkAdsCreativeField, VkAdsCreativeView, VkAdsOption, VkAdsOrigin, VkAdsStatus, VkAdsWorkspace,

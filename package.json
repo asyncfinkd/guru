@@ -7,20 +7,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
+    "dev": "cd apps/web-rs && node scripts/trunk.mjs serve",
+    "build": "cd apps/web-rs && node scripts/trunk.mjs build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "quality:knip": "knip --no-progress",
-    "quality:react": "pnpm --filter @guru/web run doctor",
-    "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "typecheck": "pnpm --filter @guru/api-client typecheck",
+    "test": "cargo test --workspace",
     "gen": "cargo run -q -p guru-api -- openapi > packages/api-client/openapi.json && pnpm --filter @guru/api-client gen"
   },
   "devDependencies": {
     "knip": "6.55.0",
-    "prettier": "3.10.2",
-    "turbo": "^2"
+    "prettier": "3.10.2"
   }
 }

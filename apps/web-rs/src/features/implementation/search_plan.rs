@@ -1,6 +1,5 @@
-//! «3 Утверждённый план → Gate 4» of Search: the forecast, what an approval
-//! lacks and the context of the plan. Port of `SearchPlanStep` in
-//! `search-launch.tsx`.
+//! «3 Утверждённый план → Gate 4» of Search: the forecast, what an approval lacks and the context
+//! of the plan.
 
 use guru_contracts::{
     EvaluationTool, NaiveDate, SearchBuild, SearchField, SearchPlanApprovalInput,
@@ -59,7 +58,7 @@ fn rows(of: &SearchPlanProposal, currency: &str) -> [String; 5] {
     ]
 }
 
-/// Another saved period starts the step anew, as React's `key`.
+/// Another saved period starts the step anew.
 #[component]
 pub fn SearchPlanStep(search: Search, data: Memo<SearchBuild>) -> impl IntoView {
     let plan = Memo::new(move |_| data.with(|data| data.plan.clone()));

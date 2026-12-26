@@ -1,5 +1,4 @@
-//! «JTBD и группы» of РСЯ: separate groups for a chosen JTBD. Port of
-//! `rsya-groups.tsx` and `rsya-competitor-sites.tsx`.
+//! «JTBD и группы» of РСЯ: separate groups for a chosen JTBD.
 
 use guru_contracts::{
     BlockStatus, GateSlug, ProductPaidTools, RsyaAudience, RsyaGroupEdit, RsyaGroupView, Uuid,

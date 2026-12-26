@@ -1,6 +1,4 @@
-//! What Direct says of the launched campaigns: their state and the places they
-//! are shown in. Port of `direct-launch-status.tsx` and
-//! `DirectGalleryPlacements` in `direct-product-gallery.tsx`.
+//! What Direct says of the launched campaigns: their state and the places they are shown in.
 
 use guru_contracts::{
     CompanyLaunchPlacement, DirectLaunchCampaign, DirectLaunchStatus as Status, DirectLaunchView,

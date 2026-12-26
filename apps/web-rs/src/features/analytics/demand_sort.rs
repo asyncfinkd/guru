@@ -1,6 +1,5 @@
-//! «Сортировка по «Примерное количество запросов»» of «Ключевые слова
-//! компании», shared with «Сравнение · Компания» (same order). Screen state per
-//! project, kept in this browser. Port of `analytics/demand-sort.ts`.
+//! «Сортировка по «Примерное количество запросов»» of «Ключевые слова компании», shared with
+//! «Сравнение · Компания» (same order). Screen state per project, kept in this browser.
 
 use std::{cell::RefCell, collections::HashMap};
 

@@ -1,6 +1,4 @@
-//! Pure texts and states of the passport. Port of `passport-sources-model.ts`,
-//! `passport-source-panels-model.ts`, `passport-direct-import.ts` and the
-//! model part of `passport-metric-rows.tsx`.
+//! Pure texts and states of the passport.
 
 use chrono::NaiveDate;
 use guru_contracts::{

@@ -1417,7 +1417,6 @@ dependencies = [
 name = "guru-api-client"
 version = "0.1.0"
 dependencies = [
- "gloo-timers",
  "guru-contracts",
  "reqwest",
  "serde",
@@ -1425,8 +1424,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "url",
- "wasm-bindgen",
- "wasm-bindgen-futures",
  "wiremock",
 ]
 

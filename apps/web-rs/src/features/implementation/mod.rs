@@ -1,4 +1,4 @@
-//! Gate 3 «Реализация» (React `features/implementation`).
+//! Gate 3 «Реализация».
 
 #[cfg(target_arch = "wasm32")]
 mod approved_campaign;

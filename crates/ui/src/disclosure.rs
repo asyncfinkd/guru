@@ -8,7 +8,7 @@ struct ScopeKey(Option<String>);
 #[derive(Clone)]
 struct ProjectIdentity(Option<String>);
 
-// Like the React tab-local cache, shared preferences survive route remounts if
+// The tab-local cache preserves shared preferences across route remounts if
 // browser storage is unavailable. Owned signals remain valid across route owners.
 thread_local! {
     static PREFERENCES: RefCell<HashMap<String, ArcRwSignal<Option<String>>>> = RefCell::new(HashMap::new());
@@ -102,7 +102,7 @@ impl<T: Serialize + DeserializeOwned> DisclosurePreference<T> {
 }
 
 /// Generic preference supporting booleans, selected objects, and explicit
-/// null values, scoped exactly like the React application.
+/// null values, scoped to the supplied preference key.
 pub fn disclosure_preference<T: Serialize + DeserializeOwned>(
     name: Option<&str>,
 ) -> DisclosurePreference<T> {
@@ -151,8 +151,8 @@ fn persist(key: &str, value: &str) {
 #[cfg(not(target_arch = "wasm32"))]
 fn persist(_key: &str, _value: &str) {}
 
-/// Native details with the same preference key and manual/programmatic distinction
-/// as React. Clicking links, nested details or other interactive controls does
+/// Native details with separate manual and programmatic disclosure handling.
+/// Clicking links, nested details or other interactive controls does
 /// not record a change. Programmatically revealing a detail never persists it.
 #[component]
 pub fn Disclosure(

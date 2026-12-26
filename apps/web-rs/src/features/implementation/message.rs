@@ -1,5 +1,4 @@
-//! «Что мы доносим до клиента» of the company or a product. Port of
-//! `message-block.tsx`.
+//! «Что мы доносим до клиента» of the company or a product.
 
 use guru_api_client::ApiClient;
 use guru_contracts::{
@@ -164,7 +163,7 @@ fn FinalCreative(
             }
         })
     };
-    // Another approved version starts a new editor, as React's `key`.
+    // Another approved version starts a new editor.
     let version = Memo::new(move |_| {
         creative.with(|view| {
             view.as_ref()
@@ -452,7 +451,7 @@ fn VariantEditor(
             close,
         );
     };
-    // React's `autoFocus`: the editor opens for the variant to edit.
+    // Focus the editor when it opens for a variant.
     let field = NodeRef::<html::Textarea>::new();
     field.on_load(|field| {
         let _ = field.focus();

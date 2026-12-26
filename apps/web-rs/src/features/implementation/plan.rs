@@ -1,6 +1,5 @@
-//! «Контент-план» of the company or a product: the period, the priorities, the
-//! progress and the directions with their activities. Port of
-//! `content-plan.tsx` and `content-plan-period.tsx`.
+//! «Контент-план» of the company or a product: the period, the priorities, the progress and the
+//! directions with their activities.
 
 use std::time::Duration;
 
@@ -50,7 +49,7 @@ pub(super) const fn plan_anchor(scope: Scope) -> &'static str {
 }
 
 /// One plan and its changes. Each kind of change has its own pending state and
-/// error, as a mutation of React; the first error of them is shown.
+/// error. Display the first error.
 #[derive(Clone, Copy)]
 pub(super) struct Plan {
     pub scope: Scope,
@@ -96,7 +95,7 @@ impl Plan {
         .find_map(|save| save.error.get())
     }
 
-    /// Every change reads the plan again. As in React, it stays pending until
+    /// Every change reads the plan again and stays pending until
     /// the shown plan has come; `done` runs then.
     pub fn send<T: 'static>(
         self,
@@ -153,7 +152,7 @@ pub fn ContentPlanBlock(scope: Scope, priority: RwSignal<PlanPriority>) -> impl 
         queue: Serial::new(),
     };
     let failure = Memo::new(move |_| query.error());
-    // React keeps the shown plan while another priority is being read.
+    // Keep the shown plan while another priority is loading.
     let shown = Memo::new(move |previous: Option<&Option<ContentPlan>>| {
         query.data().or_else(|| {
             previous

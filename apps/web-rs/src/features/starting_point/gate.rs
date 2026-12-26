@@ -1,6 +1,5 @@
-//! The Gate 0 page: header with exports and progress, the company section and
-//! the product section. Port of `Gate0Page` and `ProductSection` in
-//! `gate0-page.tsx`.
+//! The Gate 0 page: header with exports and progress, the company section and the product
+//! section.
 
 use guru_contracts::{BlockStatus, GateDefinition, Product, StartingPointStatus, Uuid};
 use guru_ui::{Alert, Skeleton};

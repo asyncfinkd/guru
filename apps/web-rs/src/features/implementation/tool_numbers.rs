@@ -1,4 +1,4 @@
-//! Numbers, sums and days of the paid tools (React `num`, `rub`, `ddmmyyyy`).
+//! Numbers, sums and days of the paid tools.
 
 use guru_contracts::NaiveDate;
 use js_sys::{Array, Intl::NumberFormat, Object, Reflect};

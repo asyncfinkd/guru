@@ -1,6 +1,5 @@
-//! «Точка отсчёта» of the company or a product: the baseline checkpoint and its
-//! versions, «Текущая цель» and «Зафиксировать точку отсчёта». Port of
-//! `report-baseline.tsx`; everything shown comes from the server.
+//! «Точка отсчёта» of the company or a product: the baseline checkpoint and its versions,
+//! «Текущая цель» and «Зафиксировать точку отсчёта». Everything shown comes from the server.
 
 use std::time::Duration;
 

@@ -1,6 +1,5 @@
-//! One section of «Страница услуги» drawn as the page the visitor sees, every
-//! text typed in place with its «Статус элемента». Port of
-//! `site-audit-service-site.tsx`.
+//! One section of «Страница услуги» drawn as the page the visitor sees, every text typed in place
+//! with its «Статус элемента».
 
 use guru_contracts::Uuid;
 use leptos::prelude::*;

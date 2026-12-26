@@ -1,6 +1,4 @@
-//! «Позиционирование», «УТП» and «Описание» of one product. Port of
-//! `ProductPositioningSection` (`product.tsx`), `ProductUspSection`
-//! (`product-offers.tsx`) and `product-description.tsx`.
+//! «Позиционирование», «УТП» and «Описание» of one product.
 
 use guru_api_client::ApiError;
 use guru_contracts::{

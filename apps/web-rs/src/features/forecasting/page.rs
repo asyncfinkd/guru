@@ -1,5 +1,4 @@
-//! The Gate 5 page: «Объект анализа» and the forecast of the company or one
-//! product. Port of `gate5-page.tsx`.
+//! The Gate 5 page: «Объект анализа» and the forecast of the company or one product.
 
 use std::time::Duration;
 
@@ -170,7 +169,7 @@ pub fn ForecastingGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             </header>
             {move || failure.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
             <Show when=move || !pending.get() fallback=|| view! { <Skeleton class_name="h-48" /> }>
-                // Another object starts new forms, as React's `key`.
+                // Another object starts new forms.
                 <For each=move || [object.get()] key=|product| *product let:product>
                     <ObjectSection gate=gate.get_value() scope=ForecastScope { project, product, name } />
                 </For>

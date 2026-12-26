@@ -1,6 +1,5 @@
-//! «Запуск» of the company's ad groups: the chosen group with the settings of
-//! its campaign, and how far a placement is prepared. Port of
-//! `company-launch.tsx`.
+//! «Запуск» of the company's ad groups: the chosen group with the settings of its campaign, and
+//! how far a placement is prepared.
 
 use std::collections::HashMap;
 

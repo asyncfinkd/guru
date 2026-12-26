@@ -1,5 +1,4 @@
-//! Shared GURU UI primitives. The original React stylesheet and semantic HTML
-//! are the visual reference for this crate.
+//! Shared GURU UI primitives using the shared stylesheet and semantic HTML.
 
 mod composed;
 mod disclosure;

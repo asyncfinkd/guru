@@ -1,6 +1,5 @@
-//! The confirmed Wordstat frequency of a phrase and its manual form. Port of
-//! `FrequencyReadout` and `WordstatEditor` in `wordstat-frequency.tsx`; the
-//! filters follow with the product demand block.
+//! The confirmed Wordstat frequency of a phrase and its manual form. The filters follow with the
+//! product demand block.
 
 use guru_api_client::ApiError;
 use guru_contracts::{

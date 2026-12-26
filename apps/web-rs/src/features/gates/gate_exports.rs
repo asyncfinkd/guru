@@ -1,6 +1,5 @@
-//! «Экспорт структуры и контента» and «Экспорт всего проекта» (React
-//! `features/gates/gate-exports.tsx`, docs/domain/03 «Gate header exports»): the
-//! server assembles the JSON file; the browser saves it under the server's name.
+//! «Экспорт структуры и контента» and «Экспорт всего проекта». The server assembles
+//! the JSON file and supplies its download name. See docs/domain/03, «Gate header exports».
 
 use std::sync::Arc;
 

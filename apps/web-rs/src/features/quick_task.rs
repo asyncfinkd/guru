@@ -1,5 +1,4 @@
-//! «+ Новая задача» in the project sidebar (React `features/reports/quick-task.tsx`,
-//! docs/domain/03 «Task journal · Adding»).
+//! «+ Новая задача» in the project sidebar. See docs/domain/03, «Task journal · Adding».
 
 use guru_contracts::{JournalSection, JournalTaskInput};
 use guru_ui::{Alert, project_disclosure_identity};
@@ -16,7 +15,7 @@ fn quick(key: &str) -> String {
 }
 
 /// `project` is `None` for an invalid project id: the composer still opens, and
-/// saving fails with the generic error, as the rejected request does in React.
+/// saving fails with the generic error.
 #[component]
 pub fn QuickTask(project_id: String, project: Option<ProjectKey>) -> impl IntoView {
     let Ok(queries) = use_api_queries() else {
@@ -28,7 +27,7 @@ pub fn QuickTask(project_id: String, project: Option<ProjectKey>) -> impl IntoVi
     let text = RwSignal::new(String::new());
     let pending = RwSignal::new(false);
     let error = RwSignal::new(None::<String>);
-    // Like React `add.reset()`: closing detaches the composer from a running
+    // Closing detaches the composer from a running
     // save. The save still updates the cache but no longer touches this view.
     let attempt = StoredValue::new(0_u32);
     let input = NodeRef::<html::Textarea>::new();
@@ -86,7 +85,7 @@ pub fn QuickTask(project_id: String, project: Option<ProjectKey>) -> impl IntoVi
             }
         });
     };
-    // React `autoFocus`: the composer receives focus when it mounts.
+    // The composer receives focus when it mounts.
     Effect::new(move |_| {
         if let Some(element) = input.get() {
             let _ = element.focus();

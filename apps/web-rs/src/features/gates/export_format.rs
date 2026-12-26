@@ -1,4 +1,4 @@
-//! Texts of the export result panel (React `features/gates/export-format.ts`).
+//! Texts of the export result panel.
 
 /// JavaScript `toFixed(1)` with a comma. Exact ties round up, unlike Rust's
 /// formatter; with one decimal only quarters can be exact ties.

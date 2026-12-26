@@ -1,4 +1,4 @@
-//! Pure rules of the prepared materials (React `creative-material-form.tsx`).
+//! Pure rules of the prepared materials.
 
 use guru_contracts::{
     ApprovedCreative, HistoricalMaterial, MaterialContent, MaterialContext, MaterialContextOptions,

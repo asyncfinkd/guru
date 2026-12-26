@@ -58,7 +58,7 @@ pub struct ApiQueries {
     pub site_audit: TypedQuery<ProjectKey, SiteAudit>,
     pub page_semantic_sources: TypedQuery<PageSourcesKey, PageSemanticSources>,
     pub marketing_system: TypedQuery<ProjectKey, MarketingSystem>,
-    /// Polled by the panel every 3 s while `fetching`, as in React.
+    /// Polled by the panel every 3 s while `fetching`.
     pub passport_metrics: TypedQuery<ProjectKey, PassportMetrics>,
     pub yandex_sources: TypedQuery<ProjectKey, YandexSources>,
     /// Polled by the card every 2 s while its job is queued or running.
@@ -91,7 +91,7 @@ pub struct ApiQueries {
     pub forecast_aladdin: TypedQuery<CompanyProductKey, CompanyAladdin>,
     pub forecast_learning: TypedQuery<ProductKey, ProductLearning>,
     pub campaign_forecasts: TypedQuery<CampaignForecastKey, CampaignForecasts>,
-    /// React keeps the shown plan while another priority is being read.
+    /// Keep the shown plan while another priority is loading.
     pub content_plan: TypedQuery<ContentPlanKey, ContentPlan>,
     pub visualization: TypedQuery<VisualizationKey, PlanVisualization>,
     pub company_blog: TypedQuery<ProjectKey, CompanyBlog>,
@@ -1293,7 +1293,7 @@ impl ApiQueries {
     }
 
     /// Gate 0's serial forms refresh the whole current project after a save
-    /// attempt, including version conflicts. Match useInvalidateProject in React.
+    /// attempt, including version conflicts.
     pub fn invalidate_project(&self, key: ProjectKey) {
         if self.cache.is_current(key.session.epoch) {
             self.cache
@@ -1364,7 +1364,7 @@ impl ApiQueries {
     }
 
     /// Every Yandex source action, including a refused one, refreshes the cards,
-    /// the Direct import and the Webmaster summary: React's `yandex` key prefix.
+    /// the Direct import and the Webmaster summary.
     pub fn yandex_changed(&self, key: ProjectKey) {
         self.invalidate_families(key, &QueryFamily::YANDEX);
     }
@@ -1396,7 +1396,7 @@ impl ApiQueries {
         self.invalidate_families(project, &[QueryFamily::CompanyPageTraffic]);
     }
 
-    /// After creating page goals, also when refused halfway: React's `onSettled`.
+    /// After creating page goals, including partial failures.
     /// The page goals themselves have been read by then.
     pub fn page_goals_changed(&self, key: ProjectKey) {
         self.invalidate_families(key, &[QueryFamily::MetrikaGoals]);
@@ -1408,8 +1408,7 @@ impl ApiQueries {
     }
 
     /// A passport fetch replaces the metrics; one of Webmaster also moves the
-    /// evaluation and every product's index evidence. In React this is not a
-    /// mutation, so the sidebar is not refreshed.
+    /// evaluation and every product's index evidence. The sidebar is not refreshed.
     pub fn passport_fetched(&self, key: ProjectKey, saved: PassportMetrics, source: YandexSource) {
         self.passport_metrics.set_saved(key, saved);
         if source == YandexSource::Webmaster {
@@ -1463,8 +1462,7 @@ impl ApiQueries {
 
     /// The product goal save's cache update. Only a new version refreshes the
     /// data computed from it: forecasts (the company's use product budgets),
-    /// unit economics and this product's report. As in React, this save is not
-    /// a mutation, so the sidebar is not refreshed.
+    /// unit economics and this product's report. The sidebar is not refreshed.
     pub fn product_goal_saved(&self, key: ProductKey, saved: ProductGoal, changed: bool) {
         self.product_goal.set_saved(key, saved);
         if !changed || !self.cache.is_current(key.project.session.epoch) {
@@ -1531,7 +1529,7 @@ impl ApiQueries {
         self.article_dated(key);
     }
 
-    /// «День активности» of a blog article. As in React, the calendar is not read.
+    /// «День активности» of a blog article. The calendar is not read.
     pub fn article_dated(&self, project: ProjectKey) {
         let company = CompanyProductKey {
             project,
@@ -1662,7 +1660,7 @@ impl ApiQueries {
     }
 
     /// The Unit Economics save's exact cache update and dependent invalidation
-    /// from the React autosave hook, including the global sidebar refresh.
+    /// including the global sidebar refresh.
     pub fn unit_economics_saved(&self, key: ProductKey, saved: ProductUnitEconomics) {
         self.product_unit_economics.set_saved(key, saved);
         let project = key.project.project_id;
@@ -1681,8 +1679,7 @@ impl ApiQueries {
             .mutation_succeeded(key.project.session.epoch, &effects);
     }
 
-    /// An import: a refused file is only listed in the history. As in React this
-    /// is not a mutation, so the sidebar is named here.
+    /// A refused import is listed only in history. Refresh the sidebar explicitly.
     pub fn evaluation_imported(&self, key: ProjectKey, result: &EvalImportResult) {
         let mut families = QueryFamily::EVALUATION.to_vec();
         if result.import_id.is_some() && result.failure.is_none() {
@@ -1692,13 +1689,12 @@ impl ApiQueries {
         self.invalidate_families(key, &families);
     }
 
-    /// A removed import, a journal entry or a campaign's plan link; not mutations
-    /// in React either.
+    /// A removed import, a journal entry or a campaign's plan link.
     pub fn evaluation_changed(&self, key: ProjectKey) {
         self.invalidate_families(key, &QueryFamily::EVALUATION);
     }
 
-    /// «Подтвердить» of an approved plan, a mutation in React.
+    /// «Подтвердить» of an approved plan.
     pub fn approved_plan_linked(&self, key: ProjectKey) {
         self.families_changed(key, &QueryFamily::EVALUATION);
     }
@@ -1750,7 +1746,7 @@ impl ApiQueries {
     /// A forecast period: the recommendations, their confirmations, the campaign
     /// locks and the learning loop follow it. The company's budget sums the
     /// products', so a product's period refreshes all of the company's reads; the
-    /// funnel of the same scope is not read again, as in React.
+    /// funnel of the same scope is not read again.
     pub fn forecast_period_saved(&self, key: CompanyProductKey, saved: CompanyForecast) {
         self.forecast.set_saved(key, saved);
         let project = key.project.project_id;

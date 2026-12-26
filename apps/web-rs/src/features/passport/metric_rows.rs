@@ -1,4 +1,4 @@
-//! «Исходные / Текущие показатели / Динамика». Port of `passport-metric-rows.tsx`.
+//! «Исходные / Текущие показатели / Динамика».
 
 use guru_contracts::{
     PassportChangeHeadline, PassportFact, PassportMetric, PassportMetricKind, PassportMetricReason,

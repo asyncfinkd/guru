@@ -1,5 +1,4 @@
-//! What a decision rests on and what else was considered. Port of
-//! `priority-evidence.tsx`.
+//! What a decision rests on and what else was considered.
 
 use guru_contracts::{
     ActionChoice, ActionEvidence, EvidenceKind, EvidenceSource, FormatAssessment,

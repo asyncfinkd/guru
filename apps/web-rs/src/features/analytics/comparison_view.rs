@@ -1,6 +1,5 @@
-//! Screen-state projections of «Сравнение проектов · Компания». Port of
-//! `analytics/comparison-view.ts`. Pure, no IO; the server owns the stored data
-//! and the status.
+//! Screen-state projections of «Сравнение проектов · Компания». Pure, no IO; the server owns the
+//! stored data and the status.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -477,7 +476,7 @@ pub fn page_options(count: usize) -> Vec<String> {
         .collect()
 }
 
-/// The cases of `comparison-view.test.ts`.
+/// Comparison view cases.
 #[cfg(test)]
 mod tests {
     use guru_contracts::Counts;

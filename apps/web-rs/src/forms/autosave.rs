@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 const DEBOUNCE_MS: u32 = 500;
 const MAX_JS_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
-/// The exact sessionStorage format used by the React calculator.
+/// The persisted sessionStorage format for Unit Economics drafts.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Draft<M> {
     pub id: String,
@@ -67,13 +67,13 @@ impl<M: Clone, E> Autosave<M, E> {
         self.failure.as_ref()
     }
 
-    /// The React saving indicator is also shown during the debounce interval.
+    /// The saving indicator is also shown during the debounce interval.
     pub fn saving(&self) -> bool {
         self.draft.is_some() && self.failure.is_none()
     }
 
     /// `persist` stores the edit immediately, before it can be lost on reload.
-    /// A storage error falls back to a zero-delay save, like the React hook.
+    /// A storage error falls back to a zero-delay save.
     pub fn change(
         &mut self,
         id: String,

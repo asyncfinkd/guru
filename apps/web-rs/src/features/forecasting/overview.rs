@@ -1,5 +1,4 @@
-//! The first card of Gate 5: goal, fact, forecast and one next action. Port of
-//! `forecast-overview.tsx`.
+//! The first card of Gate 5: goal, fact, forecast and one next action.
 
 use guru_ui::{Alert, Card, Skeleton, StatusKind, StatusPill};
 use leptos::prelude::*;
@@ -36,7 +35,7 @@ pub fn ForecastOverview(scope: ForecastScope) -> impl IntoView {
     let key = move || cache.company_product_key(Some(scope.project), scope.product);
     let forecast = queries.forecast.observe(key);
     let aladdin = queries.forecast_aladdin.observe(key);
-    // As React's `isError`: a failed refresh replaces the shown card.
+    // A failed refresh replaces the shown card.
     let failure = Memo::new(move |_| forecast.failure().map(|error| error_message(&error)));
     let shown = Memo::new(move |_| {
         forecast.data().map(|data| {
@@ -113,7 +112,7 @@ fn OverviewCard(scope: ForecastScope, data: Memo<Overview>) -> impl IntoView {
     let through = Memo::new(move |_| data.with(|data| data.through));
     let review_on = Memo::new(move |_| data.with(|data| data.review_on));
     let target = Memo::new(move |_| data.with(|data| data.target.clone()));
-    // Text nodes are split as in React: the browser shapes each on its own.
+    // Separate text nodes because the browser shapes each on its own.
     view! {
         <Card id="summary" class_name="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
             <div aria-live="polite" class="flex min-w-0 flex-col gap-2">

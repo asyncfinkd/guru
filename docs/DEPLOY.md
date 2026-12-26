@@ -4,16 +4,15 @@ Production runs on one VPS (`13.140.172.130`, Ubuntu 24.04) that also hosts
 other apps (nika-bank: nginx, pm2, PostgreSQL 16). GURU adds only its own pieces
 and never edits theirs.
 
-| Piece     | Where                                                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rust web  | `https://guru.shamiladze.com` → nginx serves `/var/www/guru-rust` (active versioned release)                                                |
-| React web | `https://old.guru.shamiladze.com` → nginx serves `/var/www/guru`                                                                            |
-| API       | `https://guru-api.shamiladze.com` → nginx → `127.0.0.1:8081` → systemd `guru-api` (user `guru`)                                             |
-| Binary    | `/opt/guru/bin/guru-api`, built on the server from `/opt/guru/src`                                                                          |
-| Config    | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
-| Database  | native PostgreSQL 16, role and database `guru` (password only in `guru.env`)                                                                |
-| nginx     | `/etc/nginx/sites-available/guru` (from `deploy/nginx-guru.conf`; certbot edits the live file)                                              |
-| TLS       | certbot `--nginx` for both domains                                                                                                          |
+| Piece    | Where                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust web | `https://guru.shamiladze.com` → nginx serves `/var/www/guru-rust` (active versioned release)                                                |
+| API      | `https://guru-api.shamiladze.com` → nginx → `127.0.0.1:8081` → systemd `guru-api` (user `guru`)                                             |
+| Binary   | `/opt/guru/bin/guru-api`, built on the server from `/opt/guru/src`                                                                          |
+| Config   | `/etc/guru/guru.env` (root:guru 640): `DATABASE_URL`, `GURU_BIND`, `GURU_ALLOW_SIGNUP=true`, `GURU_COOKIE_SECURE=true`, `GURU_CORS_ORIGINS` |
+| Database | native PostgreSQL 16, role and database `guru` (password only in `guru.env`)                                                                |
+| nginx    | `/etc/nginx/sites-available/guru` (from `deploy/nginx-guru.conf`; certbot edits the live file)                                              |
+| TLS      | certbot `--nginx` for both domains                                                                                                          |
 
 Migrations run automatically when the API starts.
 
@@ -23,17 +22,12 @@ Migrations run automatically when the API starts.
 just deploy
 ```
 
-Same as `./deploy/deploy.sh`: builds the web app locally with
-`VITE_API_URL=https://guru-api.shamiladze.com`, uploads the source, builds the
-API on the server (`cargo build --release --locked`), restarts `guru-api`,
-checks `/readyz`, then uploads the web build (always as `root:root`, directories
-`755`, files `644`, whatever the local umask, so nginx can read it). Needs SSH
-key access as root (`GURU_HOST` overrides the target). The server links the
-release binary with **mold** when it is installed (`apt install mold`; ~10s
-faster per deploy, measured) and falls back to the default linker otherwise —
-set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to
-`.cargo/config`, so local/dev builds are untouched. Switching linker invalidates
-`target/` once (a full rebuild), so keep it consistent.
+`just deploy` runs `./deploy/deploy.sh`. It uploads the source, builds the API
+on the server (`cargo build --release --locked`), restarts `guru-api`, and
+checks `/readyz`. It needs SSH access as root. `GURU_HOST` overrides the target.
+The server uses **mold** when installed and the default linker otherwise.
+`deploy.sh` sets `RUSTFLAGS` on the server. Switching linkers invalidates the
+server build cache once. Frontend releases use the separate workflow below.
 
 ### Independent Rust frontend release
 
@@ -59,7 +53,6 @@ just deploy-rust-web
 deploy/deploy-rust-web.sh status
 deploy/deploy-rust-web.sh rollback
 deploy/deploy-rust-web.sh rollback <build-id>
-deploy/deploy-rust-web.sh rollback react
 ```
 
 The default command builds a release-mode Trunk artifact with the production API
@@ -71,79 +64,63 @@ activation is recorded durably, and publication and rollback share a server-side
 lock. Builds with reused IDs and changed contents or conflicting asset
 fingerprints are rejected. The frontend command does not restart the API.
 
-The previous activation can be restored by ID or by the recorded predecessor.
-Rollback to `react` activates a directory containing retained immutable assets
-and no entry HTML/version; nginx redirects navigation to the old React host.
-Retained Rust assets are hardlinked into the active release, including the
-fallback directory, to serve older open tabs while using shared disk space. The
-existing React deploy similarly retains its previous hashed `/assets/` files.
-Monitor storage usage and explicitly plan any retirement of releases and their
-assets after the supported old-tab lifetime.
+Restore the recorded predecessor or select a verified retained Rust build by ID.
+The active release hardlinks retained fingerprinted Rust assets to serve older
+open tabs. Monitor disk usage and retire old assets after the supported old-tab
+lifetime.
 
-The nginx snippets are `deploy/nginx-guru-rust.conf` and
-`deploy/nginx-guru-react.conf`. They serve deep links, give HTML and versions
-fresh cache policies, preserve original-domain React chunk access, serve missing
-static files as 404, and enable gzip for WASM on the Rust host. First-time setup
-installs them under `/etc/nginx/snippets/` and creates the old host HTTP server
-from `deploy/nginx-guru-old.conf`. On an existing server, keep the
-Certbot-managed TLS and API server configuration, replace the frontend roots and
-locations with the corresponding snippet includes, and run `nginx -t` before
-reloading. The existing deploy command preserves its Certbot-edited site files.
-Both origins need credentialed API CORS as specified in the migration plan.
+`deploy/nginx-guru-rust.conf` serves deep links, applies cache policies, and
+enables gzip for WASM. Missing assets return 404. Page navigation and the
+version endpoint return 503 until the first complete release is available. Keep
+`GURU_CORS_ORIGINS=https://guru.shamiladze.com` on the API server.
 
-Local release tests use temporary directories and perform no network upload.
+### Upgrade an existing server
+
+Apply the server configuration changes with `just deploy`. The automatic Rust
+workflow publishes release assets. `just deploy` preserves the Certbot-managed
+site and replaces the Rust snippet. For a site with inline frontend settings,
+replace the frontend `root` and `location` directives with
+`include /etc/nginx/snippets/guru-rust-web.conf;`. Keep the API server block and
+the Certbot-managed TLS directives. The deploy command disables the project’s
+earlier `guru-old` site only when its enabled entry points to
+`/etc/nginx/sites-available/guru-old` and serves only the retired hostname. The
+original vhost file, certificates, and served files remain on disk. Review any
+custom enabled entry before upgrading. The deploy command validates and reloads
+nginx before replacing the API binary or service file.
+
+After `just deploy` uploads the new source, refresh the installed receiver
+before running a new automatic publication. On the server, rerun setup with the
+public key that matches the current deployment secret.
+
+```bash
+sudo bash /opt/guru/src/deploy/setup-rust-web-ci.sh /path/to/deployment-key.pub
+```
+
+This installs the updated receiver at
+`/usr/local/libexec/guru-rust-web-release.py` and applies the restricted SSH
+configuration.
+
+### Release verification
+
+Run the release tooling tests from the current checkout. They use temporary
+directories and perform no network upload.
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -v
 ```
 
-Run the browser rollback check against a disposable API and temporary release
-store. Build React and Rust with a same-origin API proxy. Serve both on the same
-loopback hostname at separate ports so the test session cookie is shared. Apply
-the Rust nginx snippet to the temporary deployment, pointing its Rust and React
-roots at the temporary release store and local React bundle, and changing the
-React fallback redirect to the local React origin.
-
-```bash
-stage=$(mktemp -d)
-python3 deploy/rust-web-release.py prepare apps/web-rs/dist "$stage/prepared"
-python3 deploy/rust-web-release.py --root "$stage/www" publish "$stage/prepared"
-GURU_ROLLBACK_ROOT="$stage/www" \
-  GURU_ROLLBACK_RUST_ORIGIN=http://127.0.0.1:5188 \
-  GURU_ROLLBACK_REACT_ORIGIN=http://127.0.0.1:5187 \
-  pnpm --filter @guru/web test:rust-release-rollback
-```
-
-The check signs in through Rust, opens a seeded product's Unit Economics block,
-activates the React fallback, and confirms that the same URL, account and
-selected product work on both frontends. It checks retained WASM assets and
-restores the previous Rust release.
-
 ### Новая версия
 
-Every web build gets a unique id (`<commit>-<build time>`, or `GURU_BUILD_ID`),
-compiled into the bundle and written to `apps/web/dist/version.json`
-(`{"build": "<id>"}`). Two builds of the same commit still differ, so every
-deploy counts.
+Each Rust web release compiles a unique build ID into the WASM and publishes
+`apps/web-rs/dist/version.json` with the same ID. The release tooling verifies
+the manifest and assets before switching the active release.
 
-An open tab (production builds only, `components/new-version.tsx`) reads
-`/version.json?t=<now>` with `cache: "no-store"` right away, every 30 s while
-visible, on return to the tab, on focus and when the network is back. A
-readable, different id (or a failed lazy chunk, `vite:preloadError`) shows the
-dialog «Доступна новая версия GURU». The dialog cannot be closed (no Escape, no
-backdrop click; the app under it is `inert`). «Обновить» waits ~0.7 s for
-debounced autosaves to start, then for every save in flight (`useIsMutating`),
-then reloads; `index.html` is `no-cache`, so the reload gets the new build. A
-network error, an HTTP error or a body that is not the JSON above (e.g. the SPA
-fallback before the first deploy with this file) never shows the dialog.
-
-The Rust frontend follows the same manifest and dialog contract. The typed API
-client tracks pending writes across its clones until each response body has been
-consumed or the request is cancelled. This lets the reload wait for active saves
-and gives debounced forms their grace period to start a save.
-
-`deploy.sh` uploads `version.json` after `index.html` and the assets, so a tab
-never sees the new id before the new files are served.
+Open tabs on release builds request `/version.json` with `cache: "no-store"`
+every 30 seconds while visible and when focus, visibility or connectivity
+returns. A different valid build ID shows «Доступна новая версия GURU».
+«Обновить» waits for debounced saves to start and for in-flight writes to finish
+before reloading. The typed API client tracks writes across its clones until the
+response body is consumed or the request is cancelled.
 
 ## First-time setup
 
@@ -152,7 +129,7 @@ tools, rustup, `guru` system user, directories, Postgres role/database with a
 generated password, `/etc/guru/guru.env`. Then `just deploy`, then HTTPS:
 
 ```bash
-ssh root@13.140.172.130 certbot --nginx -d guru.shamiladze.com -d guru-api.shamiladze.com -d old.guru.shamiladze.com
+ssh root@13.140.172.130 certbot --nginx -d guru.shamiladze.com -d guru-api.shamiladze.com
 ```
 
 ## Accounts

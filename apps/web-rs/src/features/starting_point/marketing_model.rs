@@ -1,5 +1,5 @@
-//! Pure state of «Текущее состояние маркетинговой системы · Компания»: the
-//! edited document, its request, the table rows and `platform-url.ts`.
+//! Pure state of «Текущее состояние маркетинговой системы · Компания»: the edited document, its
+//! request, table rows, and platform URLs.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -13,7 +13,7 @@ use url::Url;
 
 use crate::forms::serial_save::{js_trim, or_null};
 
-/// `PlatformDoc` of `platform.tsx`.
+/// The platform document used by the editor.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlatformDoc {
     pub hub_name: String,
@@ -451,7 +451,7 @@ pub fn set_answer(legal: &mut LegalAnswers, question: Question, option: &str) {
     }
 }
 
-/// `String.prototype.normalize('NFC')`, by the browser as in React.
+/// Use the browser’s `String.prototype.normalize('NFC')`.
 #[cfg(target_arch = "wasm32")]
 fn composed(name: &str) -> String {
     js_sys::JsString::from(name).normalize("NFC").into()
@@ -562,7 +562,7 @@ pub fn seo_url_from_name(name: &str, home: &str, occupied: &[String]) -> String 
 mod tests {
     use super::*;
 
-    /// The cases of `platform-url.test.ts`.
+    /// Platform URL normalization cases.
     #[test]
     fn platform_names_become_unique_site_addresses() {
         assert_eq!(url_slug("Платья мини 2024"), "platya-mini-2024");

@@ -1,5 +1,5 @@
-//! Passport «Показатели проекта»: the company, category pages and products with
-//! their evaluation period. Port of `passport-metrics.tsx`.
+//! Passport «Показатели проекта»: the company, category pages and products with their evaluation
+//! period.
 
 use std::time::Duration;
 

@@ -1,4 +1,4 @@
-//! UI shared by every gate page (React `features/gates`): the page header with
+//! UI shared by every gate page: the page header with
 //! its exports and the titled workflow groups.
 mod export_format;
 mod gate_exports;

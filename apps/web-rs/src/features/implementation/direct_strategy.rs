@@ -1,5 +1,4 @@
-//! The recommended strategy beside the approved budget and what Direct really
-//! uses. Port of `direct-strategy-summary.tsx`.
+//! The recommended strategy beside the approved budget and what Direct really uses.
 
 use guru_contracts::{
     DirectApprovedBudgetView, DirectBudgetComparison, DirectBudgetReason, DirectLaunchCampaign,

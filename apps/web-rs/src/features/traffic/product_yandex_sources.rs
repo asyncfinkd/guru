@@ -1,5 +1,4 @@
-//! The source lines and fields of a step of «Яндекс · Продукт/Услуга». Port of
-//! `Sources` in `product-yandex.tsx`.
+//! The source lines and fields of a step of «Яндекс · Продукт/Услуга».
 
 use guru_api_client::ApiError;
 use guru_contracts::{
@@ -216,7 +215,7 @@ fn DirectSources(group: Group, disabled: Signal<bool>, needed: Memo<bool>) -> im
     }
 }
 
-/// React drops the answer (`gcTime: 0`) as soon as its key is left.
+/// Revisiting a source starts a fresh read.
 fn next_visit() -> u32 {
     use std::cell::Cell;
     thread_local!(static VISIT: Cell<u32> = const { Cell::new(0) });

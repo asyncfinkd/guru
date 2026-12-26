@@ -1,6 +1,5 @@
-//! Screen-state projections of «Сравнение проектов · Продукт/Услуга». Port of
-//! `analytics/product-comparison-view.ts`. Pure, no IO; the server owns the
-//! stored data, the types and the status.
+//! Screen-state projections of «Сравнение проектов · Продукт/Услуга». Pure, no IO; the server
+//! owns the stored data, the types and the status.
 
 use guru_contracts::{ProductComparisonPhrase, ProductCompetitorKind, Relevance};
 use url::Url;

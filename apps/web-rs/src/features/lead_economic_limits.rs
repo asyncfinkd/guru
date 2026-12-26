@@ -1,5 +1,4 @@
-//! «Допустимый CPL» rows of confirmed periods. Port of
-//! `evaluation/lead-economic-limits.tsx` for one product.
+//! «Допустимый CPL» rows of confirmed periods.
 
 use guru_contracts::{BusinessPeriodView, EvaluationTool, Uuid};
 use leptos::prelude::*;
@@ -46,7 +45,7 @@ fn row(project: Uuid, product: Uuid, period: BusinessPeriodView) -> Option<impl 
         };
         view! { <span class=class>{" "}{"·"}{" "}{order("cpl_plan_gap", &[("gap", &fmt(Some(&gap)))])}</span> }
     });
-    // Text nodes are split as in React: the browser shapes each on its own.
+    // Separate text nodes because the browser shapes each on its own.
     Some(view! {
         <p class="text-ink-muted">
             <a class="text-brand underline-offset-2 hover:underline"

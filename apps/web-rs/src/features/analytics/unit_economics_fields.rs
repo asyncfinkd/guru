@@ -1,7 +1,7 @@
 //! Typed Unit Economics input bindings. Each editable control is identified by
 //! a `UnitField`; rows are addressed by their stable ID, so focus and typed
 //! text follow the row when an earlier row is removed. `path` returns the
-//! React/API input path used by server validation issues (`materials.0.cost`).
+//! Input path used by server validation issues (`materials.0.cost`).
 
 use guru_contracts::UnitModel;
 use serde::Serialize;
@@ -287,7 +287,7 @@ impl UnitField {
     unit_slot!(slot_ref,);
     unit_slot!(slot, mut);
 
-    /// The controlled input value; a removed row reads as empty like React's `get`.
+    /// The controlled input value; a removed row reads as empty.
     pub fn get(&self, model: &UnitModel) -> String {
         self.slot_ref(model).cloned().unwrap_or_default()
     }
@@ -323,7 +323,7 @@ struct ExportModel<'a> {
     pricing: &'a guru_contracts::unit_model::Pricing,
 }
 
-/// `JSON.stringify(complete(model), null, 2)`: React's completed key order puts
+/// `JSON.stringify(complete(model), null, 2)`: the complete model order puts
 /// the product's quality loss before its rows. The conflict draft is exported
 /// through the same button before the saved version is loaded.
 pub fn export_json(model: &UnitModel) -> String {

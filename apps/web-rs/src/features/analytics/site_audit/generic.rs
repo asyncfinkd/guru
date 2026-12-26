@@ -1,5 +1,5 @@
-//! A page card on the shared page model: «О нас», «Контакты», the legal cards,
-//! «Thank you page» and «404». Port of `site-audit-generic.tsx`.
+//! A page card on the shared page model: «О нас», «Контакты», the legal cards, «Thank you page»
+//! and «404».
 
 use guru_contracts::{
     AuditCard, BlockStatus, GenericPageAudit, GenericSectionState, LegalLabel, LegalNotice,

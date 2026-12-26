@@ -8,7 +8,7 @@ survives as «Быстрые маршруты».
 
 Code: `crates/domain/src/navigator/` (catalog data + pure readiness),
 `GET /api/projects/{id}/navigator?product_id=`
-(`crates/http/src/routes/navigator.rs`), `apps/web/src/features/navigator/`.
+(`crates/http/src/routes/navigator.rs`), `apps/web-rs/src/features/navigator/`.
 
 ## Catalog
 
@@ -132,7 +132,7 @@ always counted). Opening, viewing or rendering a step confirms nothing.
 
 ## UI
 
-Panel «Навигатор» (`navigator-panel.tsx`):
+Panel «Навигатор» (`apps/web-rs/src/features/navigator/panel.rs`):
 
 1. Form «Выбор маршрута»: «Направление» → «Цель» (that direction's goals,
    subgroups as `<optgroup>`) → «Уровень» («Компания» / «Продукт/Услуга») →
@@ -207,8 +207,9 @@ Legacy `nowGuideScopeModel` / `nowGuideRender` (live 2.3.526):
 
 Legacy `nowGuideMissingDetails` / `nowGuideMissingHtml`; domain
 `navigator::missing`, `GET /navigator` `missing` (one entry per company and
-product path step of Gates 0–3), web `navigator-missing.tsx` under the viewed
-quick step (not when the route is finished):
+product path step of Gates 0–3), web
+`apps/web-rs/src/features/navigator/panel.rs` under the viewed quick step (not
+when the route is finished):
 
 - «Готово» → «Всё заполнено»; «Не требуется» → «Не требуется»; the footer card
   says «Отмечено «Реализовано»» / «Отмечено «Не учитывать»» or «Решение по

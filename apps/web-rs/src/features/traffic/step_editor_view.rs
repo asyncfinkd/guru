@@ -1,6 +1,5 @@
-//! Pure layout changes of the step editor. Port of `step-editor-view.ts`
-//! (docs/domain/01-gates-0-2.md «Gate 2 · Step editor»); the whole layout is
-//! sent to `PUT …/services/{service_id}/layout`.
+//! Pure layout changes of the step editor. The whole layout is sent to `PUT
+//! …/services/{service_id}/layout`.
 
 use guru_contracts::{
     ServiceStep, StepResult, TrafficCustomField, TrafficLayout, TrafficLayoutGroup, TrafficService,

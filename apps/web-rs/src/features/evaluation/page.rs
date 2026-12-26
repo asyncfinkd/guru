@@ -1,6 +1,5 @@
-//! The Gate 4 page: the tool groups of the company, then of the selected
-//! product. One tool of either is active and shows its full card. Port of
-//! `gate4-page.tsx`.
+//! The Gate 4 page: the tool groups of the company, then of the selected product. One tool of
+//! either is active and shows its full card.
 
 use std::time::Duration;
 

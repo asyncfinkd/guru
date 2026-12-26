@@ -1,6 +1,5 @@
-//! Gate 0 «Текущее состояние маркетинговой системы · Компания». Port of
-//! `marketing.tsx`: one document with serial saves, the platform section and
-//! the infrastructure and channel tables.
+//! Gate 0 «Текущее состояние маркетинговой системы · Компания». One document with serial saves,
+//! the platform section and the infrastructure and channel tables.
 
 use std::collections::BTreeMap;
 

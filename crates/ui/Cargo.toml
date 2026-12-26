@@ -4,15 +4,6 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-autoexamples = false
-
-[features]
-visual-fixture = []
-
-[[bin]]
-name = "guru-ui-visual"
-path = "examples/visual.rs"
-required-features = ["visual-fixture"]
 
 [dependencies]
 serde.workspace = true

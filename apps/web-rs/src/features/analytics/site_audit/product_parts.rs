@@ -1,5 +1,4 @@
-//! Photos, conditions, reviews and copying of «Карточка товара». Port of
-//! `site-audit-product-parts.tsx`.
+//! Photos, conditions, reviews and copying of «Карточка товара».
 
 use futures::future::join_all;
 use guru_contracts::{

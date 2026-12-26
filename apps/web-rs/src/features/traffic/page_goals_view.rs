@@ -7,7 +7,7 @@ pub fn next_id(ids: impl Iterator<Item = u32>) -> u32 {
     ids.max().map_or(0, |id| id + 1)
 }
 
-/// The time as the API writes it: React shows the text of the answer.
+/// Display the timestamp in the API wire format.
 pub fn iso(at: &DateTime<Utc>) -> String {
     at.to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }

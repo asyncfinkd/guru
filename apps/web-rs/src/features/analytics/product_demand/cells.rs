@@ -1,5 +1,4 @@
-//! Cells shared by the table and «Кандидаты из карточки»: the six metrics, ⧉
-//! and «Релевантность». Port of `demand-cells.tsx`.
+//! Cells shared by the table and «Кандидаты из карточки»: the six metrics, ⧉ and «Релевантность».
 
 use leptos::leptos_dom::helpers::{TimeoutHandle, set_timeout_with_handle};
 

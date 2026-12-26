@@ -58,7 +58,7 @@ fn place(
     }
 }
 
-/// Floating panel for the same button-anchored React popover. Its fixed panel
+/// Floating panel for the button-anchored popover. Its fixed panel
 /// is portalled to the body, measured and clamped to the viewport, and closes
 /// on outside mousedown or Escape. Native anchor focus is preserved.
 #[component]

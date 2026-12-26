@@ -1,5 +1,5 @@
-//! Gate 0 «Оффер и CTA · Компания». Port of `offers.tsx`: up to five offers
-//! linked to segments, serial blur saves and CTA previews.
+//! Gate 0 «Оффер и CTA · Компания». Up to five offers linked to segments, serial blur saves and
+//! CTA previews.
 
 use guru_api_client::ApiError;
 use guru_contracts::{CompanyOffer, CompanySegments, Uuid};

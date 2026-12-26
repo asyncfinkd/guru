@@ -8,7 +8,7 @@ locked = true
 minify = "on_release"
 
 [watch]
-watch = ["src", "index.html", "Cargo.toml", "build.rs", "../web/src/styles.css"]
+watch = ["src", "index.html", "Cargo.toml", "build.rs", "../../packages/content/styles.css"]
 ignore = [".generated", "dist"]
 
 [serve]

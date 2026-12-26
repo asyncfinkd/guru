@@ -1,4 +1,4 @@
-//! The link from РСЯ to the goal step of the product. Port of `rsya-goal-step.ts`.
+//! The link from РСЯ to the goal step of the product.
 
 use std::{cell::Cell, rc::Rc};
 

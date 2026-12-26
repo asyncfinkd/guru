@@ -1,5 +1,4 @@
-//! Fragments of the Gate 4 page that name a tool, a report or a fact. Port of
-//! `active-tool.ts`.
+//! Fragments of the Gate 4 page that name a tool, a report or a fact.
 
 use guru_contracts::{EvaluationTool, Uuid};
 use guru_ui::encode_component;

@@ -1,5 +1,4 @@
-//! One editable phrase of Gate 0 and of «Кандидаты из карточки». Port of
-//! `use-keyword-draft.ts` and `KeywordStatus`.
+//! One editable phrase of Gate 0 and of «Кандидаты из карточки».
 
 use guru_api_client::ApiError;
 use guru_contracts::{Keyword, KeywordRequest, Uuid};

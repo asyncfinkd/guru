@@ -1,4 +1,4 @@
-//! The saved source of a priority action. Port of `priority-target.ts`.
+//! The saved source of a priority action.
 
 use guru_contracts::{
     ActionEvidence, ActionKind, CurrentForecast, EvaluationTool, EvidenceKind, EvidenceSource,
@@ -144,7 +144,7 @@ pub fn priority_target(
 /// The anchor of the evidence that took part in the decision.
 pub fn contextual_target(evidence: &ActionEvidence, product: bool) -> Target {
     use EvidenceSource as S;
-    // An empty field is absent, as in React.
+    // An empty field is absent.
     let field = evidence.field.as_deref().filter(|field| !field.is_empty());
     match evidence.source {
         S::PublishedPage => match field {

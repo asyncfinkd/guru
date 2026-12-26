@@ -1,5 +1,5 @@
 //! The blur a user causes. A focused field that is removed or moved also gets
-//! `blur`: React ignores it, a Leptos handler would save half-typed text.
+//! `blur`. Ignore these events so removing a field does not save half-typed text.
 
 use std::cell::Cell;
 

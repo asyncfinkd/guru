@@ -1,5 +1,4 @@
-//! Gate 1 «Продукт/Услуга», the group «Спрос и аудитория». Port of the product
-//! part of `gate1-page.tsx`.
+//! Gate 1 «Продукт/Услуга», the group «Спрос и аудитория».
 
 use guru_contracts::Uuid;
 use leptos::prelude::*;

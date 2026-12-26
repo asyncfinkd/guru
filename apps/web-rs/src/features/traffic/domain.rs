@@ -1,5 +1,4 @@
-//! «Домен и HTTPS · Компания»: the automatic check of the passport website. Port
-//! of `domain-block.tsx`.
+//! «Домен и HTTPS · Компания»: the automatic check of the passport website.
 
 use guru_contracts::{SiteCheckEntry, SiteCheckObservation, TrafficReadiness, Uuid};
 use guru_ui::{Alert, Button, ButtonVariant, Disclosure};

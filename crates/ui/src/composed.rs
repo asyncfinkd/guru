@@ -1,6 +1,6 @@
 use leptos::{html, prelude::*};
 
-/// The pill-shaped mutually exclusive choices used in the React product
+/// The pill-shaped mutually exclusive choices used in the product
 /// picker and segmentation. Pass native tooltips as `attr:title`.
 #[component]
 pub fn ChoiceButton(
@@ -21,7 +21,7 @@ pub fn ChoiceGroup(#[prop(into)] label: TextProp, children: Children) -> impl In
     view! { <div class="flex gap-2" role="group" aria-label=move || label.get().to_string()>{children()}</div> }
 }
 
-/// The native confirmations used by React for destructive row/list actions.
+/// Native confirmations for destructive row and list actions.
 /// Browser cancellation and modality are preserved by the native prompt.
 #[cfg(target_arch = "wasm32")]
 pub fn confirm(message: &str) -> bool {
@@ -36,9 +36,8 @@ pub fn confirm(_message: &str) -> bool {
 }
 
 /// Native dialog, as used for keyword imports and site editors. Specific
-/// feature dialogs supply the same class and accessible label as their React
-/// counterpart; modal browser focus trapping and inertness remain native. As in
-/// React the open dialog is only removed, so the focus does not return.
+/// feature dialogs supply a class and accessible label. The browser handles modal
+/// focus trapping and inertness. Removing an open dialog leaves focus unrestored.
 #[component]
 pub fn Dialog(
     #[prop(default = true)] modal: bool,

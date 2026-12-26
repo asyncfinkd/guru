@@ -1,6 +1,5 @@
-//! What the active card shows of its imports: «Последняя загрузка»,
-//! «Дополнительный импорт и история» and «История импортов». Port of the import
-//! parts of `active-card.tsx` and of `DirectGoalHistory`.
+//! What the active card shows of its imports: «Последняя загрузка», «Дополнительный импорт и
+//! история» and «История импортов».
 
 use guru_contracts::{EvalHistoryItem, EvaluationDataView, EvaluationTool, Uuid};
 use guru_ui::{Disclosure, StatusKind, StatusPill};
@@ -145,7 +144,7 @@ fn HistoryRow(project: Uuid, row: EvalHistoryItem) -> impl IntoView {
         if !window().confirm_with_message(&question).unwrap_or(false) {
             return;
         }
-        // As in React, a refused removal is not shown.
+        // A refused removal is not shown.
         leptos::task::spawn_local(async move {
             let removed = queries.api().delete_evaluation_import(project, id).await;
             if let (Ok(()), Some(key)) = (removed, queries.cache.project_key(Some(project))) {

@@ -1,8 +1,6 @@
-//! The Markdown subset of the live step guides. Port of `markdown.ts`:
-//! headings `#`–`####`, paragraphs with explicit hard breaks, ordered and
-//! bulleted lists nested by indent, pipe tables, fenced and inline code, links,
-//! bold and bare URLs. A line «[[project]] note» is the «Данные выбранного
-//! проекта» box.
+//! The Markdown subset of the live step guides. Headings `#`–`####`, paragraphs with explicit
+//! hard breaks, ordered and bulleted lists nested by indent, pipe tables, fenced and inline code,
+//! links, bold and bare URLs. A line «[[project]] note» is the «Данные выбранного проекта» box.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Inline {

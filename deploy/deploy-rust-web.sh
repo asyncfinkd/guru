@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Independent static Rust frontend release; API and React stay on their own deploy.
+# Deploy or roll back the static Rust frontend independently of the API.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HOST="${GURU_HOST:-root@13.140.172.130}"
@@ -39,7 +39,7 @@ case "${1:-deploy}" in
     ssh "$HOST" 'python3 - status' < "$publisher"
     ;;
   *)
-    echo 'Usage: deploy-rust-web.sh [deploy|status|rollback [BUILD|react]]' >&2
+    echo 'Usage: deploy-rust-web.sh [deploy|status|rollback [BUILD]]' >&2
     exit 2
     ;;
 esac

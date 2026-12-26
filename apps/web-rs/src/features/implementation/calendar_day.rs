@@ -1,5 +1,4 @@
-//! «События …»: the entries of the selected day, its preparations and
-//! «Добавить действие». Port of `DayPanel` in `marketing-calendar.tsx`.
+//! «События …»: the entries of the selected day, its preparations and «Добавить действие».
 
 use std::time::Duration;
 

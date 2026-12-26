@@ -1,5 +1,4 @@
-//! Texts of a page with «Статус элемента». Port of `Flagged`, `FlagSelect`,
-//! `ElementGrid` and `ElementField` in `site-audit-generic.tsx`.
+//! Texts of a page with «Статус элемента».
 
 use guru_ui::use_controlled_select;
 use leptos::prelude::*;

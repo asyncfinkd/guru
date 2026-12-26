@@ -1,5 +1,4 @@
-//! «Яндекс Директ / РСЯ · Компания»: the ad groups of the company. Port of
-//! `company-rsya.tsx`.
+//! «Яндекс Директ / РСЯ · Компания»: the ad groups of the company.
 
 use guru_api_client::ApiClient;
 use guru_contracts::{

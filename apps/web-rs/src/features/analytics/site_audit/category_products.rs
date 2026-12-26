@@ -1,6 +1,5 @@
-//! «Товары · список» of a category page: the category's positions in order,
-//! «Что мешает готовности», card settings. Port of `Products`, `ProductCard`
-//! and `CtaInput` in `site-audit-categories.tsx`.
+//! «Товары · список» of a category page: the category's positions in order, «Что мешает
+//! готовности», card settings.
 
 use guru_contracts::{CategoryProduct, MoveDirection, ProductMoveInput, UrlIssue, Uuid};
 use guru_ui::Disclosure;

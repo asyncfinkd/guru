@@ -1,6 +1,5 @@
-//! «ID товара в Ecommerce»: the item IDs of Metrika's Ecommerce events that
-//! belong to the product. Port of `EcommerceItemConfirmation` in
-//! `ecommerce-evidence.tsx`; its report belongs to Gates 4 and 5.
+//! «ID товара в Ecommerce»: the item IDs of Metrika's Ecommerce events that belong to the
+//! product. Its report belongs to Gates 4 and 5.
 
 use chrono::{Days, NaiveDate, Utc};
 use guru_api_client::ApiError;
@@ -315,7 +314,7 @@ fn item_evidence(item: &EcommerceItemView) -> AnyView {
         _ => view! { <p class="text-ink-muted">{te("legacySource")}</p> }.into_any(),
     };
     let state = if item.current {
-        // React shows the timestamp as the API sends it.
+        // Display the timestamp as received from the API.
         let time = serde_json::to_value(item.confirmed_at).unwrap_or_default();
         tea(
             "confirmedAt",

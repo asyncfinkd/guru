@@ -1,5 +1,4 @@
-//! CTAs of the strategic foundation offered by a CTA or button field. Port of
-//! `CtaPicker` in `site-audit-parts.tsx`.
+//! CTAs of the strategic foundation offered by a CTA or button field.
 
 use guru_contracts::CtaChoice;
 use leptos::{ev, html, prelude::*, wasm_bindgen::JsCast};

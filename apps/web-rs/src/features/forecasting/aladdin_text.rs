@@ -1,5 +1,4 @@
-//! Why Aladdin recommends something and what its forecast lacks. Port of
-//! `texts` and `missingText` in `company-aladdin.tsx`.
+//! Why Aladdin recommends something and what its forecast lacks.
 
 use guru_contracts::{
     AladdinFoundationField, AladdinMissing, AladdinRecommendationKind as Rec, FunnelSource,

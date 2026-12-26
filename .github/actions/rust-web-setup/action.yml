@@ -1,6 +1,5 @@
 name: Rust web setup
-description:
-  The toolchain, caches, frontend tools and Chromium of the Rust web jobs.
+description: The toolchain, Cargo cache and build tools of the Rust web jobs.
 
 inputs:
   save-cache:
@@ -18,17 +17,11 @@ runs:
       with:
         shared-key: rust-web-wasm
         save-if: ${{ inputs.save-cache }}
-    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 22
-        cache: pnpm
     - name: Install pinned Rust frontend tools
       shell: bash
       run: |
         bash apps/web-rs/scripts/install-tools-linux.sh "$RUNNER_TEMP/guru-web-tools"
         printf '%s\n' "$RUNNER_TEMP/guru-web-tools" >> "$GITHUB_PATH"
-    - run: pnpm install --frozen-lockfile
-      shell: bash
-    - run: pnpm --filter @guru/web exec playwright install --with-deps chromium
-      shell: bash

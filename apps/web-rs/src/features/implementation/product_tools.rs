@@ -1,5 +1,4 @@
-//! «Платные инструменты продукта» in the product's plan: the platform rows and
-//! their cards. Port of `product-paid-tools.tsx`.
+//! «Платные инструменты продукта» in the product's plan: the platform rows and their cards.
 
 use guru_api_client::ApiClient;
 use guru_contracts::{

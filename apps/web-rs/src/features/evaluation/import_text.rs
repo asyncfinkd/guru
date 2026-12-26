@@ -1,5 +1,4 @@
-//! The texts of an import: its issues, why a file was refused and the type of a
-//! history row. Port of the message half of `import-api.ts`.
+//! The texts of an import: its issues, why a file was refused and the type of a history row.
 
 use guru_contracts::{
     EvalHistoryItem, EvalImportCommitError, EvalImportFailure, EvalImportIssue, EvalImportKind,

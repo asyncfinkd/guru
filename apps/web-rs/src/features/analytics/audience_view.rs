@@ -1,6 +1,5 @@
-//! Row projections of «Целевая аудитория · Компания»
-//! (docs/domain/01-gates-0-2.md, «Zones and rows», «Approving the offer and
-//! CTAs»). Port of `analytics/audience-view.ts`. Pure, no IO.
+//! Row projections of «Целевая аудитория · Компания» (docs/domain/01-gates-0-2.md, «Zones and
+//! rows», «Approving the offer and CTAs»). Pure, no IO.
 
 use std::collections::HashSet;
 

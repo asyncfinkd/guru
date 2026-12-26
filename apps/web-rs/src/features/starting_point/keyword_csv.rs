@@ -1,5 +1,4 @@
-//! CSV export and import of «Фундамент ключевых слов». Port of
-//! `starting-point/keyword-csv.ts`. Pure, no IO.
+//! CSV export and import of «Фундамент ключевых слов». Pure, no IO.
 
 use crate::forms::serial_save::js_trim;
 use guru_contracts::{ImportRow, Keyword};
@@ -34,7 +33,7 @@ pub fn keywords_csv(rows: &[Keyword]) -> String {
 }
 
 /// `value.toLocaleLowerCase('ru-RU').replace(/[^\p{L}\p{N}]+/gu, separator)`.
-/// The browser's own tables decide what a letter is, exactly as in React.
+/// The browser Unicode tables decide what a letter is.
 #[cfg(target_arch = "wasm32")]
 fn words(value: &str, separator: &str) -> String {
     let pattern = js_sys::RegExp::new(r"[^\p{L}\p{N}]+", "gu");
@@ -267,7 +266,7 @@ pub fn is_spreadsheet(name: &str) -> bool {
     has_extension(name, &["xls", "xlsx"])
 }
 
-/// The cases of `keyword-csv.test.ts`.
+/// Keyword import and export cases.
 #[cfg(test)]
 mod tests {
     use super::*;

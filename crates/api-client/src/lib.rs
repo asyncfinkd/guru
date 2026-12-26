@@ -62,7 +62,7 @@ impl ApiError {
     }
 
     /// Human-readable server message. Generic transport/decoding errors should
-    /// use the UI's translated fallback, as the React frontend does.
+    /// use the UI's translated fallback.
     pub fn server_message(&self) -> Option<&str> {
         self.body().map(|body| body.error.message.as_str())
     }
@@ -195,7 +195,7 @@ impl ApiClient {
             .body(bytes))
     }
 
-    /// A file sent as the raw request body, as the React frontend does.
+    /// A file sent as the raw request body.
     fn bytes_body(&self, request: RequestBuilder, body: Vec<u8>) -> RequestBuilder {
         request
             .header(header::CONTENT_TYPE, "application/octet-stream")

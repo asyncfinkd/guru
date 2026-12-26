@@ -1,6 +1,5 @@
-//! Gate 0 «Цель бренда · Компания» and «Позиционирование · Компания». Port of
-//! `brand-purpose.tsx` and `positioning.tsx`: one versioned document each,
-//! saved serially on blur, reloaded from the server on a version conflict.
+//! Gate 0 «Цель бренда · Компания» and «Позиционирование · Компания». One versioned document
+//! each, saved serially on blur, reloaded from the server on a version conflict.
 
 use guru_api_client::ApiError;
 use guru_contracts::Uuid;

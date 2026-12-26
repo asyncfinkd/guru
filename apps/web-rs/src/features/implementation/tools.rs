@@ -1,4 +1,4 @@
-//! The company's 5A tools. Port of `company-tools.tsx`.
+//! The company's 5A tools.
 
 use std::time::Duration;
 
@@ -27,7 +27,7 @@ fn tt(key: &str) -> String {
     t(&format!("{K}.{key}"))
 }
 
-/// The tools as the plan shows them; React saves the services one by one.
+/// Tools in plan order. Save each service separately.
 #[derive(Clone, Copy)]
 pub struct Tools {
     pub project: Uuid,

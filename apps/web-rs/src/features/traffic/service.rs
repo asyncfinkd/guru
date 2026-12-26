@@ -1,6 +1,5 @@
 //! A company service: header, numbered sections and steps with their marks.
-//! Port of `ServiceBlock` and `StepItem` in `gate2-page.tsx`. A service that is
-//! «Не требуется» is not shown, so those branches of React are not needed here.
+//! Services marked «Не требуется» are omitted.
 
 use guru_contracts::{
     MetrikaField, Review, ServiceLink, ServiceSection, ServiceStatus, ServiceStep,

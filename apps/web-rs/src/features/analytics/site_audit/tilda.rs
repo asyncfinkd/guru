@@ -1,5 +1,5 @@
-//! «Блоки Tilda · <block>»: rows of codes saved as they change, reordered by the
-//! handle (drag or ↑ / ↓). Port of `TildaDialog` in `site-audit-parts.tsx`.
+//! «Блоки Tilda · <block>»: rows of codes saved as they change, reordered by the handle (drag or
+//! ↑ / ↓).
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -102,7 +102,7 @@ impl Editor {
             if self.feedback.try_with_untracked(|f| f.status) != Some(Status::Saved) {
                 self.say(Status::Idle, invalid);
             }
-            // React answers with a resolved promise.
+            // Resolve the save immediately.
             leptos::task::spawn_local(async move { done(true) });
             return;
         }
@@ -339,7 +339,7 @@ pub fn TildaDialog(
         };
         let row_node = keyed.row::<html::Div>(id.get_value());
         let input = NodeRef::<html::Input>::new();
-        // React's `autoFocus`: the first field of an open dialog. The browser
+        // Focus the first field when the dialog opens. The browser
         // itself focuses the close button when the dialog opens.
         let created = id.with_value(|id| id.parse::<usize>().unwrap_or_default());
         if created >= count && position() == Some(0) {

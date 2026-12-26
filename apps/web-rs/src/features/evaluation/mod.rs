@@ -1,4 +1,4 @@
-//! Gate 4 «Оценка» (React `features/evaluation`).
+//! Gate 4 «Оценка».
 
 #[cfg(target_arch = "wasm32")]
 mod active_card;

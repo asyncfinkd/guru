@@ -1,4 +1,4 @@
-//! Passport «Компания». Port of `CompanySection` and `CompanyForm`.
+//! Passport «Компания».
 
 use guru_api_client::ApiError;
 use guru_contracts::{ProjectProfile, SaveProfileRequest, UpdateProjectRequest, Uuid};

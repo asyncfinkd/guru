@@ -1,5 +1,5 @@
-//! The active tool of Gate 4: one tool at a time shows its full card. Port of
-//! `active-tool.ts`. The choice is a view preference of this browser.
+//! The active tool of Gate 4: one tool at a time shows its full card. The choice is a view
+//! preference of this browser.
 
 use std::borrow::Cow;
 

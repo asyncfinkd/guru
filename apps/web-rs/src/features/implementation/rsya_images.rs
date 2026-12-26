@@ -1,6 +1,5 @@
-//! «Изображения · n/5» of a РСЯ ad: uploaded files, sent as they are, and direct
-//! links, each with its Direct checks. Port of `rsya-images.tsx` and of
-//! `uploadAdImage` and `measureLink` in `rsya-query.ts`.
+//! «Изображения · n/5» of a РСЯ ad: uploaded files, sent as they are, and direct links, each with
+//! its Direct checks.
 
 use guru_api_client::ApiClient;
 use guru_contracts::{RsyaAdList, RsyaGroupEdit, RsyaImage, RsyaImageView, Uuid};

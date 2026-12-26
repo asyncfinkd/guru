@@ -1,4 +1,4 @@
-//! «Хедер · Компания». Port of `site-audit-header.tsx`.
+//! «Хедер · Компания».
 
 use guru_contracts::{AuditCard, BlockStatus, HeaderEntry};
 use leptos::prelude::*;

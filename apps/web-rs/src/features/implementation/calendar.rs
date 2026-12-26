@@ -1,6 +1,5 @@
-//! «Маркетинговый календарь событий» at the bottom of Gate 3: the quarter, the
-//! selected day, the period and the due lists. Port of
-//! `marketing-calendar.tsx`.
+//! «Маркетинговый календарь событий» at the bottom of Gate 3: the quarter, the selected day, the
+//! period and the due lists.
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -70,7 +69,7 @@ pub(super) struct Calendar {
     view: RwSignal<CalendarParams>,
     /// The outcome of the last change: a confirmation or the refusal.
     pub feedback: RwSignal<String>,
-    /// Grows with every choice. As in React, a control shows the old value
+    /// Grows with every choice. A control shows the old value
     /// until the chosen view has been read.
     choices: RwSignal<u32>,
 }
@@ -114,8 +113,8 @@ impl Calendar {
         })
     }
 
-    /// Sends a change. It stays pending until the calendar has been read again,
-    /// as in React; `saved` runs then, while its form is still shown.
+    /// Sends a change. It stays pending until the calendar has been read again.
+    /// `saved` then runs while the form is still shown.
     pub fn send<T: 'static>(
         self,
         save: Save,
@@ -136,7 +135,7 @@ impl Calendar {
                     queries.calendar.fetch(key).await;
                 }
                 // Let the cards follow first: a form whose card has moved to another
-                // day is gone and reports nothing, as in React.
+                // day is gone and reports nothing.
                 leptos::task::tick().await;
             },
             saved,
@@ -420,7 +419,7 @@ pub(super) fn options(options: &[(&'static str, String)]) -> impl IntoView + use
         .collect_view()
 }
 
-/// The disclosures below the period share one remembered choice, as in React.
+/// The disclosures below the period share one remembered choice.
 #[component]
 fn Section(title: &'static str, #[prop(into)] hint: TextProp, children: Children) -> impl IntoView {
     view! {

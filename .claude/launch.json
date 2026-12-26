@@ -10,8 +10,8 @@
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@guru/web", "dev"],
-      "port": 5173
+      "runtimeArgs": ["dev"],
+      "port": 5187
     },
     {
       "name": "api-8091",
@@ -33,13 +33,9 @@
       "runtimeArgs": [
         "GURU_API_URL=http://127.0.0.1:8091",
         "pnpm",
-        "--filter",
-        "@guru/web",
-        "exec",
-        "vite",
+        "dev",
         "--port",
-        "5191",
-        "--strictPort"
+        "5191"
       ],
       "port": 5191
     }

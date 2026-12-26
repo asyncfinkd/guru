@@ -1,5 +1,4 @@
-//! «Футер: навигация, доверие и юридическая база · Компания». Port of
-//! `site-audit-footer.tsx`.
+//! «Футер: навигация, доверие и юридическая база · Компания».
 
 use guru_contracts::{
     AuditCard, BlockStatus, Decision, FooterAudit, FooterItem, FooterReason, Group, LegalPage,

@@ -1,5 +1,4 @@
-//! Pure rules of «Блог · Компания» (React `editable-list-keys.ts` and
-//! `blog-article.tsx`).
+//! Pure rules of «Блог · Компания».
 
 use chrono::Datelike;
 use guru_contracts::NaiveDate;
@@ -54,8 +53,7 @@ impl Rows {
     }
 }
 
-/// Rows told apart by their text, repeated ones by their occurrence (React
-/// `withListKeys`).
+/// Identify rows by text and distinguish repeated text by occurrence.
 pub fn occurrences<T: Clone + PartialEq>(rows: &[T]) -> Vec<(T, usize)> {
     let keys = rows.iter().enumerate().map(|(at, row)| {
         let earlier = rows[..at].iter().filter(|known| *known == row);

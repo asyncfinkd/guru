@@ -1,5 +1,4 @@
-//! The fields, the pictures and the saved text of an article. Port of
-//! `blog-parts.tsx`.
+//! The fields, the pictures and the saved text of an article.
 
 use guru_contracts::{BlogBlockField, BlogEdit, BlogNode, BlogNodeKind, BlogSpan, Uuid};
 use leptos::prelude::*;
@@ -119,7 +118,7 @@ pub(super) fn SettingInput(
     }
 }
 
-/// The message of the failed upload, as React shows that of the thrown error.
+/// The failed upload message comes from the response error.
 fn upload_message(error: UploadError) -> String {
     let message = match error {
         UploadError::Browser(message) => message,

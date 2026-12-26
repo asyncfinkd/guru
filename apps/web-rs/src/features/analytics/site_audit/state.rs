@@ -1,6 +1,4 @@
 //! What the parts of the site audit share: the block and its serialized writes.
-//! Port of `useSiteAudit` and
-//! `SiteAuditContext` in `site-audit.tsx`.
 
 use std::future::Future;
 
@@ -23,7 +21,7 @@ pub fn ts_args(key: &str, args: &[(&str, &str)]) -> String {
 }
 
 /// Writes of the block, one after another. Every write answers with the whole
-/// block. A saver also works after the page has gone, as React's closures do.
+/// block. A saver also works after the page has gone.
 #[derive(Clone)]
 pub struct Saver {
     pub project: Uuid,

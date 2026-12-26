@@ -1,7 +1,6 @@
-//! The import of a report from a tool card or from «Дополнительный импорт и
-//! история»: the file is read and recognised, «Проверка источника и
-//! принадлежности» lets the user correct and confirm what was detected, then the
-//! import is written. Port of `import-dialog.tsx`.
+//! The import of a report from a tool card or from «Дополнительный импорт и история»: the file is
+//! read and recognised, «Проверка источника и принадлежности» lets the user correct and confirm
+//! what was detected, then the import is written.
 
 use guru_api_client::{ApiClient, ApiError};
 use guru_contracts::{
@@ -125,7 +124,7 @@ pub struct Shown {
 }
 
 impl Shown {
-    /// React waits for the refreshed answers before it reports the result.
+    /// Wait for the refreshed answers before reporting the result.
     pub(super) async fn refreshed(self, queries: &ApiQueries) {
         let Some(project) = queries.cache.project_key(Some(self.project)) else {
             return;
@@ -265,7 +264,7 @@ impl Flow {
         leptos::task::spawn_local(async move {
             let project = self.shown.project;
             match api.preview_evaluation_import(project, &body).await {
-                // As in React, a preview that was cancelled meanwhile comes back.
+                // A preview that was cancelled while loading reappears when the request completes.
                 Ok(preview) => {
                     self.pending.try_set(Some(Pending {
                         file_name: body.file_name,

@@ -1,5 +1,4 @@
-//! «Интент» of a platform page. Port of `intent.tsx`: the badge, its
-//! explanation and the manual choice.
+//! «Интент» of a platform page. The badge, its explanation and the manual choice.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -69,7 +68,7 @@ fn section(intent: &PageIntent, key: Intent, kicker: String) -> impl IntoView + 
     }
 }
 
-/// `on_choose(None)` returns to the detected intent. As in React the badge and
+/// `on_choose(None)` returns to the detected intent. The badge and
 /// the choice change only with the server's answer.
 #[component]
 pub(super) fn IntentCell(
@@ -77,7 +76,7 @@ pub(super) fn IntentCell(
     intent: Memo<Option<PageIntent>>,
     on_choose: Callback<Option<ManualIntent>>,
 ) -> impl IntoView {
-    // Every cell reads the same remembered preference, as in React.
+    // Every cell reads the same remembered preference.
     let remembered = StoredValue::new(disclosure_preference::<bool>(Some("search-intent")));
     let open = Memo::new(move |_| remembered.with_value(|r| r.get()).unwrap_or(false));
     let edit = RwSignal::new(false);

@@ -213,7 +213,7 @@ pub async fn exercise(
         }));
     } else {
         // Current cross-origin CORS intentionally does not expose this header;
-        // callers use the original React fallback filename.
+        // callers use the default export filename.
         assert!(gate.content_disposition.is_none() && all.content_disposition.is_none());
     }
     assert_eq!(

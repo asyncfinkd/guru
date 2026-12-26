@@ -1,6 +1,5 @@
-//! «Проверка результата»: the lead test reports its checklist, «События VK
-//! Рекламы» confirms the configured event. Port of `Outcome` in
-//! `product-services.tsx`.
+//! «Проверка результата»: the lead test reports its checklist, «События VK Рекламы» confirms the
+//! configured event.
 
 use guru_contracts::{Outcome, ProductLeadMetrikaProof, ProductOutcomeInput, Route};
 use guru_ui::Disclosure;
