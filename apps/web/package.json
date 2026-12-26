@@ -46,6 +46,8 @@
     "test:rust-g04ae-analysis-journey": "node e2e/rust-g04ae-analysis-journey.mjs",
     "test:rust-g04ae-analysis-pair": "node e2e/rust-g04ae-analysis-pair.mjs",
     "test:rust-g04af-search-reports-pair": "node e2e/rust-g04af-search-reports-pair.mjs",
+    "test:rust-g04af-search-controls-journey": "node e2e/rust-g04af-search-controls-journey.mjs",
+    "test:rust-g04af-search-controls-pair": "node e2e/rust-g04af-search-controls-pair.mjs",
     "test:rust-g05-forecast-contract": "node e2e/rust-g05-forecast-contract.mjs",
     "test:rust-g05ac-command-journey": "node e2e/rust-g05ac-command-journey.mjs",
     "test:rust-g05ac-command-pair": "node e2e/rust-g05ac-command-pair.mjs",
