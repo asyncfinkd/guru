@@ -37,6 +37,21 @@ set server-side via `RUSTFLAGS` in `deploy.sh`, not committed to
 
 ### Independent Rust frontend release
 
+A successful `Rust web` workflow on a push to `main` publishes that commit’s
+verified production-origin build to `guru.shamiladze.com`. It uploads the same
+prepared artifact that passed static smoke and release verification. The server
+checks that the uploaded commit is still at the head of `main` before switching
+the active release. Re-running an already published commit preserves a manual
+rollback.
+
+The `guru-rust-production` GitHub environment allows deployments from `main`.
+Set `GURU_DEPLOY_KEY` to a dedicated Ed25519 private key and `GURU_KNOWN_HOSTS`
+to the server's pinned SSH host key. On the host, run
+`sudo bash deploy/setup-rust-web-ci.sh /path/to/deployment-key.pub` to install
+the root-owned receiver and limit the deployment account to receiving a verified
+static release. Rotate the key by replacing the environment secret and rerunning
+the setup with its matching public key.
+
 Use the following commands after verifying the intended Rust build.
 
 ```bash
