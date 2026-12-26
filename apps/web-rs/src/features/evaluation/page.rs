@@ -19,6 +19,7 @@ use super::active_tool::{
 use super::exact_direct_report::{ExactDirectReportUnavailable, observe_exact_report};
 use super::links::{direct_registry_hash, report_fact_hash, webmaster_monitoring_hash};
 use super::picker::EvaluationPicker;
+use super::plan_fact::ProductForecastSource;
 use super::tool_groups::{ToolGroups, Tools};
 use crate::features::gates::GateHeader;
 use crate::features::navigator::open_target::reveal_target;
@@ -284,7 +285,12 @@ pub fn EvaluationGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
             Some(product) => {
                 let id = product.with_untracked(|product| product.id);
                 let name = Signal::derive(move || product.with(|product| product.name.clone()));
-                groups(Some(id), name).into_any()
+                view! {
+                    <div class="mb-3 flex flex-wrap items-baseline gap-2 text-sm">
+                        <ProductForecastSource project product=id label=t("forecasting.overview.forecast") />
+                    </div>
+                    {groups(Some(id), name)}
+                }.into_any()
             }
             None => view! { <p class="text-sm text-ink-muted">{te("picker.empty")}</p> }.into_any(),
         };

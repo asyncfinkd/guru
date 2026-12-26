@@ -11,6 +11,10 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 
 use super::format::{fmt, fmt_date, percent};
+use crate::features::navigator::open_target::{
+    NavTarget, TargetPage, id_selector, use_open_target_with_selection_error,
+};
+use crate::features::starting_point::company::error_message;
 use crate::features::traffic::{latest, ui::gate_path};
 use crate::i18n::{Options, t, ta, translate_value};
 use crate::queries::use_api_queries;
@@ -22,6 +26,7 @@ const CELL: &str = "px-2 py-1.5";
 const CARD: &str = "flex flex-col gap-2 rounded-md border border-line px-3 py-2 text-xs";
 const DISCLOSURE: &str = "rounded-md border border-line";
 const SUMMARY: &str = "cursor-pointer px-3 py-2 text-xs font-medium";
+const SOURCE_LINK: &str = "rounded-lg border border-line px-2 py-1";
 const SOURCES: [GateSlug; 5] = [
     GateSlug::StartingPoint,
     GateSlug::Analytics,
@@ -241,14 +246,53 @@ fn PlanDetails(
                 <p>{plan("forecastNone", &[])}</p>
                 <p>{plan("notHistorical", &[])}</p>
                 <p class="flex flex-wrap gap-2">
-                    {SOURCES.into_iter().map(|gate| view! {
-                        <A href=gate_path(project, gate) attr:class="rounded-lg border border-line px-2 py-1">
-                            {plan(&format!("sources.{}", gate.as_str()), &[])}
-                        </A>
+                    {SOURCES.into_iter().map(|gate| {
+                        if let (GateSlug::Forecasting, Some(product)) = (gate, product) {
+                            return view! {
+                                <ProductForecastSource project product label=plan("sources.forecasting", &[]) />
+                            }.into_any();
+                        }
+                        view! {
+                            <A href=gate_path(project, gate) attr:class=SOURCE_LINK>
+                                {plan(&format!("sources.{}", gate.as_str()), &[])}
+                            </A>
+                        }.into_any()
                     }).collect_view()}
                 </p>
             </div>
         </Disclosure>
+    }
+}
+
+#[component]
+pub(super) fn ProductForecastSource(project: Uuid, product: Uuid, label: String) -> impl IntoView {
+    let error = RwSignal::new(None::<String>);
+    let report = Callback::new(move |failure: Option<guru_api_client::ApiError>| {
+        error.try_set(Some(
+            failure
+                .as_ref()
+                .map_or_else(|| t("forecasting.scope.unavailable"), error_message),
+        ));
+    });
+    let open = use_open_target_with_selection_error(project, Some(report));
+    let target = NavTarget {
+        page: TargetPage::Gate(GateSlug::Forecasting),
+        selector: id_selector("summary"),
+        hash: Some("summary".into()),
+        parent: None,
+        product: Some(product),
+    };
+    let href = target.href(project, Some(product));
+    view! {
+        <A href=href attr:class=SOURCE_LINK on:click=move |event| {
+            if event.button() != 0 || event.meta_key() || event.ctrl_key() || event.shift_key() || event.alt_key() {
+                return;
+            }
+            event.prevent_default();
+            error.set(None);
+            open.run(target.clone());
+        }>{label}</A>
+        {move || error.get().map(|message| view! { <span role="alert" class="text-danger">{message}</span> })}
     }
 }
 
