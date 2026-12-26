@@ -25,7 +25,7 @@ use crate::queries::use_api_queries;
 #[component]
 pub fn CompanyAuditGroup(project: Uuid) -> impl IntoView {
     view! {
-        <WorkflowGroup title=t("gates.workflow.audit") scope="company" label_id="gate1-workflow-company-audit">
+        <WorkflowGroup title=t("gates.workflow.audit") scope="company" label_id="gate1-workflow-company-audit" hide_title=true>
             <AuditBlock project />
         </WorkflowGroup>
     }
@@ -40,7 +40,7 @@ pub fn ProductAuditGroup(
     name: Signal<String>,
 ) -> impl IntoView {
     view! {
-        <WorkflowGroup title=t("gates.workflow.audit") scope="product" label_id="gate1-workflow-product-audit">
+        <WorkflowGroup title=t("gates.workflow.audit") scope="product" label_id="gate1-workflow-product-audit" hide_title=true>
             <ProductPageCard kind=ProductCardKind::ServicePage project product name />
             <ProductPageCard kind=ProductCardKind::ProductCard project product name />
         </WorkflowGroup>

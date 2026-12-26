@@ -77,8 +77,8 @@ pub(super) fn Columns(editor: Editor, data: Data) -> impl IntoView {
         format!("grid-template-columns: repeat({columns}, minmax(16rem, 1fr))")
     };
     view! {
-        <section class="flex flex-col gap-3">
-            <h3 class="font-medium">{tc("title")}</h3>
+        <section class="flex flex-col gap-3" aria-labelledby="analytics-company-comparison-columns">
+            <h3 id="analytics-company-comparison-columns" class="sr-only">{tc("summaryCompetitors")}</h3>
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <Segmented items pick=Callback::new(pick) />
                 {pager}

@@ -37,6 +37,8 @@ pub mod overview_model;
 pub mod page;
 #[cfg(target_arch = "wasm32")]
 mod plan_context;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod plan_page_labels;
 #[cfg(target_arch = "wasm32")]
 mod priority_card;
 #[cfg(target_arch = "wasm32")]

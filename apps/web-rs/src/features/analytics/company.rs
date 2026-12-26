@@ -19,7 +19,7 @@ pub fn CompanyDemandGroup(project: Uuid) -> impl IntoView {
     // «Без оценки релевантности» opens the comparison's unrated phrases.
     let unrated = RwSignal::new(0_u32);
     view! {
-        <WorkflowGroup title=t("gates.workflow.demand") scope="company" label_id="gate1-workflow-company-demand">
+        <WorkflowGroup title=t("gates.workflow.demand") scope="company" label_id="gate1-workflow-company-demand" hide_title=true>
             <CompanyFoundationPanel project />
             <DemandBlock project on_unrated=Callback::new(move |()| unrated.update(|request| *request += 1)) />
             <MarketAssessmentBlock project product=None />

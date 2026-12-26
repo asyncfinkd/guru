@@ -3,6 +3,7 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use chrono::{DateTime, NaiveDate, Utc};
+use guru_contracts::{ReportGoal, ReportSourceState};
 
 /// The DOM id of the section: history events of a checkpoint open it.
 pub const fn anchor(product: bool) -> &'static str {
@@ -32,9 +33,19 @@ pub const fn capture_label(failed: bool, recorded: bool) -> &'static str {
     }
 }
 
+pub fn hides_goal_source_label(goal: &ReportGoal, current_product: bool) -> bool {
+    current_product
+        && goal.source.state == ReportSourceState::Goal
+        && goal.description.as_deref().is_some_and(|description| {
+            let description = description.trim();
+            !description.is_empty() && description == goal.source.label.trim()
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use guru_contracts::ReportSource;
 
     #[test]
     fn dates_and_the_button_match_react() {
@@ -44,5 +55,37 @@ mod tests {
         assert_eq!(capture_label(false, false), "first");
         assert_eq!(capture_label(false, true), "version");
         assert_eq!(capture_label(true, true), "retry");
+    }
+
+    #[test]
+    fn only_a_repeated_current_product_goal_hides_its_source_label() {
+        let mut goal = ReportGoal {
+            budget: None,
+            deadline: None,
+            description: Some("20 заявок".into()),
+            metric: None,
+            source: ReportSource {
+                label: " 20 заявок ".into(),
+                state: ReportSourceState::Goal,
+            },
+            target: None,
+        };
+        assert!(hides_goal_source_label(&goal, true));
+        assert!(!hides_goal_source_label(&goal, false));
+
+        goal.source.state = ReportSourceState::Unavailable;
+        assert!(!hides_goal_source_label(&goal, true));
+        goal.source.state = ReportSourceState::Unset;
+        assert!(!hides_goal_source_label(&goal, true));
+
+        goal.source.state = ReportSourceState::Goal;
+        goal.source.label = "30 заявок".into();
+        assert!(!hides_goal_source_label(&goal, true));
+
+        goal.description = Some(" ".into());
+        goal.source.label.clear();
+        assert!(!hides_goal_source_label(&goal, true));
+        goal.description = None;
+        assert!(!hides_goal_source_label(&goal, true));
     }
 }

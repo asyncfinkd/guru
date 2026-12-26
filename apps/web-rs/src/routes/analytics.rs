@@ -38,13 +38,8 @@ fn hash_anchor(hash: &str) -> Option<StepAnchor> {
 }
 
 #[component]
-fn SectionHeading(title: &'static str, lead: &'static str) -> impl IntoView {
-    view! {
-        <div class="mb-4">
-            <h2 class="text-lg font-semibold">{t(title)}</h2>
-            <p class="mt-1 text-sm text-ink-muted">{t(lead)}</p>
-        </div>
-    }
+fn SectionHeading(title: &'static str) -> impl IntoView {
+    view! { <h2 class="mb-4 text-lg font-semibold">{t(title)}</h2> }
 }
 
 #[component]
@@ -63,14 +58,14 @@ pub fn AnalyticsGate(gate: GateDefinition, project: Uuid) -> impl IntoView {
         <div class="flex flex-col gap-10">
             <GateHeader gate project />
             <section>
-                <SectionHeading title="analytics.gate.company" lead="analytics.gate.companyLead" />
+                <SectionHeading title="analytics.gate.company" />
                 <div class="flex min-w-0 flex-col gap-4">
                     <CompanyDemandGroup project />
                     <CompanyAuditGroup project />
                 </div>
             </section>
             <section>
-                <SectionHeading title="analytics.gate.product" lead="analytics.gate.productLead" />
+                <SectionHeading title="analytics.gate.product" />
                 {key.map(|key| view! {
                     <ProductPicker project=key
                         readiness=Callback::new(|_| BlockStatus::NotStarted)

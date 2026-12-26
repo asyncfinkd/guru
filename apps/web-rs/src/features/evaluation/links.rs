@@ -15,6 +15,10 @@ pub fn report_fact_hash(tool: EvaluationTool, product: Option<Uuid>) -> String {
     format!("g4-report-fact/{}/{}", tool.as_str(), scope(product))
 }
 
+pub fn webmaster_monitoring_hash() -> String {
+    report_fact_hash(EvaluationTool::YandexOrganic, None)
+}
+
 /// The fact of one page.
 pub fn page_fact_hash(tool: EvaluationTool, product: Option<Uuid>, page_key: &str) -> String {
     format!(

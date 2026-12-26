@@ -45,8 +45,7 @@ pub(crate) fn act<F>(
     });
 }
 
-/// For `primary` and `archive`, an error response is
-/// not shown, only the refresh follows; a failed transport still is an error.
+/// Some list actions only show transport errors and refresh on HTTP errors.
 pub(crate) fn response_ignored(result: Result<(), ApiError>) -> Result<(), ApiError> {
     result.or_else(|error| match error.status() {
         Some(_) => Ok(()),
@@ -310,14 +309,14 @@ fn GoalEntry(
                 move |_| {
                     let api = queries.get_value().api();
                     act(queries.get_value(), project, action_error, async move {
-                        response_ignored(api.make_primary(project, goal_id).await)
+                        api.make_primary(project, goal_id).await
                     });
                 }
             };
             let archive = move |_| {
                 let api = queries.get_value().api();
                 act(queries.get_value(), project, action_error, async move {
-                    response_ignored(api.archive_goal(project, goal_id).await)
+                    api.archive_goal(project, goal_id).await
                 });
             };
             view! {

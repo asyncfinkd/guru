@@ -1302,7 +1302,10 @@ impl Loaded {
                 .find(|(c, _)| *c == card)
                 .map_or(BlockStatus::NotStarted, |(_, s)| (*s).into())
         };
-        let url = |key: &str| self.platform.fixed.get(key).cloned().unwrap_or_default();
+        let url = |key: &str| match key {
+            "home" => self.website.clone(),
+            _ => self.platform.fixed.get(key).cloned().unwrap_or_default(),
+        };
         let entry = |key: &str, card: Option<AuditCard>, url_key: &str| HeaderEntry {
             key: key.to_owned(),
             name: None,

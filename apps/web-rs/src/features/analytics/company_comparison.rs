@@ -483,7 +483,6 @@ fn Comparison(editor: Editor, unrated: RwSignal<u32>, data: Data) -> impl IntoVi
     };
     view! {
         <div class="flex flex-col gap-4 text-sm">
-            <h3 class="font-medium">{tc("title")}</h3>
             {move || editor.error.get().map(|error| view! { <Alert>{error_message(&error)}</Alert> })}
             <section class="flex flex-col gap-3 rounded-lg border border-line p-4">
                 {guide}

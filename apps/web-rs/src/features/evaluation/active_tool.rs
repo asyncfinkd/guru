@@ -173,7 +173,7 @@ pub fn catalog_tools(catalog: &EvaluationCatalog) -> impl Iterator<Item = &Evalu
         .chain(&catalog.separate)
 }
 
-fn lists(catalog: &EvaluationCatalog, tool: EvaluationTool) -> bool {
+pub(super) fn lists(catalog: &EvaluationCatalog, tool: EvaluationTool) -> bool {
     catalog_tools(catalog).any(|own| own.tool == tool)
 }
 
@@ -204,7 +204,7 @@ pub fn resolve_active(
 mod tests {
     use super::*;
     use crate::features::evaluation::links;
-    use EvaluationTool::{GoogleAnalytics, YandexMetrika, YandexRsya, YandexSearch};
+    use EvaluationTool::{GoogleAnalytics, YandexMetrika, YandexOrganic, YandexRsya, YandexSearch};
     use guru_contracts::{
         EvaluationCategory, EvaluationCategoryView, EvaluationPlatform, EvaluationPlatformView,
     };
@@ -279,6 +279,32 @@ mod tests {
 
     fn no_direct() -> EvaluationCatalog {
         catalog(&[], &[GoogleAnalytics], Some(YandexMetrika))
+    }
+
+    #[test]
+    fn webmaster_monitoring_targets_the_company_regardless_of_the_saved_choice() {
+        let hash = links::webmaster_monitoring_hash();
+        assert_eq!(hash, "g4-report-fact/yandex_organic/company");
+        let target = report_fact_view(&hash);
+        assert_eq!(target, Some(ActiveView::company(YandexOrganic)));
+
+        let company = catalog(&[YandexSearch, YandexRsya], &[YandexOrganic], None);
+        let product = full();
+        for saved in [
+            ActiveView::company(YandexRsya),
+            ActiveView::product("goat", YandexSearch),
+        ] {
+            assert_eq!(
+                resolve_active(target.clone(), Some("goat"), &company, &product),
+                target,
+            );
+            assert_eq!(
+                resolve_active(Some(saved.clone()), Some("goat"), &company, &product),
+                Some(saved),
+            );
+        }
+        assert!(lists(&company, YandexOrganic));
+        assert!(!lists(&no_direct(), YandexOrganic));
     }
 
     #[test]

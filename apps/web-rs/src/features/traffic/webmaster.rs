@@ -22,6 +22,7 @@ use super::webmaster_view::{
     Fact, METRIKA_CRAWL_HELP, StepView, WEBMASTER_URL, connection_view, history_json, issue_fact,
     marker, setting_url, state_key, step_view,
 };
+use crate::features::evaluation::links::webmaster_monitoring_hash;
 use crate::features::starting_point::company::{error_message, ta};
 use crate::i18n::{Options, exists, t, translate, translate_value};
 use crate::queries::use_api_queries;
@@ -189,7 +190,7 @@ pub fn WebmasterBlock(project: Uuid, data: Memo<TrafficReadiness>) -> impl IntoV
                 </For>
                 {move || (!not_needed.get()).then(|| view! {
                     <div>
-                        <A href=gate_path(project, GateSlug::Evaluation)
+                        <A href=format!("{}#{}", gate_path(project, GateSlug::Evaluation), webmaster_monitoring_hash())
                             attr:class="inline-block rounded-lg border border-line px-3 py-1.5 text-sm">
                             {tw("monitoring")}
                         </A>

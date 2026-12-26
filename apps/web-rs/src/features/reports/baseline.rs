@@ -12,7 +12,7 @@ use guru_ui::{Alert, Button, ButtonVariant, Disclosure, Skeleton, StatusKind, St
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use super::baseline_model::{anchor, capture_label, day, stamp};
+use super::baseline_model::{anchor, capture_label, day, hides_goal_source_label, stamp};
 use crate::features::analytics::unit_economics_view::{amount as format_amount, number};
 use crate::features::starting_point::company::{error_message, ta};
 use crate::features::starting_point::company_goal_metric_link::CompanyGoalMetricLink;
@@ -177,7 +177,7 @@ fn Baseline(
                         <CompanyGoalMetricLink project />
                     </p>
                 })}
-                <GoalSource project product goal mode=tb("mode.current") />
+                <GoalSource project product goal mode=tb("mode.current") current_product=product.is_some() />
             }
         })
     };
@@ -363,13 +363,15 @@ fn GoalSource(
     product: Option<Uuid>,
     goal: ReportGoal,
     mode: String,
+    #[prop(optional)] current_product: bool,
 ) -> impl IntoView {
+    let hides_label = hides_goal_source_label(&goal, current_product);
     let source = goal.source;
-    let text = match source.state {
+    let text = (!hides_label).then(|| match source.state {
         ReportSourceState::Goal => tba("source.goal", &[("label", &source.label)]),
         ReportSourceState::Unavailable => tba("source.unavailable", &[("id", &source.label)]),
         ReportSourceState::Unset => tb("source.unset"),
-    };
+    });
     let target = if product.is_some() {
         "gate0-block-product-goal"
     } else {
@@ -377,11 +379,11 @@ fn GoalSource(
     };
     view! {
         <div class="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
-            <span>{mode}{" ·"}{" "}{text}</span>
+            {text.map(|text| view! { <span>{mode}{" ·"}{" "}{text}</span> })}
             {(source.state == ReportSourceState::Goal).then(|| view! {
                 <A href=format!("{}#{target}", gate_path(project, GateSlug::StartingPoint))
                     on:click=move |_| show(StepAnchor::new(target)) attr:class=LINK>
-                    {tb("open")}
+                    {tb(if hides_label { "openCurrentGoal" } else { "open" })}
                 </A>
             })}
         </div>
