@@ -35,12 +35,12 @@ pub struct NavTarget {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn escape(id: &str) -> String {
+pub(crate) fn escape(id: &str) -> String {
     web_sys::css::escape(id)
 }
 /// Enough of `CSS.escape` for the ids that native tests use.
 #[cfg(not(target_arch = "wasm32"))]
-fn escape(id: &str) -> String {
+pub(crate) fn escape(id: &str) -> String {
     id.chars().fold(String::new(), |mut out, c| {
         if c.is_ascii() && !c.is_ascii_alphanumeric() && !matches!(c, '-' | '_') {
             out.push('\\');

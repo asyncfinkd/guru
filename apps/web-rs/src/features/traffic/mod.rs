@@ -23,7 +23,7 @@ pub mod page;
 mod page_goals;
 pub mod page_goals_view;
 #[cfg(target_arch = "wasm32")]
-mod page_traffic;
+pub mod page_traffic;
 #[cfg(target_arch = "wasm32")]
 mod product;
 #[cfg(target_arch = "wasm32")]
@@ -57,3 +57,6 @@ mod vk_field;
 #[cfg(target_arch = "wasm32")]
 mod webmaster;
 pub mod webmaster_view;
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) use service::latest;

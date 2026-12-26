@@ -20,7 +20,7 @@ pub fn tg(key: &str) -> String {
     t(&format!("{K}.{key}"))
 }
 
-fn tga(key: &str, args: &[(&str, &str)]) -> String {
+pub fn tga(key: &str, args: &[(&str, &str)]) -> String {
     ta(&format!("{K}.{key}"), args)
 }
 

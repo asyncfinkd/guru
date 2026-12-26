@@ -20,18 +20,10 @@ use super::usp::UspBlock;
 use crate::features::gates::WorkflowGroup;
 pub(super) use crate::features::gates::{block_anchor, jump};
 use crate::forms::serial_save::{self, SaveState, is_field_error};
-use crate::i18n::{Options, t, translate};
+use crate::i18n::t;
 use crate::queries::use_api_queries;
 
-pub(crate) fn ta(key: &str, args: &[(&str, &str)]) -> String {
-    translate(
-        key,
-        Options {
-            args,
-            ..Default::default()
-        },
-    )
-}
+pub(crate) use crate::i18n::ta;
 
 pub(crate) fn error_message(error: &ApiError) -> String {
     serial_save::error_message(error, || t("errors.generic"))

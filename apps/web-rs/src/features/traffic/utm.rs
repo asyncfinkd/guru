@@ -60,7 +60,7 @@ fn error_text(code: &str, company: bool) -> String {
         .map_or_else(|| tu("unknownError"), |key| t(key))
 }
 
-fn utm_evidence(check: ProductUtmCheck, company: bool) -> AnyView {
+pub fn utm_evidence(check: ProductUtmCheck, company: bool) -> AnyView {
     let tags = match check.utm_preserved {
         None => "unknown",
         Some(true) => "kept",
