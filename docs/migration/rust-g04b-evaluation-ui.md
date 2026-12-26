@@ -47,6 +47,30 @@ pnpm --filter @guru/web test:rust-g04ab-page-pair
 pnpm --filter @guru/web test:rust-g04ac-imports-pair
 ```
 
+## Browser evidence
+
+The 2026-12-26 checks used the production React reference at `e1b04380`. The
+[CI standalone build](https://github.com/asyncfinkd/guru/actions/runs/51915105404)
+`fdb3fe7ddd2e-my43ibrw-b6b3baf6` ran against the same isolated API. A local
+fixture script mapped the build's synthetic API hostname to the loopback proxy
+and preserved the WASM and CSS assets.
+
+- The foundation smoke passed 12 routes, 3 redirects and 4 theme states.
+- The Gate 4 page journey matched its observed UI states, stored preferences,
+  focus, requests and writes. The registry link opens the disclosures that
+  contain its tool without writing preferences.
+- Both journeys and the foundation smoke passed again on local optimized build
+  `176c87f70fdf-my44a483-b578cff0` with the registry link correction.
+- The page matched all 52 pairs (13 states × light and dark × 1440 and 390 px).
+- The import UI matched all 60 pairs (15 states × light and dark × 1440 and 390
+  px). The import journey matched the displayed states, parsed spreadsheet data,
+  report requests, writes and deletion confirmations.
+- The import journey records background catalog reads separately. Their timing
+  varies with cache freshness.
+- When a failed company tools read is already retrying as the saved product
+  loads, Rust can finish the older retry sequence in the background. The active
+  scope shows the same error and recovery as React.
+
 ## Remaining Gate 4 slices
 
 G04Ad covers plan, facts and landing metrics. G04Ae covers the campaign registry
