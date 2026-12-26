@@ -157,7 +157,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-traffic-readiness" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    <crate::features::traffic::page::TrafficGate gate project />
+                    {deferred_gate(gate, project, load_traffic)}
                 </div>
             }
             .into_any();
@@ -166,7 +166,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-implementation" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    <crate::features::implementation::page::ImplementationGate gate project />
+                    {deferred_gate(gate, project, load_implementation)}
                 </div>
             }
             .into_any();
@@ -175,7 +175,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-evaluation" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    <crate::features::evaluation::page::EvaluationGate gate project />
+                    {deferred_gate(gate, project, load_evaluation)}
                 </div>
             }
             .into_any();
@@ -184,7 +184,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-reports" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    <crate::features::reports::page::ReportsGate gate project />
+                    {deferred_gate(gate, project, load_reports)}
                 </div>
             }
             .into_any();
@@ -193,7 +193,7 @@ fn gate_page(gate: GateDefinition, project: Uuid) -> AnyView {
             return view! {
                 <div data-route="gate-forecasting" data-gate-slug=slug.as_str() data-build-id=BUILD_ID
                     data-api-origin=config.api_origin>
-                    <crate::features::forecasting::page::ForecastingGate gate project />
+                    {deferred_gate(gate, project, load_forecasting)}
                 </div>
             }
             .into_any();
@@ -241,4 +241,51 @@ mod tests {
             "/projects/sample-id/gates/starting-point"
         );
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn deferred_gate<F: std::future::Future<Output = AnyView> + Send + 'static>(
+    gate: GateDefinition,
+    project: Uuid,
+    load: impl FnOnce(GateDefinition, Uuid, Owner) -> F + Send + 'static,
+) -> impl IntoView {
+    let owner = Owner::current().expect("gate route owner");
+    view! { <Suspense fallback=|| ()>{Suspend::new(load(gate, project, owner))}</Suspense> }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_traffic(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
+    owner.with(|| view! { <crate::features::traffic::page::TrafficGate gate project /> }.into_any())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_implementation(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
+    owner.with(|| {
+        view! { <crate::features::implementation::page::ImplementationGate gate project /> }
+            .into_any()
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_evaluation(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
+    owner.with(|| {
+        view! { <crate::features::evaluation::page::EvaluationGate gate project /> }.into_any()
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_reports(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
+    owner.with(|| view! { <crate::features::reports::page::ReportsGate gate project /> }.into_any())
+}
+
+#[cfg(target_arch = "wasm32")]
+#[leptos::lazy]
+fn load_forecasting(gate: GateDefinition, project: Uuid, owner: Owner) -> AnyView {
+    owner.with(|| {
+        view! { <crate::features::forecasting::page::ForecastingGate gate project /> }.into_any()
+    })
 }
