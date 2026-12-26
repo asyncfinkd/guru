@@ -5,7 +5,7 @@ use guru_contracts::{
     GateSlug, Uuid,
 };
 
-use super::targets::{Target, goal_target};
+use super::targets::{Target, approved_plan_source, goal_target};
 use crate::features::evaluation::links::{business_fact_hash, report_fact_hash};
 
 /// `product` and `company` are the two values of a block's anchor.
@@ -83,7 +83,8 @@ pub fn priority_target(
     };
     match kind {
         K::SetGoal => goal_target(own),
-        K::SetPeriod | K::SelectPlan => Target::at(GateSlug::Forecasting, "command-goal"),
+        K::SetPeriod => Target::at(GateSlug::Forecasting, "command-goal"),
+        K::SelectPlan => approved_plan_source(own),
         K::VerifyBudget => {
             let network = current.is_some_and(|c| c.tool == EvaluationTool::YandexRsya);
             Target::at(

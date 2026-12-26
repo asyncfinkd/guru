@@ -128,6 +128,15 @@ pub fn goal_target(product: bool) -> Target {
     })
 }
 
+pub(super) fn approved_plan_source(product: bool) -> Target {
+    let anchor = if product {
+        "g4-product-paid-tools"
+    } else {
+        "g4-company-tools"
+    };
+    Target::at(GateSlug::Implementation, anchor)
+}
+
 /// Where a recommendation is fixed.
 pub fn rec_target(kind: &Rec, product: bool) -> Target {
     match kind {

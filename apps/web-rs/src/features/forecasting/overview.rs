@@ -2,17 +2,39 @@
 
 use guru_ui::{Alert, Card, Skeleton, StatusKind, StatusPill};
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+use web_sys::{FocusOptions, HtmlSelectElement, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 use super::links::PrioritySourceLink;
 use super::overview_model::{Overview, OverviewStatus, goal_unit, matching_priority, overview};
 use super::page::ForecastScope;
+use super::plan_context::PLAN_PICKER_ID;
 use crate::features::evaluation::format::{fmt, fmt_date};
+use crate::features::navigator::open_target::open_details_around;
 use crate::features::starting_point::company::error_message;
 use crate::i18n::{Options, t, translate};
 use crate::queries::use_api_queries;
 
 fn to(key: &str) -> String {
     t(&format!("forecasting.overview.{key}"))
+}
+
+const ACTION: &str = "inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover";
+
+fn focus_plan_picker() {
+    let Some(select) = document()
+        .get_element_by_id(PLAN_PICKER_ID)
+        .and_then(|element| element.dyn_into::<HtmlSelectElement>().ok())
+    else {
+        return;
+    };
+    open_details_around(&select);
+    let focus = FocusOptions::new();
+    focus.set_prevent_scroll(true);
+    let _ = select.focus_with_options(&focus);
+    let scroll = ScrollIntoViewOptions::new();
+    scroll.set_block(ScrollLogicalPosition::Center);
+    select.scroll_into_view_with_scroll_into_view_options(&scroll);
 }
 
 fn dated(key: &str, date: chrono::NaiveDate) -> String {
@@ -145,9 +167,15 @@ fn OverviewCard(scope: ForecastScope, data: Memo<Overview>) -> impl IntoView {
                         <p class="mt-1 text-xs text-ink-muted">{dated("review", date)}</p>
                     })}
                 </div>
-                <PrioritySourceLink project=scope.project product=scope.product target
-                    label=Signal::derive(move || data.with(|data| t(&data.open)))
-                    class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover" />
+                <Show when=move || data.with(|data| data.focus_plan_picker)
+                    fallback=move || view! {
+                        <PrioritySourceLink project=scope.project product=scope.product target
+                            label=Signal::derive(move || data.with(|data| t(&data.open))) class=ACTION />
+                    }>
+                    <button type="button" class=ACTION on:click=move |_| focus_plan_picker()>
+                        {move || data.with(|data| t(&data.open))}
+                    </button>
+                </Show>
             </div>
         </Card>
     }

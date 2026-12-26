@@ -10,12 +10,17 @@ use guru_ui::use_controlled_select;
 use leptos::{html, prelude::*};
 use leptos_router::components::A;
 
-use super::{plan_page_labels::plan_page_labels, targets::Target};
+use super::{
+    plan_page_labels::plan_page_labels,
+    targets::{Target, approved_plan_source},
+};
 use crate::features::analytics::unit_economics_view::number;
 use crate::features::evaluation::format::{fmt, fmt_date, fmt_date_time};
 use crate::features::evaluation::links::report_fact_hash;
 use crate::features::starting_point::company::ta;
 use crate::i18n::{Options, t, translate};
+
+pub(super) const PLAN_PICKER_ID: &str = "forecast-plan-version";
 
 fn tc(key: &str, args: &[(&str, &str)]) -> String {
     ta(&format!("forecasting.planContext.{key}"), args)
@@ -54,7 +59,7 @@ pub fn PeriodSource(
         view! {
             <label class="flex min-w-0 max-w-full flex-col gap-1 self-start">
                 <span>{tc("choose", &[])}</span>
-                <select node_ref=node disabled=move || busy.get()
+                <select id=PLAN_PICKER_ID node_ref=node disabled=move || busy.get()
                     class="max-w-full rounded-lg border border-line bg-surface px-2 py-1 text-sm"
                     on:change=move |event| {
                         let next = event_target_value(&event);
@@ -183,12 +188,7 @@ pub fn plan_progress(
     let no_plan = context.progress_issue == Some(ForecastProgressIssue::NoApprovedPlan);
     let link = (context.progress_issue.is_some() || context.plan_period_matches).then(|| {
         let (target, label) = if no_plan {
-            let anchor = if product.is_some() {
-                "g4-product-paid-tools"
-            } else {
-                "g4-company-tools"
-            };
-            (Target::at(GateSlug::Implementation, anchor), "sourcePlan")
+            (approved_plan_source(product.is_some()), "sourcePlan")
         } else {
             let hash = plan.map(|plan| report_fact_hash(plan.tool, product));
             (Target::Gate(GateSlug::Evaluation, hash), "sourceFacts")
